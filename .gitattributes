@@ -1,0 +1,11 @@
+# Windows 에서도 체크아웃 시 LF 를 강제한다.
+# 이유: src/*.js 는 dist/kbo-gm.html 을 바이트 단위로 재생성하므로
+# git 의 CRLF 자동 변환이 켜져 있으면 `node tools/build.mjs --check` 가 실패한다.
+* text=auto eol=lf
+
+# 바이너리 (변환 금지)
+*.pdf  binary
+*.docx binary
+*.png  binary
+*.jpg  binary
+*.woff2 binary
