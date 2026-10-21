@@ -129,6 +129,22 @@ npm run verify:update       # 현재 결과를 기준선으로 기록 (의도한
 > `gm-ui.js` 로드 여부는 모두 원인이 아님을 확인).
 > 따라서 **기준선은 "Node 대 Node" 회귀 감지용**이며, 브라우저 실플레이의 절대 수치와 비교하면 안 됩니다.
 
+### 1-B) CI (GitHub Actions)
+
+`.github/workflows/verify.yml` 이 push/PR 마다 세 가지를 검사합니다.
+
+1. **의존성 0 유지** — `package.json` 에 dependencies/devDependencies 가 생기면 실패
+2. **`dist` 가 `src` 와 동기인가** — `node tools/build.mjs --check`
+3. **하드 게이트 + 총체적 회귀** — `node tools/verify.mjs --fast`
+4. **`docs/CODE-MAP.md` 가 최신인가** — `npm run codemap` 후 diff 가 없어야 함
+
+> CI 는 `--fast`(1회)를 씁니다. `docs/baseline.json` 은 Node 24 / Windows 에서 기록됐고,
+> 이 시뮬레이션은 엔진·플랫폼이 다르면 같은 시드에서도 지표가 갈라지기 때문입니다
+> (Node ↔ 브라우저도 마찬가지 — `docs/STATE.md §2`).
+> **회귀의 최종 판정은 로컬 `npm run verify`(3회)로 하세요.** CI 는 하드 실패와 ±15% 이상 이탈만 잡습니다.
+
+같은 검사를 로컬에서 한 번에: `npm run ci`
+
 ### 2) 브라우저 확인
 
 **`tests/verify.html` 을 브라우저로 열면** 아래 4개 스위트가 자동 실행되고 결과가 화면·콘솔에 출력됩니다.

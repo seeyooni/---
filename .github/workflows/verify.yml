@@ -1,0 +1,43 @@
+name: verify
+
+# CI 는 "빌드가 소스와 동기인가" + "필수 스위트와 총체적 회귀가 없는가"를 본다.
+# 지표 분산 판정(3회 기준선 대조)은 로컬에서 npm run verify 로 한다.
+# 이유: docs/baseline.json 은 특정 런타임(Node 24 / Windows)에서 기록되었고,
+# 시뮬레이션은 확률 판정이 임계값 비교인 카오스계라 엔진/플랫폼이 다르면
+# 같은 시드에서도 지표가 갈라진다(Node 대 브라우저도 그렇다 — docs/STATE.md §2 참고).
+# 그래서 CI 는 1회 측정 모드(--fast)로 돌려 분산 수준 이탈은 경고로 두고,
+# 하드 게이트 실패와 총체적 이탈(±15% 이상)만 빌드를 깨뜨린다.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 의존성 없음 확인 (package.json 에 dependencies 가 없어야 한다)
+        run: |
+          node -e "const p=require('./package.json'); if(Object.keys(p.dependencies||{}).length||Object.keys(p.devDependencies||{}).length){console.error('의존성이 추가되었습니다'); process.exit(1)}"
+
+      - name: dist 가 src 와 동기인가 (build:check)
+        run: node tools/build.mjs --check
+
+      - name: 검증 (필수 3스위트 + 검증 스위트 1회 · FA 잔류율)
+        run: node tools/verify.mjs --fast
+
+      - name: 코드 지도가 최신인가 (codemap)
+        run: |
+          node tools/code-map.mjs
+          git diff --exit-code docs/CODE-MAP.md || {
+            echo "docs/CODE-MAP.md 가 오래됐습니다. npm run codemap 후 커밋하세요."
+            exit 1
+          }
