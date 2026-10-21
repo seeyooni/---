@@ -4192,6 +4192,24 @@
       });
     });
 
+    // 경쟁균형세(CBT) 심사 결과 — 초과 구단만 소식으로 남긴다
+    (ctx.kboTeams || []).forEach((t) => {
+      (t.luxuryTaxHistory || []).forEach((h) => {
+        if (!h || !h.isOverCap) return;
+        items.push({
+          kind: "etc",
+          date: null,
+          year: h.year || null,
+          badge: "CBT",
+          text:
+            `${t.name} 경쟁균형세 초과 — 제재금 ${h.luxuryTaxFineEok}억` +
+            (h.draftPickDrop ? ` + 다음 1R ${h.draftPickDrop}단계 하락` : "") +
+            (h.overCapStreak > 1 ? ` (${h.overCapStreak}회 연속)` : ""),
+          tone: "bad"
+        });
+      });
+    });
+
     items.sort((a, b) => {
       if (a.date && b.date) return String(b.date).localeCompare(String(a.date));
       if (a.date) return -1;

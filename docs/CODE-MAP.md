@@ -3,7 +3,7 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **15개 모듈 / 28,800줄 / 599개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **15개 모듈 / 28,818줄 / 599개 최상위 심볼**.
 
 ## 요약
 
@@ -23,7 +23,7 @@
 | 12 | `src/gm-retro.js` | 387 | `KBO_GM.Retro` | 18 |
 | 13 | `src/gm-balance.js` | 316 | `KBO_GM.Balance` | 13 |
 | 14 | `src/gm-frontoffice.js` | 292 | `KBO_GM.FrontOffice` | 15 |
-| 15 | `src/gm-ui.js` | 8,295 | `KBO_GM.UI` | 99 |
+| 15 | `src/gm-ui.js` | 8,313 | `KBO_GM.UI` | 99 |
 
 ## 모듈별 심볼
 
@@ -99,7 +99,7 @@
 - **function**: `gm`, `getUpcomingCalendar`, `getStovePhases`, `addDays`, `ensureFOState`, `isSnoozed`, `snooze`, `buildWatchlist`, `seasonalAdvice`, `organizeBriefing`
 - **const**: `foModule`, `INFO_TYPES`, `dayDiff`, `ONE_OFF_TASKS`, `SNOOZE_DAYS`
 
-### `src/gm-ui.js`  (8,295줄 · `KBO_GM.UI`)
+### `src/gm-ui.js`  (8,313줄 · `KBO_GM.UI`)
 
 - **function**: `toEokNum`, `fromEokInput`, `fmtMoney`, `statusLabel`, `fmtHand`, `fmtMascot`, `sameList`, `findAreaSub`, `currentAreaSub`, `resolveTaskTarget`, `navigateTo`, `renderAreaNav`, `renderStovePhaseStrip`, `applyFront5Focus`, `alignNumericColumns`, `stripTitleDecor`, `showToast`, `recordUnexpectedError`, `renderNotifBadge`, `openNotifInbox`, `applyTheme`, `toggleTheme`, `renderLobbySlots`, `renderCreateTeamGrid`, `openCreateGmForm`, `closeCreateGmForm`, `enterDashboardWithContext`, `returnToLobby`, `renderHeader`, `ddayBadge`, `renderTodaysTodoPanel`, `renderOfficeTimeline`, `fmtRange`, `clamp`, `renderLeagueHealth`, `renderPennantTab`, `renderRosterTab`, `renderOffseasonTab`, `renderDraftSubPanel`, `renderSalarySubPanel`, `faWindowOpenNow`, `renderFASubPanel`, `renderForeignSubPanel`, `renderTradeSubPanel`, `openBudgetRequestModal`, `renderCampSubPanel`, `renderFront5SubPanel`, `renderSeasonRetroHtml`, `collectLeagueNews`, `renderLeagueNews`, `renderRecordsTab`, `renderStorageTab`, `openPlayerModal`, `openMatchBoxModal`, `openProtectionMandateModal`, `openTradeVetoModal`, `renderFacilitiesTab`, `renderManagerTab`, `openBalanceCheckModal`, `startBalanceCheck`, `renderBalanceResultHtml`, `renderNonFAContractSectionHtml`, `renderReleasedMarketHtml`, `openNonFANegotiationModal`, `runDelegatedDraftIfReady`, `runWiringAuditModal`, `renderAll`, `advanceDaysUI`, `advanceWeeks`, `bindModalA11y`, `tutorialEls`, `showTutorialStep`, `startTutorial`, `endTutorial`, `maybeStartTutorial`, `closeSystemMenu`, `bindFrontOfficeNav`, `bindEvents`, `bootGMDashboard`
 - **const**: `GM`, `$`, `esc`, `STATUS_LABEL`, `STATE`, `AREAS`, `FRONT5_KEPT`, `NUMERIC_CELL`, `LEADING_DECOR`, `errorLog`, `TUTORIAL_STEPS`
