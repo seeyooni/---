@@ -15,7 +15,7 @@
 | 배선감사(1,000회 = 52,000주) | allAssertionsPassed | `gm-balance.js › runWiringAudit1000` (Auditor) |
 | 밸런스(8시즌×3) | err:null | `gm-balance.js › runBalanceCheck` |
 | 검증 스위트 | 평균 **6/9**, 실행별 **3~8** | `docs/baseline.json` |
-| **FA 원소속 잔류율** | **69.6%** (목표 65~70% · 이적 30.4%) | `npm run verify` 게임플레이 지표 |
+| **FA 원소속 잔류율** | **62.9~69.8%** 관측 (목표 65~70% · 판정 허용 55~78%) | `npm run verify` 게임플레이 지표 |
 | 분리 무결성 | `dist` 가 `src` 와 동기 | `npm run build:check` |
 
 **검증 스위트가 흔들리는 이유:** 9개 항목의 목표 구간이 전부 경계값이라 각 항목이 사실상 동전던지기입니다.
