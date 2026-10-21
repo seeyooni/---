@@ -137,7 +137,8 @@
     inboxFilter: "ALL",         // 받은 보고 출처 필터: 'ALL' | 'MINE' | 'SCOUT' | 'LEAGUE'
     notifLog: [],               // 알림함 (최근 알림 40건)
     notifUnread: 0,
-    newsFilter: "all"           // 리그 뉴스 필터: 'all' | 'fa' | 'trade' | 'draft' | 'postseason' | 'etc'
+    newsFilter: "all",          // 리그 뉴스 필터: 'all' | 'fa' | 'trade' | 'draft' | 'postseason' | 'etc'
+    newsTeam: "all"             // 리그 뉴스 팀 고르기: 'all' | 팀 id
   };
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -4122,6 +4123,8 @@
         date: r.date || null,
         year: yearOf(r.date),
         badge: r.faGrade ? r.faGrade + "급" : "FA",
+        sub: retained ? "retain" : "move",
+        teamIds: [r.formerTeamId, r.newTeamId].filter(Boolean),
         text: retained
           ? `${r.playerName}(${r.pos}) 원소속 잔류 — ${teamNameOf(r.newTeamId)} ${r.years}년 ${eok(r.totalAmount)}`
           : `${r.playerName}(${r.pos}) 이적 — ${teamNameOf(r.formerTeamId)} → ${teamNameOf(r.newTeamId)} ${r.years}년 ${eok(r.totalAmount)}`,
@@ -4139,6 +4142,8 @@
         year: t.year || yearOf(t.date),
         badge: "트레이드",
         text: `${t.partnerTeamName || "?"}와 트레이드 — 보냄 [${sent}] / 받음 [${got}]`,
+        sub: "trade",
+        teamIds: [t.partnerTeamId, ctx.userTeamId].filter(Boolean),
         tone: "move"
       });
     });
@@ -4151,6 +4156,8 @@
         year: yearOf(t.date),
         badge: "트레이드",
         text: `${t.fromTeamName || "?"} ${t.sentPlayer.name} ↔ ${t.toTeamName || "?"} ${t.receivedPlayer ? t.receivedPlayer.name : "-"}`,
+        sub: "trade",
+        teamIds: [t.fromTeamId, t.toTeamId].filter(Boolean),
         tone: "move"
       });
     });
@@ -4163,6 +4170,8 @@
           year: h.year || null,
           badge: `${p.round || "?"}R`,
           text: `${p.playerName}(${p.pos}) 2차 드래프트 — ${p.fromTeamName} → ${p.toTeamName}`,
+          sub: "draft",
+          teamIds: [p.fromTeamId, p.toTeamId].filter(Boolean),
           tone: "move"
         });
       });
@@ -4176,6 +4185,8 @@
         year: h.year || null,
         badge: "PS",
         text: h.headline || `${h.year} 포스트시즌 종료 (우승 ${h.championTeamName || "?"})`,
+        sub: "ps",
+        teamIds: [h.championTeamId, h.runnerUpTeamId, ...(h.seeds || []).map((s) => s.teamId)].filter(Boolean),
         tone: "good"
       });
     });
@@ -4188,6 +4199,8 @@
         year: yearOf(r.releasedDate),
         badge: "외국인",
         text: `${r.name}(${r.pos || "-"}) 방출 — 재계약 포기`,
+        sub: "foreign",
+        teamIds: [r.teamId].filter(Boolean),
         tone: "bad"
       });
     });
@@ -4201,6 +4214,8 @@
           date: null,
           year: h.year || null,
           badge: "CBT",
+          sub: "cbt",
+          teamIds: [t.id],
           text:
             `${t.name} 경쟁균형세 초과 — 제재금 ${h.luxuryTaxFineEok}억` +
             (h.draftPickDrop ? ` + 다음 1R ${h.draftPickDrop}단계 하락` : "") +
@@ -4229,17 +4244,39 @@
       btn.classList.toggle("active", btn.dataset.newsFilter === filter);
     });
 
+    // 팀 고르기 셀렉트 (팀 목록이 바뀔 때만 다시 그린다 — 매 렌더 재생성은 선택/포커스를 흔든다)
+    const teamSel = $("newsTeamFilter");
+    const team = STATE.newsTeam || "all";
+    if (teamSel) {
+      const opts =
+        `<option value="all">전체 구단</option>` +
+        ctx.kboTeams.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
+      if (teamSel.innerHTML !== opts) teamSel.innerHTML = opts;
+      teamSel.value = team;
+    }
+
     const all = collectLeagueNews(ctx);
-    const items = filter === "all" ? all : all.filter((x) => x.kind === filter);
+    const byKind = filter === "all" ? all : all.filter((x) => x.kind === filter);
+    const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
+
+    // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재" };
+    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt"]
+      .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
+      .filter((x) => x.n > 0)
+      .map((x) => `${label[x.k]} ${x.n}`)
+      .join(" · ");
+
     if (!items.length) {
-      box.innerHTML = `<div class="tiny muted" style="padding:10px 2px">아직 쌓인 소식이 없습니다. 스토브리그·2차 드래프트·포스트시즌이 진행되면 이적·트레이드 소식이 여기에 쌓입니다.</div>`;
+      box.innerHTML = `<div class="tiny muted" style="padding:10px 2px">조건에 맞는 소식이 없습니다. 스토브리그·2차 드래프트·포스트시즌이 진행되면 이적·트레이드 소식이 여기에 쌓입니다.</div>`;
       return;
     }
 
     const toneClass = (t) => (t === "good" ? "text-good" : t === "bad" ? "text-bad" : "");
     box.innerHTML = `
+      <div class="news-summary">${esc(summary)}</div>
       <div class="tiny muted" style="margin-bottom:8px">
-        총 <strong>${all.length}</strong>건${filter === "all" ? "" : ` 중 <strong>${items.length}</strong>건`} · 최근 소식부터
+        ${team === "all" ? "전체 구단" : esc((ctx.getTeam(team) || {}).name || team)} · 총 <strong>${items.length}</strong>건 · 최근 소식부터
       </div>
       <div class="news-feed">
         ${items
@@ -6501,13 +6538,20 @@
       });
     });
 
-    // 리그 뉴스 필터
+    // 리그 뉴스 필터 · 팀 고르기
     document.querySelectorAll("[data-news-filter]").forEach((btn) => {
       btn.addEventListener("click", () => {
         STATE.newsFilter = btn.dataset.newsFilter;
         renderLeagueNews();
       });
     });
+    const newsTeamSel = $("newsTeamFilter");
+    if (newsTeamSel) {
+      newsTeamSel.addEventListener("change", () => {
+        STATE.newsTeam = newsTeamSel.value;
+        renderLeagueNews();
+      });
+    }
 
     // [요청 24] 기록실 표 헤더 클릭 정렬
     const recBox = $("recordsContentBox");

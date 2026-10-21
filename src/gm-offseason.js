@@ -2761,7 +2761,8 @@
           context.releasedForeignArchives.push({
             playerId: fp.id,
             name: fp.name,
-            status: "FOREIGN_RELEASED"
+            status: "FOREIGN_RELEASED",
+            teamId: team.id // [리그 뉴스] 팀별 필터용
           });
           return;
         }
@@ -2815,6 +2816,7 @@
             war,
             prevSalary: fp.salary,
             status: "FOREIGN_RELEASED",
+            teamId: team.id, // [리그 뉴스] 팀별 필터용
             releasedDate: context.currentDate || `${context.currentYear}-01-01`
           };
           released.push(releaseRecord);

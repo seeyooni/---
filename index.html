@@ -2388,6 +2388,24 @@
     .news-text { line-height: 1.5; color: var(--text-main); }
     .news-text.text-good { color: var(--good); }
     .news-text.text-bad { color: var(--bad); }
+    .news-toolbar { display: flex; align-items: center; gap: 10px; margin: 14px 0 12px; }
+    .news-toolbar-label { font-size: 13px; color: var(--text-muted); }
+    .news-team-select {
+      min-width: 200px;
+      padding: 8px 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--text-main);
+      font: inherit;
+      font-size: 13px;
+    }
+    .news-summary {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 6px;
+    }
   </style>
 </head>
 <body>
@@ -3151,6 +3169,11 @@
             <button type="button" class="subtab-btn" data-news-filter="postseason">포스트시즌</button>
             <button type="button" class="subtab-btn" data-news-filter="etc">기타</button>
           </div>
+        </div>
+
+        <div class="news-toolbar">
+          <label class="news-toolbar-label" for="newsTeamFilter">팀 고르기</label>
+          <select id="newsTeamFilter" class="news-team-select" aria-label="팀별 리그 뉴스 보기"></select>
         </div>
 
         <div id="newsFeedBox"></div>
