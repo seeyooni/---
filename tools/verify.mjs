@@ -125,6 +125,29 @@ const BALANCE_METRICS = [
   ["군 복무 인원", "military"]
 ];
 
+/**
+ * [R1] FA 원소속 잔류율 — 게임 레벨 불변식(목표 65~70%).
+ * 개장시장 타결이 이력에 기록되지 않던 버그를 고친 뒤부터 측정이 가능해졌다.
+ * 시즌을 여러 번 돌려야 하므로 --fast 에서는 건너뛴다.
+ */
+function measureFaRetention(seasons = 4) {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const y0 = ctx.currentYear;
+  let g = 0;
+  while (ctx.currentYear < y0 + seasons && g < seasons * 60) { GM.Setup.advanceDays(ctx, 7); g++; }
+  const hist = ctx.faSignedHistory || [];
+  const retained = hist.filter((x) => x.isRetention).length;
+  const moves = hist.length - retained;
+  return {
+    seasons,
+    total: hist.length,
+    retained,
+    moves,
+    retentionRate: hist.length ? retained / hist.length : null,
+    moveRate: hist.length ? moves / hist.length : null
+  };
+}
+
 function collectValidation(trial) {
   const out = { passed: trial.passed, total: trial.total };
   for (const [label, key] of VALIDATION_METRICS) out[label] = get(trial.metrics, key);
@@ -161,6 +184,9 @@ timing.balance = ms(tick); tick = Date.now();
 const trials = [];
 for (let i = 0; i < TRIALS; i++) trials.push(await quiet(() => GM.Balance.runValidationSuite({ seasons: SEASONS, runs: RUNS })));
 timing.validation = ms(tick);
+tick = Date.now();
+const faStats = FAST ? null : await quiet(() => measureFaRetention(4));
+timing.faRetention = FAST ? "건너뜀(--fast)" : ms(tick);
 
 const hardPass = diag.ok === true && audit.allAssertionsPassed === true && balance.err == null;
 
@@ -188,6 +214,18 @@ for (const t of trials[0].targets) {
   console.log(`   [${st}] ${pad(t.name, 28)} ${padL(t.value, 8)}  (목표 ${t.ref})`);
 }
 console.log("");
+
+if (faStats) {
+  const pct = (x) => `${(x * 100).toFixed(1)}%`;
+  const inRange = faStats.retentionRate >= 0.6 && faStats.retentionRate <= 0.75;
+  console.log(
+    `■ 게임플레이 지표 — FA 원소속 잔류율  ${pct(faStats.retentionRate)}  (${faStats.total}건 · 목표 65~70% · 이적 ${pct(faStats.moveRate)})  ${inRange ? "OK" : "이탈"}`
+  );
+  if (!inRange) {
+    regressions.push(`FA 원소속 잔류율 이탈: ${pct(faStats.retentionRate)} (${faStats.retained}잔류/${faStats.total}건, 목표 65~70%)`);
+  }
+  console.log("");
+}
 
 /* ─────────────── 기준선 대조 ─────────────── */
 let regressions = [];
@@ -225,6 +263,7 @@ const report = {
   required: { selfDiagnostic: diag.ok === true, wiringAudit: audit.allAssertionsPassed === true, balanceErr: balance.err ?? null },
   validation: { passed: valPassed, metrics: valStats, targets: trials[0].targets },
   balance: { metrics: balRow },
+  faMarket: faStats,
   verdict: hardPass ? (regressions.length ? "REGRESSION" : "PASS") : "HARD_FAIL",
   regressions
 };
@@ -237,7 +276,8 @@ if (UPDATE) {
     required: report.required,
     validation: { passed: valPassed, metrics: valStats },
     balance: { metrics: balRow },
-    note: "node tools/verify.mjs --update-baseline 으로 갱신합니다. 회귀 판정 허용오차 = max(4×sd, 평균의 6%)."
+    faMarket: faStats,
+    note: "node tools/verify.mjs --update-baseline 으로 갱신합니다. 회귀 판정 허용오차 = max(4×sd, 평균의 6%). FA 잔류율은 목표 65~70%(판정 허용 60~75%)."
   };
   fs.writeFileSync(BASELINE_PATH, JSON.stringify(bl, null, 2), "utf8");
   console.log(`■ 기준선 기록 완료 → docs/baseline.json  (검증 ${valPassed.mean}/${valPassed.total})`);

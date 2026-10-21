@@ -14,8 +14,9 @@
 | 자가진단(365일) | PASS · errors 0 | `npm run verify` |
 | 배선감사(1,000회 = 52,000주) | allAssertionsPassed | `gm-balance.js › runWiringAudit1000` (Auditor) |
 | 밸런스(8시즌×3) | err:null | `gm-balance.js › runBalanceCheck` |
-| 검증 스위트 | 평균 **5.6/9**, 실행별 **3~8** | `docs/baseline.json` (Node 5회) |
-| 분리 무결성 | 원본 모놀리스와 **바이트 동일** | `npm run build:check` |
+| 검증 스위트 | 평균 **6/9**, 실행별 **3~8** | `docs/baseline.json` |
+| **FA 원소속 잔류율** | **69.6%** (목표 65~70% · 이적 30.4%) | `npm run verify` 게임플레이 지표 |
+| 분리 무결성 | `dist` 가 `src` 와 동기 | `npm run build:check` |
 
 **검증 스위트가 흔들리는 이유:** 9개 항목의 목표 구간이 전부 경계값이라 각 항목이 사실상 동전던지기입니다.
 단일 실행의 통과 수로 판단하지 말고 분포로 판단하세요.
@@ -65,7 +66,7 @@
 
 | # | 항목 | 심볼 | 상태 |
 |---|---|---|---|
-| R1 | **FA 개장시장 이적 0건** — 기록된 타결이 전부 원소속 잔류. FA·보상선수·CBT 제도가 사실상 죽어 있음 | `gm-offseason.js › runFAMarketSession`, `advanceToOpenFAMarket` | 미해결 (확률 상향은 역효과) |
+| ~~R1~~ | ~~FA 개장시장 이적 0건~~ | `gm-offseason.js › runFAMarketSession` | ✅ **해결** — 아래 "R1 해결 기록" 참고 |
 | R2 | **OVR 85+ ↔ OPS 0.900+ 구조적 결합** — 함께 움직여 동시 충족 불가 | `gm-schema.js › GROWTH`, 드래프트 잠재력 밴드 | 미해결 (목표치 재정의 필요) |
 | R3 | **부트스트랩 2개** — 로비 배경은 구버전 경로를 타서 최신 기능(2026 실제 로스터 등)이 빠짐 | `gm-schema.js › initGMGameContext` vs `gm-setup.js › createGameContextSync` | 미해결 (`gm-ui.js` 부팅에서 호출) |
 | R4 | **중복 템플릿** — `ROSTER_1G_TEMPLATE`, `ROSTER_2G_TEMPLATE` 가 schema/setup 양쪽에 존재 | `gm-schema.js`, `gm-setup.js` | 미해결 |
@@ -73,6 +74,26 @@
 | R6 | §3-2 **양도금 최초구단 반환** 미구현 (의무등록 승계만 구현) | `gm-extensions.js › processSecondaryDraftObligations` | 부분 구현 |
 | R7 | **퓨처스→1군 할인 계수**(0.85 / 0.72)는 목표 스탯의 근사값, 별도 튜닝 안 됨 | `gm-match-sim.js › lgAdaptMul` | 근사 |
 | R8 | **CI 없음** — 회귀 게이트가 로컬 수동 실행 | `tools/verify.mjs` | 미착수 |
+
+---
+
+### R1 해결 기록 (2026-10-21)
+
+**증상:** "기록된 FA 타결이 전부 원소속 잔류, 개장시장 이적 0건" → FA·보상선수·CBT 제도가 죽은 것처럼 보였다.
+
+**실제 원인:** 이적이 없던 게 아니라 **기록이 안 됐다.** `runFAMarketSession` 이 타결을 반환값
+`signedContracts` 에만 담고 `context.faSignedHistory` 에 push하지 않아, 이력에는 우선협상 기간
+잔류만 쌓였다(실제로는 매 시즌 11~26명이 개장시장에서 계약).
+
+**수정:**
+1. `runFAMarketSession` 끝에서 `signedContracts` 를 `faSignedHistory` 에 `phase:"OPEN"` 으로 push.
+2. 측정이 정확해진 뒤 목표(잔류 65~70%)에 맞춰 `advanceToOpenFAMarket` 의 `baseRetainProb` 를 조정.
+   실측 유효 잔류율 0.265 → 목표 0.52 가 되도록 약 1.96배(A 0.42→0.82 / B 0.35→0.69 / C 0.25→0.49).
+
+**검증:** 4시즌 2회 실측 **69.1% / 69.8%** (목표 65~70%). `npm run verify` 에 잔류율 게이트를 넣어
+`60~75%` 를 벗어나면 REGRESSION 으로 잡는다.
+
+> 교훈: "제도가 죽었다"는 판단 전에 **측정 경로 자체를 의심**한다. 이번엔 계측 버그가 제품 버그로 보였다.
 
 ---
 
