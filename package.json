@@ -10,9 +10,11 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "build:check": "node tools/build.mjs --check",
+    "codemap": "node tools/code-map.mjs",
     "verify": "node tools/verify.mjs",
     "verify:fast": "node tools/verify.mjs --fast",
     "verify:update": "node tools/verify.mjs --update-baseline",
-    "check": "node tools/build.mjs --check && node tools/verify.mjs"
+    "check": "node tools/build.mjs --check && node tools/verify.mjs",
+    "check:docs": "node tools/code-map.mjs && node tools/build.mjs --check"
   }
 }

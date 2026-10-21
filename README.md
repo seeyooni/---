@@ -50,10 +50,12 @@ KBO 구단 단장(GM)이 되어 **드래프트 · FA · 연봉 재계약 · 트�
 │   └─ verify.html            브라우저에서 4개 검증 스위트를 실행하고 결과를 출력하는 페이지
 ├─ tools/
 │   ├─ build.mjs              src + index.html → dist/kbo-gm.html (Node 내장 모듈만 사용)
-│   └─ verify.mjs             회귀 게이트 — 14개 모듈을 Node에서 실행 + 기준선 대조
-├─ package.json               npm run build / verify / check (의존성 0)
+│   ├─ verify.mjs             회귀 게이트 — 14개 모듈을 Node에서 실행 + 기준선 대조
+│   └─ code-map.mjs           docs/CODE-MAP.md 자동 생성 (모듈 · 줄 수 · 심볼 577개)
+├─ package.json               npm run build / verify / codemap / check (의존성 0)
 ├─ docs/
-│   ├─ STATE.md                         ★ 현재 검증 기준선 · 코드 지도(심볼) · 열린 리스크
+│   ├─ STATE.md                         ★ 현재 검증 기준선 · 열린 리스크 · 세션 절차
+│   ├─ CODE-MAP.md                      ⚙️ 자동 생성 코드 지도 (직접 편집 금지)
 │   ├─ baseline.json                    회귀 판정 기준선 (verify 가 생성/대조)
 │   ├─ 인수인계_다음세션.md / _2.md     작업 인수인계 — 단일 파일 시절 기준(상단에 안내 있음)
 │   ├─ 작업계획_경제스케일업.md          경제 스케일업 트랙별 이력(E-1 ~ E-13)

@@ -34,25 +34,30 @@
 
 ---
 
-## 3. 코드 지도 (심볼 기반)
+## 3. 코드 지도
 
-| 모듈 | 책임 | 주요 심볼 |
-|---|---|---|
-| `gm-schema.js` | 도메인 코어 | `Player`, `Team`, `GMGameContext`, `generatePlayer`, `randomName`, `SALARY_SCALE`, `BUDGET_SCALE` |
-| `gm-match-sim.js` | 1경기 시뮬 | `simulateMatch`, `resolvePlateAppearance`, `buildMatchLineup`, `lgAdaptMul` |
-| `gm-weekly-sim.js` | 주간 진행 | `advanceOneWeek`, `runKBOWeeklySim`, `processWeeklyInjuriesAndFatigue` |
-| `gm-storage.js` | 저장 | `saveGame`, `loadGame`, `hydrateContext`(스케일 마이그레이션 마커) |
-| `gm-draft.js` | 신인 드래프트 | `runDraft`, 지명권 트레이드 반영 |
-| `gm-offseason.js` | FA · 연봉 | `advanceToOpenFAMarket`, `applyVeteranFADemandDecay`, `processForeignPlayerContracts`, `executeFACompensation` |
-| `gm-spring-camp.js` | 스프링캠프 | 캠프 장소/훈련 방향 처리 |
-| `gm-extensions.js` | 제도 | `runPostseasonTournament`, `POSTSEASON_REWARDS`, `runBiennialSecondaryDraft`, `processSecondaryDraftObligations`, `assignInitialMilitaryStatus`, `processDailyMilitaryService`, `fireManagerWithSeverance` |
-| `gm-setup.js` | 초기 생성 | `createGameContextSync`, `apply2026RealRoster`, `KBO_2026_REAL_ROSTER`, `createPlayerWithTier` |
-| `gm-economy.js` | 재정 | 주간 수익/운영비 정산, `closeSeasonBooks` |
-| `gm-nonfa.js` | 비FA 다년 | `capSalaryOf`(옵션 50% 선산입), `signContract`, 프랜차이즈 예외 |
-| `gm-retro.js` | 회고/장부 | `recordTrade`, `canTradeThisSeason`(시즌 12건 상한), 시즌 회고 |
-| `gm-balance.js` | 검증 | `runBalanceCheck`, `runValidationSuite`, `computeLeagueStats` |
-| `gm-frontoffice.js` | 편의 기능 | 오늘의 할 일, 리그 진단 지표 |
-| `gm-ui.js` | 화면 | 렌더링·이벤트 배선 (Node 검증에서 제외되는 유일한 모듈) |
+**심볼 목록은 `docs/CODE-MAP.md` 가 자동 생성합니다** — `npm run codemap`.
+손으로 관리하지 않으므로 코드와 어긋나지 않습니다(모듈 수·줄 수·심볼 577개 + KBO_GM 네임스페이스).
+
+아래는 코드에서 유추할 수 없는 **책임 요약**만 남긴다.
+
+| 모듈 | 책임 |
+|---|---|
+| `gm-schema.js` | 도메인 코어(Player·Team·성장/노쇠·이름), `SALARY_SCALE`/`BUDGET_SCALE` 전역 |
+| `gm-match-sim.js` | 1경기 시뮬레이터(타석 결과·라인업), 퓨처스→1군 적응 페널티 |
+| `gm-weekly-sim.js` | 주간 진행(일정·팬심·부상·군 복무·6주 대체 외인·각종 트리거) |
+| `gm-storage.js` | IndexedDB 저장/복원 + 구세이브 스케일 마이그레이션 |
+| `gm-draft.js` | 신인 드래프트(11R)·순위 역순 지명·계약금표 |
+| `gm-offseason.js` | FA 시장(등급·보상·잔류)·연봉 재계약·외국인 계약 |
+| `gm-spring-camp.js` | 스프링캠프 장소/훈련 방향 |
+| `gm-extensions.js` | 포스트시즌·CBT·상무·2차 드래프트·시설·보호명단 |
+| `gm-setup.js` | 게임 초기 생성 + **2026 실제 초기 로스터**(유일한 부트스트랩) |
+| `gm-economy.js` | 구단 재정(수익·운영비·주간 정산·장부 마감) |
+| `gm-nonfa.js` | 비FA 다년계약·프랜차이즈 예외·CBT 산정액 |
+| `gm-retro.js` | 트레이드 장부·시즌 회고·트레이드 시즌 상한 |
+| `gm-balance.js` | 밸런스/검증 스위트(**Node 검증 러너의 데이터 원천**) |
+| `gm-frontoffice.js` | 오늘의 할 일·리그 진단 지표 |
+| `gm-ui.js` | 화면 렌더링·이벤트 배선 (**Node 검증에서 제외되는 유일한 모듈**) |
 
 ---
 
