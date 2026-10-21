@@ -1407,6 +1407,7 @@
             totalAmount,
             phase: "PRIORITY",
             compensation: null,
+            date: context.currentDate || null, // [리그 뉴스] 정렬용
             note: "원소속구단 우선협상 기간 잔류 타결"
           };
           aiPrioritySignings.push(rec);
@@ -1775,7 +1776,8 @@
         baseSalaryTotal: offerBS,
         incentives: offerOpt,
         totalAmount: totalOfferManwon,
-        compensation: compResult
+        compensation: compResult,
+        date: context.currentDate || null // [리그 뉴스] 정렬용
       };
 
       if (!Array.isArray(context.faSignedHistory)) {
@@ -2372,7 +2374,7 @@
     // "FA 이적 0건 / 잔류율 100%"라는 잘못된 측정이 나왔다(실제로는 매 시즌 수십 명이 계약한다).
     if (!Array.isArray(context.faSignedHistory)) context.faSignedHistory = [];
     signedContracts.forEach((c) => {
-      context.faSignedHistory.push({ ...c, phase: "OPEN" });
+      context.faSignedHistory.push({ ...c, phase: "OPEN", date: context.currentDate || null }); // [리그 뉴스] 정렬용
     });
 
     return {

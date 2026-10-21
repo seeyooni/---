@@ -2357,6 +2357,37 @@
     .grid-3col > * {
       min-width: 0;
     }
+    /* ═══ [리그 뉴스] 소식 피드 ═══ */
+    .news-feed { display: flex; flex-direction: column; }
+    .news-row {
+      display: grid;
+      grid-template-columns: 96px 64px 1fr;
+      gap: 10px;
+      align-items: baseline;
+      padding: 8px 2px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .news-row:last-child { border-bottom: 0; }
+    .news-when {
+      color: var(--text-faint);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .news-badge {
+      justify-self: start;
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      color: var(--text-muted);
+      background: var(--surface-subtle);
+      white-space: nowrap;
+    }
+    .news-text { line-height: 1.5; color: var(--text-main); }
+    .news-text.text-good { color: var(--good); }
+    .news-text.text-bad { color: var(--bad); }
   </style>
 </head>
 <body>
@@ -2575,6 +2606,7 @@
       <button type="button" class="area-link" data-area="contracts">계약·이적</button>
       <button type="button" class="area-link" data-area="ops">구단 운영</button>
       <button type="button" class="area-link" data-area="records">기록실</button>
+      <button type="button" class="area-link" data-area="news">리그 뉴스</button>
     </nav>
 
     <div class="top-actions">
@@ -3100,6 +3132,28 @@
         </div>
 
         <div id="recordsContentBox"></div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         [탭 4-B] 리그 뉴스 — FA 이적·트레이드·드래프트·포스트시즌 등 리그 소식 피드
+         출처는 세이브에 남는 이력 배열(faSignedHistory·tradeLedger·biennialDraftHistory 등)이다.
+         ═══════════════════════════════════════════════════════════════════════ -->
+    <section id="tab_news" hidden="">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">리그 뉴스</h2>
+          <div class="subtab-bar" id="newsFilterBar">
+            <button type="button" class="subtab-btn active" data-news-filter="all">전체</button>
+            <button type="button" class="subtab-btn" data-news-filter="fa">FA · 이적</button>
+            <button type="button" class="subtab-btn" data-news-filter="trade">트레이드</button>
+            <button type="button" class="subtab-btn" data-news-filter="draft">드래프트</button>
+            <button type="button" class="subtab-btn" data-news-filter="postseason">포스트시즌</button>
+            <button type="button" class="subtab-btn" data-news-filter="etc">기타</button>
+          </div>
+        </div>
+
+        <div id="newsFeedBox"></div>
       </div>
     </section>
 

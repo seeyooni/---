@@ -136,7 +136,8 @@
     front5Focus: null,
     inboxFilter: "ALL",         // 받은 보고 출처 필터: 'ALL' | 'MINE' | 'SCOUT' | 'LEAGUE'
     notifLog: [],               // 알림함 (최근 알림 40건)
-    notifUnread: 0
+    notifUnread: 0,
+    newsFilter: "all"           // 리그 뉴스 필터: 'all' | 'fa' | 'trade' | 'draft' | 'postseason' | 'etc'
   };
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -198,6 +199,12 @@
       label: "기록실",
       desc: "리그 기록과 시즌 회고 리포트",
       subs: [{ key: "records", label: "기록", tab: "records" }]
+    },
+    {
+      key: "news",
+      label: "리그 뉴스",
+      desc: "FA 이적·트레이드·드래프트·포스트시즌 소식",
+      subs: [{ key: "news", label: "리그 뉴스", tab: "news" }]
     },
     {
       key: "system",
@@ -4089,6 +4096,149 @@
     return intro + reports.map((r, i) => card(r, i === 0)).join("");
   }
 
+  /**
+   * [리그 뉴스] 세이브에 남는 이력 배열을 하나의 시간순 피드로 합친다.
+   *  - FA 이적/잔류: context.faSignedHistory (R1 수정으로 개장시장 타결까지 기록된다)
+   *  - 트레이드: context.tradeLedger(Retro 장부) + context.tradeHistory(체결 이력)
+   *  - 2차 드래프트: context.biennialDraftHistory
+   *  - 포스트시즌: context.postseasonHistory
+   *  - 외국인 방출: context.releasedForeignArchives
+   * 날짜가 없는 항목(드래프트·PS)은 연도만으로 정렬한다.
+   */
+  function collectLeagueNews(ctx) {
+    const items = [];
+    const eok = (m) => (m == null ? "-" : (m / 10000).toFixed(1) + "억");
+    const teamNameOf = (id) => {
+      const t = id && typeof ctx.getTeam === "function" ? ctx.getTeam(id) : null;
+      return t ? t.name : id || "?";
+    };
+    const yearOf = (d) => Number(String(d || "").slice(0, 4)) || null;
+
+    (ctx.faSignedHistory || []).forEach((r) => {
+      if (!r || !r.playerName) return;
+      const retained = r.isRetention || r.formerTeamId === r.newTeamId;
+      items.push({
+        kind: "fa",
+        date: r.date || null,
+        year: yearOf(r.date),
+        badge: r.faGrade ? r.faGrade + "급" : "FA",
+        text: retained
+          ? `${r.playerName}(${r.pos}) 원소속 잔류 — ${teamNameOf(r.newTeamId)} ${r.years}년 ${eok(r.totalAmount)}`
+          : `${r.playerName}(${r.pos}) 이적 — ${teamNameOf(r.formerTeamId)} → ${teamNameOf(r.newTeamId)} ${r.years}년 ${eok(r.totalAmount)}`,
+        tone: retained ? "good" : "move"
+      });
+    });
+
+    (ctx.tradeLedger || []).forEach((t) => {
+      if (!t) return;
+      const sent = (t.sentNames || []).join(", ") || "-";
+      const got = (t.receivedNames || []).join(", ") || "-";
+      items.push({
+        kind: "trade",
+        date: t.date || null,
+        year: t.year || yearOf(t.date),
+        badge: "트레이드",
+        text: `${t.partnerTeamName || "?"}와 트레이드 — 보냄 [${sent}] / 받음 [${got}]`,
+        tone: "move"
+      });
+    });
+
+    (ctx.tradeHistory || []).forEach((t) => {
+      if (!t || !t.sentPlayer) return;
+      items.push({
+        kind: "trade",
+        date: t.date || null,
+        year: yearOf(t.date),
+        badge: "트레이드",
+        text: `${t.fromTeamName || "?"} ${t.sentPlayer.name} ↔ ${t.toTeamName || "?"} ${t.receivedPlayer ? t.receivedPlayer.name : "-"}`,
+        tone: "move"
+      });
+    });
+
+    (ctx.biennialDraftHistory || []).forEach((h) => {
+      (h.picks || []).forEach((p) => {
+        items.push({
+          kind: "draft",
+          date: null,
+          year: h.year || null,
+          badge: `${p.round || "?"}R`,
+          text: `${p.playerName}(${p.pos}) 2차 드래프트 — ${p.fromTeamName} → ${p.toTeamName}`,
+          tone: "move"
+        });
+      });
+    });
+
+    (ctx.postseasonHistory || []).forEach((h) => {
+      if (!h) return;
+      items.push({
+        kind: "postseason",
+        date: null,
+        year: h.year || null,
+        badge: "PS",
+        text: h.headline || `${h.year} 포스트시즌 종료 (우승 ${h.championTeamName || "?"})`,
+        tone: "good"
+      });
+    });
+
+    (ctx.releasedForeignArchives || []).forEach((r) => {
+      if (!r || !r.name) return;
+      items.push({
+        kind: "etc",
+        date: r.releasedDate || null,
+        year: yearOf(r.releasedDate),
+        badge: "외국인",
+        text: `${r.name}(${r.pos || "-"}) 방출 — 재계약 포기`,
+        tone: "bad"
+      });
+    });
+
+    items.sort((a, b) => {
+      if (a.date && b.date) return String(b.date).localeCompare(String(a.date));
+      if (a.date) return -1;
+      if (b.date) return 1;
+      return (b.year || 0) - (a.year || 0);
+    });
+    return items;
+  }
+
+  function renderLeagueNews() {
+    const ctx = STATE.ctx;
+    const box = $("newsFeedBox");
+    if (!ctx || !box) return;
+
+    const filter = STATE.newsFilter || "all";
+    document.querySelectorAll("[data-news-filter]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.newsFilter === filter);
+    });
+
+    const all = collectLeagueNews(ctx);
+    const items = filter === "all" ? all : all.filter((x) => x.kind === filter);
+    if (!items.length) {
+      box.innerHTML = `<div class="tiny muted" style="padding:10px 2px">아직 쌓인 소식이 없습니다. 스토브리그·2차 드래프트·포스트시즌이 진행되면 이적·트레이드 소식이 여기에 쌓입니다.</div>`;
+      return;
+    }
+
+    const toneClass = (t) => (t === "good" ? "text-good" : t === "bad" ? "text-bad" : "");
+    box.innerHTML = `
+      <div class="tiny muted" style="margin-bottom:8px">
+        총 <strong>${all.length}</strong>건${filter === "all" ? "" : ` 중 <strong>${items.length}</strong>건`} · 최근 소식부터
+      </div>
+      <div class="news-feed">
+        ${items
+          .slice(0, 300)
+          .map(
+            (x) => `
+          <div class="news-row">
+            <div class="news-when">${esc(x.date || (x.year ? x.year + "년" : "-"))}</div>
+            <div class="news-badge">${esc(x.badge || "")}</div>
+            <div class="news-text ${toneClass(x.tone)}">${esc(x.text)}</div>
+          </div>`
+          )
+          .join("")}
+      </div>
+    `;
+  }
+
   function renderRecordsTab() {
     const ctx = STATE.ctx;
     if (!ctx) return;
@@ -5285,7 +5435,8 @@
     }
     renderHeader();
 
-    const tabs = ["pennant", "roster", "offseason", "facilities", "manager", "records", "storage"];
+    // 탭 표시/숨김은 이 목록으로만 제어된다 — 새 탭을 추가하면 반드시 여기에도 넣어야 한다.
+    const tabs = ["pennant", "roster", "offseason", "facilities", "manager", "records", "news", "storage"];
     tabs.forEach((t) => {
       const sec = $(`tab_${t}`);
       const btn = document.querySelector(`[data-main-tab="${t}"]`);
@@ -5301,6 +5452,7 @@
     else if (STATE.activeTab === "facilities") renderFacilitiesTab();
     else if (STATE.activeTab === "manager") renderManagerTab();
     else if (STATE.activeTab === "records") renderRecordsTab();
+    else if (STATE.activeTab === "news") renderLeagueNews();
     else if (STATE.activeTab === "storage") renderStorageTab();
 
     if (STATE.activeTab === "offseason" && STATE.offseasonSubTab === "front5") applyFront5Focus();
@@ -6328,6 +6480,14 @@
       btn.addEventListener("click", () => {
         STATE.recordsSubTab = btn.dataset.recSub;
         renderRecordsTab();
+      });
+    });
+
+    // 리그 뉴스 필터
+    document.querySelectorAll("[data-news-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        STATE.newsFilter = btn.dataset.newsFilter;
+        renderLeagueNews();
       });
     });
 
