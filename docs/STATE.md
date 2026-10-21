@@ -70,7 +70,7 @@
 | R2 | **OVR 85+ ↔ OPS 0.900+ 구조적 결합** — 함께 움직여 동시 충족 불가 | `gm-schema.js › GROWTH`, 드래프트 잠재력 밴드 | 미해결 (목표치 재정의 필요) |
 | R3 | **부트스트랩 2개** — 로비 배경은 구버전 경로를 타서 최신 기능(2026 실제 로스터 등)이 빠짐 | `gm-schema.js › initGMGameContext` vs `gm-setup.js › createGameContextSync` | 미해결 (`gm-ui.js` 부팅에서 호출) |
 | R4 | **중복 템플릿** — `ROSTER_1G_TEMPLATE`, `ROSTER_2G_TEMPLATE` 가 schema/setup 양쪽에 존재 | `gm-schema.js`, `gm-setup.js` | 미해결 |
-| R5 | §3-4 **FA 계약금 균등 안분** 미구현 (계약금 저장 필드 없음) | `gm-nonfa.js › capSalaryOf` | 코드에 `ponytail:` 주석으로 표기 |
+| R5 | §3-4 **FA 계약금 균등 안분** 미구현 (계약금 저장 필드 없음) | `gm-nonfa.js › capSalaryOf` | ✅ **해결(2026-10-21)** — FA 타결 3경로가 `faContract = { years, signingBonus }` 기록, 산정액에 계약금/연수 산입, 만료 겨울 재계약에서 해제 |
 | R6 | §3-2 **양도금 최초구단 반환** 미구현 (의무등록 승계만 구현) | `gm-extensions.js › processSecondaryDraftObligations` | 부분 구현 |
 | R7 | **퓨처스→1군 할인 계수**(0.85 / 0.72)는 목표 스탯의 근사값, 별도 튜닝 안 됨 | `gm-match-sim.js › lgAdaptMul` | 근사 · **타자 쪽은 죽은 코드** — `resolvePlateAppearance` 가 `batter.adaptMul` 을 박스가 아닌 선수 객체에서 읽어 항상 1. 활성화하면 신인 타자 ×0.85 가 처음 적용되므로 밸런스 이동 동반 |
 | R8 | **CI 없음** — 회귀 게이트가 로컬 수동 실행 | `tools/verify.mjs` | 미착수 |
@@ -95,6 +95,24 @@
 `60~75%` 를 벗어나면 REGRESSION 으로 잡는다.
 
 > 교훈: "제도가 죽었다"는 판단 전에 **측정 경로 자체를 의심**한다. 이번엔 계측 버그가 제품 버그로 보였다.
+
+---
+
+### R5 해결 기록 (2026-10-21)
+
+**내용:** [요청 12] CBT 산정액 = 연봉 + 다년계약 **연평균 계약금 안분액**. 비FA 다년계약만 AAV 반영되고
+FA 다년계약은 계약금을 저장하지 않아 안분이 불가했다.
+
+**수정:**
+1. FA 타결 3경로(`gm-offseason.js` — AI 원소속 잔류 · 유저 협상 타결 · 경쟁입찰 타결)가
+   `faPlayer.faContract = { years, signingBonus }` 를 기록.
+2. `gm-nonfa.js › capSalaryOf` 가 `계약금/연수` 를 산정액에 더한다(연평균 연봉은 계약 기간 연봉 동결이므로 `player.salary` 그대로).
+3. 계약 만료 겨울 `processSalaryRenewals` 의 다년계약 잠금 해제 지점에서 `faContract` 해제 → 안분 종료.
+   (`contractYearsFor` 가 스토브 순서와 무관하게 잔여 시즌을 추적하므로 만료 판정은 contractYears 잠금 해제와 정확히 일치)
+
+**검증:** 임시 셀프체크(고정 시드) — 첫 스토브 FA 9건 전부 기록, `capSalaryOf` 산술 9/9 일치,
+1년 후 계약 감소(4→3 · 2→1)와 안분 유지 확인. `npm run verify` 3회: 필수 3스위트 PASS ·
+검증 스위트 7/8/7 · 기준선 전 항목 OK · FA 잔류율 69.0%.
 
 ---
 

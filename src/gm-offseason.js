@@ -245,6 +245,9 @@
           return;
         }
 
+        // FA 다년계약 만료 → 계약금 안분(gm-nonfa.js › capSalaryOf)도 이번 겨울부터 종료
+        p.faContract = null;
+
         // 3) FA 자격 취득 대상자는 연봉 재계약 대신 FA 시장 단계에서 처리
         const reqFaYears = p.origin === "UNIV" ? 7 : 8;
         if ((p.faYears || 0) >= reqFaYears) {
@@ -1383,6 +1386,7 @@
           faPlayer.salary = split.annualBaseSalaryManwon;
           faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), years);
           faPlayer.faYears = 0;
+          faPlayer.faContract = { years, signingBonus: split.DP }; // [요청 12] 계약금 안분용
           if (formerTeam.roster1G.length < 29) {
             faPlayer.status = "1GUN";
             formerTeam.roster1G.push(faPlayer);
@@ -1723,6 +1727,7 @@
       faPlayer.salary = annualSalary;
       faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), offerY);
       faPlayer.faYears = 0;
+      faPlayer.faContract = { years: offerY, signingBonus: offerDP }; // [요청 12] 계약금 안분용
 
       // FA 풀에서 제거하고 유저 구단 1군(정원 초과 시 백업 2군 강등)에 등록
       context.faPool = context.faPool.filter((p) => p.id !== faPlayer.id);
@@ -2244,6 +2249,7 @@
         faPlayer.salary = winningBid.annualSalary;
         faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), winningBid.years);
         faPlayer.faYears = 0; // FA 계약 체결 시 FA 연차 리셋(4년 뒤 재취득 자격)
+        faPlayer.faContract = { years: winningBid.years, signingBonus: winningBid.signingBonus }; // [요청 12] 계약금 안분용
 
         if (winTeam.roster1G.length < 29) {
           faPlayer.status = "1GUN";

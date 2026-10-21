@@ -8443,6 +8443,9 @@
           return;
         }
 
+        // FA 다년계약 만료 → 계약금 안분(gm-nonfa.js › capSalaryOf)도 이번 겨울부터 종료
+        p.faContract = null;
+
         // 3) FA 자격 취득 대상자는 연봉 재계약 대신 FA 시장 단계에서 처리
         const reqFaYears = p.origin === "UNIV" ? 7 : 8;
         if ((p.faYears || 0) >= reqFaYears) {
@@ -9581,6 +9584,7 @@
           faPlayer.salary = split.annualBaseSalaryManwon;
           faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), years);
           faPlayer.faYears = 0;
+          faPlayer.faContract = { years, signingBonus: split.DP }; // [요청 12] 계약금 안분용
           if (formerTeam.roster1G.length < 29) {
             faPlayer.status = "1GUN";
             formerTeam.roster1G.push(faPlayer);
@@ -9921,6 +9925,7 @@
       faPlayer.salary = annualSalary;
       faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), offerY);
       faPlayer.faYears = 0;
+      faPlayer.faContract = { years: offerY, signingBonus: offerDP }; // [요청 12] 계약금 안분용
 
       // FA 풀에서 제거하고 유저 구단 1군(정원 초과 시 백업 2군 강등)에 등록
       context.faPool = context.faPool.filter((p) => p.id !== faPlayer.id);
@@ -10442,6 +10447,7 @@
         faPlayer.salary = winningBid.annualSalary;
         faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), winningBid.years);
         faPlayer.faYears = 0; // FA 계약 체결 시 FA 연차 리셋(4년 뒤 재취득 자격)
+        faPlayer.faContract = { years: winningBid.years, signingBonus: winningBid.signingBonus }; // [요청 12] 계약금 안분용
 
         if (winTeam.roster1G.length < 29) {
           faPlayer.status = "1GUN";
@@ -22740,7 +22746,11 @@
       // [규약] 옵션 연평균의 50%를 선산입 (실지급 여부와 무관하게 산정액에 반영)
       const nfYears = Number(nf.years) || 0;
       if (nfYears > 0) sal += Math.round(((Number(nf.totalOptions) || 0) / nfYears) * 0.5);
-      // ponytail: FA 계약금 균등 안분은 계약금을 별도 필드로 저장하지 않아 미구현 — FA 계약 시 player.faContract 신설 필요
+    }
+    // [요청 12] FA 다년계약 계약금 균등 안분 — faContract 는 스토브 연봉 재계약에서 계약 만료 시 비운다
+    const fc = player.faContract;
+    if (fc && Number(fc.years) > 0 && Number(fc.signingBonus) > 0) {
+      sal += Math.round(Number(fc.signingBonus) / Number(fc.years));
     }
     if (team && team.franchisePlayerId === player.id && teamTenure(context, player) >= FRANCHISE_MIN_SEASONS) return Math.round(sal * 0.5);
     return sal;
