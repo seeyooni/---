@@ -691,6 +691,8 @@
           year,
           round,
           originTeamId: formerTeam.id,
+          pickingTeamId: pickingTeam.id, // [규약 개정 2025.03] 최초 지명 구단 — 최종 미이행 시 양도금 반환 수령 주체
+          transferFee: fee,
           requiredDays: round === 1 ? 50 : round === 2 ? 30 : 20,
           registeredDays: 0,
           ilDays: 0,
@@ -757,6 +759,7 @@
    * [규정] 2차 드래프트 지명 선수의 1군 의무등록일수를 주간 누적하고, 2년 기한 도과 시 미이행을 정산한다.
    * - 1군 엔트리(status 1GUN) 주 7일 누적 · 부상/재활 기간은 최대 30일까지 대체 인정
    * - 미이행 시 원소속구단 복귀(정원 여유 없으면 FA 공시) · 다른 구단으로 이적했다면 현재 소속 구단이 의무를 승계한다
+   * - [규약 개정 2025.03] 최종 미이행 시 양도금 반환: 원소속 구단 → 최초 지명 구단 (지명 당시 이체의 역방향)
    */
   function processSecondaryDraftObligations(context) {
     if (!context || !Array.isArray(context.kboTeams)) return { accrued: 0, returned: 0 };
@@ -785,6 +788,14 @@
         if (Array.isArray(fromTeam[rk])) fromTeam[rk] = fromTeam[rk].filter((x) => x.id !== player.id);
       });
       obligation.fulfilled = true;
+      // [규약 개정 2025.03] 최종 이행 실패 → 양도금 반환 절차는 '최초 지명 구단'과 '원소속 구단' 간 이행:
+      // 원소속 구단이 드래프트 당시 받은 양도금을 최초 지명 구단에 되돌린다 (복귀·FA 전환 모두).
+      const firstPicker = context.getTeam(obligation.pickingTeamId);
+      const refund = Number(obligation.transferFee) || 0;
+      if (origin && firstPicker && refund > 0) {
+        origin.budget = clamp((origin.budget || 3000000) - refund, -7500000, 10000000);
+        firstPicker.budget = clamp((firstPicker.budget || 3000000) + refund, -7500000, 10000000);
+      }
       const credit = obligation.registeredDays + Math.min(30, obligation.ilDays);
       if (origin && origin.roster2G.length < 30) {
         player.teamId = origin.id;

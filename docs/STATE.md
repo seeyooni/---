@@ -71,7 +71,7 @@
 | R3 | **부트스트랩 2개** — 로비 배경은 구버전 경로를 타서 최신 기능(2026 실제 로스터 등)이 빠짐 | `gm-schema.js › initGMGameContext` vs `gm-setup.js › createGameContextSync` | 미해결 (`gm-ui.js` 부팅에서 호출) |
 | R4 | **중복 템플릿** — `ROSTER_1G_TEMPLATE`, `ROSTER_2G_TEMPLATE` 가 schema/setup 양쪽에 존재 | `gm-schema.js`, `gm-setup.js` | 미해결 |
 | R5 | §3-4 **FA 계약금 균등 안분** 미구현 (계약금 저장 필드 없음) | `gm-nonfa.js › capSalaryOf` | ✅ **해결(2026-10-21)** — FA 타결 3경로가 `faContract = { years, signingBonus }` 기록, 산정액에 계약금/연수 산입, 만료 겨울 재계약에서 해제 |
-| R6 | §3-2 **양도금 최초구단 반환** 미구현 (의무등록 승계만 구현) | `gm-extensions.js › processSecondaryDraftObligations` | 부분 구현 |
+| R6 | §3-2 **양도금 최초구단 반환** 미구현 (의무등록 승계만 구현) | `gm-extensions.js › processSecondaryDraftObligations` | ✅ **해결(2026-10-22)** — 의무 객체에 최초 지명 구단·양도금 기록, 최종 미이행 시 원소속→최초 지명 구단 반환 |
 | R7 | **퓨처스→1군 할인 계수**(0.85 / 0.72)는 목표 스탯의 근사값, 별도 튜닝 안 됨 | `gm-match-sim.js › lgAdaptMul` | 근사 · **타자 쪽은 죽은 코드** — `resolvePlateAppearance` 가 `batter.adaptMul` 을 박스가 아닌 선수 객체에서 읽어 항상 1. 활성화하면 신인 타자 ×0.85 가 처음 적용되므로 밸런스 이동 동반 |
 | R8 | **CI 없음** — 회귀 게이트가 로컬 수동 실행 | `tools/verify.mjs` | 미착수 |
 | R9 | **시즌 내 지표 드리프트** — 같은 시즌 안에서 마진 OPS 가 0.915 → 0.699, 누적 ERA 7.10 → 5.02 로 연속 하락. 8시즌 평균 검증이 이 현상을 가린다 | `gm-match-sim.js › lgAdaptMul` | ✅ **해결(2026-10-21)** — 아래 "R9 해결 기록" 참고 |
@@ -113,6 +113,26 @@ FA 다년계약은 계약금을 저장하지 않아 안분이 불가했다.
 **검증:** 임시 셀프체크(고정 시드) — 첫 스토브 FA 9건 전부 기록, `capSalaryOf` 산술 9/9 일치,
 1년 후 계약 감소(4→3 · 2→1)와 안분 유지 확인. `npm run verify` 3회: 필수 3스위트 PASS ·
 검증 스위트 7/8/7 · 기준선 전 항목 OK · FA 잔류율 69.0%.
+
+---
+
+### R6 해결 기록 (2026-10-22)
+
+**내용:** [규약 개정 2025.03] 2차 드래프트 지명 선수의 의무등록이 최종 미이행되면
+**양도금 반환 절차는 '최초 지명 구단'과 '원소속 구단' 간**에 이루어진다(원소속이 받은 양도금을
+최초 지명 구단에 되돌림). 승계(이적 시 의무 추적)는 선수 필드라 구현돼 있었지만 반환 데이터
+(최초 지명 구단 ID · 양도금 액수)가 없어 불가했다. 근거: `docs/research/extracted/kbo_regfinance.txt`
+"의무 미충족 시 책임 승계 및 양도금 반환 트리거" · `kbo_rules.txt` "양도금 반환 청구권은 최초 양수 구단이 보유".
+
+**수정:**
+1. 드래프트 지명 시 `secondaryDraftObligation` 에 `pickingTeamId`(최초 지명 구단)·`transferFee` 기록 —
+   이적 시에도 선수 필드라 승계 규정("추적 데이터 유지")과 자동으로 일치.
+2. `processSecondaryDraftObligations` 의 미이행 정산에서 원소속→최초 지명 구단으로 양도금 이체
+   (원소속 복귀·FA 전환 양쪽 모두 — 규칙의 "최종 이행 실패" 트리거).
+
+**검증:** 임시 셀프체크(의무 주입) — [A] 원소속 복귀 시 반환 +4억/−4억·선수 복귀,
+[B] 원소속 정원 포화(FA 전환) 시에도 반환 동일, [C] 이행 완료 시 예산 미변동.
+`npm run verify` 3회: 필수 3스위트 PASS · 기준선 전 항목 OK · FA 잔류율 58.3%(게이트 내).
 
 ---
 
