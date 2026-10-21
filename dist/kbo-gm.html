@@ -2704,6 +2704,14 @@
             </div>
             <dl id="pennantTeamStatSummary" class="kpi-grid"></dl>
           </section>
+          <!-- [§3-13] 리그 건강도: 10개 구단 전체 상태 + 검증 스위트와 같은 목표 구간 대비 -->
+          <section class="fo-card" aria-labelledby="foLeagueHealthTitle">
+            <div class="fo-card-head">
+              <h2 class="fo-card-title" id="foLeagueHealthTitle">리그 건강도</h2>
+              <span class="fo-card-note">10개 구단 전체 · 괄호는 목표</span>
+            </div>
+            <dl id="leagueHealthBox" class="kpi-grid"></dl>
+          </section>
         </div>
       </div>
 
@@ -24568,10 +24576,59 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 3. 탭 [1] 주간 페넌트레이스 렌더링
    * ═══════════════════════════════════════════════════════════════════════ */
+  /**
+   * [§3-13] 리그 건강도 — 플레이어가 리그 전체 상태를 읽게 한다.
+   * 수치는 검증 스위트와 같은 단일 원천(GM.Balance.computeLeagueStats)을 쓰고, 목표 구간을 함께 보여준다.
+   * 밸런스 조정의 결과가 게임 안에서 바로 보이므로, 이후 밸런스 작업의 검증 비용도 함께 낮아진다.
+   */
+  function renderLeagueHealth() {
+    const ctx = STATE.ctx;
+    const box = $("leagueHealthBox");
+    if (!ctx || !box) return;
+    const B = GM.Balance;
+    if (!B || typeof B.computeLeagueStats !== "function" || !ctx.kboTeams) {
+      box.innerHTML = "";
+      return;
+    }
+    const s = B.computeLeagueStats(ctx);
+    const L = s.league;
+    const hasGames = L.avg > 0 || L.era > 0; // 시즌 시작 전에는 비율 지표가 0으로 나온다
+    // 리그 최다 진행 경기 수. 표본이 작으면 목표 비교가 의미 없으므로 색을 칠하지 않는다.
+    const maxGames = ctx.kboTeams.reduce((m, t) => Math.max(m, (t.record && t.record.w + t.record.l + (t.record.d || 0)) || 0), 0);
+    // 실측: 같은 시즌 안에서도 ERA 가 48경기 7.38 -> 114경기 5.64 -> 144경기 5.11 로 흐른다(초반 과열).
+    // 시즌 후반 표본에서만 목표와 비교한다(임계 100경기 ≈ 정규시즌 70%).
+    const steady = maxGames >= 100;
+    const num = (v, d) => (hasGames ? Number(v).toFixed(d) : "—");
+    const band = (v, lo, hi) => (!steady ? "" : v >= lo && v <= hi ? "text-good" : "text-bad");
+
+    const deficitTeams = ctx.kboTeams.filter((t) => (t.budget || 0) - t.getTotalPayroll() < 0).length;
+    const cbtOver = ctx.kboTeams.filter((t) => {
+      const last = (t.luxuryTaxHistory || []).slice(-1)[0];
+      return last && last.isOverCap;
+    }).length;
+    const stars = ctx.kboTeams.reduce(
+      (n, t) => n + t.getAllPlayers().filter((p) => p.getTrueOvr() >= 85).length,
+      0
+    );
+
+    box.innerHTML = `
+      <div class="kpi"><dt>리그 타율</dt><dd class="tnum">${num(L.avg, 3)}</dd></div>
+      <div class="kpi"><dt>리그 OPS <small>목표 .710~.775</small></dt><dd class="tnum ${band(L.ops, 0.71, 0.775)}">${num(L.ops, 3)}</dd></div>
+      <div class="kpi"><dt>리그 ERA <small>목표 4.00~5.00</small></dt><dd class="tnum ${band(L.era, 4.0, 5.0)}">${num(L.era, 2)}</dd></div>
+      <div class="kpi"><dt>K/9 <small>목표 ≥7.0</small></dt><dd class="tnum ${!steady ? "" : L.k9 >= 7 ? "text-good" : "text-bad"}">${num(L.k9, 2)}</dd></div>
+      <div class="kpi"><dt>팀 OPS 격차 <small>목표 .100~.150</small></dt><dd class="tnum ${band(s.teamOps.gap, 0.1, 0.15)}">${num(s.teamOps.gap, 3)}</dd></div>
+      <div class="kpi"><dt>스타 선수 <small>OVR 85+</small></dt><dd class="tnum">${stars}명</dd></div>
+      <div class="kpi"><dt>적자 구단</dt><dd class="tnum ${deficitTeams ? "text-bad" : "text-good"}">${deficitTeams}개</dd></div>
+      <div class="kpi"><dt>CBT 초과 구단 <small>직전 심사</small></dt><dd class="tnum">${cbtOver}개</dd></div>
+      <div class="kpi"><dt>표본 <small>최다 진행 경기</small></dt><dd class="tnum">${maxGames}경기${steady ? "" : " <small>(표본 부족·목표 비교 보류)</small>"}</dd></div>
+    `;
+  }
+
   function renderPennantTab() {
     const ctx = STATE.ctx;
     if (!ctx) return;
     renderOfficeTimeline();
+    renderLeagueHealth();
     const userTeam = ctx.getUserTeam();
     const standings = ctx.standings && ctx.standings.length ? ctx.standings : GM.calculateKBOStandings(ctx);
 

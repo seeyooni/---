@@ -74,6 +74,7 @@
 | R6 | §3-2 **양도금 최초구단 반환** 미구현 (의무등록 승계만 구현) | `gm-extensions.js › processSecondaryDraftObligations` | 부분 구현 |
 | R7 | **퓨처스→1군 할인 계수**(0.85 / 0.72)는 목표 스탯의 근사값, 별도 튜닝 안 됨 | `gm-match-sim.js › lgAdaptMul` | 근사 |
 | R8 | **CI 없음** — 회귀 게이트가 로컬 수동 실행 | `tools/verify.mjs` | 미착수 |
+| R9 | **시즌 내 지표 드리프트** — 같은 시즌 안에서 ERA 가 초반 과열 후 하락한다(48G 7.38 → 114G 5.64 → 144G 5.11, OPS 0.919 → 0.811 → 0.781). 8시즌 평균 검증은 이 현상을 가린다 | `gm-balance.js › computeLeagueStats`, `gm-weekly-sim.js` | 신규 발견 (리그 건강도 패널 작업 중 실측) |
 
 ---
 
