@@ -3,7 +3,7 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **15개 모듈 / 28,579줄 / 596개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **15개 모듈 / 28,638줄 / 597개 최상위 심볼**.
 
 ## 요약
 
@@ -14,7 +14,7 @@
 | 3 | `src/gm-weekly-sim.js` | 1,519 | `KBO_GM.* + KBO_GM.WeeklySim` | 21 |
 | 4 | `src/gm-storage.js` | 622 | `KBO_GM.Storage` | 29 |
 | 5 | `src/gm-draft.js` | 882 | `KBO_GM.Draft` | 34 |
-| 6 | `src/gm-offseason.js` | 3,006 | `KBO_GM.Offseason + KBO_GM.FA` | 42 |
+| 6 | `src/gm-offseason.js` | 3,016 | `KBO_GM.Offseason + KBO_GM.FA` | 42 |
 | 7 | `src/gm-spring-camp.js` | 919 | `KBO_GM.SpringCamp` | 17 |
 | 8 | `src/gm-extensions.js` | 5,315 | `KBO_GM.Extensions` | 111 |
 | 9 | `src/gm-setup.js` | 4,498 | `KBO_GM.Setup + KBO_GM.Rules` | 77 |
@@ -23,7 +23,7 @@
 | 12 | `src/gm-retro.js` | 387 | `KBO_GM.Retro` | 18 |
 | 13 | `src/gm-balance.js` | 316 | `KBO_GM.Balance` | 13 |
 | 14 | `src/gm-frontoffice.js` | 292 | `KBO_GM.FrontOffice` | 15 |
-| 15 | `src/gm-ui.js` | 8,086 | `KBO_GM.UI` | 96 |
+| 15 | `src/gm-ui.js` | 8,135 | `KBO_GM.UI` | 97 |
 
 ## 모듈별 심볼
 
@@ -54,7 +54,7 @@
 - **function**: `getDraftPolicy`, `setDraftPolicy`, `policyBonus`, `getDraftOrder`, `getTeamShortName`, `getPickOwnerTeamId`, `calculateSigningBonus`, `analyzeTeamNeeds`, `evaluateProspectForTeam`, `getRecommendedPicks`, `executeSinglePick`, `initDraftSession`, `runDraftRound`, `signUndraftedProspect`, `buildDraftSummaryReport`, `dayDiff`, `ensureYouthViewingState`, `getYouthViewingEvents`, `attendYouthEvent`, `prepareUserDraftTurn`, `runDelegatedRounds`, `runFullDraft`
 - **const**: `draftModule`, `clamp`, `TOTAL_ROUNDS`, `DELEGATE_FROM_ROUND`, `DRAFT_POLICY_OPTIONS`, `POS_GROUP_OF`, `ROUND_BONUS_TABLE`, `TARGET_POS_DEPTH`, `MASCOT_FALLBACK_MAP`, `YOUTH_VIEWING_LIMIT`, `YOUTH_VIEWING_WINDOW_DAYS`, `YOUTH_EVENTS`
 
-### `src/gm-offseason.js`  (3,006줄 · `KBO_GM.Offseason + KBO_GM.FA`)
+### `src/gm-offseason.js`  (3,016줄 · `KBO_GM.Offseason + KBO_GM.FA`)
 
 - **function**: `calculateFairSalary`, `getStoveSeasonKey`, `nextDecrementingRenewalKey`, `contractYearsFor`, `markStoveStep`, `isStoveStepDone`, `processSalaryRenewals`, `get3YearAverageSalaryManwon`, `convertProspectToManwonValue`, `calculateCompensationPenalty`, `hasActiveNonFA`, `determineGrade`, `calculateTargetValuation`, `breakdownContract`, `evaluateOfferAcceptance`, `evaluateFAPlayerMarketProfile`, `addDaysToDate`, `declareEligibleFAPlayers`, `getFAMarketPhaseStatus`, `autoOpenFAMarketIfDue`, `applyVeteranFADemandDecay`, `advanceToOpenFAMarket`, `filterAndGroupFAPlayers`, `negotiateFAPlayerDirect`, `executeFACompensation`, `runFAMarketSession`, `getRecommendedForeignCandidates`, `evaluateForeignPlayerRenewalMarket`, `negotiateSingleForeignPlayer`, `getNpbCandidateReport`, `signNpbFreeAgent`, `processForeignPlayerContracts`
 - **const**: `offseasonModule`, `clamp`, `round100`, `MIN_SALARY`, `FA_GRADE_RULES`, `WAR_UNIT_VALUE_MANWON`, `GRADE_PREMIUM_FACTORS`, `FA_MODULE`, `FA_PRIORITY_DAYS`, `UPPER_LEAGUE_SUITORS`
@@ -99,8 +99,8 @@
 - **function**: `gm`, `getUpcomingCalendar`, `getStovePhases`, `addDays`, `ensureFOState`, `isSnoozed`, `snooze`, `buildWatchlist`, `seasonalAdvice`, `organizeBriefing`
 - **const**: `foModule`, `INFO_TYPES`, `dayDiff`, `ONE_OFF_TASKS`, `SNOOZE_DAYS`
 
-### `src/gm-ui.js`  (8,086줄 · `KBO_GM.UI`)
+### `src/gm-ui.js`  (8,135줄 · `KBO_GM.UI`)
 
-- **function**: `toEokNum`, `fromEokInput`, `fmtMoney`, `statusLabel`, `fmtHand`, `fmtMascot`, `sameList`, `findAreaSub`, `currentAreaSub`, `resolveTaskTarget`, `navigateTo`, `renderAreaNav`, `renderStovePhaseStrip`, `applyFront5Focus`, `alignNumericColumns`, `stripTitleDecor`, `showToast`, `recordUnexpectedError`, `renderNotifBadge`, `openNotifInbox`, `applyTheme`, `toggleTheme`, `renderLobbySlots`, `renderCreateTeamGrid`, `openCreateGmForm`, `closeCreateGmForm`, `enterDashboardWithContext`, `returnToLobby`, `renderHeader`, `ddayBadge`, `renderTodaysTodoPanel`, `renderOfficeTimeline`, `fmtRange`, `clamp`, `renderPennantTab`, `renderRosterTab`, `renderOffseasonTab`, `renderDraftSubPanel`, `renderSalarySubPanel`, `faWindowOpenNow`, `renderFASubPanel`, `renderForeignSubPanel`, `renderTradeSubPanel`, `openBudgetRequestModal`, `renderCampSubPanel`, `renderFront5SubPanel`, `renderSeasonRetroHtml`, `renderRecordsTab`, `renderStorageTab`, `openPlayerModal`, `openMatchBoxModal`, `openProtectionMandateModal`, `openTradeVetoModal`, `renderFacilitiesTab`, `renderManagerTab`, `openBalanceCheckModal`, `startBalanceCheck`, `renderBalanceResultHtml`, `renderNonFAContractSectionHtml`, `renderReleasedMarketHtml`, `openNonFANegotiationModal`, `runDelegatedDraftIfReady`, `runWiringAuditModal`, `renderAll`, `advanceDaysUI`, `advanceWeeks`, `bindModalA11y`, `tutorialEls`, `showTutorialStep`, `startTutorial`, `endTutorial`, `maybeStartTutorial`, `closeSystemMenu`, `bindFrontOfficeNav`, `bindEvents`, `bootGMDashboard`
+- **function**: `toEokNum`, `fromEokInput`, `fmtMoney`, `statusLabel`, `fmtHand`, `fmtMascot`, `sameList`, `findAreaSub`, `currentAreaSub`, `resolveTaskTarget`, `navigateTo`, `renderAreaNav`, `renderStovePhaseStrip`, `applyFront5Focus`, `alignNumericColumns`, `stripTitleDecor`, `showToast`, `recordUnexpectedError`, `renderNotifBadge`, `openNotifInbox`, `applyTheme`, `toggleTheme`, `renderLobbySlots`, `renderCreateTeamGrid`, `openCreateGmForm`, `closeCreateGmForm`, `enterDashboardWithContext`, `returnToLobby`, `renderHeader`, `ddayBadge`, `renderTodaysTodoPanel`, `renderOfficeTimeline`, `fmtRange`, `clamp`, `renderLeagueHealth`, `renderPennantTab`, `renderRosterTab`, `renderOffseasonTab`, `renderDraftSubPanel`, `renderSalarySubPanel`, `faWindowOpenNow`, `renderFASubPanel`, `renderForeignSubPanel`, `renderTradeSubPanel`, `openBudgetRequestModal`, `renderCampSubPanel`, `renderFront5SubPanel`, `renderSeasonRetroHtml`, `renderRecordsTab`, `renderStorageTab`, `openPlayerModal`, `openMatchBoxModal`, `openProtectionMandateModal`, `openTradeVetoModal`, `renderFacilitiesTab`, `renderManagerTab`, `openBalanceCheckModal`, `startBalanceCheck`, `renderBalanceResultHtml`, `renderNonFAContractSectionHtml`, `renderReleasedMarketHtml`, `openNonFANegotiationModal`, `runDelegatedDraftIfReady`, `runWiringAuditModal`, `renderAll`, `advanceDaysUI`, `advanceWeeks`, `bindModalA11y`, `tutorialEls`, `showTutorialStep`, `startTutorial`, `endTutorial`, `maybeStartTutorial`, `closeSystemMenu`, `bindFrontOfficeNav`, `bindEvents`, `bootGMDashboard`
 - **const**: `GM`, `$`, `esc`, `STATUS_LABEL`, `STATE`, `AREAS`, `FRONT5_KEPT`, `NUMERIC_CELL`, `LEADING_DECOR`, `errorLog`, `TUTORIAL_STEPS`
 - **let**: `toastTimer`, `createTargetSlotId`, `createSelectedTrait`, `createSelectedDifficulty`, `createSelectedTeamId`, `balanceRunToken`, `modalReturnFocus`, `tutorialIdx`, `tutorialReturnFocus`
