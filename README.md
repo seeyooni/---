@@ -73,15 +73,17 @@ KBO 구단 단장(GM)이 되어 **드래프트 · FA · 연봉 재계약 · 트�
 ```bash
 # 1) 소스를 수정한다:  src/*.js
 # 2) 단일 파일 배포판을 다시 만든다
-node tools/build.mjs
+npm run build
 
-# 3) 분리 이전 원본(legacy/kbo-gm.monolith.html)과 바이트 동일성까지 확인
-node tools/build.mjs --check
+# 3) dist 가 src 와 동기인지 확인 (갱신 없이 검사)
+npm run build:check
 ```
 
-`tools/build.mjs --check` 는 `index.html` 의 `<script src="src/...">` 태그를 원래의 인라인 형태로
-되돌려 연결한 뒤, 분리 이전 모놀리스와 **바이트 단위로 동일한지** 검사합니다.
-이 검사가 통과하면 "소스 분리 때문에 게임 동작이 달라지지 않았다"는 것이 증명됩니다.
+- `build.mjs` 는 `index.html` 의 `<script src="src/...">` 태그를 원래의 인라인 형태로 되돌려
+  순서대로 연결합니다. 즉 **빌드는 단순 연결**이라 동작이 바뀔 여지가 없습니다.
+- `--check`: `dist/kbo-gm.html` 이 `src` 와 일치하는지 검사(불일치 시 exit 2).
+- `--check-legacy`: 분리 이전 모놀리스(`legacy/kbo-gm.monolith.html`)와 **바이트 동일성** 검사.
+  소스 분리가 기능을 바꾸지 않았음을 증명하는 1회성 검사이며, 이후 `src` 를 고치면 다르게 나오는 것이 정상입니다.
 
 > `dist/kbo-gm.html` 은 생성물입니다. 반드시 `src/` 를 고치고 빌드하세요.
 > `src/*.js` 는 후행 공백까지 그대로 보존되어야 하므로 `.editorconfig` 의

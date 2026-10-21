@@ -4194,169 +4194,19 @@
     });
   }
 
-  // 1군 28명 표준 포지션 구성 (투수 13명 + 야수 15명)
-  const ROSTER_1G_TEMPLATE = [
-    "SP", "SP", "SP", "SP", "SP",
-    "RP", "RP", "RP", "RP", "RP", "RP", "RP",
-    "CP",
-    "C", "C",
-    "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH",
-    "C", "SS", "2B", "CF", "1B"
-  ];
-
-  // 2군 30명 표준 포지션 구성 (투수 15명 + 야수 15명)
-  const ROSTER_2G_TEMPLATE = [
-    "SP", "SP", "SP", "SP", "SP",
-    "RP", "RP", "RP", "RP", "RP", "RP", "RP", "RP", "RP",
-    "CP",
-    "C", "C", "C",
-    "1B", "1B", "2B", "2B", "3B", "3B", "SS", "SS", "LF", "CF", "RF", "DH"
-  ];
-
-  // 육성선수 8명 구성
-  const ROSTER_DEV_TEMPLATE = ["SP", "RP", "RP", "C", "SS", "2B", "CF", "3B"];
-
-  /**
-   * 전체 단장 모드 컨텍스트 초기화 함수
-   * @param {Object} options
-   * @returns {GMGameContext}
-   */
+  // [R3] 부트스트랩 단일화 — 게임 생성 로직은 gm-setup.js 의 createGameContextSync 한 곳만 남긴다.
+  // 예전에는 이 함수가 독자 로스터(tier 74/67, generatePlayer)를 만들어 실제 게임과 조용히 갈라졌다
+  // (로비 배경 컨텍스트가 2026 실제 로스터·최신 제도를 반영하지 못한 원인).
+  // [R4] ROSTER_1G/2G/DEV_TEMPLATE 사본도 여기서 제거했다(gm-setup.js 에만 존재).
   function initGMGameContext(options = {}) {
-    const userTeamId = normalizeTeamId(options.userTeamId || "KIA");
-    const scoutLevel = clamp(options.scoutLevel ?? 1, 1, 5);
-    const rng = options.rng || Math.random;
-
-    // 1. KBO 10개 구단 생성
-    const kboTeams = KBO_TEAM_META.map((meta) => {
-      const isOwnTeam = meta.id === userTeamId;
-
-      const roster1G = ROSTER_1G_TEMPLATE.map((pos, idx) => {
-        // 구단별 외국인 선수 3명 (선발 2, 야수 1) 배치
-        const isForeign = idx === 0 || idx === 1 || idx === 15;
-        const nat = isForeign ? pick(["USA", "USA", "USA", "USA", "USA", "USA", "DOM", "DOM", "VEN", "CUB"], rng) /* [PDF 반영] USA 60/DOM 20/VEN 10/CUB 10 */ : "KOR";
-        const tierMean = isForeign ? 81 : idx < 23 ? 74 : 67;
-        return generatePlayer({
-          pos,
-          status: "1GUN",
-          teamId: meta.id,
-          tierMean,
-          tierSpread: 7,
-          ageRange: isForeign ? [26, 33] : [21, 37],
-          nationality: nat,
-          origin: isForeign ? "AAA" : "KBO",
-          scoutLevel,
-          isOwnTeam,
-          rng
-        });
-      });
-
-      const roster2G = ROSTER_2G_TEMPLATE.map((pos) =>
-        generatePlayer({
-          pos,
-          status: "2GUN",
-          teamId: meta.id,
-          tierMean: 59,
-          tierSpread: 7,
-          ageRange: [19, 31],
-          nationality: "KOR",
-          origin: "KBO",
-          scoutLevel,
-          isOwnTeam,
-          rng
-        })
-      );
-
-      const rosterDev = ROSTER_DEV_TEMPLATE.map((pos) =>
-        generatePlayer({
-          pos,
-          status: "YUKSEONG",
-          teamId: meta.id,
-          tierMean: 51,
-          tierSpread: 6,
-          ageRange: [19, 24],
-          nationality: "KOR",
-          origin: rng() < 0.65 ? "HS" : "UNIV",
-          scoutLevel,
-          isOwnTeam,
-          rng
-        })
-      );
-
-      return new Team({
-        id: meta.id,
-        name: meta.name,
-        futuresName: meta.futures,
-        city: meta.city,
-        park: meta.park,
-        budget: meta.baseBudget,
-        ownerTrust: 60,
-        fanRatio: 55,
-        roster1G,
-        roster2G,
-        rosterDev
-      });
-    });
-
-    // 2. NPB / 해외 외국인 후보군 300명 생성
-    const foreignPositions = ["SP", "SP", "SP", "RP", "CP", "1B", "3B", "LF", "CF", "RF", "DH"];
-    const npbPool = [];
-    for (let i = 0; i < 300; i++) {
-      const isNpb = i < 150;
-      const nat = isNpb ? (rng() < 0.75 ? "JPN" : pick(["USA", "DOM", "TWN"], rng)) : pick(["USA", "USA", "USA", "USA", "USA", "USA", "DOM", "DOM", "VEN", "CUB"], rng) /* [PDF 반영] USA 60/DOM 20/VEN 10/CUB 10 */;
-      const pos = pick(foreignPositions, rng);
-      npbPool.push(
-        generatePlayer({
-          pos,
-          status: "FOREIGN_POOL",
-          teamId: null,
-          tierMean: isNpb ? 77 : 75,
-          tierSpread: 9,
-          ageRange: [24, 34],
-          nationality: nat,
-          origin: isNpb ? "NPB" : "AAA",
-          scoutLevel,
-          isOwnTeam: false,
-          rng
-        })
-      );
+    const setup = typeof globalThis !== "undefined" && globalThis.KBO_GM ? globalThis.KBO_GM.Setup : null;
+    if (!setup || typeof setup.createGameContextSync !== "function") {
+      throw new Error("initGMGameContext: KBO_GM.Setup.createGameContextSync 가 먼저 로드되어야 합니다.");
     }
-
-    // 3. 고교 / 대학 아마추어 드래프트 풀 200명 생성
-    const draftPositions = ["SP", "SP", "RP", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
-    const draftPool = [];
-    for (let i = 0; i < 200; i++) {
-      const isUniv = rng() < 0.35;
-      const pos = pick(draftPositions, rng);
-      // 상위 유망주(Top 20)는 초기 능력치와 잠재력이 높음
-      const isTopProspect = i < 20;
-      const p = generatePlayer({
-        pos,
-        status: "DRAFT_POOL",
-        teamId: null,
-        tierMean: isTopProspect ? (isUniv ? 61 : 57) : (isUniv ? 53 : 48),
-        tierSpread: 6,
-        ageRange: isUniv ? [22, 22] : [18, 18],
-        nationality: "KOR",
-        origin: isUniv ? "UNIV" : "HS",
-        scoutLevel,
-        isOwnTeam: false,
-        rng
-      });
-      // [조사 반영] 드래프트 라운드별 잠재력 상한: 1R 88~92 / 2~3R 80~84 / 4~6R 76~80 / 7R+ 70~76
-      const potBand = i < 10 ? [88, 92] : i < 30 ? [80, 84] : i < 60 ? [76, 80] : [70, 76];
-      p.potential = clamp(randInt(potBand[0], potBand[1], rng), Math.round(p.getTrueOvr ? p.getTrueOvr() : 50), 108);
-      draftPool.push(p);
-    }
-
-    return new GMGameContext({
-      userTeamId,
-      currentYear: options.currentYear || 2026,
-      currentWeek: 1,
-      scoutLevel,
-      kboTeams,
-      npbPool,
-      draftPool,
-      faPool: []
+    return setup.createGameContextSync({
+      ...options,
+      baseScoutLevel: options.baseScoutLevel != null ? options.baseScoutLevel : options.scoutLevel,
+      autoSave: false
     });
   }
 
