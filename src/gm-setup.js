@@ -3504,15 +3504,20 @@
       faPool: []
     });
 
-    // KBO 등록 시즌 수 초기 추정 (고졸 19세 · 대졸 23세 입단 기준, 군 복무 18개월 반영 없이 단순 추정)
+    // KBO registered seasons initial estimation (based on high school graduates entering at 19 · college graduates at 23, simple estimation without reflecting 18-month military service)
     kboTeams.forEach((team) => {
       team.getAllPlayers().forEach((p) => {
-        if (p.nationality && p.nationality !== "KOR") return;
-        if (!p.kboSeasons) {
+        const isForeign = p.nationality && p.nationality !== "KOR";
+        if (!isForeign && !p.kboSeasons) {
           const entryAge = p.origin === "UNIV" ? 23 : 19;
           p.kboSeasons = Math.max(0, (p.age || 20) - entryAge);
         }
-        // 시작 로스터는 입단 후 줄곧 현 소속 구단에서 뛴 것으로 본다 (프랜차이즈 예외 판정용)
+        // [R9] Initial roster = pre-existing 1군 players. Only true rookies (domestic kboSeasons=0 · foreign 23 and under)
+        //   go through the futures→1군 adaptation penalty. lgAdaptMul is record-based, but the initial roster has no career,
+        //   so without this flag, all players get the ×0.72 rookie penalty in season 1 (in-season indicator drift).
+        if ((isForeign && (p.age || 0) >= 24) || (!isForeign && Number(p.kboSeasons) > 0)) p.kboAdapted = true;
+        if (isForeign) return;
+        // Starting roster is assumed to have played continuously for the current franchise since joining (for franchise exception determination)
         if (!Number.isFinite(Number(p.teamSinceYear))) p.teamSinceYear = (context.currentYear || 2025) - p.kboSeasons;
       });
     });

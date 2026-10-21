@@ -129,6 +129,7 @@
   //  (목표 스탯 환산: 2군 성적 → 1군 OPS×0.81 / ERA×1.65. 능력치 할인 계수는 근사값이며 별도 튜닝되지 않음)
   function lgAdaptMul(player, type) {
     if (!player) return 1;
+    if (player.kboAdapted) return 1; // [R9] 원년 로스터 선적응 선수 — career 기록이 없어 기록 기반 판정을 쓸 수 없다
     const isPitcher = type === "pitcher";
     const threshold = isPitcher ? 30 : 50; // 30이닝 / 50타석
     // 커리어 시즌 기록은 career[].rec 안에 중첩 저장된다
