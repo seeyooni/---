@@ -2049,6 +2049,23 @@
       }
     }
 
+    /* ── 761~980px: 업무 영역 7탭이 한 줄에 안 들어가 숨겨지는 구간.
+       스크롤바를 숨겨 놨으므로(위 .area-nav 참조) 잘림의 시각적 단서가 없다 →
+       760px 모바일 레이아웃과 같은 wrap 처리로 7탭을 전부 보여준다 ── */
+    @media (min-width: 761px) and (max-width: 980px) {
+      .top-bar {
+        height: auto;
+        flex-wrap: wrap;
+        padding: 8px var(--sp-4) 0;
+        gap: 8px;
+      }
+      .area-nav {
+        order: 3;
+        width: 100%;
+        height: 44px;
+      }
+    }
+
     /* ── 디자인 2차: 표 숫자 정렬 · 그룹 머리글 · 행 동작 메뉴 · 단계 표시 ── */
     .gm-table th.num,
     .gm-table td.num {
