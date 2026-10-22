@@ -3139,6 +3139,24 @@
          [탭 4-A] R&D 시설 & 2군 육성 (스포츠 사이언스 재활센터 · 2군 바이오메카닉스 랩 · 데이터 스카우트 본부 · 2군 맞춤 훈련 · 상무 병역)
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="tab_facilities" hidden="">
+      <!-- [§3-14] 구장 운영 정책 — 티켓 가격 (정적 마크업·1회 배선, 상태줄만 주간 렌더) -->
+      <div class="panel" id="stadiumOpsPanel" style="margin-bottom:16px">
+        <div class="panel-head">
+          <div>
+            <h3 class="panel-title">구장 운영 정책 — 티켓 가격</h3>
+            <div class="tiny">주간 입장수입 = 수용인원(구장 증설 반영) × 관중률(팬심 · 성적 · 티켓 · 스타) × 티켓단가 × 홈 3경기</div>
+          </div>
+        </div>
+        <div class="tiny tnum" id="stadiumOpsStatus" style="margin-top:8px;line-height:1.7"></div>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap">
+          <label class="tiny" for="ticketPolicySelect">티켓 정책</label>
+          <select id="ticketPolicySelect" class="news-team-select" aria-label="티켓 가격 정책">
+            <option value="budget">할인 — 저가 · 관중·팬심↑ · 장당 수입↓</option>
+            <option value="normal">표준 — 보통 (기본)</option>
+            <option value="premium">프리미엄 — 고가 · 장당 수입↑ · 관중·팬심↓</option>
+          </select>
+        </div>
+      </div>
       <div id="facilitiesTabContainer"></div>
     </section>
 
@@ -12171,7 +12189,7 @@
  *   1. KBO 포스트시즌 계단식 토너먼트(와일드카드 → 준PO → PO → 한국시리즈) 및 배당금(+15억~50억)·신임도(+25) (POSTSEASON)
  *   2. KBO 2차 드래프트 (격년 11월 개최 · 35인 보호선수 명단 · 1~3R 양도금 4억/3억/2억 이적) (BIENNIAL_DRAFT)
  *   3. 상무 피닉스 야구단 병역 보류 시스템 (19~26세 12월 입대 · 18개월 복무 성장 · 정원/페이롤 제외 · 27세 미필 리스크) (MILITARY_SERVICE)
- *   4. 구단 인프라 & R&D 3대 시설 투자 (재활센터 · 2군 바이오메카닉스 랩 · 데이터/스카우트 본부 Lv.1~5) (FACILITY_INVEST)
+ *   4. 구단 인프라 & R&D 4대 시설 투자 (재활센터 · 2군 바이오메카닉스 랩 · 데이터/스카우트 본부 · 구장 증설 Lv.1~5) (FACILITY_INVEST)
  *   5. 샐러리캡(경쟁균형세: 실제 KBO 고정액(연 5% 상향) 상한 · 연속 초과 시 30/100/100% 제재금 & 1R 9단계 하락) 및 비FA 다년 연장 계약 (SALARY_CAP_EXT)
  */
 
@@ -13293,10 +13311,11 @@
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
-   * 4. [FACILITY_INVEST] 구단 인프라 & R&D 3대 시설 투자 (Lv.1 ~ Lv.5)
+   * 4. [FACILITY_INVEST] 구단 인프라 & R&D 4대 시설 투자 (Lv.1 ~ Lv.5)
    *    - rehabCenter (스포츠 사이언스 & 재활 센터): 부상 확률 -5%~-25% 감소, 회복 기간 단축
    *    - biomechLab  (2군 바이오메카닉스 랩): 2군/육성군 주간 TP +10%~+40% 가속, 구속 교정 확률 상승
    *    - scoutHq     (데이터 분석 & 스카우트 본부): context.scoutLevel 영구 상승 및 파견 스카우트 확장
+   *    - stadium     (구장 증설 & 현대화) [§3-14]: 수용인원 +4%~+16% · 관중 만족도 상승 — 입장수입에 직접 반영
    * ═══════════════════════════════════════════════════════════════════════ */
   const FACILITY_SPECS = {
     rehabCenter: {
@@ -13321,21 +13340,31 @@
       desc: "전국 고교·대학·독립리그 및 해외 리그 스카우트 레벨(Lv.1~5) 영구 상승 및 파견 인원 확장",
       costsByNextLevel: { 2: 70000, 3: 120000, 4: 190000, 5: 280000 },
       maxScoutsByLevel: { 1: 3, 2: 4, 3: 5, 4: 6, 5: 7 }
+    },
+    stadium: {
+      key: "stadium",
+      name: "구장 증설 & 현대화",
+      desc: "좌석 증설·편의시설 현대화로 구장 수용인원 +4%~+16% 및 관중 만족도 상승 — 매주 입장수입에 직접 반영됩니다",
+      costsByNextLevel: { 2: 90000, 3: 160000, 4: 250000, 5: 360000 }, // 9억, 16억, 25억, 36억
+      capacityMul:    { 1: 1.00, 2: 1.04, 3: 1.08, 4: 1.12, 5: 1.16 },
+      occupancyBonus: { 1: 0,     2: 0.008, 3: 0.016, 4: 0.024, 5: 0.032 }
     }
   };
 
   function ensureTeamFacilities(team) {
-    if (!team) return { rehabCenter: 1, biomechLab: 1, scoutHq: 1 };
+    if (!team) return { rehabCenter: 1, biomechLab: 1, scoutHq: 1, stadium: 1 };
     if (!team.facilities || typeof team.facilities !== "object") {
       team.facilities = {
         rehabCenter: 1,
         biomechLab: 1,
-        scoutHq: 1
+        scoutHq: 1,
+        stadium: 1
       };
     }
     team.facilities.rehabCenter = clamp(Number(team.facilities.rehabCenter) || 1, 1, 5);
     team.facilities.biomechLab = clamp(Number(team.facilities.biomechLab) || 1, 1, 5);
     team.facilities.scoutHq = clamp(Number(team.facilities.scoutHq) || 1, 1, 5);
+    team.facilities.stadium = clamp(Number(team.facilities.stadium) || 1, 1, 5); // [§3-14] 없는 구세이브는 Lv.1로 자동 보정
     return team.facilities;
   }
 
@@ -13349,6 +13378,10 @@
       biomechLabLevel: fac.biomechLab,
       biomechLv: fac.biomechLab,
       scoutHqLevel: fac.scoutHq,
+      stadiumLevel: fac.stadium,
+      stadiumLv: fac.stadium,
+      stadiumCapacityMul: FACILITY_SPECS.stadium.capacityMul[fac.stadium] || 1.0,
+      stadiumOccupancyBonus: FACILITY_SPECS.stadium.occupancyBonus[fac.stadium] || 0,
       injuryRiskMul,
       recoverySpeedBonus: FACILITY_SPECS.rehabCenter.recoverySpeedBonus[fac.rehabCenter] || 0,
       tpGainMul,
@@ -22091,7 +22124,15 @@
   const STADIUM_CAPACITY = { KIA: 20500, SAM: 24000, LG: 25000, DOO: 25000, KT: 20000, SSG: 23000, LOT: 23500, HAN: 20007, NC: 22000, KIW: 17000 };
   const BROADCAST_SEASON = 990000;   // 중계권 배분금 구단당 99억 (고정)
   const MD_SEASON = 450000;          // MD·광고 45억
-  const TICKET_PRICE = 14000;        // 평균 티켓 단가(원)
+  const TICKET_PRICE = 14000;        // 평균 티켓 단가(원) — 표준 정책 기준값
+
+  // [§3-14] 구장 운영 정책(티켓 3단계): 가격·관중·팬심의 상태 트레이드오프.
+  //  고가(프리미엄)는 지금 수입을 가져가고 팬심이 서서히 깎이며, 저가(할인)는 수입을 낮추고 팬심을 쌓는다.
+  const TICKET_POLICY = {
+    budget:  { key: "budget",  label: "할인",     price: 11200, occAdj: 0.04,  fanAdj: 0.15 },
+    normal:  { key: "normal",  label: "표준",     price: TICKET_PRICE, occAdj: 0, fanAdj: 0 },
+    premium: { key: "premium", label: "프리미엄", price: 17500, occAdj: -0.05, fanAdj: -0.35 }
+  };
   const HOME_GAMES_PER_WEEK = 3;     // 주 6경기 중 홈 3경기
   const OPERATING_SEASON = 2860000;  // 2군·육성 30 + 코칭 25 + 구장 22 + 선수단 활동비 등 ≈ 286억
   const WEEKS_REGULAR = 26;          // 정규시즌 주수
@@ -22193,11 +22234,21 @@
 
     // [PDF 조사 반영] 실제 수익: 중계권(고정) + MD + 입장수입(구장 수용인원 × 관중률 × 티켓단가 × 홈경기)
     //   관중률 = 기본 + 팬심 + 최근 승수, 월별 가중치(4~5월 1.00 / 6월 0.92 / 7~8월 0.85 / 9~10월 1.15) 적용
-    const cap = STADIUM_CAPACITY[team.id] || 20000;
+    // [§3-14] 구장 운영 체감: 시설(구장 증설 → 수용인원·관중 만족) · 티켓 정책(가격↔관중·팬심) ·
+    //   1군 스타(OVR 85+) 동원 효과가 입장수입에 직접 반영된다.
+    const extApi = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Extensions) || null;
+    const facEff = extApi && typeof extApi.getTeamFacilityEffects === "function" ? extApi.getTeamFacilityEffects(team) : null;
+    const policy = TICKET_POLICY[team.ticketPolicy] || TICKET_POLICY.normal;
+    const cap = Math.round((STADIUM_CAPACITY[team.id] || 20000) * ((facEff && facEff.stadiumCapacityMul) || 1));
     const month = Number(String(context.currentDate || "").slice(5, 7)) || 5;
     const monthW = month <= 5 ? 1.0 : month === 6 ? 0.92 : month <= 8 ? 0.85 : 1.15;
-    const occupancy = clamp((0.30 + (team.fanRatio || 55) / 100 * 0.45 + wins * 0.02) * monthW, 0.10, 1.0);
-    const gate = Math.round((cap * occupancy * TICKET_PRICE * HOME_GAMES_PER_WEEK) / 10000);
+    const stars85 = (team.roster1G || []).filter((p) => typeof p.getTrueOvr === "function" && p.getTrueOvr() >= 85).length;
+    const occAdj = policy.occAdj + ((facEff && facEff.stadiumOccupancyBonus) || 0) + Math.min(stars85, 5) * 0.008;
+    const occupancy = clamp((0.30 + (team.fanRatio || 55) / 100 * 0.45 + wins * 0.02 + occAdj) * monthW, 0.10, 1.0);
+    const attendance = Math.round(cap * occupancy * HOME_GAMES_PER_WEEK);
+    const gate = Math.round((attendance * policy.price) / 10000);
+    // 티켓 정책의 팬심 압력(주간): 프리미엄 -0.35 · 할인 +0.15 — 평균 회귀(weekly-sim)와 함께 장기 트레이드오프를 만든다
+    if (policy.fanAdj) team.fanRatio = clamp((team.fanRatio || 55) + policy.fanAdj, 0, 100);
     const revenue =
       Math.round(((BROADCAST_SEASON + MD_SEASON) / WEEKS_REGULAR) * preset.revenueMul) +
       gate +
@@ -22211,6 +22262,7 @@
     team.budget = clamp(Math.round((team.budget || 0) + net), BUDGET_MIN, BUDGET_MAX);
     fin.seasonRevenue += revenue;
     fin.seasonOperatingCost += cost;
+    fin.lastWeek = { attendance, gate, net, policy: policy.key, policyLabel: policy.label, capacity: cap, occupancy }; // [§3-14] 재정 요약 노출용
 
     let trustPenalty = 0;
     if (availableBudget(team) < 0) {
@@ -22226,7 +22278,7 @@
       audit.economyWeeklySettledCount = (audit.economyWeeklySettledCount || 0) + 1;
       if (trustPenalty > 0) audit.economyDeficitPenaltyCount = (audit.economyDeficitPenaltyCount || 0) + 1;
     }
-    return { revenue, cost, net, trustPenalty };
+    return { revenue, cost, net, trustPenalty, attendance, gate, policy: policy.key };
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -22297,6 +22349,8 @@
       seasonRevenue: fin.seasonRevenue,
       seasonOperatingCost: fin.seasonOperatingCost,
       deficitWeeks: fin.deficitWeeks,
+      lastWeek: fin.lastWeek || null, // [§3-14] 지난주 관중·입장수입
+      ticketPolicy: team.ticketPolicy || "normal",
       subsidyTable: Array.from({ length: 10 }, (_, i) => ({
         rank: i + 1,
         subsidy: computeSeasonSubsidy(context, team, i + 1)
@@ -22306,6 +22360,8 @@
 
   return {
     DIFFICULTY_PRESETS,
+    STADIUM_CAPACITY,
+    TICKET_POLICY,
     SUBSIDY_MULT_TOP,
     SUBSIDY_MULT_STEP,
     getLeagueAveragePayroll,
@@ -26796,6 +26852,7 @@
           · 운영비 <strong class="text-bad">-${fmtMoney(fin.seasonOperatingCost)}</strong>
           · 연봉총액 <strong>${fmtMoney(fin.payroll)}</strong>
           · 여유 예산 <strong class="${fin.available < 0 ? "text-bad" : "text-good"}">${fmtMoney(fin.available)}</strong>
+          ${fin.lastWeek ? `<br>지난주 관중 <strong>${Number(fin.lastWeek.attendance).toLocaleString()}명</strong> · 입장수입 <strong>+${fmtMoney(fin.lastWeek.gate)}</strong> · 티켓 정책 <strong>${esc(fin.lastWeek.policyLabel || fin.ticketPolicy)}</strong>` : ""}
           ${fin.deficitWeeks > 0 ? `<br><span class="text-bad">올해 적자 상태로 맞은 정산 ${fin.deficitWeeks}주 — 매주 구단주 신임도가 깎입니다.</span>` : ""}
         </div>
         <div class="tiny muted" style="margin-top:6px">
@@ -27017,10 +27074,10 @@
     const sangmuCands = ext.getEligibleSangmuCandidates(userTeam);
     const servingList = userTeam.militaryList || [];
 
-    // 4) 구단 인프라 R&D 3대 시설
+    // 4) 구단 인프라 R&D 4대 시설
     const fac = ext.ensureTeamFacilities(userTeam);
     const facEff = ext.getTeamFacilityEffects(userTeam);
-    const facCardsHtml = ["rehabCenter", "biomechLab", "scoutHq"]
+    const facCardsHtml = ["rehabCenter", "biomechLab", "scoutHq", "stadium"]
       .map((fKey) => {
         const spec = ext.FACILITY_SPECS[fKey];
         const curLv = fac[fKey] || 1;
@@ -28737,10 +28794,11 @@
     const facIcons = {
       rehabCenter: "",
       biomechLab: "",
-      scoutHq: ""
+      scoutHq: "",
+      stadium: ""
     };
 
-    const facCardsHtml = ["rehabCenter", "biomechLab", "scoutHq"]
+    const facCardsHtml = ["rehabCenter", "biomechLab", "scoutHq", "stadium"]
       .map((fKey) => {
         const spec = ext.FACILITY_SPECS[fKey];
         const curLv = fac[fKey] || 1;
@@ -28767,10 +28825,11 @@
     container.innerHTML = `
       <div style="display:grid;gap:16px">
         <div class="weekly-summary-banner">
-          <strong>구단 R&amp;D 3대 시설 실시간 보너스:</strong>
+          <strong>구단 R&amp;D 4대 시설 실시간 보너스:</strong>
           선수단 부상 발생률 <strong>-${Math.round((1 - facEff.injuryRiskMul) * 100)}%</strong> ·
           2군 유망주 TP/성장 속도 <strong>+${Math.round((facEff.tpGainMul - 1) * 100)}%</strong> ·
-          스카우트 레벨 <strong>Lv.${ctx.scoutLevel || 1}</strong> · 파견 정원 <strong>${facEff.maxScouts}명</strong>
+          스카우트 레벨 <strong>Lv.${ctx.scoutLevel || 1}</strong> · 파견 정원 <strong>${facEff.maxScouts}명</strong> ·
+          구장 수용 <strong>+${Math.round((facEff.stadiumCapacityMul - 1) * 100)}%</strong>
         </div>
 
         <div class="grid-3col">
@@ -28891,6 +28950,23 @@
         </div>
       </div>
     `;
+
+    // [§3-14] 구장 운영 정책 — 상태줄 갱신 + 셀렉트 현재값 동기화 (패널 본체는 index.html 정적 마크업)
+    const opsStatus = $("stadiumOpsStatus");
+    const ticketSel = $("ticketPolicySelect");
+    const finOps = GM.Economy ? GM.Economy.getFinanceSummary(ctx, userTeam) : null;
+    const stars85 = (userTeam.roster1G || []).filter((p) => typeof p.getTrueOvr === "function" && p.getTrueOvr() >= 85).length;
+    if (opsStatus) {
+      const lw = finOps && finOps.lastWeek;
+      const capNow = Math.round(((GM.Economy && GM.Economy.STADIUM_CAPACITY && GM.Economy.STADIUM_CAPACITY[userTeam.id]) || 20000) * facEff.stadiumCapacityMul);
+      opsStatus.innerHTML = `
+        지난주 관중 <strong>${lw ? Number(lw.attendance).toLocaleString() + "명" : "—"}</strong> ·
+        입장수입 <strong>${lw ? "+" + fmtMoney(lw.gate) : "—"}</strong> ·
+        현재 수용 <strong>${capNow.toLocaleString()}석</strong> (구장 Lv.${facEff.stadiumLv} ×${facEff.stadiumCapacityMul.toFixed(2)}) ·
+        1군 스타(85+) <strong>${stars85}명</strong> (관중률 +${(Math.min(stars85, 5) * 0.8).toFixed(1)}%p)
+      `;
+    }
+    if (ticketSel) ticketSel.value = userTeam.ticketPolicy || "normal";
   }
 
   function renderManagerTab() {
@@ -30392,6 +30468,19 @@
       newsTeamSel.addEventListener("change", () => {
         STATE.newsTeam = newsTeamSel.value;
         renderLeagueNews();
+      });
+    }
+
+    // [§3-14] 구장 운영 정책 — 티켓 가격 변경 (정적 셀렉트 1회 배선)
+    const ticketPolicySel = $("ticketPolicySelect");
+    if (ticketPolicySel) {
+      ticketPolicySel.addEventListener("change", () => {
+        const ctx = STATE.ctx;
+        const team = ctx && ctx.getUserTeam ? ctx.getUserTeam() : null;
+        if (!team) return;
+        team.ticketPolicy = ticketPolicySel.value;
+        showToast(`티켓 정책을 '${ticketPolicySel.options[ticketPolicySel.selectedIndex].text}'(으)로 변경했습니다. 다음 주간 정산부터 반영됩니다.`, "good");
+        renderAll();
       });
     }
 

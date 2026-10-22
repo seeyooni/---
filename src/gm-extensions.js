@@ -4,7 +4,7 @@
  *   1. KBO 포스트시즌 계단식 토너먼트(와일드카드 → 준PO → PO → 한국시리즈) 및 배당금(+15억~50억)·신임도(+25) (POSTSEASON)
  *   2. KBO 2차 드래프트 (격년 11월 개최 · 35인 보호선수 명단 · 1~3R 양도금 4억/3억/2억 이적) (BIENNIAL_DRAFT)
  *   3. 상무 피닉스 야구단 병역 보류 시스템 (19~26세 12월 입대 · 18개월 복무 성장 · 정원/페이롤 제외 · 27세 미필 리스크) (MILITARY_SERVICE)
- *   4. 구단 인프라 & R&D 3대 시설 투자 (재활센터 · 2군 바이오메카닉스 랩 · 데이터/스카우트 본부 Lv.1~5) (FACILITY_INVEST)
+ *   4. 구단 인프라 & R&D 4대 시설 투자 (재활센터 · 2군 바이오메카닉스 랩 · 데이터/스카우트 본부 · 구장 증설 Lv.1~5) (FACILITY_INVEST)
  *   5. 샐러리캡(경쟁균형세: 실제 KBO 고정액(연 5% 상향) 상한 · 연속 초과 시 30/100/100% 제재금 & 1R 9단계 하락) 및 비FA 다년 연장 계약 (SALARY_CAP_EXT)
  */
 
@@ -1126,10 +1126,11 @@
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
-   * 4. [FACILITY_INVEST] 구단 인프라 & R&D 3대 시설 투자 (Lv.1 ~ Lv.5)
+   * 4. [FACILITY_INVEST] 구단 인프라 & R&D 4대 시설 투자 (Lv.1 ~ Lv.5)
    *    - rehabCenter (스포츠 사이언스 & 재활 센터): 부상 확률 -5%~-25% 감소, 회복 기간 단축
    *    - biomechLab  (2군 바이오메카닉스 랩): 2군/육성군 주간 TP +10%~+40% 가속, 구속 교정 확률 상승
    *    - scoutHq     (데이터 분석 & 스카우트 본부): context.scoutLevel 영구 상승 및 파견 스카우트 확장
+   *    - stadium     (구장 증설 & 현대화) [§3-14]: 수용인원 +4%~+16% · 관중 만족도 상승 — 입장수입에 직접 반영
    * ═══════════════════════════════════════════════════════════════════════ */
   const FACILITY_SPECS = {
     rehabCenter: {
@@ -1154,21 +1155,31 @@
       desc: "전국 고교·대학·독립리그 및 해외 리그 스카우트 레벨(Lv.1~5) 영구 상승 및 파견 인원 확장",
       costsByNextLevel: { 2: 70000, 3: 120000, 4: 190000, 5: 280000 },
       maxScoutsByLevel: { 1: 3, 2: 4, 3: 5, 4: 6, 5: 7 }
+    },
+    stadium: {
+      key: "stadium",
+      name: "구장 증설 & 현대화",
+      desc: "좌석 증설·편의시설 현대화로 구장 수용인원 +4%~+16% 및 관중 만족도 상승 — 매주 입장수입에 직접 반영됩니다",
+      costsByNextLevel: { 2: 90000, 3: 160000, 4: 250000, 5: 360000 }, // 9억, 16억, 25억, 36억
+      capacityMul:    { 1: 1.00, 2: 1.04, 3: 1.08, 4: 1.12, 5: 1.16 },
+      occupancyBonus: { 1: 0,     2: 0.008, 3: 0.016, 4: 0.024, 5: 0.032 }
     }
   };
 
   function ensureTeamFacilities(team) {
-    if (!team) return { rehabCenter: 1, biomechLab: 1, scoutHq: 1 };
+    if (!team) return { rehabCenter: 1, biomechLab: 1, scoutHq: 1, stadium: 1 };
     if (!team.facilities || typeof team.facilities !== "object") {
       team.facilities = {
         rehabCenter: 1,
         biomechLab: 1,
-        scoutHq: 1
+        scoutHq: 1,
+        stadium: 1
       };
     }
     team.facilities.rehabCenter = clamp(Number(team.facilities.rehabCenter) || 1, 1, 5);
     team.facilities.biomechLab = clamp(Number(team.facilities.biomechLab) || 1, 1, 5);
     team.facilities.scoutHq = clamp(Number(team.facilities.scoutHq) || 1, 1, 5);
+    team.facilities.stadium = clamp(Number(team.facilities.stadium) || 1, 1, 5); // [§3-14] 없는 구세이브는 Lv.1로 자동 보정
     return team.facilities;
   }
 
@@ -1182,6 +1193,10 @@
       biomechLabLevel: fac.biomechLab,
       biomechLv: fac.biomechLab,
       scoutHqLevel: fac.scoutHq,
+      stadiumLevel: fac.stadium,
+      stadiumLv: fac.stadium,
+      stadiumCapacityMul: FACILITY_SPECS.stadium.capacityMul[fac.stadium] || 1.0,
+      stadiumOccupancyBonus: FACILITY_SPECS.stadium.occupancyBonus[fac.stadium] || 0,
       injuryRiskMul,
       recoverySpeedBonus: FACILITY_SPECS.rehabCenter.recoverySpeedBonus[fac.rehabCenter] || 0,
       tpGainMul,

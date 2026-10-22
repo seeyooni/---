@@ -2954,6 +2954,7 @@
           · 운영비 <strong class="text-bad">-${fmtMoney(fin.seasonOperatingCost)}</strong>
           · 연봉총액 <strong>${fmtMoney(fin.payroll)}</strong>
           · 여유 예산 <strong class="${fin.available < 0 ? "text-bad" : "text-good"}">${fmtMoney(fin.available)}</strong>
+          ${fin.lastWeek ? `<br>지난주 관중 <strong>${Number(fin.lastWeek.attendance).toLocaleString()}명</strong> · 입장수입 <strong>+${fmtMoney(fin.lastWeek.gate)}</strong> · 티켓 정책 <strong>${esc(fin.lastWeek.policyLabel || fin.ticketPolicy)}</strong>` : ""}
           ${fin.deficitWeeks > 0 ? `<br><span class="text-bad">올해 적자 상태로 맞은 정산 ${fin.deficitWeeks}주 — 매주 구단주 신임도가 깎입니다.</span>` : ""}
         </div>
         <div class="tiny muted" style="margin-top:6px">
@@ -3175,10 +3176,10 @@
     const sangmuCands = ext.getEligibleSangmuCandidates(userTeam);
     const servingList = userTeam.militaryList || [];
 
-    // 4) 구단 인프라 R&D 3대 시설
+    // 4) 구단 인프라 R&D 4대 시설
     const fac = ext.ensureTeamFacilities(userTeam);
     const facEff = ext.getTeamFacilityEffects(userTeam);
-    const facCardsHtml = ["rehabCenter", "biomechLab", "scoutHq"]
+    const facCardsHtml = ["rehabCenter", "biomechLab", "scoutHq", "stadium"]
       .map((fKey) => {
         const spec = ext.FACILITY_SPECS[fKey];
         const curLv = fac[fKey] || 1;
@@ -4895,10 +4896,11 @@
     const facIcons = {
       rehabCenter: "",
       biomechLab: "",
-      scoutHq: ""
+      scoutHq: "",
+      stadium: ""
     };
 
-    const facCardsHtml = ["rehabCenter", "biomechLab", "scoutHq"]
+    const facCardsHtml = ["rehabCenter", "biomechLab", "scoutHq", "stadium"]
       .map((fKey) => {
         const spec = ext.FACILITY_SPECS[fKey];
         const curLv = fac[fKey] || 1;
@@ -4925,10 +4927,11 @@
     container.innerHTML = `
       <div style="display:grid;gap:16px">
         <div class="weekly-summary-banner">
-          <strong>구단 R&amp;D 3대 시설 실시간 보너스:</strong>
+          <strong>구단 R&amp;D 4대 시설 실시간 보너스:</strong>
           선수단 부상 발생률 <strong>-${Math.round((1 - facEff.injuryRiskMul) * 100)}%</strong> ·
           2군 유망주 TP/성장 속도 <strong>+${Math.round((facEff.tpGainMul - 1) * 100)}%</strong> ·
-          스카우트 레벨 <strong>Lv.${ctx.scoutLevel || 1}</strong> · 파견 정원 <strong>${facEff.maxScouts}명</strong>
+          스카우트 레벨 <strong>Lv.${ctx.scoutLevel || 1}</strong> · 파견 정원 <strong>${facEff.maxScouts}명</strong> ·
+          구장 수용 <strong>+${Math.round((facEff.stadiumCapacityMul - 1) * 100)}%</strong>
         </div>
 
         <div class="grid-3col">
@@ -5049,6 +5052,23 @@
         </div>
       </div>
     `;
+
+    // [§3-14] 구장 운영 정책 — 상태줄 갱신 + 셀렉트 현재값 동기화 (패널 본체는 index.html 정적 마크업)
+    const opsStatus = $("stadiumOpsStatus");
+    const ticketSel = $("ticketPolicySelect");
+    const finOps = GM.Economy ? GM.Economy.getFinanceSummary(ctx, userTeam) : null;
+    const stars85 = (userTeam.roster1G || []).filter((p) => typeof p.getTrueOvr === "function" && p.getTrueOvr() >= 85).length;
+    if (opsStatus) {
+      const lw = finOps && finOps.lastWeek;
+      const capNow = Math.round(((GM.Economy && GM.Economy.STADIUM_CAPACITY && GM.Economy.STADIUM_CAPACITY[userTeam.id]) || 20000) * facEff.stadiumCapacityMul);
+      opsStatus.innerHTML = `
+        지난주 관중 <strong>${lw ? Number(lw.attendance).toLocaleString() + "명" : "—"}</strong> ·
+        입장수입 <strong>${lw ? "+" + fmtMoney(lw.gate) : "—"}</strong> ·
+        현재 수용 <strong>${capNow.toLocaleString()}석</strong> (구장 Lv.${facEff.stadiumLv} ×${facEff.stadiumCapacityMul.toFixed(2)}) ·
+        1군 스타(85+) <strong>${stars85}명</strong> (관중률 +${(Math.min(stars85, 5) * 0.8).toFixed(1)}%p)
+      `;
+    }
+    if (ticketSel) ticketSel.value = userTeam.ticketPolicy || "normal";
   }
 
   function renderManagerTab() {
@@ -6550,6 +6570,19 @@
       newsTeamSel.addEventListener("change", () => {
         STATE.newsTeam = newsTeamSel.value;
         renderLeagueNews();
+      });
+    }
+
+    // [§3-14] 구장 운영 정책 — 티켓 가격 변경 (정적 셀렉트 1회 배선)
+    const ticketPolicySel = $("ticketPolicySelect");
+    if (ticketPolicySel) {
+      ticketPolicySel.addEventListener("change", () => {
+        const ctx = STATE.ctx;
+        const team = ctx && ctx.getUserTeam ? ctx.getUserTeam() : null;
+        if (!team) return;
+        team.ticketPolicy = ticketPolicySel.value;
+        showToast(`티켓 정책을 '${ticketPolicySel.options[ticketPolicySel.selectedIndex].text}'(으)로 변경했습니다. 다음 주간 정산부터 반영됩니다.`, "good");
+        renderAll();
       });
     }
 

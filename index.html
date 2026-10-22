@@ -3139,6 +3139,24 @@
          [탭 4-A] R&D 시설 & 2군 육성 (스포츠 사이언스 재활센터 · 2군 바이오메카닉스 랩 · 데이터 스카우트 본부 · 2군 맞춤 훈련 · 상무 병역)
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="tab_facilities" hidden="">
+      <!-- [§3-14] 구장 운영 정책 — 티켓 가격 (정적 마크업·1회 배선, 상태줄만 주간 렌더) -->
+      <div class="panel" id="stadiumOpsPanel" style="margin-bottom:16px">
+        <div class="panel-head">
+          <div>
+            <h3 class="panel-title">구장 운영 정책 — 티켓 가격</h3>
+            <div class="tiny">주간 입장수입 = 수용인원(구장 증설 반영) × 관중률(팬심 · 성적 · 티켓 · 스타) × 티켓단가 × 홈 3경기</div>
+          </div>
+        </div>
+        <div class="tiny tnum" id="stadiumOpsStatus" style="margin-top:8px;line-height:1.7"></div>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap">
+          <label class="tiny" for="ticketPolicySelect">티켓 정책</label>
+          <select id="ticketPolicySelect" class="news-team-select" aria-label="티켓 가격 정책">
+            <option value="budget">할인 — 저가 · 관중·팬심↑ · 장당 수입↓</option>
+            <option value="normal">표준 — 보통 (기본)</option>
+            <option value="premium">프리미엄 — 고가 · 장당 수입↑ · 관중·팬심↓</option>
+          </select>
+        </div>
+      </div>
       <div id="facilitiesTabContainer"></div>
     </section>
 

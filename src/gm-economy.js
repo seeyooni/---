@@ -93,7 +93,15 @@
   const STADIUM_CAPACITY = { KIA: 20500, SAM: 24000, LG: 25000, DOO: 25000, KT: 20000, SSG: 23000, LOT: 23500, HAN: 20007, NC: 22000, KIW: 17000 };
   const BROADCAST_SEASON = 990000;   // 중계권 배분금 구단당 99억 (고정)
   const MD_SEASON = 450000;          // MD·광고 45억
-  const TICKET_PRICE = 14000;        // 평균 티켓 단가(원)
+  const TICKET_PRICE = 14000;        // 평균 티켓 단가(원) — 표준 정책 기준값
+
+  // [§3-14] 구장 운영 정책(티켓 3단계): 가격·관중·팬심의 상태 트레이드오프.
+  //  고가(프리미엄)는 지금 수입을 가져가고 팬심이 서서히 깎이며, 저가(할인)는 수입을 낮추고 팬심을 쌓는다.
+  const TICKET_POLICY = {
+    budget:  { key: "budget",  label: "할인",     price: 11200, occAdj: 0.04,  fanAdj: 0.15 },
+    normal:  { key: "normal",  label: "표준",     price: TICKET_PRICE, occAdj: 0, fanAdj: 0 },
+    premium: { key: "premium", label: "프리미엄", price: 17500, occAdj: -0.05, fanAdj: -0.35 }
+  };
   const HOME_GAMES_PER_WEEK = 3;     // 주 6경기 중 홈 3경기
   const OPERATING_SEASON = 2860000;  // 2군·육성 30 + 코칭 25 + 구장 22 + 선수단 활동비 등 ≈ 286억
   const WEEKS_REGULAR = 26;          // 정규시즌 주수
@@ -195,11 +203,21 @@
 
     // [PDF 조사 반영] 실제 수익: 중계권(고정) + MD + 입장수입(구장 수용인원 × 관중률 × 티켓단가 × 홈경기)
     //   관중률 = 기본 + 팬심 + 최근 승수, 월별 가중치(4~5월 1.00 / 6월 0.92 / 7~8월 0.85 / 9~10월 1.15) 적용
-    const cap = STADIUM_CAPACITY[team.id] || 20000;
+    // [§3-14] 구장 운영 체감: 시설(구장 증설 → 수용인원·관중 만족) · 티켓 정책(가격↔관중·팬심) ·
+    //   1군 스타(OVR 85+) 동원 효과가 입장수입에 직접 반영된다.
+    const extApi = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Extensions) || null;
+    const facEff = extApi && typeof extApi.getTeamFacilityEffects === "function" ? extApi.getTeamFacilityEffects(team) : null;
+    const policy = TICKET_POLICY[team.ticketPolicy] || TICKET_POLICY.normal;
+    const cap = Math.round((STADIUM_CAPACITY[team.id] || 20000) * ((facEff && facEff.stadiumCapacityMul) || 1));
     const month = Number(String(context.currentDate || "").slice(5, 7)) || 5;
     const monthW = month <= 5 ? 1.0 : month === 6 ? 0.92 : month <= 8 ? 0.85 : 1.15;
-    const occupancy = clamp((0.30 + (team.fanRatio || 55) / 100 * 0.45 + wins * 0.02) * monthW, 0.10, 1.0);
-    const gate = Math.round((cap * occupancy * TICKET_PRICE * HOME_GAMES_PER_WEEK) / 10000);
+    const stars85 = (team.roster1G || []).filter((p) => typeof p.getTrueOvr === "function" && p.getTrueOvr() >= 85).length;
+    const occAdj = policy.occAdj + ((facEff && facEff.stadiumOccupancyBonus) || 0) + Math.min(stars85, 5) * 0.008;
+    const occupancy = clamp((0.30 + (team.fanRatio || 55) / 100 * 0.45 + wins * 0.02 + occAdj) * monthW, 0.10, 1.0);
+    const attendance = Math.round(cap * occupancy * HOME_GAMES_PER_WEEK);
+    const gate = Math.round((attendance * policy.price) / 10000);
+    // 티켓 정책의 팬심 압력(주간): 프리미엄 -0.35 · 할인 +0.15 — 평균 회귀(weekly-sim)와 함께 장기 트레이드오프를 만든다
+    if (policy.fanAdj) team.fanRatio = clamp((team.fanRatio || 55) + policy.fanAdj, 0, 100);
     const revenue =
       Math.round(((BROADCAST_SEASON + MD_SEASON) / WEEKS_REGULAR) * preset.revenueMul) +
       gate +
@@ -213,6 +231,7 @@
     team.budget = clamp(Math.round((team.budget || 0) + net), BUDGET_MIN, BUDGET_MAX);
     fin.seasonRevenue += revenue;
     fin.seasonOperatingCost += cost;
+    fin.lastWeek = { attendance, gate, net, policy: policy.key, policyLabel: policy.label, capacity: cap, occupancy }; // [§3-14] 재정 요약 노출용
 
     let trustPenalty = 0;
     if (availableBudget(team) < 0) {
@@ -228,7 +247,7 @@
       audit.economyWeeklySettledCount = (audit.economyWeeklySettledCount || 0) + 1;
       if (trustPenalty > 0) audit.economyDeficitPenaltyCount = (audit.economyDeficitPenaltyCount || 0) + 1;
     }
-    return { revenue, cost, net, trustPenalty };
+    return { revenue, cost, net, trustPenalty, attendance, gate, policy: policy.key };
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -299,6 +318,8 @@
       seasonRevenue: fin.seasonRevenue,
       seasonOperatingCost: fin.seasonOperatingCost,
       deficitWeeks: fin.deficitWeeks,
+      lastWeek: fin.lastWeek || null, // [§3-14] 지난주 관중·입장수입
+      ticketPolicy: team.ticketPolicy || "normal",
       subsidyTable: Array.from({ length: 10 }, (_, i) => ({
         rank: i + 1,
         subsidy: computeSeasonSubsidy(context, team, i + 1)
@@ -308,6 +329,8 @@
 
   return {
     DIFFICULTY_PRESETS,
+    STADIUM_CAPACITY,
+    TICKET_POLICY,
     SUBSIDY_MULT_TOP,
     SUBSIDY_MULT_STEP,
     getLeagueAveragePayroll,
