@@ -4475,7 +4475,9 @@
    * 출전 선수별 경기 박스스코어 엔트리 초기화
    */
   // [kbo_simdata C4] 퓨처스→1군 적응 페널티: 1군 통산 첫 50타석(타자)·30이닝(투수) 동안 능력치 할인
-  //  (목표 스탯 환산: 2군 성적 → 1군 OPS×0.81 / ERA×1.65. 능력치 할인 계수는 근사값이며 별도 튜닝되지 않음)
+  //  (목표 스탯 환산: 2군 성적 → 1군 OPS×0.81 / ERA×1.65. 계수는 2026-10-22 실측 튜닝 —
+  //   300경기/계수 스윍으로 배율 확인: 타자 0.82 → OPS×0.81 · 투수 0.80 → ERA×1.66. 이전 0.85/0.72는
+  //   타자 미작동(죽은 코드)+투수 과잉(×2.0)이었다)
   function lgAdaptMul(player, type) {
     if (!player) return 1;
     if (player.kboAdapted) return 1; // [R9] 원년 로스터 선적응 선수 — career 기록이 없어 기록 기반 판정을 쓸 수 없다
@@ -4489,7 +4491,7 @@
     });
     if (exp >= threshold) return 1; // 이미 1군 적응 완료
     const cur = Number((player.rec && (isPitcher ? player.rec.ip : player.rec.pa)) || 0) || 0;
-    return exp + cur < threshold ? (isPitcher ? 0.72 : 0.85) : 1;
+    return exp + cur < threshold ? (isPitcher ? 0.80 : 0.82) : 1;
   }
 
   function createBatterBox(player, fieldPos, batOrder) {
@@ -4860,6 +4862,9 @@
         }
 
         // ── 타석(PA) 승부 판정 ──
+        // [R7] createBatterBox 가 계산한 적응 계수를 선수 객체에 노출한다 — resolvePlateAppearance 가
+        //  선수 객체에서 batter.adaptMul 을 읽도록 되어 있어, 노출하지 않으면 타자 페널티가 작동하지 않았다(죽은 코드).
+        curBatterBox.playerRef.adaptMul = curBatterBox.adaptMul;
         const paRes = resolvePlateAppearance(
           curBatterBox.playerRef,
           curPitcherBox,
