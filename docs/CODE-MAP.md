@@ -3,7 +3,7 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **15개 모듈 / 28,967줄 / 600개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **16개 모듈 / 29,463줄 / 622개 최상위 심볼**.
 
 ## 요약
 
@@ -11,19 +11,20 @@
 |---|---|---|---|---|
 | 1 | `src/gm-schema.js` | 1,059 | `KBO_GM.*` | 46 |
 | 2 | `src/gm-match-sim.js` | 844 | `KBO_GM.*` | 14 |
-| 3 | `src/gm-weekly-sim.js` | 1,519 | `KBO_GM.* + KBO_GM.WeeklySim` | 21 |
+| 3 | `src/gm-weekly-sim.js` | 1,525 | `KBO_GM.* + KBO_GM.WeeklySim` | 21 |
 | 4 | `src/gm-storage.js` | 622 | `KBO_GM.Storage` | 29 |
 | 5 | `src/gm-draft.js` | 882 | `KBO_GM.Draft` | 34 |
 | 6 | `src/gm-offseason.js` | 3,026 | `KBO_GM.Offseason + KBO_GM.FA` | 42 |
 | 7 | `src/gm-spring-camp.js` | 919 | `KBO_GM.SpringCamp` | 17 |
-| 8 | `src/gm-extensions.js` | 5,341 | `KBO_GM.Extensions` | 111 |
+| 8 | `src/gm-extensions.js` | 5,358 | `KBO_GM.Extensions` | 111 |
 | 9 | `src/gm-setup.js` | 4,503 | `KBO_GM.Setup + KBO_GM.Rules` | 77 |
 | 10 | `src/gm-economy.js` | 354 | `KBO_GM.Economy` | 34 |
 | 11 | `src/gm-nonfa.js` | 513 | `KBO_GM.NonFA` | 30 |
 | 12 | `src/gm-retro.js` | 387 | `KBO_GM.Retro` | 18 |
 | 13 | `src/gm-balance.js` | 316 | `KBO_GM.Balance` | 13 |
 | 14 | `src/gm-frontoffice.js` | 292 | `KBO_GM.FrontOffice` | 15 |
-| 15 | `src/gm-ui.js` | 8,390 | `KBO_GM.UI` | 99 |
+| 15 | `src/gm-ai-gm.js` | 417 | `— (전역 노출 없음)` | 22 |
+| 16 | `src/gm-ui.js` | 8,446 | `KBO_GM.UI` | 99 |
 
 ## 모듈별 심볼
 
@@ -38,7 +39,7 @@
 - **function**: `buildMatchLineup`, `lgAdaptMul`, `createBatterBox`, `createPitcherBox`, `isSaveSituation`, `maybeChangePitcher`, `resolvePlateAppearance`, `simulateMatch`
 - **const**: `simApi`, `clamp`, `kmh`, `fmtIP`, `WEATHER_PRESETS`, `FIELD_POSITIONS`
 
-### `src/gm-weekly-sim.js`  (1,519줄 · `KBO_GM.* + KBO_GM.WeeklySim`)
+### `src/gm-weekly-sim.js`  (1,525줄 · `KBO_GM.* + KBO_GM.WeeklySim`)
 
 - **function**: `ensureAuditMetrics`, `updatePlayerMetrics`, `getRoundPairings`, `generateWeeklyKBOSchedule`, `calculateKBOStandings`, `processWeeklyInjuriesAndFatigue`, `simulateQuickMatchForAudit`, `runKBOWeeklySim`, `runNPBWeeklySim`, `formatDraftProjectionLabel`, `runAmateurWeeklySim`, `runFuturesWeeklySim`, `advanceOneWeek`
 - **const**: `weeklyApi`, `clamp`, `randInt`, `pick`, `INJURY_CATALOG`, `MAJOR_INJURY_CATALOG`, `ensureAuditState`, `AMATEUR_TOURNAMENTS`
@@ -64,7 +65,7 @@
 - **function**: `runSpringCamp`, `getCoachingCandidates`, `manageCoachingStaff`, `setupOwnerExpectations`, `finalizeOffseasonAndStartSeason`
 - **const**: `springModule`, `clamp`, `randInt`, `pick`, `round100`, `CAMP_LOCATIONS`, `MANAGER_STYLES`, `MANAGER_CANDIDATES`, `PITCHING_COACH_CANDIDATES`, `HITTING_COACH_CANDIDATES`, `TEAM_OWNER_ARCHETYPE`, `LEARNABLE_PITCHES`
 
-### `src/gm-extensions.js`  (5,341줄 · `KBO_GM.Extensions`)
+### `src/gm-extensions.js`  (5,358줄 · `KBO_GM.Extensions`)
 
 - **function**: `getGM`, `ensureAuditMetrics`, `preparePostseasonRotation`, `simulatePostseasonSeries`, `runPostseasonTournament`, `isBiennialDraftYear`, `buildTeam35ManProtection`, `getSecondaryDraftExposedCandidates`, `runBiennialSecondaryDraft`, `processSecondaryDraftObligations`, `assignInitialMilitaryStatus`, `ensurePlayerMilitaryStatus`, `getEligibleSangmuCandidates`, `enlistPlayerToSangmu`, `processDailyMilitaryService`, `autoManageDecemberSangmuEnlistment`, `ensureTeamFacilities`, `getTeamFacilityEffects`, `upgradeTeamFacility`, `getNonFAExtensionCandidates`, `offerNonFAMultiYearExtension`, `getTop40DomesticPayroll`, `cbtGrowFrom`, `getSalaryCapLimit`, `getSalaryCapFloor`, `countPriorOverCapStreak`, `evaluateLuxuryTaxAndPenalties`, `isPostingWindowOpen`, `getPostingQualification`, `getMLBPostingCandidates`, `runAIPostingDecisions`, `executeMLBPosting`, `remodelHomePark`, `setPlayerFuturesTraining`, `autoAssignFuturesTraining`, `ensurePlayerMorale`, `updateWeeklyTeamMorale`, `getMoraleIssuePlayers`, `resolvePlayerMoraleIssue`, `ensureCustomProtectionStore`, `autoFillProtectedPlayers`, `getTeamProtectionState`, `toggleProtectedPlayer`, `ensureManagerConflictState`, `applyTeamMoraleDelta`, `evaluateConflictCrisis`, `triggerProtectionMandate`, `resolveProtectionMandate`, `checkManagerTradeVeto`, `resolveTradeVeto`, `generateMidseasonTradeDirective`, `fulfillTradeDirective`, `resolveTradeDirectiveAction`, `resolveBoardHearing`, `fireManagerWithSeverance`, `ensureRealisticGMState`, `setManagerArchetype`, `checkPlayerUsageRefusal`, `resolveUsageRefusalDilemma`, `negotiateMultiIssueSalary`, `runSalaryArbitrationHearing`, `getPreemptiveFABumpCandidates`, `applyPreemptiveFASalaryBump`, `evaluateDeadlineMarketStances`, `generateDeadlineTradeProposals`, `executeDeadlineStanceDeal`, `evaluateSquadRebellion`, `handleRebellionMediaResponse`, `generateDailyBriefing`, `getTodayTasks`, `getTodaysTasks`, `checkMustDoBlocking`, `executeAssistantQuickAction`, `runWiringAudit1000`
 - **const**: `extModule`, `clamp`, `round100`, `randInt`, `pick`, `POSTSEASON_POOL_MANWON`, `psShare`, `POSTSEASON_REWARDS`, `SECONDARY_DRAFT_FEES`, `SANGMU_SERVICE_DAYS`, `SANGMU_MAX_PER_TEAM`, `FACILITY_SPECS`, `KBO_SALARY_CAP_LIMIT`, `CBT_CAP_BY_YEAR`, `SALARY_CAP_RATIO`, `LUXURY_TAX_TIERS`, `SALARY_CAP_FLOOR_LIMIT`, `CBT_FLOOR_BY_YEAR`, `MLB_DESTINATION_TEAMS`, `POSTING_MIN_OVR`, `POSTING_ELITE_STAT`, `POSTING_MAX_AGE`, `POSTING_MIN_SEASONS`, `POSTING_MAX_OFFERS`, `POSTING_WINDOW`, `STAT_LABEL_KO`, `PARK_REMODEL_PRESETS`, `FUTURES_TRAINING_PROGRAMS`, `PROTECTION_MODE_LIMITS`, `REPLACEMENT_MANAGER_CANDIDATES`, `MANAGER_ARCHETYPES`, `SALARY_AGENDA_OPTIONS`, `ManagerConflict`, `RealisticGM`, `Assistant`, `Auditor`, `Advanced`
@@ -99,7 +100,12 @@
 - **function**: `gm`, `getUpcomingCalendar`, `getStovePhases`, `addDays`, `ensureFOState`, `isSnoozed`, `snooze`, `buildWatchlist`, `seasonalAdvice`, `organizeBriefing`
 - **const**: `foModule`, `INFO_TYPES`, `dayDiff`, `ONE_OFF_TASKS`, `SNOOZE_DAYS`
 
-### `src/gm-ui.js`  (8,390줄 · `KBO_GM.UI`)
+### `src/gm-ai-gm.js`  (417줄 · `— (전역 노출 없음)`)
+
+- **function**: `groupOfPos`, `ensureSeasonObjectives`, `groupBestOvr`, `teamNeeds`, `sellList`, `tradesThisYearByTeam`, `movePlayerOut`, `movePlayerIn`, `executeTeamTrade`, `monthlyTradeTarget`, `attemptLeagueTrade`, `activeUserOffer`, `maybeGenerateUserOffer`, `resolveUserOffer`, `runWeeklyLeagueActivity`
+- **const**: `mod`, `clamp`, `AI_TRADE_CAP`, `ALL_GROUPS`, `isForeign`, `healthy`, `playerVal`
+
+### `src/gm-ui.js`  (8,446줄 · `KBO_GM.UI`)
 
 - **function**: `toEokNum`, `fromEokInput`, `fmtMoney`, `statusLabel`, `fmtHand`, `fmtMascot`, `sameList`, `findAreaSub`, `currentAreaSub`, `resolveTaskTarget`, `navigateTo`, `renderAreaNav`, `renderStovePhaseStrip`, `applyFront5Focus`, `alignNumericColumns`, `stripTitleDecor`, `showToast`, `recordUnexpectedError`, `renderNotifBadge`, `openNotifInbox`, `applyTheme`, `toggleTheme`, `renderLobbySlots`, `renderCreateTeamGrid`, `openCreateGmForm`, `closeCreateGmForm`, `enterDashboardWithContext`, `returnToLobby`, `renderHeader`, `ddayBadge`, `renderTodaysTodoPanel`, `renderOfficeTimeline`, `fmtRange`, `clamp`, `renderLeagueHealth`, `renderPennantTab`, `renderRosterTab`, `renderOffseasonTab`, `renderDraftSubPanel`, `renderSalarySubPanel`, `faWindowOpenNow`, `renderFASubPanel`, `renderForeignSubPanel`, `renderTradeSubPanel`, `openBudgetRequestModal`, `renderCampSubPanel`, `renderFront5SubPanel`, `renderSeasonRetroHtml`, `collectLeagueNews`, `renderLeagueNews`, `renderRecordsTab`, `renderStorageTab`, `openPlayerModal`, `openMatchBoxModal`, `openProtectionMandateModal`, `openTradeVetoModal`, `renderFacilitiesTab`, `renderManagerTab`, `openBalanceCheckModal`, `startBalanceCheck`, `renderBalanceResultHtml`, `renderNonFAContractSectionHtml`, `renderReleasedMarketHtml`, `openNonFANegotiationModal`, `runDelegatedDraftIfReady`, `runWiringAuditModal`, `renderAll`, `advanceDaysUI`, `advanceWeeks`, `bindModalA11y`, `tutorialEls`, `showTutorialStep`, `startTutorial`, `endTutorial`, `maybeStartTutorial`, `closeSystemMenu`, `bindFrontOfficeNav`, `bindEvents`, `bootGMDashboard`
 - **const**: `GM`, `$`, `esc`, `STATUS_LABEL`, `STATE`, `AREAS`, `FRONT5_KEPT`, `NUMERIC_CELL`, `LEADING_DECOR`, `errorLog`, `TUTORIAL_STEPS`

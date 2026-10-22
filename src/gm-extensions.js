@@ -4540,6 +4540,23 @@
       });
     }
 
+    // (M-3.5) [활동적 AI 단장] AI 구단이 먼저 제안한 트레이드 오퍼 수신 — 협상실에서 수락/거절
+    const aiTradeOffer = (context.pendingEvents || []).find(
+      (ev) => ev.type === "AI_TRADE_OFFER" && ev.teamId === userTeam.id && !ev.resolved
+    );
+    if (aiTradeOffer) {
+      mustDo.push({
+        id: "AI_TRADE_OFFER",
+        priority: "RECOMMENDED",
+        badge: "🔥 협상",
+        title: `[트레이드 오퍼] ${aiTradeOffer.fromTeamName} 단장이 ${aiTradeOffer.wantPlayerName}(${aiTradeOffer.wantPlayerPos}) 영입을 제안`,
+        desc: `${aiTradeOffer.fromTeamName}이(가) ${aiTradeOffer.fromObjectiveLabel || "전력 보강"}을(를) 위해 먼저 제안했습니다. 제시 카드: ${aiTradeOffer.givePlayerName ? `${aiTradeOffer.givePlayerName}(${aiTradeOffer.givePlayerPos}, OVR ${aiTradeOffer.givePlayerOvr})` : "현금"}${aiTradeOffer.cashGiveManwon > 0 ? ` + 현금 ${(aiTradeOffer.cashGiveManwon / 10000).toFixed(1)}억` : ""} — 트레이드 협상실에서 수락/거절하세요. (유효 ~${Math.max(0, aiTradeOffer.expiresWeek - (context.currentWeek || 1))}주)`,
+        targetTab: "offseason",
+        targetSubTab: "trade",
+        quickActionLabel: "트레이드 협상실 열기"
+      });
+    }
+
     // (M-4) FA 영입 시 20인/25인 보호명단 제출 및 격년 2차 드래프트 35인 보호명단 작성
     const store = ensureCustomProtectionStore(userTeam);
     // 보호명단은 실제로 쓰이는 시기에만 '필수': 2차 드래프트(격년 11월 1~14일) 직전, FA 시장(12/1~1/15)에서 20인 명단이 비었을 때

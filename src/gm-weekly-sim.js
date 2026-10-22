@@ -711,6 +711,12 @@
       }
     });
 
+    // [활동적 AI 단장] AI↔AI 트레이드 + AI→유저 트레이드 오퍼 생성 (난이도 연동 빈도 · 7/31 마감 준수)
+    const aiGm = gmRoot && gmRoot.AIGM;
+    if (aiGm && typeof aiGm.runWeeklyLeagueActivity === "function") {
+      aiGm.runWeeklyLeagueActivity(context, options);
+    }
+
     // 부상 및 피로도 회복 처리
     const injuryReport = processWeeklyInjuriesAndFatigue(context, { rng, ...options });
 

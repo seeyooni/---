@@ -2870,6 +2870,48 @@
       `;
     }
 
+    // 2-B-2) [활성 AI 단장] AI 구단이 먼저 제안한 트레이드 오퍼 렌더링 (수락/거절)
+    const aiOfferEl = $("aiTradeOffersBox");
+    if (aiOfferEl) {
+      const offers = (ctx.pendingEvents || []).filter(
+        (e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved && e.teamId === ctx.userTeamId
+      );
+      if (!offers.length) {
+        aiOfferEl.innerHTML = "";
+      } else {
+        aiOfferEl.innerHTML = `
+          <div class="report-box" style="border-left:4px solid var(--accent)">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+              <strong>🔥 도착한 AI 단장 트레이드 오퍼 (${offers.length}건)</strong>
+              <span class="tiny muted">AI 구단이 먼저 제안했습니다 — 유효 기간 내에 수락/거절하세요. (매년 7월 31일 마감)</span>
+            </div>
+            <div class="scout-grid">
+              ${offers
+                .map(
+                  (of) => `
+                  <div class="scout-card">
+                    <div class="scout-card-head">
+                      <strong>${esc(of.fromTeamName)} 단장 제안</strong>
+                      <span class="scout-rank-tag tnum">${esc(of.fromObjectiveLabel || "전력 보강")} · ~${Math.max(0, of.expiresWeek - (ctx.currentWeek || 1))}주 남음</span>
+                    </div>
+                    <div class="tiny" style="margin:6px 0">
+                      <div>원하는 선수: <strong class="text-bad">${esc(of.wantPlayerName)} (${esc(of.wantPlayerPos)}, OVR ${of.wantPlayerOvr})</strong></div>
+                      <div style="margin-top:2px">제시 카드: <strong class="text-good">${of.givePlayerName ? `${esc(of.givePlayerName)} (${esc(of.givePlayerPos)}, OVR ${of.givePlayerOvr})` : "없음"}${of.cashGiveManwon > 0 ? ` + 현금 ${fmtMoney(of.cashGiveManwon)}` : ""}</strong></div>
+                    </div>
+                    <div class="scout-actions">
+                      <button type="button" class="btn-xs primary" data-ai-offer="${esc(of.id)}" data-ai-offer-action="accept">오퍼 수락 (트레이드 단행)</button>
+                      <button type="button" class="btn-xs ghost" data-ai-offer="${esc(of.id)}" data-ai-offer-action="reject">거절</button>
+                    </div>
+                  </div>
+                `
+                )
+                .join("")}
+            </div>
+          </div>
+        `;
+      }
+    }
+
     // 2-C) 타구단 트레이드 역제안(오퍼 탐색) 결과 렌더링
     const expEl = $("tradeOffersExplorerBox");
     if (expEl) {
@@ -7672,7 +7714,7 @@
         return;
       }
 
-      // [PART 4-4] 구단 인프라 & R&D 3대 시설 업그레이드 (Lv.1~5)
+      // [PART 4-4] 구단 인프라 & R&D 4대 시설 업그레이드 (Lv.1~5)
       const facBtn = e.target.closest("[data-upgrade-facility]");
       if (facBtn && GM.Extensions) {
         const fKey = facBtn.dataset.upgradeFacility;
@@ -7682,6 +7724,20 @@
           renderAll();
         } else if (res) {
           showToast(res.reason, "bad");
+        }
+        return;
+      }
+
+      // [활동 AI 단장] AI 트레이드 오퍼 수락/거절 (협상실)
+      const aiOfferBtn = e.target.closest("[data-ai-offer]");
+      if (aiOfferBtn && GM.AIGM && typeof GM.AIGM.resolveUserOffer === "function") {
+        const res = GM.AIGM.resolveUserOffer(STATE.ctx, aiOfferBtn.dataset.aiOffer, aiOfferBtn.dataset.aiOfferAction === "accept");
+        if (res && res.ok) {
+          showToast(res.summary, "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason, "bad");
+          renderAll();
         }
         return;
       }

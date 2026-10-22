@@ -3124,6 +3124,8 @@
         </div>
 
         <div id="tradeDeadlineBanner" class="weekly-summary-banner" style="margin-bottom:12px"></div>
+        <!-- [활동적 AI 단장] AI 구단이 먼저 제안한 트레이드 오퍼 — 수락/거절 -->
+        <div id="aiTradeOffersBox" style="margin-bottom:12px"></div>
         <div id="tradeNegotiationTableBox"></div>
         <div id="tradeOffersExplorerBox" style="margin-top:12px"></div>
         <div id="tradeHistoryLogBox" style="margin-top:14px"></div>
@@ -5922,6 +5924,12 @@
         team.getAllPlayers().forEach((p) => updatePlayerMetrics(p));
       }
     });
+
+    // [활동적 AI 단장] AI↔AI 트레이드 + AI→유저 트레이드 오퍼 생성 (난이도 연동 빈도 · 7/31 마감 준수)
+    const aiGm = gmRoot && gmRoot.AIGM;
+    if (aiGm && typeof aiGm.runWeeklyLeagueActivity === "function") {
+      aiGm.runWeeklyLeagueActivity(context, options);
+    }
 
     // 부상 및 피로도 회복 처리
     const injuryReport = processWeeklyInjuriesAndFatigue(context, { rng, ...options });
@@ -16725,6 +16733,23 @@
       });
     }
 
+    // (M-3.5) [활동적 AI 단장] AI 구단이 먼저 제안한 트레이드 오퍼 수신 — 협상실에서 수락/거절
+    const aiTradeOffer = (context.pendingEvents || []).find(
+      (ev) => ev.type === "AI_TRADE_OFFER" && ev.teamId === userTeam.id && !ev.resolved
+    );
+    if (aiTradeOffer) {
+      mustDo.push({
+        id: "AI_TRADE_OFFER",
+        priority: "RECOMMENDED",
+        badge: "🔥 협상",
+        title: `[트레이드 오퍼] ${aiTradeOffer.fromTeamName} 단장이 ${aiTradeOffer.wantPlayerName}(${aiTradeOffer.wantPlayerPos}) 영입을 제안`,
+        desc: `${aiTradeOffer.fromTeamName}이(가) ${aiTradeOffer.fromObjectiveLabel || "전력 보강"}을(를) 위해 먼저 제안했습니다. 제시 카드: ${aiTradeOffer.givePlayerName ? `${aiTradeOffer.givePlayerName}(${aiTradeOffer.givePlayerPos}, OVR ${aiTradeOffer.givePlayerOvr})` : "현금"}${aiTradeOffer.cashGiveManwon > 0 ? ` + 현금 ${(aiTradeOffer.cashGiveManwon / 10000).toFixed(1)}억` : ""} — 트레이드 협상실에서 수락/거절하세요. (유효 ~${Math.max(0, aiTradeOffer.expiresWeek - (context.currentWeek || 1))}주)`,
+        targetTab: "offseason",
+        targetSubTab: "trade",
+        quickActionLabel: "트레이드 협상실 열기"
+      });
+    }
+
     // (M-4) FA 영입 시 20인/25인 보호명단 제출 및 격년 2차 드래프트 35인 보호명단 작성
     const store = ensureCustomProtectionStore(userTeam);
     // 보호명단은 실제로 쓰이는 시기에만 '필수': 2차 드래프트(격년 11월 1~14일) 직전, FA 시장(12/1~1/15)에서 20인 명단이 비었을 때
@@ -23743,7 +23768,7 @@
    *   - 계속 지켜볼 지표: 상태가 계속 바뀌는 것 (엔트리·부상, 예산, 신임도, 경쟁균형세, 2군 육성, 스카우트 배정, 사기)
    *   - 비서 추천: 지표에서 나온 제안 + 시기별 조언. 보류(14일)할 수 있고, 오래 떠 있던 추천은 뒤로 밀려 다른 추천이 올라온다
    * ─────────────────────────────────────────────────────────────── */
-  const ONE_OFF_TASKS = new Set(["DRAFT_WEEK", "STOVE_LEAGUE_RENEWAL_FA", "FOREIGN_6WK_ACTION", "PROTECTION_LIST_SUBMIT"]);
+  const ONE_OFF_TASKS = new Set(["DRAFT_WEEK", "STOVE_LEAGUE_RENEWAL_FA", "FOREIGN_6WK_ACTION", "PROTECTION_LIST_SUBMIT", "AI_TRADE_OFFER"]);
   const SNOOZE_DAYS = 14;
 
   function addDays(dateStr, n) {
@@ -23894,6 +23919,424 @@
   };
 });
 
+</script>
+  <script>/* gm-ai-gm.js */
+/**
+ * KBO 단장 모드 (v1.0) — 활동적 AI 단장 계층 (KBO_GM.AIGM)
+ *
+ * 리그의 AI 구단들에게 시즌 목표(윈나우/리빌딩/준수)와 포지션 니즈를 부여하고,
+ * AI↔AI 트레이드와 AI→유저 트레이드 오퍼를 능동적으로 생성한다.
+ * 리그가 유저 없이도 움직이는 "생태계" 체감이 목적(사용자 방향 결정, 2026-10-22).
+ *
+ *   - 빈도는 난이도에 연동: 쉬움 월 0~1건 / 보통 월 1~2건(KBO 현실 수준) / 어려움 월 3~5건.
+ *     7월(데드라인 7/31 직전)에는 활동이 집중된다.
+ *   - 밸류 판정은 유저 트레이드와 같은 공식(OVR 65% + 잠재력 35% - 노령 페널티, gm-setup.js 트레이드 참조)을 쓰되
+ *     매수 구단은 니즈 보너스(×1.12), 리빌딩 매도 구단은 유망주 프리미엄(×1.15)의 비대칭 평가로 현실적 트레이드를 만든다.
+ *   - 규정 준수: 7/31 트레이드 마감, 구단별 시즌 12건 상한(유저와 동일), 외국인↔외국인 원칙.
+ *   - 모든 체결은 context.tradeHistory에 기록된다 — 리그 뉴스(트레이드)와 트레이드 협상실 로그 양쪽에 자동 노출.
+ *   - AI→유저 오퍼는 context.pendingEvents(AI_TRADE_OFFER)로 전달되어 결정 대기함 + 협상실에서 수락/거절된다.
+ */
+(function (root, factory) {
+  const mod = factory(root.KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM));
+  if (typeof globalThis !== "undefined") {
+    globalThis.KBO_GM = Object.assign(globalThis.KBO_GM || {}, { AIGM: mod });
+  }
+  if (typeof window !== "undefined") {
+    window.KBO_GM = Object.assign(window.KBO_GM || {}, { AIGM: mod });
+  }
+  if (typeof module === "object" && module.exports) {
+    module.exports = mod;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : typeof self !== "undefined" ? self : this, function (KBO_GM) {
+  "use strict";
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const AI_TRADE_CAP = 12; // 유저(gm-retro.js › TRADE_SEASON_CAP)와 동일한 구단별 시즌 상한
+
+  /* ── 포지션 니즈 판정 단위 그룹 ── */
+  const ALL_GROUPS = ["C", "IF", "OF", "DH", "SP", "BP"];
+  function groupOfPos(pos, type) {
+    if (type === "pitcher") return pos === "SP" ? "SP" : "BP";
+    if (pos === "C") return "C";
+    if (["1B", "2B", "3B", "SS"].includes(pos)) return "IF";
+    if (["LF", "CF", "RF"].includes(pos)) return "OF";
+    return "DH";
+  }
+  const isForeign = (p) => Boolean(p && p.nationality && p.nationality !== "KOR");
+  const healthy = (p) => !p.injury || !p.injury.active;
+
+  /* ── 밸류: 유저 트레이드 공식과 동일 (gm-setup.js › executePlayerTrade 계열) ── */
+  const playerVal = (p) =>
+    p.getTrueOvr() * 0.65 + (p.potential || 70) * 0.35 - Math.max(0, (p.age || 24) - 30) * 1.5;
+
+  /* ═══════════ 1. 시즌 목표 부여 (시즌당 1회) ═══════════ */
+  function ensureSeasonObjectives(context) {
+    const year = context.currentYear || 2025;
+    if (context._aiGmObjectivesYear === year) return;
+    context._aiGmObjectivesYear = year;
+    const rankOf = {};
+    (context.standings || []).forEach((s) => {
+      if (s && s.teamId) rankOf[s.teamId] = s.rank;
+    });
+    context.kboTeams.forEach((team) => {
+      const oneG = team.roster1G || [];
+      if (!oneG.length) {
+        team.aiGmObjective = "STEADY";
+        return;
+      }
+      const avgOvr = oneG.reduce((s, p) => s + p.getTrueOvr(), 0) / oneG.length;
+      const avgAge = oneG.reduce((s, p) => s + (p.age || 25), 0) / oneG.length;
+      const rank = rankOf[team.id];
+      const strong = avgOvr >= 74.5;
+      const old = avgAge >= 29.3;
+      const weak = avgOvr < 72.5;
+      let objective = "STEADY";
+      if (rank != null) {
+        if (rank <= 5 && strong) objective = "WIN_NOW";
+        else if (rank >= 7 && (old || weak)) objective = "REBUILD";
+      } else {
+        // 시즌 1(순위 미정): 전력·나이로 판정
+        if (strong && !old) objective = "WIN_NOW";
+        else if (old || weak) objective = "REBUILD";
+      }
+      team.aiGmObjective = objective;
+    });
+  }
+
+  /* ═══════════ 2. 니즈·매도 평가 ═══════════ */
+  function groupBestOvr(team) {
+    const g = {};
+    (team.roster1G || []).forEach((p) => {
+      const k = groupOfPos(p.pos, p.type);
+      const o = p.getTrueOvr();
+      if (g[k] == null || o > g[k]) g[k] = o;
+    });
+    return g;
+  }
+  function teamNeeds(team) {
+    const g = groupBestOvr(team);
+    // 상대적 약점: 그룹별 1군 최고 OVR이 가장 낮은 2개 그룹.
+    // 절대 컷을 쓰면 리그 평균 전력이 높은 실제 로스터에서 니즈가 아예 발생하지 않는다.
+    return ALL_GROUPS.filter((k) => g[k] != null).sort((a, b) => g[a] - g[b]).slice(0, 2);
+  }
+
+  /* 매도 목록: 리빌딩 → 1군 국내 베테랑(30세+ OVR 74+)·외인 에이스급(28세+ OVR 75+) / 윈나우 → 2군·육성 유망주 */
+  function sellList(team) {
+    const obj = team.aiGmObjective || "STEADY";
+    if (obj === "REBUILD") {
+      return (team.roster1G || []).filter(
+        (p) => healthy(p) && (isForeign(p) ? p.age >= 28 && p.getTrueOvr() >= 75 : p.age >= 30 && p.getTrueOvr() >= 74)
+      );
+    }
+    if (obj === "WIN_NOW") {
+      return [...(team.roster2G || []), ...(team.rosterDev || [])].filter(
+        (p) => !isForeign(p) && p.age <= 23 && (p.potential || 70) >= 76
+      );
+    }
+    return [];
+  }
+
+  /* ═══════════ 3. 트레이드 실행기 (AI↔AI / AI↔유저 공용) ═══════════ */
+  function tradesThisYearByTeam(context, teamId) {
+    const year = String(context.currentYear || 2025);
+    return (context.tradeHistory || []).filter(
+      (r) => r && typeof r.date === "string" && r.date.slice(0, 4) === year && (r.fromTeamId === teamId || r.toTeamId === teamId)
+    ).length;
+  }
+
+  function movePlayerOut(team, player) {
+    ["roster1G", "roster2G", "rosterDev"].forEach((rk) => {
+      if (Array.isArray(team[rk])) team[rk] = team[rk].filter((p) => p.id !== player.id);
+    });
+  }
+  function movePlayerIn(context, team, player) {
+    player.teamId = team.id;
+    player.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: player.formerTeamId || null };
+    player.teamSinceYear = context.currentYear || 2025;
+    player.status = team.roster1G.length < 29 ? "1GUN" : "2GUN";
+    if (player.status === "1GUN") team.roster1G.push(player);
+    else team.roster2G.push(player);
+    if (typeof player.updateScoutingReport === "function") {
+      player.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId);
+    }
+  }
+
+  /**
+   * seller → buyer 방향 1:1(+현금) 트레이드. buyerPlayer가 null이면 현금 단독 영입.
+   * 기록은 뉴스(sentPlayer/receivedPlayer)와 협상실 로그(myTeamName/myPlayers) 양쪽 형태를 모두 담는다.
+   */
+  function executeTeamTrade(context, seller, buyer, sellerPlayer, buyerPlayer, cashManwon) {
+    const Setup = KBO_GM.Setup;
+    const phase = Setup && typeof Setup.getSeasonPhaseByDate === "function" ? Setup.getSeasonPhaseByDate(context.currentDate) : null;
+    if (!phase || !phase.canTrade) {
+      return { ok: false, reason: "트레이드 마감 기한(7월 31일) 이후입니다." };
+    }
+    if (tradesThisYearByTeam(context, seller.id) >= AI_TRADE_CAP || tradesThisYearByTeam(context, buyer.id) >= AI_TRADE_CAP) {
+      return { ok: false, reason: "연간 트레이드 상한(12건) 도달." };
+    }
+    if (isForeign(sellerPlayer) !== (buyerPlayer ? isForeign(buyerPlayer) : false)) {
+      return { ok: false, reason: "[KBO 규정] 외국인 트레이드는 외국인끼리만 가능합니다." };
+    }
+    const cash = Math.max(0, Number(cashManwon) || 0);
+    if (cash > 0) {
+      const avail = buyer.getAvailableBudget ? buyer.getAvailableBudget() : (buyer.budget || 0);
+      if (avail - cash < 20000) return { ok: false, reason: "매수 구단 여유 예산 부족." };
+    }
+    if (!sellerPlayer || (sellerPlayer.teamId || (context.getTeam(seller.id) || {}).id) !== seller.id) {
+      const found = (context.getTeam(seller.id) || { getAllPlayers: () => [] }).getAllPlayers().find((p) => p.id === (sellerPlayer && sellerPlayer.id));
+      if (!found) return { ok: false, reason: "매도 선수를 로스터에서 찾을 수 없습니다." };
+      sellerPlayer = found;
+    }
+
+    movePlayerOut(seller, sellerPlayer);
+    if (buyerPlayer) {
+      movePlayerOut(buyer, buyerPlayer);
+      movePlayerIn(context, seller, buyerPlayer);
+    }
+    movePlayerIn(context, buyer, sellerPlayer);
+    if (cash > 0) {
+      buyer.budget = clamp((buyer.budget || 3000000) - cash, -7500000, 10000000);
+      seller.budget = clamp((seller.budget || 3000000) + cash, -7500000, 10000000);
+    }
+
+    const rec = {
+      date: context.currentDate,
+      fromTeamId: seller.id,
+      fromTeamName: seller.name,
+      toTeamId: buyer.id,
+      toTeamName: buyer.name,
+      // 리그 뉴스(트레이드) 형태 — collectLeagueNews가 읽는 필드
+      sentPlayer: { id: sellerPlayer.id, name: sellerPlayer.name, pos: sellerPlayer.pos },
+      receivedPlayer: buyerPlayer ? { id: buyerPlayer.id, name: buyerPlayer.name, pos: buyerPlayer.pos } : null,
+      cashOfferManwon: cash,
+      // 트레이드 협상실 로그 형태 — tradeHistoryLogBox가 읽는 필드
+      myTeamName: seller.name,
+      partnerTeamName: buyer.name,
+      myPlayers: [`${sellerPlayer.name}(${sellerPlayer.pos})`],
+      targetPlayers: buyerPlayer ? [`${buyerPlayer.name}(${buyerPlayer.pos})`] : [],
+      cashToPartner: cash,
+      cashFromPartner: 0,
+      byAiLeagueTrade: true
+    };
+    if (!Array.isArray(context.tradeHistory)) context.tradeHistory = [];
+    context.tradeHistory.unshift(rec);
+    const detail = `${sellerPlayer.name}(${sellerPlayer.pos})${cash > 0 ? ` + 현금 ${(cash / 10000).toFixed(1)}억` : ""} → ${buyer.name}${buyerPlayer ? ` (↔ ${buyerPlayer.name})` : ""}`;
+    return { ok: true, summary: `[리그 트레이드] ${seller.name} ↔ ${buyer.name}: ${detail}`, record: rec };
+  }
+
+  /* ═══════════ 4. AI↔AI 트레이드 시도 ═══════════ */
+  function monthlyTradeTarget(context) {
+    const preset = KBO_GM.Economy && typeof KBO_GM.Economy.getDifficulty === "function" ? KBO_GM.Economy.getDifficulty(context) : null;
+    const key = (preset && preset.key) || "NORMAL";
+    return key === "HARD" ? 4 : key === "EASY" ? 0.5 : 1.5; // 목표 건수/월 (보통=KBO 현실 수준)
+  }
+
+  function attemptLeagueTrade(context, rng) {
+    const aiTeams = context.kboTeams.filter((t) => t.id !== context.userTeamId);
+    const buyers = aiTeams.filter((t) => t.aiGmObjective === "WIN_NOW");
+    const sellers = aiTeams.filter((t) => t.aiGmObjective === "REBUILD");
+    if (!buyers.length || !sellers.length) return null;
+
+    for (let tries = 0; tries < 6; tries++) {
+      const buyer = buyers[Math.floor(rng() * buyers.length)];
+      const seller = sellers[Math.floor(rng() * sellers.length)];
+      if (!buyer || !seller || buyer.id === seller.id) continue;
+      const needs = teamNeeds(buyer);
+      if (!needs.length) continue;
+      const gb = groupBestOvr(buyer);
+      const veteranPool = sellList(seller).filter((p) => {
+        const k = groupOfPos(p.pos, p.type);
+        // 매수 구단의 약점 그룹이면서 실제 전력 상승이어야 한다
+        return needs.includes(k) && p.getTrueOvr() > (gb[k] || 0);
+      });
+      if (!veteranPool.length) continue;
+      const veteran = veteranPool[Math.floor(rng() * veteranPool.length)];
+
+      let payPlayer = null;
+      let cash = 0;
+      if (isForeign(veteran)) {
+        // 외인 에이스: 매수 구단의 밸류가 낮은 외인 카드 + 현금으로 교환 (외인↔외인 원칙)
+        const foreignCards = (buyer.roster1G || []).filter((p) => isForeign(p) && healthy(p) && playerVal(p) < playerVal(veteran) * 1.1 && p.id !== veteran.id);
+        if (!foreignCards.length) continue;
+        payPlayer = foreignCards.sort((a, b) => playerVal(b) - playerVal(a))[0];
+        cash = Math.round(clamp((playerVal(veteran) * 1.12 - playerVal(payPlayer)) * 8000, 0, 40000));
+      } else {
+        // 국내 베테랑: 매수 구단의 유망주로 지불 (없으면 현금 단독)
+        const prospects = sellList(buyer);
+        if (prospects.length) {
+          payPlayer = prospects.sort((a, b) => playerVal(b) - playerVal(a)).slice(0, 2)[Math.floor(rng() * Math.min(2, prospects.length))];
+        } else {
+          const avail = buyer.getAvailableBudget ? buyer.getAvailableBudget() : 0;
+          if (avail < 80000) continue; // 유망주도 없고 현금 여력도 없으면 패스
+          cash = Math.round(clamp(playerVal(veteran) * 8000 * (0.9 + rng() * 0.2), 0, avail - 50000));
+        }
+      }
+
+      // 양측 비대칭 밸류 판정 — 매수 니즈 보너스 ×1.12, 매도 리빌딩 유망주 프리미엄 ×1.15
+      const buyerGain = playerVal(veteran) * 1.12 - (payPlayer ? playerVal(payPlayer) : 0) - cash / 8000;
+      const sellerGain = (payPlayer ? playerVal(payPlayer) * 1.15 : 0) + cash / 8000 - playerVal(veteran);
+      if (buyerGain < 2 || sellerGain < 0) continue;
+
+      const res = executeTeamTrade(context, seller, buyer, veteran, payPlayer, cash);
+      if (res.ok) return res;
+    }
+    return null;
+  }
+
+  /* ═══════════ 5. AI→유저 트레이드 오퍼 ═══════════ */
+  function activeUserOffer(context) {
+    return (context.pendingEvents || []).find((e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved);
+  }
+
+  function maybeGenerateUserOffer(context, rng) {
+    if (activeUserOffer(context)) return null;
+    const preset = KBO_GM.Economy && typeof KBO_GM.Economy.getDifficulty === "function" ? KBO_GM.Economy.getDifficulty(context) : null;
+    const key = (preset && preset.key) || "NORMAL";
+    const monthlyP = key === "HARD" ? 0.5 : key === "EASY" ? 0.15 : 0.3;
+    if (rng() >= monthlyP / 4.3) return null;
+
+    const userTeam = context.getUserTeam();
+    const suitors = context.kboTeams.filter((t) => t.id !== userTeam.id && t.aiGmObjective === "WIN_NOW");
+    if (!suitors.length) return null;
+    const buyer = suitors[Math.floor(rng() * suitors.length)];
+    const needs = teamNeeds(buyer);
+    if (!needs.length) return null;
+
+    // 유저 로스터에서 니즈 그룹의 국내 건강 선수 중 밸류 상위 3명 무작위
+    const targets = (userTeam.roster1G || []).filter(
+      (p) => !isForeign(p) && healthy(p) && needs.includes(groupOfPos(p.pos, p.type))
+    );
+    if (!targets.length) return null;
+    const want = targets.sort((a, b) => playerVal(b) - playerVal(a)).slice(0, 3)[Math.floor(rng() * Math.min(3, targets.length))];
+
+    // AI 제시 카드: 같은 그룹의 국내 선수(밸류 근접, 자기 스타보다 낮은) + 현금 가산
+    const givePool = [...(buyer.roster1G || []), ...(buyer.roster2G || [])].filter(
+      (p) => !isForeign(p) && healthy(p) && p.id !== want.id && groupOfPos(p.pos, p.type) === groupOfPos(want.pos, want.type) && playerVal(p) <= playerVal(want) * 1.05
+    );
+    let give = null;
+    let cash = 0;
+    if (givePool.length) {
+      give = givePool.sort((a, b) => Math.abs(playerVal(b) - playerVal(want)) - Math.abs(playerVal(a) - playerVal(want)))[0];
+      const avail = buyer.getAvailableBudget ? buyer.getAvailableBudget() : 0;
+      const wantCash = Math.round(clamp((playerVal(want) * 1.12 - playerVal(give)) * 8000 * (0.6 + rng() * 0.4), 0, 25000));
+      cash = Math.min(wantCash, Math.max(0, avail - 60000));
+    } else {
+      const avail = buyer.getAvailableBudget ? buyer.getAvailableBudget() : 0;
+      cash = Math.round(clamp(playerVal(want) * 8000 * (0.85 + rng() * 0.25), 0, Math.max(0, avail - 60000)));
+      if (cash < playerVal(want) * 8000 * 0.6) return null; // 너무 저ball 오퍼는 보내지 않는다
+    }
+
+    const offer = {
+      id: `AI_OFFER_${context.currentYear || 2025}_W${context.currentWeek || 1}_${buyer.id}_${want.id}`,
+      type: "AI_TRADE_OFFER",
+      teamId: userTeam.id, // 수신자(유저 구단)
+      fromTeamId: buyer.id,
+      fromTeamName: buyer.name,
+      fromObjectiveLabel: buyer.aiGmObjective === "WIN_NOW" ? "가을야구 직행" : "전력 보강",
+      givePlayerId: give ? give.id : null,
+      givePlayerName: give ? give.name : null,
+      givePlayerPos: give ? give.pos : null,
+      givePlayerOvr: give ? give.getTrueOvr() : null,
+      wantPlayerId: want.id,
+      wantPlayerName: want.name,
+      wantPlayerPos: want.pos,
+      wantPlayerOvr: want.getTrueOvr(),
+      cashGiveManwon: cash,
+      createdWeek: context.currentWeek || 1,
+      expiresWeek: (context.currentWeek || 1) + 3,
+      resolved: false,
+      title: `[트레이드 오퍼] ${buyer.name} 단장이 ${want.name}(${want.pos}) 영입을 제안`,
+      description: `${buyer.name}이(가) ${want.name}을(를) 원합니다. 제시 카드: ${give ? `${give.name}(${give.pos}, OVR ${give.getTrueOvr()})` : "현금"}${cash > 0 ? ` + 현금 ${(cash / 10000).toFixed(1)}억` : ""}. 트레이드 협상실에서 수락/거절할 수 있습니다.`
+    };
+    if (!Array.isArray(context.pendingEvents)) context.pendingEvents = [];
+    context.pendingEvents.push(offer);
+    return offer;
+  }
+
+  /** 유저의 수락/거절 — 협상실 UI가 호출한다 */
+  function resolveUserOffer(context, offerId, accept) {
+    const offer = (context.pendingEvents || []).find((e) => e && e.id === offerId && e.type === "AI_TRADE_OFFER" && !e.resolved);
+    if (!offer) return { ok: false, reason: "이미 처리된 오퍼입니다." };
+    if ((context.currentWeek || 1) > offer.expiresWeek) {
+      offer.resolved = true;
+      return { ok: false, reason: "제안 유효 기간이 지났습니다." };
+    }
+    const userTeam = context.getUserTeam();
+    const buyer = context.getTeam(offer.fromTeamId);
+    if (!userTeam || !buyer) return { ok: false, reason: "구단 정보를 찾을 수 없습니다." };
+
+    if (!accept) {
+      offer.resolved = true;
+      return { ok: true, summary: `${buyer.name}의 트레이드 제안을 거절했습니다.` };
+    }
+
+    const want = userTeam.getAllPlayers().find((p) => p.id === offer.wantPlayerId);
+    const give = offer.givePlayerId ? buyer.getAllPlayers().find((p) => p.id === offer.givePlayerId) : null;
+    if (!want) {
+      offer.resolved = true;
+      return { ok: false, reason: "제안 대상 선수가 이미 우리 구단에 없습니다." };
+    }
+    // 유저 구단 연간 상한(gm-retro) 준수
+    const retro = KBO_GM.Retro;
+    const capInfo = retro && typeof retro.canTradeThisSeason === "function" ? retro.canTradeThisSeason(context) : null;
+    if (capInfo && !capInfo.ok) {
+      return { ok: false, reason: `연간 트레이드 상한(${capInfo.cap}건)에 도달했습니다. (현재 ${capInfo.used}건)` };
+    }
+    const res = executeTeamTrade(context, userTeam, buyer, want, give, offer.cashGiveManwon);
+    if (!res.ok) return res;
+    offer.resolved = true;
+    return {
+      ok: true,
+      summary: `${buyer.name}과(와) 트레이드 성사! ${want.name} ↔ ${give ? give.name : "현금"}${offer.cashGiveManwon > 0 ? ` + 현금 ${(offer.cashGiveManwon / 10000).toFixed(1)}억` : ""}`
+    };
+  }
+
+  /* ═══════════ 6. 주간 진입점 (gm-weekly-sim이 호출) ═══════════ */
+  function runWeeklyLeagueActivity(context, options = {}) {
+    if (!context || !Array.isArray(context.kboTeams)) return null;
+    const rng = options.rng || Math.random;
+    ensureSeasonObjectives(context);
+
+    // 만료 오퍼 정리
+    (context.pendingEvents || []).forEach((e) => {
+      if (e && e.type === "AI_TRADE_OFFER" && !e.resolved && (context.currentWeek || 1) > e.expiresWeek) {
+        e.resolved = true;
+        e.expired = true;
+      }
+    });
+
+    // 7/31 마감 이후엔 트레이드 자체가 불가 — 실행기가 걸러내지만 시도 낭비 방지
+    const Setup = KBO_GM.Setup;
+    const phase = Setup && typeof Setup.getSeasonPhaseByDate === "function" ? Setup.getSeasonPhaseByDate(context.currentDate) : null;
+    if (phase && phase.canTrade) {
+      const month = Number(String(context.currentDate || "").slice(5, 7)) || 1;
+      const deadlineBoost = month === 7 ? 2.0 : 1.0; // 데드라인 직전 집중
+      const pWeekly = clamp((monthlyTradeTarget(context) / 4.3) * deadlineBoost, 0, 0.9);
+      if (rng() < pWeekly) {
+        attemptLeagueTrade(context, rng);
+      }
+    }
+
+    // AI→유저 오퍼는 유저가 직접 플레이하는 세션에서만 (밸런스 스위트·자동 시뮬 제외)
+    if (!options.fastSimMode) {
+      maybeGenerateUserOffer(context, rng);
+    }
+    return true;
+  }
+
+  return {
+    AI_TRADE_CAP,
+    ensureSeasonObjectives,
+    teamNeeds,
+    sellList,
+    playerVal,
+    executeTeamTrade,
+    attemptLeagueTrade,
+    maybeGenerateUserOffer,
+    resolveUserOffer,
+    runWeeklyLeagueActivity
+  };
+});
 </script>
   <script>/* gm-ui.js */
 /**
@@ -26766,6 +27209,48 @@
           </div>
         </div>
       `;
+    }
+
+    // 2-B-2) [활성 AI 단장] AI 구단이 먼저 제안한 트레이드 오퍼 렌더링 (수락/거절)
+    const aiOfferEl = $("aiTradeOffersBox");
+    if (aiOfferEl) {
+      const offers = (ctx.pendingEvents || []).filter(
+        (e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved && e.teamId === ctx.userTeamId
+      );
+      if (!offers.length) {
+        aiOfferEl.innerHTML = "";
+      } else {
+        aiOfferEl.innerHTML = `
+          <div class="report-box" style="border-left:4px solid var(--accent)">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+              <strong>🔥 도착한 AI 단장 트레이드 오퍼 (${offers.length}건)</strong>
+              <span class="tiny muted">AI 구단이 먼저 제안했습니다 — 유효 기간 내에 수락/거절하세요. (매년 7월 31일 마감)</span>
+            </div>
+            <div class="scout-grid">
+              ${offers
+                .map(
+                  (of) => `
+                  <div class="scout-card">
+                    <div class="scout-card-head">
+                      <strong>${esc(of.fromTeamName)} 단장 제안</strong>
+                      <span class="scout-rank-tag tnum">${esc(of.fromObjectiveLabel || "전력 보강")} · ~${Math.max(0, of.expiresWeek - (ctx.currentWeek || 1))}주 남음</span>
+                    </div>
+                    <div class="tiny" style="margin:6px 0">
+                      <div>원하는 선수: <strong class="text-bad">${esc(of.wantPlayerName)} (${esc(of.wantPlayerPos)}, OVR ${of.wantPlayerOvr})</strong></div>
+                      <div style="margin-top:2px">제시 카드: <strong class="text-good">${of.givePlayerName ? `${esc(of.givePlayerName)} (${esc(of.givePlayerPos)}, OVR ${of.givePlayerOvr})` : "없음"}${of.cashGiveManwon > 0 ? ` + 현금 ${fmtMoney(of.cashGiveManwon)}` : ""}</strong></div>
+                    </div>
+                    <div class="scout-actions">
+                      <button type="button" class="btn-xs primary" data-ai-offer="${esc(of.id)}" data-ai-offer-action="accept">오퍼 수락 (트레이드 단행)</button>
+                      <button type="button" class="btn-xs ghost" data-ai-offer="${esc(of.id)}" data-ai-offer-action="reject">거절</button>
+                    </div>
+                  </div>
+                `
+                )
+                .join("")}
+            </div>
+          </div>
+        `;
+      }
     }
 
     // 2-C) 타구단 트레이드 역제안(오퍼 탐색) 결과 렌더링
@@ -31570,7 +32055,7 @@
         return;
       }
 
-      // [PART 4-4] 구단 인프라 & R&D 3대 시설 업그레이드 (Lv.1~5)
+      // [PART 4-4] 구단 인프라 & R&D 4대 시설 업그레이드 (Lv.1~5)
       const facBtn = e.target.closest("[data-upgrade-facility]");
       if (facBtn && GM.Extensions) {
         const fKey = facBtn.dataset.upgradeFacility;
@@ -31580,6 +32065,20 @@
           renderAll();
         } else if (res) {
           showToast(res.reason, "bad");
+        }
+        return;
+      }
+
+      // [활동 AI 단장] AI 트레이드 오퍼 수락/거절 (협상실)
+      const aiOfferBtn = e.target.closest("[data-ai-offer]");
+      if (aiOfferBtn && GM.AIGM && typeof GM.AIGM.resolveUserOffer === "function") {
+        const res = GM.AIGM.resolveUserOffer(STATE.ctx, aiOfferBtn.dataset.aiOffer, aiOfferBtn.dataset.aiOfferAction === "accept");
+        if (res && res.ok) {
+          showToast(res.summary, "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason, "bad");
+          renderAll();
         }
         return;
       }
