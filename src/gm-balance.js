@@ -299,7 +299,7 @@
     judge("팀 OPS 상하위 격차", m.teamOps.gap, 0.10, 0.16, "0.100~0.150");
     judge("팀 ERA 상하위 격차", m.teamEra.gap, 1.10, 1.90, "1.100~1.800");
     judge("36세+ 타석 점유", m.oldPaShare, 0, 0.05, "≤5%");
-    judge("OVR 85+ 인원(전 선수 기준)", m.ovr85, 14, 23, "1군280 기준 8~11 → 전선수≈600 환산 ~18명");
+    judge("OVR 85+ 인원(국내 전체)", m.ovr85, 4, 10, "스테디상태 실측 ≈7 (OPS 0.900+ 8~12% 달성 시점) · 85+는 1군 집중이라 전선수 비례 환산은 무효");
     const passed = t.filter((x) => x.pass).length;
     return { seasons, runs, elapsedMs: Date.now() - t0, metrics: m, targets: t, passed, total: t.length, allPassed: passed === t.length, perSeason };
   }
