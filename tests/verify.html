@@ -16,57 +16,9 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&amp;family=Noto+Sans+KR:wght@400;500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap">
   <style>
     /* ═══════════════════════════════════════════════════════════════════════
-       KBO 단장 모드 (v1.0) — 프런트 오피스 대시보드 디자인 시스템
-       기반: Sky Marshmallow (라이트 모드) & 야간 구장 (다크 모드)
+       토큰의 단일 출처 = 아래 '프런트 오피스 디자인 시스템 v2' 블록.
+       구 v1(:root·다크)은 2026-10-23 제거 — v2가 전부 덮어쓰던 이중 진실 정리(computedStyle 무변화 검증).
        ═══════════════════════════════════════════════════════════════════════ */
-    :root {
-      --bg: #F4F7FB;
-      --surface: #FFFFFF;
-      --surface-subtle: #F8FAFC;
-      --surface-hover: #EFF6FF;
-      --border: #E2E8F0;
-      --border-strong: #CBD5E1;
-      --text-main: #0F172A;
-      --text-muted: #475569;
-      --text-faint: #64748B;
-      --accent: #1572D6;
-      --accent-hover: #0D56AD;
-      --accent-soft: #E8F3FF;
-      --good: #12864A;
-      --good-soft: #E4F6EB;
-      --bad: #D0403E;
-      --bad-soft: #FDECEB;
-      --warn: #B86E00;
-      --warn-soft: #FFF3DC;
-      --font-sans: "Plus Jakarta Sans", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
-      --font-mono: "IBM Plex Mono", "Noto Sans KR", monospace;
-      --radius-lg: 14px;
-      --radius-md: 10px;
-      --radius-sm: 6px;
-      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05);
-    }
-
-    html[data-theme="dark"] {
-      --bg: #0B1120;
-      --surface: #131C31;
-      --surface-subtle: #19243E;
-      --surface-hover: #1E2D4F;
-      --border: #263554;
-      --border-strong: #33466B;
-      --text-main: #F1F5F9;
-      --text-muted: #94A3B8;
-      --text-faint: #64748B;
-      --accent: #3898FF;
-      --accent-hover: #60AEFF;
-      --accent-soft: rgba(56, 152, 255, 0.15);
-      --good: #34D399;
-      --good-soft: rgba(52, 211, 153, 0.14);
-      --bad: #F87171;
-      --bad-soft: rgba(248, 113, 113, 0.14);
-      --warn: #FBBF24;
-      --warn-soft: rgba(251, 191, 36, 0.14);
-      color-scheme: dark;
-    }
 
     * {
       box-sizing: border-box;
@@ -1119,7 +1071,7 @@
        프런트 오피스 디자인 시스템 v2
        방향: 구단 프런트 오피스 · 차분하고 밀도 높은 데이터 · 강조색은 네이비 하나
        색은 '의미(정보 유형)' 전용: 확정 · 추정 · 의견 · 결정 · 주의 · 증감
-       (아래 값이 위쪽 v1 토큰을 덮어쓴다. 대비는 WCAG AA 이상)
+       (단일 출처 — 구 v1 토큰은 2026-10-23 제거됨. 대비는 WCAG AA 이상)
        ═══════════════════════════════════════════════════════════════════════ */
     :root {
       --bg: #F4F5F7;
@@ -1218,6 +1170,7 @@
       --e1: 0 0 0 transparent;
       --e2: 0 4px 12px rgba(0, 0, 0, 0.4);
       --e3: 0 16px 40px rgba(0, 0, 0, 0.5);
+      color-scheme: dark; /* 구 v1 다크 블록에서 이관 — 제거하면 네이티브 컨트롤 색이 바뀐다 */
     }
 
     body {
