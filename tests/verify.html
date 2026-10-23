@@ -13,7 +13,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&amp;family=Noto+Sans+KR:wght@400;500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&amp;family=Noto+Sans+KR:wght@400;500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap">
   <style>
     /* ═══════════════════════════════════════════════════════════════════════
        KBO 단장 모드 (v1.0) — 프런트 오피스 대시보드 디자인 시스템
@@ -1174,8 +1174,22 @@
       --e3: 0 16px 40px rgba(22, 27, 34, 0.14);
       --shadow-sm: var(--e1);
       --font-sans: "Plus Jakarta Sans", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
-      --font-mono: var(--font-sans);
+      --font-mono: "IBM Plex Mono", "Noto Sans KR", monospace;
+      /* 구단 색(정체성 층): 마스코트 파생 · 좌측 바·도트·틴트 배경 전용 — 텍스트 color 로 쓰지 않는다.
+         상태색(의미 층: fact/est/opinion/action)과 불가침. 실존 KBO 색 복제 없이 가상 마스코트에서 파생. */
+      --team: var(--border-strong);
+      --team-soft: transparent;
     }
+    [data-team="KIA"] { --team: #94795A; --team-soft: rgba(148, 121, 90, 0.14); }  /* 고양이 털빛(캐멀) */
+    [data-team="SAM"] { --team: #A68A2E; --team-soft: rgba(166, 138, 46, 0.14); }  /* 표범 황금 */
+    [data-team="LG"]  { --team: #8A5A86; --team-soft: rgba(138, 90, 134, 0.14); }  /* 쌍둥이자리 모브 */
+    [data-team="DOO"] { --team: #5F6875; --team-soft: rgba(95, 104, 117, 0.14); }  /* 판다 흑백 슬레이트 */
+    [data-team="KT"]  { --team: #427E76; --team-soft: rgba(66, 126, 118, 0.14); }  /* 도깨비불 청록 */
+    [data-team="SSG"] { --team: #4E7BA6; --team-soft: rgba(78, 123, 166, 0.14); }  /* 물범 강청 */
+    [data-team="LOT"] { --team: #3E8CA6; --team-soft: rgba(62, 140, 166, 0.14); }  /* 갈매기 하늘청 */
+    [data-team="HAN"] { --team: #7E4A38; --team-soft: rgba(126, 74, 56, 0.14); }   /* 송골매 깃털 적갈 */
+    [data-team="NC"]  { --team: #6E8F5A; --team-soft: rgba(110, 143, 90, 0.14); }  /* 도마뱀 세이지 */
+    [data-team="KIW"] { --team: #8F4A5E; --team-soft: rgba(143, 74, 94, 0.14); }   /* 용사 와인 */
     html[data-theme="dark"] {
       --bg: #0E1117;
       --surface: #161B23;
@@ -1213,10 +1227,10 @@
       word-break: keep-all;
       overflow-wrap: anywhere;
     }
-    /* 숫자 정렬은 글꼴 교체 없이 tabular-nums 만 */
+    /* 숫자 = 전광판 조판: 기록·계약·순위의 숫자는 mono(400/600) + tabular-nums 로 같은 폭에 선다 */
     .tnum,
     .pos-code {
-      font-family: inherit;
+      font-family: var(--font-mono);
       font-variant-numeric: tabular-nums lining-nums;
     }
     .tiny {
