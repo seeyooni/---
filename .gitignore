@@ -20,3 +20,6 @@ desktop.ini
 
 # 검증 러너가 매번 덮어쓰는 보고서 (기준선 docs/baseline.json 은 커밋한다)
 docs/verify-report.json
+
+# uicheck 이 매번 덮어쓰는 보고서 (기준선 docs/baseline-ui.json 은 커밋한다)
+docs/uicheck-report.json
