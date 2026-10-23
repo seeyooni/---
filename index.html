@@ -1698,6 +1698,66 @@
       align-items: center;
       gap: 6px;
     }
+
+    /* ── 주간 메아리 스트립: 진행 결과가 다음 진행까지 머무는 귀환 지점 ── */
+    .echo-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 14px;
+      padding: 7px 12px;
+      margin-bottom: var(--sp-3);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      font-size: var(--fs-sm);
+    }
+    .echo-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      max-width: 440px;
+      padding: 1px 5px;
+      border: none;
+      background: none;
+      border-radius: var(--radius-sm);
+      color: var(--text-main);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .echo-item:hover {
+      background: var(--surface-hover);
+    }
+    .echo-item:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .echo-dot {
+      flex: none;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-faint);
+    }
+    .echo-item.k-record .echo-dot {
+      background: var(--accent);
+    }
+    .echo-item.k-event .echo-dot {
+      background: var(--warn);
+    }
+    .echo-item.k-injury .echo-dot {
+      background: var(--bad);
+    }
+    .echo-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .echo-item.echo-more {
+      color: var(--text-muted);
+      font-size: var(--fs-xs);
+    }
     @media (max-width: 1100px) {
       .status-bar {
         flex-wrap: wrap;
@@ -2708,6 +2768,9 @@
         <button type="button" class="btn-secondary" id="btnNext4Weeks">+4주</button>
       </div>
     </section>
+
+    <!-- 주간 메아리: 진행 결과 ≤3줄 + 외 N건 — 클릭하면 원인 화면으로 이동, 다음 진행까지 잔류 -->
+    <div id="weeklyEchoStrip" class="echo-strip" role="status" hidden></div>
 
     <div class="page-head" id="mainContent" tabindex="-1">
       <h1 class="page-title" id="areaPageTitle">단장실</h1>

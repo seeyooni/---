@@ -1698,6 +1698,66 @@
       align-items: center;
       gap: 6px;
     }
+
+    /* ── 주간 메아리 스트립: 진행 결과가 다음 진행까지 머무는 귀환 지점 ── */
+    .echo-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 14px;
+      padding: 7px 12px;
+      margin-bottom: var(--sp-3);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      font-size: var(--fs-sm);
+    }
+    .echo-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      max-width: 440px;
+      padding: 1px 5px;
+      border: none;
+      background: none;
+      border-radius: var(--radius-sm);
+      color: var(--text-main);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .echo-item:hover {
+      background: var(--surface-hover);
+    }
+    .echo-item:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .echo-dot {
+      flex: none;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-faint);
+    }
+    .echo-item.k-record .echo-dot {
+      background: var(--accent);
+    }
+    .echo-item.k-event .echo-dot {
+      background: var(--warn);
+    }
+    .echo-item.k-injury .echo-dot {
+      background: var(--bad);
+    }
+    .echo-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .echo-item.echo-more {
+      color: var(--text-muted);
+      font-size: var(--fs-xs);
+    }
     @media (max-width: 1100px) {
       .status-bar {
         flex-wrap: wrap;
@@ -2708,6 +2768,9 @@
         <button type="button" class="btn-secondary" id="btnNext4Weeks">+4주</button>
       </div>
     </section>
+
+    <!-- 주간 메아리: 진행 결과 ≤3줄 + 외 N건 — 클릭하면 원인 화면으로 이동, 다음 진행까지 잔류 -->
+    <div id="weeklyEchoStrip" class="echo-strip" role="status" hidden></div>
 
     <div class="page-head" id="mainContent" tabindex="-1">
       <h1 class="page-title" id="areaPageTitle">단장실</h1>
@@ -24438,6 +24501,7 @@
     offseasonSubTab: "draft",   // 'draft' | 'salary' | 'fa' | 'foreign' | 'camp' | 'trade'
     recordsSubTab: "kboBat",    // 'kboBat' | 'kboPit' | 'npb' | 'amateur' | 'history' | 'retro'
     lastWeeklyReport: null,
+    echo: null,                 // 주간 메아리 — 진행 결과 스트립 (다음 진행까지 잔류, 저장 대상 아님)
     lastDraftReport: null,
     lastSalaryReport: null,
     lastFAReport: null,
@@ -24741,18 +24805,13 @@
    * 1. 토스트 알림 및 테마 전환
    * ═══════════════════════════════════════════════════════════════════════ */
   let toastTimer = null;
-  function showToast(msg, type = "info") {
-    const el = $("gmToast");
-    if (!el) return;
-    // 엔진 메시지에 섞인 장식 이모지는 빼고 글자만 보여준다
-    msg = String(msg).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?\s?/gu, "");
-    el.innerHTML = `<span class="toast-msg"></span><button type="button" class="toast-close" aria-label="알림 닫기">×</button>`;
-    el.firstChild.textContent = msg;
-    el.dataset.type = type;
-    el.classList.add("show");
-    clearTimeout(toastTimer);
-    // 길이에 비례해 4.5~9초 표시 후 자동으로 닫힘. 지난 알림은 알림함에 남는다
-    toastTimer = setTimeout(() => el.classList.remove("show"), Math.min(9000, 4500 + String(msg).length * 30));
+  // 엔진 메시지에 섞인 장식 이모지는 빼고 글자만 보여준다
+  const EMOJI_RE = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?\s?/gu;
+  const plainText = (msg) => String(msg).replace(EMOJI_RE, "");
+  // 알림함 적재 — 토스트 없이도 쌓을 수 있게 분리 (주간 메아리 '외 N건 → 알림함')
+  function pushNotif(msg, type = "info") {
+    if (!msg) return;
+    if (STATE.notifLog[0] && STATE.notifLog[0].msg === String(msg)) return; // 직전 항목과 중복 방지(토스트+스트립 이중 적재)
     const ctx = STATE.ctx;
     STATE.notifLog.unshift({
       when: ctx && GM.Setup && ctx.currentDate ? GM.Setup.formatKoreanDate(ctx.currentDate) : "",
@@ -24762,6 +24821,19 @@
     if (STATE.notifLog.length > 40) STATE.notifLog.length = 40;
     STATE.notifUnread = Math.min(99, STATE.notifUnread + 1);
     renderNotifBadge();
+  }
+  function showToast(msg, type = "info") {
+    const el = $("gmToast");
+    if (!el) return;
+    msg = plainText(msg);
+    el.innerHTML = `<span class="toast-msg"></span><button type="button" class="toast-close" aria-label="알림 닫기">×</button>`;
+    el.firstChild.textContent = msg;
+    el.dataset.type = type;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    // 길이에 비례해 4.5~9초 표시 후 자동으로 닫힘. 지난 알림은 알림함에 남는다
+    toastTimer = setTimeout(() => el.classList.remove("show"), Math.min(9000, 4500 + String(msg).length * 30));
+    pushNotif(msg, type);
   }
 
   /* 예상하지 못한 화면 오류를 알림함에 남긴다 (날짜·화면·오류 위치) — 재현이 어려운 오류를 플레이어가 알려줄 수 있도록 */
@@ -24960,6 +25032,7 @@
     STATE.ctx = ctx;
     STATE.rosterViewTeamId = ctx.userTeamId;
     STATE.lastWeeklyReport = null;
+    STATE.echo = null; // 이전 게임의 메아리가 남지 않게 (부팅·새 게임·불러오기 공통 경로)
     $("lobbyContainer").hidden = true;
     const lobbyThemeBtn = $("btnLobbyTheme");
     if (lobbyThemeBtn) lobbyThemeBtn.hidden = true;
@@ -29915,8 +29988,82 @@
 
     if (STATE.activeTab === "offseason" && STATE.offseasonSubTab === "front5") applyFront5Focus();
     renderAreaNav();
+    renderEchoStrip();
     stripTitleDecor($(`tab_${STATE.activeTab}`));
     alignNumericColumns($(`tab_${STATE.activeTab}`));
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════
+   * 9-A. 주간 메아리 — 진행 결과가 다음 진행까지 머무는 귀환 지점
+   *   화면은 선별(≤3줄), 전량은 알림함(밑단). 클릭 = 원인 화면 딥링크.
+   *   (디자인 개편 2026-10-23 자문 합의: 스트립 1층 → 조건부 시트는 후속)
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const ECHO_TARGET = {
+    SANGMU_DISCHARGE: { tab: "roster" },
+    SANGMU_FORCED_ENLIST: { tab: "roster" },
+    SANGMU_REGULAR_ENLIST: { tab: "roster" },
+    RECOVERY: { tab: "roster" },
+    FOREIGN_REHAB_READY: { tab: "offseason", sub: "foreign" },
+    SPRING_CAMP_COMPLETED: { tab: "offseason", sub: "camp" },
+    ROOKIE_DRAFT: { tab: "offseason", sub: "draft" },
+    ROOKIE_DRAFT_CLOSED: { tab: "offseason", sub: "draft" },
+    YOUTH_VIEWING_OPEN: { tab: "offseason", sub: "draft" },
+    EXHIBITION: { tab: "pennant" },
+    OFFSEASON_TRANSITION: { tab: "pennant" },
+    POSTSEASON_OPENED: { tab: "pennant" },
+    POSTSEASON_COMPLETED: { tab: "pennant" },
+    SECONDARY_DRAFT_OPENED: { tab: "offseason", sub: "front5", f5: [2] },
+    BIENNIAL_SECONDARY_DRAFT: { tab: "offseason", sub: "front5", f5: [2] },
+    AI_MLB_POSTING: { tab: "news" },
+    SEASON_RETRO: { tab: "records", sub: "retro" },
+    AI_NONFA_EXTENSION: { tab: "offseason", sub: "salary" },
+    STOVE_SALARY_AUTO: { tab: "offseason", sub: "salary" },
+    STOVE_FA_DECLARED: { tab: "offseason", sub: "fa" },
+    FA_VETERAN_DECAY: { tab: "offseason", sub: "fa" },
+    STOVE_FA_MARKET_CLOSED: { tab: "offseason", sub: "fa" },
+    STOVE_FOREIGN_AUTO: { tab: "offseason", sub: "foreign" },
+    LUXURY_TAX_AUDIT: { tab: "facilities" },
+    GM_CONTRACT_EVALUATED: { tab: "pennant" }
+  };
+
+  // 진행 결과 → 메아리 줄 (전적 → 부상 → 일일 이벤트 순, 이벤트 전량은 알림함에 적재)
+  function buildEcho(res, ctx) {
+    const teamId = ctx.userTeamId;
+    const rep = res.latestWeeklyReport;
+    const delta = rep && rep.kbo && rep.kbo.teamWeeklyDelta ? rep.kbo.teamWeeklyDelta[teamId] : null;
+    const lines = [];
+    if (delta && delta.w + delta.l + delta.d > 0) {
+      lines.push({ kind: "record", tab: "pennant", text: `${rep.weekPlayed}주차 ${delta.w}승 ${delta.l}패${delta.d ? ` ${delta.d}무` : ""}` });
+    }
+    const injuries = rep && rep.kbo && Array.isArray(rep.kbo.injuries) ? rep.kbo.injuries.filter((x) => x.teamId === teamId) : [];
+    injuries.forEach((inj) => {
+      lines.push({ kind: "injury", tab: "roster", text: `부상 ${inj.playerName} (${inj.weeksLeft}주)` });
+    });
+    (res.dailyEvents || []).forEach((ev) => {
+      if (!ev.message) return;
+      const msg = plainText(ev.message);
+      pushNotif(msg, "info");
+      lines.push({ kind: "event", ...(ECHO_TARGET[ev.type] || { tab: "pennant" }), text: msg });
+    });
+    const shown = lines.slice(0, 3);
+    STATE.echo = shown.length ? { date: ctx.currentDate, lines: shown, overflow: lines.length - shown.length } : null;
+  }
+
+  function renderEchoStrip() {
+    const el = $("weeklyEchoStrip");
+    if (!el) return;
+    const echo = STATE.echo;
+    if (!echo || !echo.lines.length) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+    const item = (l) =>
+      `<button type="button" class="echo-item k-${esc(l.kind || "event")}" data-goto-tab="${esc(l.tab || "pennant")}" data-goto-sub="${esc(l.sub || "")}"${l.f5 ? ` data-goto-f5="${esc(l.f5.join(","))}"` : ""} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(l.text)}</span></button>`;
+    el.innerHTML =
+      echo.lines.map(item).join("") +
+      (echo.overflow ? `<button type="button" class="echo-item echo-more" data-echo-inbox="1">외 ${echo.overflow}건 — 알림함</button>` : "");
+    el.hidden = false;
   }
 
   function advanceDaysUI(days = 1) {
@@ -29928,6 +30075,7 @@
       if (res.latestWeeklyReport) {
         STATE.lastWeeklyReport = res.latestWeeklyReport;
       }
+      buildEcho(res, ctx);
       const retroEvent = (res.dailyEvents || []).find((ev) => ev.type === "SEASON_RETRO");
       if (retroEvent) {
         STATE.recordsSubTab = "retro";
@@ -29944,11 +30092,8 @@
         STATE.offseasonSubTab = "front5";
         STATE.front5Focus = [2];
         showToast(`[11월 5일 2차 드래프트 개막] ${ctx.currentYear} KBO 2차 드래프트(35인 보호 외 지명) 기간이 개막했습니다!`, "good");
-      } else if (res.dailyEvents && res.dailyEvents.length) {
-        showToast(`${res.koreanDate} (${days}일 경과) — ${res.dailyEvents[0].message}`, "info");
-      } else {
-        showToast(`${res.koreanDate} (+${days}일 진행 완료 · 스카우트 조사도 상승)`, "info");
       }
+      // 그 밖의 일반 진행은 토스트 없이 조용히 — 회신은 주간 메아리 스트립이 맡는다 (2026-10-23 디자인 개편)
       renderAll();
       return;
     }
@@ -31008,6 +31153,12 @@
         const area = AREAS.find((a) => a.key === ak);
         const sub = area && area.subs.find((x) => x.key === sk);
         if (sub) navigateTo({ tab: sub.tab, off: sub.off, f5: sub.f5 }, { focus: false });
+        return;
+      }
+      // 주간 메아리 '외 N건' → 알림함
+      const echoMore = e.target.closest("[data-echo-inbox]");
+      if (echoMore) {
+        openNotifInbox();
         return;
       }
       // 일정·마감 항목 → 해당 화면
