@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- [생성물] index.html + tests/suites.js 에서 생성 (node tools/sync-tests.mjs). 직접 편집 금지. -->
 <html lang="ko" data-theme="light"><head>
   
 
@@ -2049,6 +2050,23 @@
       }
     }
 
+    /* ── 761~980px: 업무 영역 7탭이 한 줄에 안 들어가 숨겨지는 구간.
+       스크롤바를 숨겨 놨으므로(위 .area-nav 참조) 잘림의 시각적 단서가 없다 →
+       760px 모바일 레이아웃과 같은 wrap 처리로 7탭을 전부 보여준다 ── */
+    @media (min-width: 761px) and (max-width: 980px) {
+      .top-bar {
+        height: auto;
+        flex-wrap: wrap;
+        padding: 8px var(--sp-4) 0;
+        gap: 8px;
+      }
+      .area-nav {
+        order: 3;
+        width: 100%;
+        height: 44px;
+      }
+    }
+
     /* ── 디자인 2차: 표 숫자 정렬 · 그룹 머리글 · 행 동작 메뉴 · 단계 표시 ── */
     .gm-table th.num,
     .gm-table td.num {
@@ -2357,6 +2375,55 @@
     .grid-3col > * {
       min-width: 0;
     }
+    /* ═══ [리그 뉴스] 소식 피드 ═══ */
+    .news-feed { display: flex; flex-direction: column; }
+    .news-row {
+      display: grid;
+      grid-template-columns: 96px 64px 1fr;
+      gap: 10px;
+      align-items: baseline;
+      padding: 8px 2px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .news-row:last-child { border-bottom: 0; }
+    .news-when {
+      color: var(--text-faint);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .news-badge {
+      justify-self: start;
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      color: var(--text-muted);
+      background: var(--surface-subtle);
+      white-space: nowrap;
+    }
+    .news-text { line-height: 1.5; color: var(--text-main); }
+    .news-text.text-good { color: var(--good); }
+    .news-text.text-bad { color: var(--bad); }
+    .news-toolbar { display: flex; align-items: center; gap: 10px; margin: 14px 0 12px; }
+    .news-toolbar-label { font-size: 13px; color: var(--text-muted); }
+    .news-team-select {
+      min-width: 200px;
+      padding: 8px 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--text-main);
+      font: inherit;
+      font-size: 13px;
+    }
+    .news-summary {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 6px;
+    }
   </style>
 </head>
 <body>
@@ -2575,6 +2642,7 @@
       <button type="button" class="area-link" data-area="contracts">계약·이적</button>
       <button type="button" class="area-link" data-area="ops">구단 운영</button>
       <button type="button" class="area-link" data-area="records">기록실</button>
+      <button type="button" class="area-link" data-area="news">리그 뉴스</button>
     </nav>
 
     <div class="top-actions">
@@ -2582,7 +2650,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
         <span class="badge-dot" id="notifCount" hidden>0</span>
       </button>
-      <button type="button" class="icon-btn" id="btnQuickAutoSave">
+      <button type="button" class="icon-btn" id="btnQuickAutoSave" aria-label="저장">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
         <span>저장</span>
       </button>
@@ -2703,6 +2771,14 @@
               <span class="it it-fact">확정</span>
             </div>
             <dl id="pennantTeamStatSummary" class="kpi-grid"></dl>
+          </section>
+          <!-- [§3-13] 리그 건강도: 10개 구단 전체 상태 + 검증 스위트와 같은 목표 구간 대비 -->
+          <section class="fo-card" aria-labelledby="foLeagueHealthTitle">
+            <div class="fo-card-head">
+              <h2 class="fo-card-title" id="foLeagueHealthTitle">리그 건강도</h2>
+              <span class="fo-card-note">10개 구단 전체 · 괄호는 목표</span>
+            </div>
+            <dl id="leagueHealthBox" class="kpi-grid"></dl>
           </section>
         </div>
       </div>
@@ -3049,6 +3125,8 @@
         </div>
 
         <div id="tradeDeadlineBanner" class="weekly-summary-banner" style="margin-bottom:12px"></div>
+        <!-- [활동적 AI 단장] AI 구단이 먼저 제안한 트레이드 오퍼 — 수락/거절 -->
+        <div id="aiTradeOffersBox" style="margin-bottom:12px"></div>
         <div id="tradeNegotiationTableBox"></div>
         <div id="tradeOffersExplorerBox" style="margin-top:12px"></div>
         <div id="tradeHistoryLogBox" style="margin-top:14px"></div>
@@ -3064,6 +3142,24 @@
          [탭 4-A] R&D 시설 & 2군 육성 (스포츠 사이언스 재활센터 · 2군 바이오메카닉스 랩 · 데이터 스카우트 본부 · 2군 맞춤 훈련 · 상무 병역)
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="tab_facilities" hidden="">
+      <!-- [§3-14] 구장 운영 정책 — 티켓 가격 (정적 마크업·1회 배선, 상태줄만 주간 렌더) -->
+      <div class="panel" id="stadiumOpsPanel" style="margin-bottom:16px">
+        <div class="panel-head">
+          <div>
+            <h3 class="panel-title">구장 운영 정책 — 티켓 가격</h3>
+            <div class="tiny">주간 입장수입 = 수용인원(구장 증설 반영) × 관중률(팬심 · 성적 · 티켓 · 스타) × 티켓단가 × 홈 3경기</div>
+          </div>
+        </div>
+        <div class="tiny tnum" id="stadiumOpsStatus" style="margin-top:8px;line-height:1.7"></div>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap">
+          <label class="tiny" for="ticketPolicySelect">티켓 정책</label>
+          <select id="ticketPolicySelect" class="news-team-select" aria-label="티켓 가격 정책">
+            <option value="budget">할인 — 저가 · 관중·팬심↑ · 장당 수입↓</option>
+            <option value="normal">표준 — 보통 (기본)</option>
+            <option value="premium">프리미엄 — 고가 · 장당 수입↑ · 관중·팬심↓</option>
+          </select>
+        </div>
+      </div>
       <div id="facilitiesTabContainer"></div>
     </section>
 
@@ -3092,6 +3188,33 @@
         </div>
 
         <div id="recordsContentBox"></div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         [탭 4-B] 리그 뉴스 — FA 이적·트레이드·드래프트·포스트시즌 등 리그 소식 피드
+         출처는 세이브에 남는 이력 배열(faSignedHistory·tradeLedger·biennialDraftHistory 등)이다.
+         ═══════════════════════════════════════════════════════════════════════ -->
+    <section id="tab_news" hidden="">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">리그 뉴스</h2>
+          <div class="subtab-bar" id="newsFilterBar">
+            <button type="button" class="subtab-btn active" data-news-filter="all">전체</button>
+            <button type="button" class="subtab-btn" data-news-filter="fa">FA · 이적</button>
+            <button type="button" class="subtab-btn" data-news-filter="trade">트레이드</button>
+            <button type="button" class="subtab-btn" data-news-filter="draft">드래프트</button>
+            <button type="button" class="subtab-btn" data-news-filter="postseason">포스트시즌</button>
+            <button type="button" class="subtab-btn" data-news-filter="etc">기타</button>
+          </div>
+        </div>
+
+        <div class="news-toolbar">
+          <label class="news-toolbar-label" for="newsTeamFilter">팀 고르기</label>
+          <select id="newsTeamFilter" class="news-team-select" aria-label="팀별 리그 뉴스 보기"></select>
+        </div>
+
+        <div id="newsFeedBox"></div>
       </div>
     </section>
 
@@ -3198,28 +3321,8 @@
   <script src="../src/gm-retro.js"></script>
   <script src="../src/gm-balance.js"></script>
   <script src="../src/gm-frontoffice.js"></script>
+  <script src="../src/gm-ai-gm.js"></script>
   <script src="../src/gm-ui.js"></script>
-<script>
-(function () {
-  function line(t) { var d = document.createElement('pre'); d.className = 'verify-line'; d.textContent = t; document.body.appendChild(d); }
-  window.addEventListener('load', async function () {
-    if (!window.KBO_GM) { line('KBO_GM 미로드 — src 경로를 확인하세요'); return; }
-    var out = [];
-    try { var r = await KBO_GM.TestRunner.runSelfDiagnosticTest(); out.push('자가진단(365일)      : ' + (r.ok ? 'PASS' : 'FAIL') + '  errors=' + (r.errors || []).length); }
-    catch (e) { out.push('자가진단      : ERROR ' + e.message); }
-    try { var r2 = await KBO_GM.Auditor.runWiringAudit1000(); out.push('배선감사(52,000주)   : ' + (r2.allAssertionsPassed ? 'PASS' : 'FAIL') + '  runs=' + r2.totalRuns); }
-    catch (e) { out.push('배선감사      : ERROR ' + e.message); }
-    try { var r3 = await KBO_GM.Balance.runBalanceCheck(); out.push('밸런스(8시즌x3)      : ' + (r3.err == null ? 'PASS' : 'FAIL')); }
-    catch (e) { out.push('밸런스        : ERROR ' + e.message); }
-    try {
-      var r4 = await KBO_GM.Balance.runValidationSuite({ seasons: 8, runs: 3 });
-      out.push('검증 스위트          : ' + r4.passed + '/' + r4.total + ' PASS');
-      r4.targets.forEach(function (t) { out.push('    ' + (t.pass ? '[PASS]' : '[FAIL]') + ' ' + t.name + ' = ' + t.value + '  (목표 ' + t.ref + ')'); });
-    } catch (e) { out.push('검증 스위트   : ERROR ' + e.message); }
-    out.forEach(line);
-    console.log('[VERIFY]\n' + out.join('\n'));
-  });
-})();
-</script>
+  <script src="suites.js"></script>
 </body>
 </html>

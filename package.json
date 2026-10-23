@@ -11,11 +11,13 @@
     "build": "node tools/build.mjs",
     "build:check": "node tools/build.mjs --check",
     "codemap": "node tools/code-map.mjs",
+    "sync-tests": "node tools/sync-tests.mjs",
+    "sync-tests:check": "node tools/sync-tests.mjs --check",
     "verify": "node tools/verify.mjs",
     "verify:fast": "node tools/verify.mjs --fast",
     "verify:update": "node tools/verify.mjs --update-baseline",
     "check": "node tools/build.mjs --check && node tools/verify.mjs",
     "ci": "node tools/build.mjs --check && node tools/verify.mjs --fast",
-    "check:docs": "node tools/code-map.mjs && node tools/build.mjs --check"
+    "check:docs": "node tools/code-map.mjs && node tools/build.mjs --check && node tools/sync-tests.mjs --check"
   }
 }
