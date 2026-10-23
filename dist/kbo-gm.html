@@ -1833,6 +1833,10 @@
       color: var(--text-muted);
       font-size: var(--fs-xs);
     }
+    .echo-restored {
+      font-size: var(--fs-xs);
+      color: var(--text-faint);
+    }
     @media (max-width: 1100px) {
       .status-bar {
         flex-wrap: wrap;
@@ -25138,7 +25142,8 @@
     STATE.ctx = ctx;
     STATE.rosterViewTeamId = ctx.userTeamId;
     STATE.lastWeeklyReport = null;
-    STATE.echo = null; // 이전 게임의 메아리가 남지 않게 (부팅·새 게임·불러오기 공통 경로)
+    // 재진입 노트 복원: 저장된 메아리에 '지난 진행' 라벨 (복제해서 restored 플래그가 세이브에 되쓰이지 않게)
+    STATE.echo = ctx.echoNote ? { ...ctx.echoNote, restored: true } : null;
     STATE.quickDoneIds = new Set(); // 비서 처리 항목도 게임 단위로 초기화
     document.documentElement.dataset.team = ctx.userTeamId; // 구단색(정체성 층) 전역 적용
     $("lobbyContainer").hidden = true;
@@ -30193,6 +30198,7 @@
     const item = (l) =>
       `<button type="button" class="echo-item k-${esc(l.kind || "event")}" data-goto-tab="${esc(l.tab || "pennant")}" data-goto-sub="${esc(l.sub || "")}"${l.f5 ? ` data-goto-f5="${esc(l.f5.join(","))}"` : ""} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(l.text)}</span></button>`;
     el.innerHTML =
+      (echo.restored ? `<span class="echo-restored">지난 진행</span>` : "") +
       echo.lines.map(item).join("") +
       (echo.overflow ? `<button type="button" class="echo-item echo-more" data-echo-inbox="1">외 ${echo.overflow}건 — 알림함</button>` : "");
     el.hidden = false;
@@ -30277,6 +30283,7 @@
         STATE.lastWeeklyReport = res.latestWeeklyReport;
       }
       buildEcho(res, ctx);
+      ctx.echoNote = STATE.echo; // 재진입 노트: 메아리를 저장 대상으로 승격 (불러오기에서 복원, 구세이브엔 없음)
       const retroEvent = (res.dailyEvents || []).find((ev) => ev.type === "SEASON_RETRO");
       if (retroEvent) {
         STATE.recordsSubTab = "retro";
@@ -33096,6 +33103,14 @@
       return STATE.ctx;
     },
     renderAll,
+    // 저장 슬롯을 실제 UI 경로(이어하기와 동일 단계)로 불러온다 — 콘솔·자동화 검증용
+    loadSlot: async function (slotId) {
+      const loaded = await GM.Storage.loadGame(slotId);
+      if (!loaded) return null;
+      loaded.slotId = slotId;
+      enterDashboardWithContext(loaded);
+      return loaded;
+    },
     switchTab: function (tabId) {
       const tabMap = {
         dashboard: "pennant",
