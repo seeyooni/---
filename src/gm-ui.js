@@ -561,7 +561,7 @@
 
         const rec = s.record || { w: 0, l: 0, d: 0 };
         return `
-          <div class="lobby-slot-card">
+          <div class="lobby-slot-card" data-team="${esc(s.userTeamId)}">
             <div class="lobby-slot-left">
               <div class="lobby-ball-icon"></div>
               <div>
@@ -592,7 +592,7 @@
       .map((m) => {
         const isAct = m.id === createSelectedTeamId;
         return `
-          <button type="button" class="create-team-box ${isAct ? "active" : ""}" data-select-create-team="${esc(m.id)}">
+          <button type="button" class="create-team-box ${isAct ? "active" : ""}" data-team="${esc(m.id)}" data-select-create-team="${esc(m.id)}">
             <span class="t-name">${esc(m.kboName)} (${esc(m.name.split(" ")[0])})</span>
             <span class="t-sub">24시즌 ${m.rank2024}위 · 전력 ${m.tier1G}</span>
             <span class="t-bud">예산 ${(m.budget / 10000).toFixed(0)}억</span>

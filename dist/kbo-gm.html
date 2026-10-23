@@ -821,12 +821,12 @@
     .lobby-main-title {
       font-size: clamp(28px, 5vw, 40px);
       font-weight: 900;
-      color: #2563eb;
+      color: var(--accent);
       letter-spacing: -0.03em;
       margin: 0 0 10px;
     }
     html[data-theme="dark"] .lobby-main-title {
-      color: #60a5fa;
+      color: var(--accent-hover);
     }
     .lobby-subtitle {
       font-size: 14.5px;
@@ -834,10 +834,10 @@
       margin: 0 0 16px;
     }
     .lobby-subtitle strong {
-      color: #2563eb;
+      color: var(--accent);
     }
     html[data-theme="dark"] .lobby-subtitle strong {
-      color: #60a5fa;
+      color: var(--accent-hover);
     }
     .lobby-guide-pill {
       display: inline-block;
@@ -865,8 +865,8 @@
       width: 9px;
       height: 9px;
       border-radius: 50%;
-      background: #3b82f6;
-      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+      background: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }
     .lobby-slot-list {
       display: flex;
@@ -879,18 +879,15 @@
       justify-content: space-between;
       gap: 14px;
       padding: 18px 20px;
-      border-radius: 18px;
+      border-radius: var(--radius-lg);
       background: var(--surface);
       border: 1px solid var(--border);
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+      box-shadow: var(--e1);
     }
     .lobby-slot-card.empty {
       background: transparent;
-      border: 1.5px dashed #cbd5e1;
+      border: 1.5px dashed var(--border-strong);
       box-shadow: none;
-    }
-    html[data-theme="dark"] .lobby-slot-card.empty {
-      border-color: #334155;
     }
     .lobby-slot-left {
       display: flex;
@@ -901,8 +898,8 @@
       width: 44px;
       height: 44px;
       border-radius: 50%;
-      background: #1d6ce0;
-      color: #fff;
+      background: var(--accent);
+      color: var(--on-accent);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -910,13 +907,17 @@
       font-weight: 800;
       flex-shrink: 0;
     }
+    /* 저장된 슬롯의 볼 아이콘은 그 세이브 구단 색(정체성 층) */
+    .lobby-slot-card[data-team] .lobby-ball-icon {
+      background: var(--team);
+    }
     .lobby-plus-icon {
       width: 40px;
       height: 40px;
       border-radius: 50%;
       border: 1px solid var(--border);
       background: var(--surface);
-      color: #1d6ce0;
+      color: var(--accent);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -945,14 +946,14 @@
     .btn-continue-link {
       background: none;
       border: none;
-      color: #1d6ce0;
+      color: var(--accent);
       font-weight: 800;
       font-size: 14px;
       cursor: pointer;
       padding: 2px 6px;
     }
     html[data-theme="dark"] .btn-continue-link {
-      color: #60a5fa;
+      color: var(--accent-hover);
     }
     .btn-clear-pill {
       background: var(--surface-subtle);
@@ -965,19 +966,14 @@
       cursor: pointer;
     }
     .btn-new-gm-pill {
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
-      color: #1d6ce0;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-soft);
+      color: var(--accent);
       font-weight: 800;
       font-size: 13px;
       padding: 8px 16px;
       border-radius: 999px;
       cursor: pointer;
-    }
-    html[data-theme="dark"] .btn-new-gm-pill {
-      background: rgba(59, 130, 246, 0.15);
-      border-color: rgba(59, 130, 246, 0.35);
-      color: #93c5fd;
     }
     .lobby-bottom-bar {
       margin-top: 24px;
@@ -1003,9 +999,9 @@
     .create-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 22px;
+      border-radius: var(--radius-lg);
       padding: 26px 24px;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+      box-shadow: var(--e1);
     }
     .create-field-label {
       display: block;
@@ -1020,7 +1016,7 @@
     .create-text-input {
       width: 100%;
       padding: 14px 16px;
-      border-radius: 14px;
+      border-radius: var(--radius-md);
       border: 1px solid var(--border);
       background: var(--surface-subtle);
       color: var(--text-main);
@@ -1050,9 +1046,9 @@
       transition: all 0.15s ease;
     }
     .create-choice-pill.active {
-      background: #1d6ce0;
-      border-color: #1d6ce0;
-      color: #ffffff;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--on-accent);
     }
     .create-team-grid {
       display: grid;
@@ -1066,8 +1062,9 @@
     }
     .create-team-box {
       padding: 12px 8px;
-      border-radius: 14px;
+      border-radius: var(--radius-md);
       border: 1px solid var(--border);
+      border-left: 3px solid var(--team);
       background: var(--surface);
       color: var(--text-main);
       text-align: center;
@@ -1078,9 +1075,10 @@
       transition: all 0.15s ease;
     }
     .create-team-box.active {
-      background: #1d6ce0;
-      border-color: #1d6ce0;
-      color: #ffffff;
+      background: var(--team-soft);
+      border-color: var(--team);
+      color: var(--text-main);
+      box-shadow: inset 0 0 0 1px var(--team);
     }
     .create-team-box .t-name {
       font-size: 14px;
@@ -1098,7 +1096,7 @@
     .create-desc-box {
       margin-top: 14px;
       padding: 14px 16px;
-      border-radius: 14px;
+      border-radius: var(--radius-md);
       background: var(--surface-subtle);
       color: var(--text-muted);
       font-size: 13.5px;
@@ -25000,7 +24998,7 @@
 
         const rec = s.record || { w: 0, l: 0, d: 0 };
         return `
-          <div class="lobby-slot-card">
+          <div class="lobby-slot-card" data-team="${esc(s.userTeamId)}">
             <div class="lobby-slot-left">
               <div class="lobby-ball-icon"></div>
               <div>
@@ -25031,7 +25029,7 @@
       .map((m) => {
         const isAct = m.id === createSelectedTeamId;
         return `
-          <button type="button" class="create-team-box ${isAct ? "active" : ""}" data-select-create-team="${esc(m.id)}">
+          <button type="button" class="create-team-box ${isAct ? "active" : ""}" data-team="${esc(m.id)}" data-select-create-team="${esc(m.id)}">
             <span class="t-name">${esc(m.kboName)} (${esc(m.name.split(" ")[0])})</span>
             <span class="t-sub">24시즌 ${m.rank2024}위 · 전력 ${m.tier1G}</span>
             <span class="t-bud">예산 ${(m.budget / 10000).toFixed(0)}억</span>
