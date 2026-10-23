@@ -1658,6 +1658,42 @@
       color: var(--bad);
       font-weight: 600;
     }
+    /* 예산 기준선 밴드: 연봉이 리그 평균 대비 어디인지 (평균 = 눈금 50%) — 색 없이 눈금·문구로만 판독 */
+    .sb-ref {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .sb-ref .ref-bar {
+      position: relative;
+      width: 64px;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--surface-subtle);
+      flex: none;
+      overflow: hidden;
+    }
+    .sb-ref .ref-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      background: var(--text-muted);
+    }
+    .sb-ref .ref-mid {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: var(--border-strong);
+    }
+    .sb-ref .ref-text {
+      font-size: var(--fs-xs);
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
     .sb-gauges {
       display: grid;
       grid-template-columns: auto 64px auto;
@@ -2788,6 +2824,10 @@
         <span class="sb-label">예산 <button type="button" class="btn-xs ghost" id="btnOpenBudgetRequestModal" title="재정 장부 보기 · 구단주에게 증액 요청">재정</button></span>
         <span class="sb-val" id="hdrBudget">150억</span>
         <span class="sb-sub" id="hdrPayrollSub">연봉 80억 · 여유 70억</span>
+        <span class="sb-ref" id="hdrPayrollRef" hidden>
+          <span class="ref-bar" aria-hidden="true"><span class="ref-fill" id="hdrPayrollRefFill"></span><span class="ref-mid"></span></span>
+          <span class="ref-text" id="hdrPayrollRefText"></span>
+        </span>
       </div>
       <div class="sb-cell">
         <div class="sb-gauges" role="group" aria-label="신임도">
@@ -25136,6 +25176,24 @@
     payrollSubEl.textContent = `연봉 ${fmtMoney(payroll)} · 여유 ${availBudget < 0 ? "−" + fmtMoney(-availBudget) : fmtMoney(availBudget)}${availBudget < 0 ? " (적자)" : ""}`;
     payrollSubEl.title = availBudget < 0 ? "적자 상태로 주간 정산을 맞으면 구단주 신임도가 떨어집니다." : "여유 예산 안에서만 FA 계약금·시설 투자·현금 트레이드가 가능합니다.";
     payrollSubEl.classList.toggle("text-bad", availBudget < 0);
+
+    // 예산 기준선: 리그 평균 대비 연봉 위치 (평균 = 눈금 50% — 새 데이터 없이 gm-economy 계산 재사용)
+    const refEl = $("hdrPayrollRef");
+    if (refEl) {
+      const avg = GM.Economy && typeof GM.Economy.getLeagueAveragePayroll === "function" ? GM.Economy.getLeagueAveragePayroll(ctx) : 0;
+      if (avg > 0) {
+        const pct = (payroll / avg) * 100;
+        const rank = ctx.kboTeams.map((t) => t.getTotalPayroll()).sort((a, b) => b - a).findIndex((v) => v <= payroll) + 1;
+        refEl.hidden = false;
+        const fill = $("hdrPayrollRefFill");
+        if (fill) fill.style.width = `${Math.max(2, Math.min(100, pct / 2))}%`;
+        const refText = $("hdrPayrollRefText");
+        if (refText) refText.textContent = `리그 평균 ${Math.round(pct)}% · ${rank}위`;
+        refEl.title = `리그 평균 연봉 ${fmtMoney(avg)} 대비 ${Math.round(pct)}% — KBO 10개 구단 중 ${rank}위`;
+      } else {
+        refEl.hidden = true;
+      }
+    }
 
     const trust = clamp(userTeam.ownerTrust ?? 80, 0, 100);
     const fan = clamp(userTeam.fanRatio ?? 60, 0, 100);

@@ -689,6 +689,24 @@
     payrollSubEl.title = availBudget < 0 ? "적자 상태로 주간 정산을 맞으면 구단주 신임도가 떨어집니다." : "여유 예산 안에서만 FA 계약금·시설 투자·현금 트레이드가 가능합니다.";
     payrollSubEl.classList.toggle("text-bad", availBudget < 0);
 
+    // 예산 기준선: 리그 평균 대비 연봉 위치 (평균 = 눈금 50% — 새 데이터 없이 gm-economy 계산 재사용)
+    const refEl = $("hdrPayrollRef");
+    if (refEl) {
+      const avg = GM.Economy && typeof GM.Economy.getLeagueAveragePayroll === "function" ? GM.Economy.getLeagueAveragePayroll(ctx) : 0;
+      if (avg > 0) {
+        const pct = (payroll / avg) * 100;
+        const rank = ctx.kboTeams.map((t) => t.getTotalPayroll()).sort((a, b) => b - a).findIndex((v) => v <= payroll) + 1;
+        refEl.hidden = false;
+        const fill = $("hdrPayrollRefFill");
+        if (fill) fill.style.width = `${Math.max(2, Math.min(100, pct / 2))}%`;
+        const refText = $("hdrPayrollRefText");
+        if (refText) refText.textContent = `리그 평균 ${Math.round(pct)}% · ${rank}위`;
+        refEl.title = `리그 평균 연봉 ${fmtMoney(avg)} 대비 ${Math.round(pct)}% — KBO 10개 구단 중 ${rank}위`;
+      } else {
+        refEl.hidden = true;
+      }
+    }
+
     const trust = clamp(userTeam.ownerTrust ?? 80, 0, 100);
     const fan = clamp(userTeam.fanRatio ?? 60, 0, 100);
     const mcMod = GM.ManagerConflict || GM.Extensions;
