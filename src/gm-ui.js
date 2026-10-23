@@ -629,6 +629,7 @@
     STATE.rosterViewTeamId = ctx.userTeamId;
     STATE.lastWeeklyReport = null;
     STATE.echo = null; // 이전 게임의 메아리가 남지 않게 (부팅·새 게임·불러오기 공통 경로)
+    document.documentElement.dataset.team = ctx.userTeamId; // 구단색(정체성 층) 전역 적용
     $("lobbyContainer").hidden = true;
     const lobbyThemeBtn = $("btnLobbyTheme");
     if (lobbyThemeBtn) lobbyThemeBtn.hidden = true;
@@ -641,6 +642,7 @@
       const targetSlot = STATE.ctx.slotId || "auto_save";
       await GM.Storage.saveGame(targetSlot, STATE.ctx);
     }
+    delete document.documentElement.dataset.team; // 로비로 나가면 전역 구단색 해제
     $("dashboardAppWrap").hidden = true;
     $("lobbyContainer").hidden = false;
     const lobbyThemeBtn = $("btnLobbyTheme");

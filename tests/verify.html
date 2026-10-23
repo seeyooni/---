@@ -458,7 +458,7 @@
       background: var(--surface-hover);
     }
     .gm-table tbody tr.my-team-row {
-      background: var(--accent-soft);
+      background: var(--team-soft);
     }
     .gm-table tbody tr.player-row {
       cursor: pointer;
@@ -1363,7 +1363,7 @@
       color: var(--text-faint);
     }
     .gm-table tbody tr.my-team-row {
-      box-shadow: inset 3px 0 0 var(--accent);
+      box-shadow: inset 3px 0 0 var(--team);
     }
     .gm-table th[data-roster-sort] {
       cursor: pointer;
@@ -1466,6 +1466,16 @@
     .brand-title .brand-team {
       color: var(--text-muted);
       font-weight: 600;
+    }
+    .brand-title .brand-team::before {
+      content: "";
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      background: var(--team);
+      margin-right: 7px;
+      vertical-align: -1px;
     }
     .area-nav {
       display: flex;
@@ -1609,6 +1619,7 @@
       gap: 0;
       background: var(--surface);
       border: 1px solid var(--border);
+      border-left: 3px solid var(--team);
       border-radius: var(--radius-lg);
       margin-bottom: var(--sp-3);
     }
