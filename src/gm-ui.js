@@ -5683,6 +5683,40 @@
     el.hidden = false;
   }
 
+  /* 조건부 메아리 시트 (2026-10-23 P1.5) — "결정이 생긴 주"에만 자동 1회.
+     기존 모달 프레임(gmModalBackdrop) 재사용: 포커스 트랩·Esc 닫기 상속, 탭 전환 없음, 닫기 1클릭. */
+  function openEchoDecisionSheet(items) {
+    const bd = $("gmModalBackdrop");
+    if (!bd || !items.length) return;
+    const cleanTitle = (t) => String(t || "").replace(/^\[[^\]]*\]\s*/, "");
+    $("gmModalTitle").textContent = `이번 주, 새 결정 ${items.length}건이 필요해졌습니다`;
+    $("gmModalBody").innerHTML = `
+      <div class="tiny" style="margin-bottom:8px">주간 진행 중 결정 대기함에 새 항목이 올라왔습니다. 처리하지 않아도 진행은 막히지 않습니다.</div>
+      <ul class="decision-list">
+        ${items
+          .slice(0, 3)
+          .map((t) => {
+            const tg = resolveTaskTarget(t.id, t.targetTab, t.targetSubTab);
+            const sub = tg.off || tg.rosterSub || tg.recSub || "";
+            const attrs = `data-goto-tab="${esc(tg.tab || "pennant")}" data-goto-sub="${esc(sub)}"${tg.f5 ? ` data-goto-f5="${esc(tg.f5.join(","))}"` : ""} data-sheet-goto="1"`;
+            return `
+        <li class="decision is-must">
+          <span class="it it-action">결정 · 필수</span>
+          <div>
+            <p class="decision-title">${esc(cleanTitle(t.title))}</p>
+            <div class="decision-desc">${esc(t.desc || "")}</div>
+          </div>
+          <div class="decision-actions"><button type="button" class="btn-xs primary" ${attrs}>처리하러 가기</button></div>
+        </li>`;
+          })
+          .join("")}
+      </ul>
+      ${items.length > 3 ? `<div class="tiny muted" style="margin-top:6px">외 ${items.length - 3}건은 단장실 결정 대기함에서 확인하세요.</div>` : ""}
+      <div class="sheet-foot"><button type="button" class="btn-secondary" data-sheet-close="1">닫기</button></div>
+    `;
+    bd.hidden = false;
+  }
+
   /* 진행 버튼 예고 (2026-10-23 디자인 개편 P2) — 버튼이 다가오는 마감을 미리 말한다.
      +4주는 마감을 넘길 때만 1회 확인을 받는다. */
   function upcomingDeadlines(days) {
@@ -5720,6 +5754,9 @@
     if (!ctx) return;
 
     if (GM.Setup && typeof GM.Setup.advanceDays === "function") {
+      // 조건부 메아리 시트(P1.5) 트리거 준비: 진행 전 필수 결정 id 스냅샷 — "새로 생긴" 결정만 시트로 알린다
+      const beforeBrief = ctx.todaysBriefing || (GM.Assistant && typeof GM.Assistant.generateDailyBriefing === "function" ? GM.Assistant.generateDailyBriefing(ctx) : null);
+      const beforeIds = new Set(((beforeBrief && beforeBrief.mustDo) || []).map((t) => t.id));
       const res = GM.Setup.advanceDays(ctx, days);
       if (res.latestWeeklyReport) {
         STATE.lastWeeklyReport = res.latestWeeklyReport;
@@ -5744,6 +5781,9 @@
       }
       // 그 밖의 일반 진행은 토스트 없이 조용히 — 회신은 주간 메아리 스트립이 맡는다 (2026-10-23 디자인 개편)
       renderAll();
+      const afterBrief = res.todaysBriefing;
+      const newItems = afterBrief && Array.isArray(afterBrief.mustDo) ? afterBrief.mustDo.filter((t) => !beforeIds.has(t.id)) : [];
+      if (newItems.length) openEchoDecisionSheet(newItems);
       return;
     }
 
@@ -6808,6 +6848,16 @@
         const sub = area && area.subs.find((x) => x.key === sk);
         if (sub) navigateTo({ tab: sub.tab, off: sub.off, f5: sub.f5 }, { focus: false });
         return;
+      }
+      // 조건부 메아리 시트: 닫기(시트만) / 처리하러 가기(시트 닫고 이동 — 아래 data-goto-tab 처리가 이어받는다)
+      if (e.target.closest("[data-sheet-close]")) {
+        const sheetBd1 = $("gmModalBackdrop");
+        if (sheetBd1) sheetBd1.hidden = true;
+        return;
+      }
+      if (e.target.closest("[data-sheet-goto]")) {
+        const sheetBd2 = $("gmModalBackdrop");
+        if (sheetBd2) sheetBd2.hidden = true;
       }
       // 주간 메아리 '외 N건' → 알림함
       const echoMore = e.target.closest("[data-echo-inbox]");
