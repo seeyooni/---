@@ -130,21 +130,32 @@ const BALANCE_METRICS = [
  * 개장시장 타결이 이력에 기록되지 않던 버그를 고친 뒤부터 측정이 가능해졌다.
  * 시즌을 여러 번 돌려야 하므로 --fast 에서는 건너뛴다.
  */
-function measureFaRetention(seasons = 4) {
-  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
-  const y0 = ctx.currentYear;
-  let g = 0;
-  while (ctx.currentYear < y0 + seasons && g < seasons * 60) { GM.Setup.advanceDays(ctx, 7); g++; }
-  const hist = ctx.faSignedHistory || [];
-  const retained = hist.filter((x) => x.isRetention).length;
-  const moves = hist.length - retained;
+function measureFaRetention(seasons = 4, samples = 3) {
+  // 단일 표본은 매 실행 다른 컨텍스트(Math.random)라 sd ≈7pp — 판정에 부적합(2026-10-23 프로브: 55.6~74.8%).
+  // 그래서 samples 개 컨텍스트를 합산(pooled)해 판정한다: pooled sd ≈4pp.
+  const perSample = [];
+  let total = 0, retained = 0;
+  for (let i = 0; i < samples; i++) {
+    const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+    const y0 = ctx.currentYear;
+    let g = 0;
+    while (ctx.currentYear < y0 + seasons && g < seasons * 60) { GM.Setup.advanceDays(ctx, 7); g++; }
+    const hist = ctx.faSignedHistory || [];
+    const sRetained = hist.filter((x) => x.isRetention).length;
+    perSample.push(hist.length ? sRetained / hist.length : null);
+    total += hist.length;
+    retained += sRetained;
+  }
+  const moves = total - retained;
   return {
     seasons,
-    total: hist.length,
+    samples,
+    perSample: perSample.map((x) => (x == null ? null : r(x, 4))),
+    total,
     retained,
     moves,
-    retentionRate: hist.length ? retained / hist.length : null,
-    moveRate: hist.length ? moves / hist.length : null
+    retentionRate: total ? retained / total : null,
+    moveRate: total ? moves / total : null
   };
 }
 
@@ -185,7 +196,7 @@ const trials = [];
 for (let i = 0; i < TRIALS; i++) trials.push(await quiet(() => GM.Balance.runValidationSuite({ seasons: SEASONS, runs: RUNS })));
 timing.validation = ms(tick);
 tick = Date.now();
-const faStats = FAST ? null : await quiet(() => measureFaRetention(4));
+const faStats = FAST ? null : await quiet(() => measureFaRetention(4, 3));
 timing.faRetention = FAST ? "건너뜀(--fast)" : ms(tick);
 
 const hardPass = diag.ok === true && audit.allAssertionsPassed === true && balance.err == null;
@@ -215,14 +226,20 @@ for (const t of trials[0].targets) {
 }
 console.log("");
 
+// 결과 판정 버퍼 — 아래 FA 지표 블록에서도 사용하므로 그보다 먼저 선언한다.
+let regressions = [];
+const warnings = [];
+const SINGLE_TRIAL = TRIALS === 1;
+
 if (faStats) {
   const pct = (x) => `${(x * 100).toFixed(1)}%`;
-  // 목표는 65~70%지만 4시즌 단일 표본의 관측 분포가 62.9~69.8%라 판정 범위는 넓게 잡는다.
+  // 목표는 65~70%. 3개 컨텍스트 pooled 판정(pooled sd ≈4pp → 0.55~0.78 은 대략 ±2σ).
   // (수정 전 49.6% · 기록 버그 재발 시 100% 는 이 범위를 벗어나므로 가드 기능은 유지된다)
   const inRange = faStats.retentionRate >= 0.55 && faStats.retentionRate <= 0.78;
   console.log(
-    `■ 게임플레이 지표 — FA 원소속 잔류율  ${pct(faStats.retentionRate)}  (${faStats.total}건 · 목표 65~70% · 이적 ${pct(faStats.moveRate)})  ${inRange ? "OK" : "이탈"}`
+    `■ 게임플레이 지표 — FA 원소속 잔류율  ${pct(faStats.retentionRate)}  (${faStats.total}건 · ${faStats.samples}표본 pooled · 이적 ${pct(faStats.moveRate)})  ${inRange ? "OK" : "이탈"}`
   );
+  console.log(`   표본별: ${faStats.perSample.map((x) => (x == null ? "-" : pct(x))).join(" · ")}`);
   if (!inRange) {
     regressions.push(`FA 원소속 잔류율 이탈: ${pct(faStats.retentionRate)} (${faStats.retained}잔류/${faStats.total}건, 목표 65~70%)`);
   }
@@ -230,11 +247,8 @@ if (faStats) {
 }
 
 /* ─────────────── 기준선 대조 ─────────────── */
-let regressions = [];
 // 검증 1회(--fast)로는 지표 이탈이 '회귀'인지 '실행 분산'인지 구분할 수 없다.
 // 그래서 1회 실행에서는 지표 이탈을 경고로만 남기고 실패시키지 않는다(하드 게이트는 그대로 적용).
-const warnings = [];
-const SINGLE_TRIAL = TRIALS === 1;
 let baseline = null;
 if (fs.existsSync(BASELINE_PATH)) {
   try { baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, "utf8")); } catch { baseline = null; }
