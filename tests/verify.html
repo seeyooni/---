@@ -1998,6 +1998,21 @@
       justify-content: flex-end;
       margin-top: 12px;
     }
+    /* 카드 회신 손맛: 처리 순간 결과 1줄로 접힘 (0.9초 뒤 재렌더로 퇴장) */
+    .decision.is-done {
+      grid-template-columns: 1fr;
+      padding-top: 6px;
+      padding-bottom: 6px;
+    }
+    @keyframes decision-done-in {
+      from { opacity: 0; transform: translateY(-2px); }
+    }
+    .decision.is-done .decision-result {
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      color: var(--good);
+      animation: decision-done-in 0.22s ease-out;
+    }
     .timeline li {
       display: grid;
       grid-template-columns: 52px 1fr;

@@ -98,6 +98,7 @@
     recordsSubTab: "kboBat",    // 'kboBat' | 'kboPit' | 'npb' | 'amateur' | 'history' | 'retro'
     lastWeeklyReport: null,
     echo: null,                 // 주간 메아리 — 진행 결과 스트립 (다음 진행까지 잔류, 저장 대상 아님)
+    quickDoneIds: new Set(),    // 비서로 즉시 처리한 항목 id — 이 세션 동안 대기함·배지에서 제외 (회신 1줄 뒤 되살아나지 않게)
     lastDraftReport: null,
     lastSalaryReport: null,
     lastFAReport: null,
@@ -285,8 +286,9 @@
     // 영역별 '필수' 결정 건수 (결정 대기함과 같은 데이터)
     const mustByArea = {};
     const briefing = ctx && ctx.todaysBriefing;
+    const navDoneIds = STATE.quickDoneIds || new Set();
     if (briefing) {
-      (briefing.mustDo || []).forEach((t) => {
+      (briefing.mustDo || []).filter((t) => !navDoneIds.has(t.id)).forEach((t) => {
         const tg = resolveTaskTarget(t.id, t.targetTab, t.targetSubTab);
         const hit = findAreaSub(tg.tab, tg.off || STATE.offseasonSubTab, tg.f5 || null);
         mustByArea[hit.area.key] = (mustByArea[hit.area.key] || 0) + 1;
@@ -629,6 +631,7 @@
     STATE.rosterViewTeamId = ctx.userTeamId;
     STATE.lastWeeklyReport = null;
     STATE.echo = null; // 이전 게임의 메아리가 남지 않게 (부팅·새 게임·불러오기 공통 경로)
+    STATE.quickDoneIds = new Set(); // 비서 처리 항목도 게임 단위로 초기화
     document.documentElement.dataset.team = ctx.userTeamId; // 구단색(정체성 층) 전역 적용
     $("lobbyContainer").hidden = true;
     const lobbyThemeBtn = $("btnLobbyTheme");
@@ -782,6 +785,10 @@
     const org = GM.FrontOffice && typeof GM.FrontOffice.organizeBriefing === "function"
       ? GM.FrontOffice.organizeBriefing(ctx, briefing)
       : { oneOff: briefing.mustDo || [], advice: briefing.recommended || [], watch: [], hiddenCount: 0 };
+    // 비서로 이미 처리한 항목은 이 세션 동안 목록에서 제외한다 — '회신 1줄 → 퇴장'이 재렌더로 되살아나지 않게 (2026-10-23)
+    const doneIds = STATE.quickDoneIds || (STATE.quickDoneIds = new Set());
+    org.oneOff = (org.oneOff || []).filter((t) => !doneIds.has(t.id));
+    org.advice = (org.advice || []).filter((t) => !doneIds.has(t.id));
     const cleanTitle = (t) => String(t || "").replace(/^\[[^\]]*\]\s*/, "");
     // 조언·할 일 객체의 탭 정보를 target / targetTab / tab 어느 형태로 담아도 해석한다 (보기 버튼 무반응 방지)
     const targetAttrs = (t) => {
@@ -7975,7 +7982,16 @@
         const res = GM.Assistant.executeAssistantQuickAction(STATE.ctx, tid);
         if (res && res.ok) {
           showToast(res.summary, "good");
-          renderAll();
+          if (STATE.quickDoneIds) STATE.quickDoneIds.add(tid);
+          // 회신 손맛(2026-10-23 GD): 카드가 제자리에서 결과 1줄로 접힌 뒤 퇴장한다 — 즉시 삭제는 '회신'이 아니다
+          const doneCard = quickTaskBtn.closest(".decision");
+          if (doneCard) {
+            doneCard.classList.add("is-done");
+            doneCard.innerHTML = `<div class="decision-result">✓ ${esc(res.summary)}</div>`;
+          }
+          setTimeout(() => {
+            renderAll();
+          }, 900);
         } else if (res) {
           showToast(res.reason || "처리할 항목이 없습니다.", "info");
         }
