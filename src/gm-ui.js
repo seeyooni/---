@@ -5585,6 +5585,7 @@
     if (STATE.activeTab === "offseason" && STATE.offseasonSubTab === "front5") applyFront5Focus();
     renderAreaNav();
     renderEchoStrip();
+    renderSimHints();
     stripTitleDecor($(`tab_${STATE.activeTab}`));
     alignNumericColumns($(`tab_${STATE.activeTab}`));
   }
@@ -5660,6 +5661,38 @@
       echo.lines.map(item).join("") +
       (echo.overflow ? `<button type="button" class="echo-item echo-more" data-echo-inbox="1">외 ${echo.overflow}건 — 알림함</button>` : "");
     el.hidden = false;
+  }
+
+  /* 진행 버튼 예고 (2026-10-23 디자인 개편 P2) — 버튼이 다가오는 마감을 미리 말한다.
+     +4주는 마감을 넘길 때만 1회 확인을 받는다. */
+  function upcomingDeadlines(days) {
+    const ctx = STATE.ctx;
+    if (!ctx || !GM.FrontOffice || typeof GM.FrontOffice.getUpcomingCalendar !== "function") return [];
+    return GM.FrontOffice.getUpcomingCalendar(ctx, days).filter((c) => c.kind === "DEADLINE");
+  }
+
+  function renderSimHints() {
+    const ctx = STATE.ctx;
+    const week = $("hintNextWeek");
+    const four = $("hintNext4Weeks");
+    if (!ctx || !week || !four) return;
+    const fmtMD = (days) => {
+      const d = new Date(Date.parse(ctx.currentDate) + days * 86400000);
+      return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+    };
+    const setHint = (el, days, btnId) => {
+      const due = upcomingDeadlines(days);
+      el.textContent = `→ ${fmtMD(days)}${due.length ? ` · 마감 ${due.length}건` : ""}`;
+      el.classList.toggle("is-due", due.length > 0);
+      const btn = $(btnId);
+      if (btn) {
+        btn.title = due.length
+          ? due.map((c) => `${c.title}(${c.date.slice(5).replace("-", "/")})`).join(" · ")
+          : `${fmtMD(days)}까지 예정된 마감 없음`;
+      }
+    };
+    setHint(week, 7, "btnNextWeek");
+    setHint(four, 28, "btnNext4Weeks");
   }
 
   function advanceDaysUI(days = 1) {
@@ -6137,7 +6170,12 @@
     if (btnNext) btnNext.addEventListener("click", () => runSimWithOverlay(7));
 
     const btnNext4 = $("btnNext4Weeks");
-    if (btnNext4) btnNext4.addEventListener("click", () => runSimWithOverlay(28));
+    if (btnNext4)
+      btnNext4.addEventListener("click", () => {
+        const due = upcomingDeadlines(28);
+        if (due.length && !window.confirm(`이번 4주 진행 중 마감이 ${due.length}건 지납니다 (${due.map((c) => c.title).join(", ")}). 계속할까요?`)) return;
+        runSimWithOverlay(28);
+      });
 
     const btnHeaderAudit = $("btnHeaderWiringAudit");
     if (btnHeaderAudit) btnHeaderAudit.addEventListener("click", () => runWiringAuditModal());

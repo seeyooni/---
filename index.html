@@ -1694,9 +1694,25 @@
     .sb-sim {
       margin-left: auto;
       flex-shrink: 0;
-      flex-direction: row;
-      align-items: center;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 5px;
+    }
+    .sb-sim-btns {
+      display: flex;
       gap: 6px;
+    }
+    .sb-sim-hints {
+      display: flex;
+      gap: 12px;
+      font-size: var(--fs-xs);
+      color: var(--text-faint);
+      white-space: nowrap;
+    }
+    .sb-sim-hints .sim-hint.is-due {
+      color: var(--warn);
+      font-weight: 600;
     }
 
     /* ── 주간 메아리 스트립: 진행 결과가 다음 진행까지 머무는 귀환 지점 ── */
@@ -1768,7 +1784,6 @@
       }
       .sb-sim {
         flex: 1 1 100%;
-        justify-content: flex-end;
         border-bottom: none;
       }
     }
@@ -2763,9 +2778,15 @@
         <span class="sb-val" id="hdrNextDeadlineVal">-</span>
       </button>
       <div class="sb-cell sb-sim">
-        <button type="button" class="btn-primary" id="btnNextDay">+1일</button>
-        <button type="button" class="btn-secondary" id="btnNextWeek">+1주</button>
-        <button type="button" class="btn-secondary" id="btnNext4Weeks">+4주</button>
+        <div class="sb-sim-btns">
+          <button type="button" class="btn-primary" id="btnNextDay">+1일</button>
+          <button type="button" class="btn-secondary" id="btnNextWeek">+1주</button>
+          <button type="button" class="btn-secondary" id="btnNext4Weeks">+4주</button>
+        </div>
+        <div class="sb-sim-hints" aria-live="polite">
+          <span class="sim-hint" id="hintNextWeek"></span>
+          <span class="sim-hint" id="hintNext4Weeks"></span>
+        </div>
       </div>
     </section>
 
