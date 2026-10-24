@@ -605,6 +605,37 @@
       border-style: dashed;
       border-color: var(--text-muted);
     }
+    /* [§design ED 델타 뷰] 연봉 괴리 양방향 막대: 중심=적정가, 오른쪽=높음(오버페이)·왼쪽=낮음 */
+    .gap-bar {
+      position: relative;
+      display: inline-block;
+      width: 64px;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--surface-subtle);
+      vertical-align: middle;
+      margin-left: 6px;
+      overflow: hidden;
+    }
+    .gap-bar .gap-mid {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: var(--border-strong);
+    }
+    .gap-bar .gap-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+    }
+    .gap-bar .gap-fill.over {
+      background: var(--warn);
+    }
+    .gap-bar .gap-fill.under {
+      background: var(--accent);
+    }
     .scout-metrics {
       font-size: 12.5px;
       color: var(--text-muted);
@@ -3146,7 +3177,7 @@
                 <th>기존 연봉</th>
                 <th>산출 적정 연봉</th>
                 <th>구단 제시액 (억 원)</th>
-                <th>증감액</th>
+                <th>증감액 · 괴리</th>
               </tr>
             </thead>
             <tbody id="salaryTableBody"></tbody>

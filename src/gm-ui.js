@@ -1924,6 +1924,17 @@
     }
   }
 
+  /* [§design 6개월 ED 델타 뷰] 연봉 괴리 양방향 막대 — 중심=적정가, 오른쪽=높음(오버페이)·왼쪽=낮음.
+     숫자 두 개(기존·적정)가 본체, 막대는 보조(위치는 색 없이도 방향을 읽게 한다). */
+  function salaryGapBarHtml(salary, fair) {
+    if (!fair) return "";
+    const pct = Math.max(-100, Math.min(100, ((salary - fair) / fair) * 100));
+    if (Math.abs(pct) < 1) return "";
+    const w = Math.max(6, Math.min(50, Math.abs(pct) / 2));
+    const over = pct >= 0;
+    return `<span class="gap-bar" role="img" aria-label="연봉이 적정가보다 ${Math.abs(Math.round(pct))}% ${over ? "높음" : "낮음"}"><span class="gap-mid"></span><span class="gap-fill ${over ? "over" : "under"}" style="width:${w.toFixed(1)}%;${over ? "left:50%" : "right:50%"}"></span></span>`;
+  }
+
   function renderSalarySubPanel() {
     const ctx = STATE.ctx;
     const userTeam = ctx.getUserTeam();
@@ -1956,7 +1967,7 @@
               <td>
                 <input type="number" class="num-input tnum" step="0.1" min="0.3" value="${toEokNum(curOffer)}" data-salary-input="${p.id}"> 억
               </td>
-              <td class="tnum ${diff >= 0 ? "text-good" : "text-bad"}">${diff >= 0 ? "+" : ""}${fmtMoney(diff)}</td>
+              <td class="tnum ${diff >= 0 ? "text-good" : "text-bad"}">${diff >= 0 ? "+" : ""}${fmtMoney(diff)}${salaryGapBarHtml(p.salary, fair)}</td>
             </tr>
           `;
         })
