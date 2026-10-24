@@ -3017,6 +3017,30 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 5-C. [신규 요청 1] 구단주 운영 예산 증액 요청 모달
    * ═══════════════════════════════════════════════════════════════════════ */
+  /* [§design 3개월-4] 재정 스파크라인 — 최근 ≤12주 순수익·관중의 인라인 SVG(의존성 0, 라벨로 읽는다) */
+  function financeSparkHtml(entries) {
+    const rows = (Array.isArray(entries) ? entries : []).slice(-12);
+    if (rows.length < 3) return "";
+    const line = (vals, color) => {
+      const lo = Math.min(...vals);
+      const hi = Math.max(...vals);
+      const span = hi - lo || 1;
+      const pts = vals.map((v, i) => `${Math.round((i / (vals.length - 1)) * 220 + 10)},${Math.round(38 - ((v - lo) / span) * 28)}`).join(" ");
+      const zeroY = lo < 0 && hi > 0 ? Math.round(38 - ((0 - lo) / span) * 28) : null;
+      return `<svg viewBox="0 0 240 44" width="240" height="44" aria-hidden="true" style="display:block">${zeroY != null ? `<line x1="10" y1="${zeroY}" x2="230" y2="${zeroY}" stroke="var(--border)" stroke-dasharray="3 3"/>` : ""}<polyline fill="none" stroke="${color}" stroke-width="1.5" points="${pts}"/></svg>`;
+    };
+    const netVals = rows.map((r) => Number(r.net) || 0);
+    const attVals = rows.map((r) => Number(r.attendance) || 0);
+    const eok = (v) => `${v < 0 ? "−" : "+"}${(Math.abs(v) / 10000).toFixed(1)}억`;
+    return `
+        <div class="fin-spark" data-weeks="${rows.length}" role="img" aria-label="최근 ${rows.length}주 순수익 ${eok(Math.min(...netVals))}부터 ${eok(Math.max(...netVals))}, 관중 추이">
+          <div class="tiny muted" style="margin-top:8px">최근 ${rows.length}주 순수익 <strong class="tnum">${eok(Math.min(...netVals))} ~ ${eok(Math.max(...netVals))}</strong></div>
+          ${line(netVals, "var(--accent)")}
+          <div class="tiny muted">관중 <strong class="tnum">${Math.round(Math.min(...attVals) / 1000)}천 ~ ${Math.round(Math.max(...attVals) / 1000)}천</strong></div>
+          ${line(attVals, "var(--text-muted)")}
+        </div>`;
+  }
+
   function openBudgetRequestModal() {
     const ctx = STATE.ctx;
     if (!ctx || !GM.Setup) return;
@@ -3037,6 +3061,7 @@
           ${fin.lastWeek ? `<br>지난주 관중 <strong>${Number(fin.lastWeek.attendance).toLocaleString()}명</strong> · 입장수입 <strong>+${fmtMoney(fin.lastWeek.gate)}</strong> · 티켓 정책 <strong>${esc(fin.lastWeek.policyLabel || fin.ticketPolicy)}</strong>` : ""}
           ${fin.deficitWeeks > 0 ? `<br><span class="text-bad">올해 적자 상태로 맞은 정산 ${fin.deficitWeeks}주 — 매주 구단주 신임도가 깎입니다.</span>` : ""}
         </div>
+        ${financeSparkHtml(fin.weekly)}
         <div class="tiny muted" style="margin-top:6px">
           다음 시즌 모기업 지원금: ${fin.subsidyTable
             .filter((r) => [1, 3, 5, 8, 10].includes(r.rank))

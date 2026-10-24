@@ -232,6 +232,13 @@
     fin.seasonRevenue += revenue;
     fin.seasonOperatingCost += cost;
     fin.lastWeek = { attendance, gate, net, policy: policy.key, policyLabel: policy.label, capacity: cap, occupancy }; // [§3-14] 재정 요약 노출용
+    // [§design 3개월-4 재정 스파크라인] 사용자 구단의 주간 시계열(≤20주) — lastWeek 은 매주 덮어써서 이력이 없다.
+    // 구세이브 호환: fin.weekly 가 없으면 여기서 처음 만든다.
+    if (team.id === context.userTeamId) {
+      if (!Array.isArray(fin.weekly)) fin.weekly = [];
+      fin.weekly.push({ week: context.currentWeek || 0, date: context.currentDate || null, attendance, gate, net });
+      if (fin.weekly.length > 20) fin.weekly.splice(0, fin.weekly.length - 20);
+    }
 
     let trustPenalty = 0;
     if (availableBudget(team) < 0) {
@@ -319,6 +326,7 @@
       seasonOperatingCost: fin.seasonOperatingCost,
       deficitWeeks: fin.deficitWeeks,
       lastWeek: fin.lastWeek || null, // [§3-14] 지난주 관중·입장수입
+      weekly: Array.isArray(fin.weekly) ? fin.weekly : [], // [§design 3개월-4] 주간 시계열(구세이브는 빈 배열)
       ticketPolicy: team.ticketPolicy || "normal",
       subsidyTable: Array.from({ length: 10 }, (_, i) => ({
         rank: i + 1,
