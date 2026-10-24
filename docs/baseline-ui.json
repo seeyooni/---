@@ -138,7 +138,7 @@
           "d": "section.fo-card",
           "r": {
             "x": 24,
-            "y": 338,
+            "y": 368.6,
             "w": 738.9,
             "h": 214.6
           }
@@ -147,7 +147,7 @@
           "d": "section.fo-card",
           "r": {
             "x": 24,
-            "y": 568.6,
+            "y": 599.2,
             "w": 738.9,
             "h": 283.1
           }
@@ -156,7 +156,7 @@
           "d": "section.fo-card",
           "r": {
             "x": 24,
-            "y": 867.7,
+            "y": 928.9,
             "w": 738.9,
             "h": 173.2
           }
@@ -165,7 +165,7 @@
           "d": "section.fo-card",
           "r": {
             "x": 778.9,
-            "y": 338,
+            "y": 368.6,
             "w": 461.8,
             "h": 227.7
           }
@@ -174,7 +174,7 @@
           "d": "section.fo-card",
           "r": {
             "x": 778.9,
-            "y": 581.6,
+            "y": 612.2,
             "w": 461.8,
             "h": 443.3
           }
@@ -183,7 +183,7 @@
           "d": "section.fo-card",
           "r": {
             "x": 778.9,
-            "y": 1040.9,
+            "y": 1071.5,
             "w": 461.8,
             "h": 246.3
           }
@@ -192,7 +192,7 @@
           "d": "section.fo-card",
           "r": {
             "x": 778.9,
-            "y": 1303.2,
+            "y": 1333.8,
             "w": 461.8,
             "h": 361.1
           }
@@ -220,7 +220,7 @@
       },
       "firstDecisionCard": {
         "x": 40.7,
-        "y": 391.4,
+        "y": 422,
         "w": 705.5,
         "h": 55.8
       },
@@ -234,7 +234,7 @@
   },
   "contrast": {
     "checked": 34,
-    "min": 5.63,
+    "min": 5.16,
     "violations": [],
     "pairs": [
       {
@@ -420,7 +420,7 @@
       {
         "el": "span#hdrBudget.sb-val",
         "key": "#억",
-        "text": "300.48억",
+        "text": "314.25억",
         "ratio": 17.3,
         "px": 16,
         "bold": true,
@@ -430,7 +430,7 @@
       {
         "el": "span#hdrPayrollSub.sb-sub",
         "key": "연봉 #억 · 여유 #억",
-        "text": "연봉 218억 · 여유 8",
+        "text": "연봉 209.38억 · 여",
         "ratio": 8.41,
         "px": 12,
         "bold": false,
@@ -440,7 +440,7 @@
       {
         "el": "span#hdrPayrollRefText.ref-text",
         "key": "리그 평균 #% · #위",
-        "text": "리그 평균 131% · 1",
+        "text": "리그 평균 127% · 2",
         "ratio": 8.41,
         "px": 12,
         "bold": false,
@@ -452,6 +452,26 @@
         "key": "구단주",
         "text": "구단주",
         "ratio": 17.3,
+        "px": 12,
+        "bold": false,
+        "req": 4.5,
+        "pass": true
+      },
+      {
+        "el": "h2.fo-act-head",
+        "key": "결정할 일 대기함 · 비서 추천",
+        "text": "결정할 일 대기함 · 비서",
+        "ratio": 5.16,
+        "px": 12,
+        "bold": true,
+        "req": 4.5,
+        "pass": true
+      },
+      {
+        "el": "span.tiny",
+        "key": "대기함 · 비서 추천",
+        "text": "대기함 · 비서 추천",
+        "ratio": 7.71,
         "px": 12,
         "bold": false,
         "req": 4.5,
@@ -556,26 +576,6 @@
         "bold": true,
         "req": 4.5,
         "pass": true
-      },
-      {
-        "el": "div.decision-desc",
-        "key": "외부 FA 영입 보상선수 유출 및 격년 #차 드래프트에 대비해 핵심 유망주를 보호명단에 묶으세요.",
-        "text": "외부 FA 영입 보상선수 ",
-        "ratio": 8.41,
-        "px": 13,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "button.btn-xs",
-        "key": "직접 처리",
-        "text": "직접 처리",
-        "ratio": 8.14,
-        "px": 12,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
       }
     ]
   },
@@ -589,5 +589,5 @@
     "teamId": "KIA",
     "date": "2025-01-01"
   },
-  "generatedAt": "2026-10-23T09:52:49.251Z"
+  "generatedAt": "2026-10-24T01:58:33.509Z"
 }

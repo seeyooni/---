@@ -1887,6 +1887,30 @@
     .fo-card + .fo-card {
       margin-top: var(--sp-4);
     }
+    /* 3막 헤딩 (2026-10-24 UX): 결정할 일 → 이번 주 → 살펴볼 것 — 순서·헤딩·간격만(접힘 없음) */
+    .fo-act-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: var(--sp-4) 0 var(--sp-3);
+      font-size: var(--fs-xs);
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--text-faint);
+    }
+    .fo-act-head::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    .fo-act-head .tiny {
+      font-weight: 500;
+      letter-spacing: 0;
+    }
+    .fo-act-head:first-child {
+      margin-top: 0;
+    }
     .fo-card-head {
       flex-wrap: wrap;
       display: flex;
@@ -2846,6 +2870,7 @@
     <section id="tab_pennant">
       <div class="fo-grid">
         <div>
+          <h2 class="fo-act-head">결정할 일 <span class="tiny muted">대기함 · 비서 추천</span></h2>
           <section class="fo-card" aria-labelledby="foDecisionTitle">
             <div class="fo-card-head">
               <h2 class="fo-card-title" id="foDecisionTitle">결정 대기함 <span class="tiny muted">한 번 처리하면 끝나는 일</span></h2>
@@ -2860,6 +2885,7 @@
             </div>
             <ul id="foAdvice" class="decision-list"></ul>
           </section>
+          <h2 class="fo-act-head">이번 주 <span class="tiny muted">주간 결과 · 받은 보고</span></h2>
           <section class="fo-card" aria-labelledby="foInboxTitle">
             <div class="fo-card-head">
               <h2 class="fo-card-title" id="foInboxTitle">받은 보고</h2>
@@ -2874,6 +2900,7 @@
           </section>
         </div>
         <div>
+          <h2 class="fo-act-head">살펴볼 것 <span class="tiny muted">마감 · 상태 · 리그</span></h2>
           <section class="fo-card" aria-labelledby="foTimelineTitle">
             <div class="fo-card-head">
               <h2 class="fo-card-title" id="foTimelineTitle">마감 · 일정</h2>
