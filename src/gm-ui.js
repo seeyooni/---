@@ -5204,6 +5204,33 @@
       `;
     }
     if (ticketSel) ticketSel.value = userTeam.ticketPolicy || "normal";
+
+    // [§design 6개월 ED 델타 뷰-3] 티켓 3단계 비교 — 세 정책의 가격·관중·팬심·예상 입장수입을 나란히
+    const cmpEl = $("ticketPolicyCompare");
+    if (cmpEl && GM.Economy && GM.Economy.TICKET_POLICY) {
+      const TP = GM.Economy.TICKET_POLICY;
+      const curPolicy = userTeam.ticketPolicy || "normal";
+      const lwCmp = finOps && finOps.lastWeek; // lw 는 위 opsStatus 블록 스코프 — 여기서 다시 꺼낸다
+      cmpEl.innerHTML = Object.values(TP)
+        .map((p) => {
+          const est = lwCmp ? Math.round((lwCmp.attendance * (1 + p.occAdj) * p.price) / 10000) : null;
+          const occ = `${p.occAdj > 0 ? "+" : p.occAdj < 0 ? "−" : "±"}${Math.abs(p.occAdj * 100).toFixed(1)}%p`;
+          const fan = p.fanAdj === 0 ? "변동 없음" : `${p.fanAdj > 0 ? "+" : "−"}${Math.abs(p.fanAdj).toFixed(2)}/주`;
+          return `
+          <div class="scout-card ticket-cmp ${p.key === curPolicy ? "cur" : ""}">
+            <div class="scout-card-head">
+              <strong>${esc(p.label)}</strong>
+              ${p.key === curPolicy ? `<span class="scout-rank-tag">현재 적용</span>` : ""}
+            </div>
+            <div class="tc-price">${p.price.toLocaleString()}원</div>
+            <div class="tiny muted" style="margin-top:4px;line-height:1.6">
+              관중률 <strong>${occ}</strong> · 팬심 <strong>${fan}</strong><br>
+              ${est != null ? `지난주 관중 기준 예상 입장수입 <strong class="tnum">+${fmtMoney(est)}</strong>` : "예상 입장수입 — 주간 진행 후 표시"}
+            </div>
+          </div>`;
+        })
+        .join("");
+    }
   }
 
   function renderManagerTab() {

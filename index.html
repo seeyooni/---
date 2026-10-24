@@ -635,6 +635,16 @@
     .gap-bar .gap-fill.under {
       background: var(--accent);
     }
+    /* [§design ED 델타 뷰] 티켓 3단계 비교 카드 — 현재 정책은 좌측 바 + '현재 적용' 태그 */
+    .ticket-cmp.cur {
+      border-left: 3px solid var(--accent);
+    }
+    .ticket-cmp .tc-price {
+      font-weight: 800;
+      font-size: var(--fs-lg);
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
     .scout-metrics {
       font-size: 12.5px;
       color: var(--text-muted);
@@ -3363,6 +3373,8 @@
             <option value="premium">프리미엄 — 고가 · 장당 수입↑ · 관중·팬심↓</option>
           </select>
         </div>
+        <!-- [§design ED 델타 뷰-3] 티켓 3단계 비교 — 세 정책을 한눈에 놓고 결정한다 (본체는 렌더) -->
+        <div id="ticketPolicyCompare" class="grid-3col" style="margin-top:12px"></div>
       </div>
       <div id="facilitiesTabContainer"></div>
     </section>
