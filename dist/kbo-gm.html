@@ -581,6 +581,29 @@
       font-weight: 700;
       color: var(--accent);
     }
+    /* [§design ED 델타 뷰] 시설 레벨 밴드: 5칸 — 채움=현재, 점선=다음 단계 (텍스트가 본체, 밴드는 보조) */
+    .fac-lv {
+      margin-top: 4px;
+    }
+    .fac-lv-band {
+      display: inline-flex;
+      gap: 3px;
+    }
+    .fac-lv-cell {
+      width: 18px;
+      height: 6px;
+      border-radius: 2px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+    }
+    .fac-lv-cell.on {
+      background: var(--text-muted);
+      border-color: var(--text-muted);
+    }
+    .fac-lv-cell.next {
+      border-style: dashed;
+      border-color: var(--text-muted);
+    }
     .scout-metrics {
       font-size: 12.5px;
       color: var(--text-muted);
@@ -27796,8 +27819,8 @@
           <div class="scout-card">
             <div class="scout-card-head">
               <strong>${esc(spec.name)}</strong>
-              <span class="scout-rank-tag tnum">Lv.${curLv} / 5</span>
             </div>
+            ${facilityLevelBandHtml(fKey, curLv)}
             <div class="tiny" style="margin:6px 0">${esc(spec.desc)}</div>
             <div class="scout-actions">
               <button type="button" class="btn-xs primary" data-upgrade-facility="${fKey}" ${isMax ? "disabled" : ""}>
@@ -29483,6 +29506,25 @@
    * 8-C. [탭 4-A] R&D 시설 & 2군 육성 전용 탭 렌더링
    *      [탭 4-B] 감독 & 미디어 인터뷰 전용 탭 렌더링
    * ═══════════════════════════════════════════════════════════════════════ */
+  /* [§design 6개월 ED 델타 뷰] 시설 레벨 밴드 + 현재→다음 효과 — 투자 결정의 감각(밴드는 보조, 텍스트가 본체).
+     front5 패널과 시설 탭 두 곳이 공유한다. */
+  function facilityLevelBandHtml(fKey, curLv) {
+    const spec = GM.Extensions && GM.Extensions.FACILITY_SPECS ? GM.Extensions.FACILITY_SPECS[fKey] : null;
+    if (!spec) return "";
+    const next = curLv + 1;
+    const pick = (map) => (map && map[next] != null && map[curLv] != null ? { cur: map[curLv], nx: map[next] } : null);
+    let delta = null;
+    if (fKey === "rehabCenter") { const r = pick(spec.injuryRiskMultiplier); if (r) delta = `부상 위험 −${Math.round((1 - r.cur) * 100)}% → −${Math.round((1 - r.nx) * 100)}%`; }
+    else if (fKey === "biomechLab") { const r = pick(spec.tpGainMultiplier); if (r) delta = `2군 성장 +${Math.round((r.cur - 1) * 100)}% → +${Math.round((r.nx - 1) * 100)}%`; }
+    else if (fKey === "scoutHq") { const r = pick(spec.maxScoutsByLevel); if (r) delta = `파견 정원 ${r.cur}명 → ${r.nx}명`; }
+    else if (fKey === "stadium") { const r = pick(spec.capacityMul); if (r) delta = `수용인원 +${Math.round((r.cur - 1) * 100)}% → +${Math.round((r.nx - 1) * 100)}%`; }
+    const cells = Array.from({ length: 5 }, (_, i) => `<span class="fac-lv-cell${i < curLv ? " on" : ""}${i === curLv && curLv < 5 ? " next" : ""}"></span>`).join("");
+    return `<div class="fac-lv">
+                <span class="fac-lv-band" role="img" aria-label="시설 레벨 ${curLv} / 5">${cells}</span>
+                <span class="tiny muted tnum" style="margin-top:4px;display:block">Lv.${curLv} / 5${delta ? ` · ${delta}` : " · 최고 단계"}</span>
+              </div>`;
+  }
+
   function renderFacilitiesTab() {
     const ctx = STATE.ctx;
     const container = $("facilitiesTabContainer");
@@ -29518,7 +29560,7 @@
             <div class="panel-head">
               <div>
                 <h3 class="panel-title" style="font-size:15.5px">${facIcons[fKey] || ""} ${esc(spec.name)}</h3>
-                <span class="scout-rank-tag tnum" style="margin-top:4px;display:inline-block">현재 Lv.${curLv} / 5</span>
+                ${facilityLevelBandHtml(fKey, curLv)}
               </div>
             </div>
             <p class="tiny" style="margin:8px 0 14px;line-height:1.55">${esc(spec.desc)}</p>
