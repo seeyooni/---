@@ -289,7 +289,8 @@
         const before = snap.players[id];
         const found = findPlayerAnywhere(context, id);
         if (found) {
-          return { id, name: before.name, pos: before.pos, war: r1(warOf(found.player)), destination: found.team.name, estimated: false };
+          // FA 풀에서 발견되면 team 이 null 이다 — 크래시 대신 'FA 시장' 으로 표기 (2026-10-24 잠복 크래시 수정, 프로브 재현)
+          return { id, name: before.name, pos: before.pos, war: r1(warOf(found.player)), destination: found.team ? found.team.name : "FA 시장", estimated: false };
         }
         // KBO 밖으로 떠난 선수(MLB 진출·방출·은퇴)는 이번 시즌 기록이 없으므로 직전 시즌 WAR로 손실을 추정
         return {
