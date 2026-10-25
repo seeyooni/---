@@ -1403,6 +1403,80 @@
       background: rgba(14, 17, 23, 0.55);
     }
 
+    /* ── 순간 톤: 정점 3종(부임·개막·우승) — 여백 + 타이포 스케일 + 구단색 장식만 ── */
+    .moment {
+      padding: 34px 10px 8px;
+      text-align: center;
+    }
+    .moment-rail {
+      width: 60px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--team);
+      margin: 0 auto 20px;
+    }
+    .moment-kicker {
+      font-size: var(--fs-xs);
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-faint);
+    }
+    .moment-title {
+      margin: 12px 0 0;
+      font-size: 38px;
+      line-height: 1.1;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--text-main);
+    }
+    .moment-sub {
+      margin-top: 8px;
+      font-size: var(--fs-lg);
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .moment-sub::before {
+      content: "";
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--team);
+      margin-right: 8px;
+      vertical-align: 1px;
+    }
+    .moment-line {
+      margin: 18px auto 0;
+      max-width: 450px;
+      font-size: var(--fs-md);
+      line-height: 1.7;
+      color: var(--text-muted);
+    }
+    .moment-chips {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    .moment-chip {
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: var(--fs-xs);
+      color: var(--text-muted);
+      background: var(--surface-subtle);
+    }
+    .moment-cta {
+      margin-top: 26px;
+    }
+    .moment-cta .btn-primary {
+      min-width: 200px;
+      padding: 12px 26px;
+      font-size: var(--fs-md);
+    }
+
     /* ── 정보 유형 배지 (색 + 글자 라벨을 항상 같이) ── */
     .it {
       display: inline-flex;

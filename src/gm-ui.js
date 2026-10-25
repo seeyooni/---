@@ -474,6 +474,41 @@
     badge.textContent = String(STATE.notifUnread);
   }
 
+  /**
+   * 순간 톤 — 정점 3종(부임·개막·우승) 조판. 기존 모달 프레임 재사용(새 전역 레이어 0).
+   * 여백 + 타이포 스케일 + 구단색(장식: --team)만 — 정점에 새 팔레트 금지(디자인 헌법).
+   * opts.line·opts.chips 는 호출부가 esc() 한 마크업을 넣는다(kicker/title/sub/cta 는 여기서 esc).
+   * onClose 는 어떤 닫기 경로(CTA·닫기·Esc·바깥 클릭)로 닫혀도 1회 호출된다.
+   */
+  function showMoment(opts) {
+    const bd = $("gmModalBackdrop");
+    if (!bd || !opts) return;
+    $("gmModalTitle").textContent = opts.label || "";
+    const sub = opts.sub ? `<div class="moment-sub">${esc(opts.sub)}</div>` : "";
+    const line = opts.line ? `<p class="moment-line">${opts.line}</p>` : "";
+    const chips =
+      Array.isArray(opts.chips) && opts.chips.length
+        ? `<div class="moment-chips">${opts.chips.map((c) => `<span class="moment-chip">${c}</span>`).join("")}</div>`
+        : "";
+    $("gmModalBody").innerHTML = `<div class="moment">
+        <div class="moment-rail" aria-hidden="true"></div>
+        <div class="moment-kicker">${esc(opts.kicker || "")}</div>
+        <div class="moment-title">${esc(opts.title || "")}</div>
+        ${sub}${line}${chips}
+        <div class="moment-cta"><button type="button" class="btn-primary" data-moment-close>${esc(opts.cta || "확인")}</button></div>
+      </div>`;
+    bd.hidden = false;
+    if (typeof opts.onClose === "function") {
+      const obs = new MutationObserver(() => {
+        if (bd.hidden) {
+          obs.disconnect();
+          opts.onClose();
+        }
+      });
+      obs.observe(bd, { attributes: true, attributeFilter: ["hidden"] });
+    }
+  }
+
   function openNotifInbox() {
     STATE.notifUnread = 0;
     renderNotifBadge();
@@ -6282,12 +6317,17 @@
           createSelectedDifficulty
         );
         await GM.Storage.saveGame("auto_save", newCtx);
-        showToast(
-          `${gmName} 단장 부임 완료! (${newCtx.getUserTeam().name} 고정 · 3년 8억 계약 · 2025년 1월 1일 개막)`,
-          "good"
-        );
         enterDashboardWithContext(newCtx);
-        maybeStartTutorial();
+        // 순간 톤-1 입사: 토스트 대신 정점 조판 — 닫으면(어떤 경로든) 기존 튜토리얼이 이어진다
+        showMoment({
+          label: "부임",
+          kicker: `${String(newCtx.currentDate).slice(0, 4)}년 1월 1일 · 신임 단장 부임`,
+          title: `${gmName} 단장`,
+          sub: newCtx.getUserTeam().name,
+          line: "3년 8억 계약 · 오늘부터 스토브리그가 시작됩니다. 계약과 스카우팅으로 첫 시즌을 준비하세요.",
+          cta: "첫 화면 안내 받기",
+          onClose: maybeStartTutorial
+        });
       });
     }
 
@@ -6932,6 +6972,13 @@
       document.querySelectorAll("details.row-menu[open]").forEach((d) => {
         if (!d.contains(e.target)) d.open = false;
       });
+
+      // 순간 톤(부임·개막·우승) 닫기 — 닫기 버튼·Esc·바깥 클릭과 동일하게 hidden 처리
+      if (e.target.closest("[data-moment-close]")) {
+        const momentBd = $("gmModalBackdrop");
+        if (momentBd) momentBd.hidden = true;
+        return;
+      }
       // 하위 메뉴
       const subLink = e.target.closest("[data-area-sub]");
       if (subLink) {
