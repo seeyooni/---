@@ -25169,6 +25169,25 @@
     };
   }
 
+  /** 한국시리즈 우승 순간 조판 — report 는 runPostseasonTournament/advanceDays 산출물(실데이터만 사용) */
+  function championMomentPayload(report) {
+    const payout = report.userTeamPayout || {};
+    const chips = [];
+    const ks = report.series && report.series.koreanSeries;
+    if (ks && ks.summaryText) chips.push(`한국시리즈 ${esc(ks.summaryText)}`);
+    if (report.ksMvp) chips.push(`시리즈 MVP ${esc(report.ksMvp.name)} (${esc(report.ksMvp.pos)})`);
+    if (payout.dividendEok != null) chips.push(`배당금 +${payout.dividendEok}억 · 신임도 +${payout.trustBonus} · 팬심 +${payout.fanBonus}`);
+    return {
+      label: "한국시리즈",
+      kicker: `${report.year} KBO 한국시리즈`,
+      title: "통합 우승",
+      sub: report.championTeamName,
+      line: `준우승은 ${esc(report.runnerUpTeamName)}. 시즌의 마지막 승부에서 정상에 섰습니다.`,
+      chips,
+      cta: "정상을 만끽하기"
+    };
+  }
+
   function openNotifInbox() {
     STATE.notifUnread = 0;
     renderNotifBadge();
@@ -30572,9 +30591,13 @@
       renderAll();
       const afterBrief = res.todaysBriefing;
       const newItems = afterBrief && Array.isArray(afterBrief.mustDo) ? afterBrief.mustDo.filter((t) => !beforeIds.has(t.id)) : [];
-      // 순간 톤-2 개막: 이번 진행이 3/22 개막일을 지났으면 정점 조판 — P1.5 시트와 겹치면 시트는 모먼트가 닫힌 뒤에
-      if (openingCrossed(beforeDate, afterDate)) {
-        showMoment(Object.assign(openingMomentPayload(ctx), newItems.length ? { onClose: () => openEchoDecisionSheet(newItems) } : {}));
+      // 순간 톤-3 우승(자동 결산 경로 판독) → 순간 톤-2 개막(3/22 크로스) → P1.5 시트 — 시트는 모먼트가 닫힌 뒤에
+      const championEvent = (res.dailyEvents || []).find(
+        (ev) => ev && ev.type === "POSTSEASON_COMPLETED" && ev.report && ev.report.championTeamId === ctx.userTeamId
+      );
+      const momentPayload = championEvent ? championMomentPayload(championEvent.report) : openingCrossed(beforeDate, afterDate) ? openingMomentPayload(ctx) : null;
+      if (momentPayload) {
+        showMoment(Object.assign(momentPayload, newItems.length ? { onClose: () => openEchoDecisionSheet(newItems) } : {}));
       } else if (newItems.length) {
         openEchoDecisionSheet(newItems);
       }
@@ -32642,8 +32665,10 @@
         }
         const res = GM.Extensions.runPostseasonTournament(ctx);
         if (res && res.ok && res.report) {
-          showToast(res.report.headline, "good");
           renderAll();
+          // 순간 톤-3 우승: 유저 구단이 챔피언이면 정점 조판, 아니면 기존 헤드라인 토스트
+          if (res.report.championTeamId === ctx.userTeamId) showMoment(championMomentPayload(res.report));
+          else showToast(res.report.headline, "good");
         } else if (res) {
           showToast(res.reason || "포스트시즌 진행 실패", "bad");
         }
