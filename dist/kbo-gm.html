@@ -25188,12 +25188,15 @@
   }
 
   /** 한국시리즈 우승 순간 조판 — report 는 runPostseasonTournament/advanceDays 산출물(실데이터만 사용) */
-  function championMomentPayload(report) {
+  function championMomentPayload(report, ctx) {
     const payout = report.userTeamPayout || {};
     const chips = [];
     const ks = report.series && report.series.koreanSeries;
     if (ks && ks.summaryText) chips.push(`한국시리즈 ${esc(ks.summaryText)}`);
     if (report.ksMvp) chips.push(`시리즈 MVP ${esc(report.ksMvp.name)} (${esc(report.ksMvp.pos)})`);
+    // 스트립 아카이브 연결: 시즌 최고의 한 주가 있으면 정점에 1줄 (없으면 조용히 생략 — 구세이브 호환)
+    const best = archiveBestWeek(ctx || STATE.ctx, report.year);
+    if (best) chips.push(`최고의 한 주 ${best.wins}승 ${best.losses}패`);
     if (payout.dividendEok != null) chips.push(`배당금 +${payout.dividendEok}억 · 신임도 +${payout.trustBonus} · 팬심 +${payout.fanBonus}`);
     return {
       label: "한국시리즈",
@@ -30672,7 +30675,7 @@
       const championEvent = (res.dailyEvents || []).find(
         (ev) => ev && ev.type === "POSTSEASON_COMPLETED" && ev.report && ev.report.championTeamId === ctx.userTeamId
       );
-      const momentPayload = championEvent ? championMomentPayload(championEvent.report) : openingCrossed(beforeDate, afterDate) ? openingMomentPayload(ctx) : null;
+      const momentPayload = championEvent ? championMomentPayload(championEvent.report, ctx) : openingCrossed(beforeDate, afterDate) ? openingMomentPayload(ctx) : null;
       if (momentPayload) {
         showMoment(Object.assign(momentPayload, newItems.length ? { onClose: () => openEchoDecisionSheet(newItems) } : {}));
       } else if (newItems.length) {
@@ -32744,7 +32747,7 @@
         if (res && res.ok && res.report) {
           renderAll();
           // 순간 톤-3 우승: 유저 구단이 챔피언이면 정점 조판, 아니면 기존 헤드라인 토스트
-          if (res.report.championTeamId === ctx.userTeamId) showMoment(championMomentPayload(res.report));
+          if (res.report.championTeamId === ctx.userTeamId) showMoment(championMomentPayload(res.report, ctx));
           else showToast(res.report.headline, "good");
         } else if (res) {
           showToast(res.reason || "포스트시즌 진행 실패", "bad");
