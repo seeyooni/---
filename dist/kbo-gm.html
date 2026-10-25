@@ -1476,6 +1476,24 @@
       font-size: var(--fs-md);
     }
 
+    /* ── 스트립 아카이브: 시즌 회고의 '이번 시즌의 순간들' (선별 ≤3) ── */
+    .retro-moments {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+    .retro-moments ul {
+      margin: 6px 0 0;
+      padding-left: 16px;
+    }
+    .retro-moments li {
+      font-size: var(--fs-sm);
+      color: var(--text-muted);
+      margin: 2px 0;
+    }
+
     /* ── 정보 유형 배지 (색 + 글자 라벨을 항상 같이) ── */
     .it {
       display: inline-flex;
@@ -28809,6 +28827,21 @@
   /**
    * 시즌 회고 리포트 (KBO_GM.Retro): 단장의 결정이 승수에 미친 영향
    */
+  /** 시즌 회고 카드 — '이번 시즌의 순간들' (스트립 아카이브 선별 ≤3·날짜순). 아카이브가 비면 숨김(구세이브 호환) */
+  function seasonMomentsHtml(ctx, r) {
+    const items = [];
+    const best = archiveBestWeek(ctx, r.year);
+    if (best) items.push({ d: best.date, t: `최고의 한 주 ${best.wins}승 ${best.losses}패` });
+    archiveMilestones(ctx, r.year, 2).forEach((e) => items.push({ d: e.d, t: e.t }));
+    if (!items.length) return "";
+    items.sort((a, b) => String(a.d).localeCompare(String(b.d)));
+    return `
+        <div class="retro-moments">
+          <strong class="tiny">이번 시즌의 순간들</strong>
+          <ul>${items.slice(0, 3).map((x) => `<li><span class="tnum tiny muted">${esc(String(x.d || "").slice(5).replace("-", "/"))}</span> ${esc(x.t)}</li>`).join("")}</ul>
+        </div>`;
+  }
+
   function renderSeasonRetroHtml(ctx) {
     const reports = Array.isArray(ctx.seasonRetros) ? ctx.seasonRetros : [];
     const intro = `
@@ -28824,6 +28857,7 @@
     const card = (r, open) => `
       <details class="report-box" style="margin-bottom:12px" ${open ? "open" : ""}>
         <summary style="cursor:pointer;font-weight:700">${esc(r.headline)}</summary>
+        ${seasonMomentsHtml(ctx, r)}
         <div class="grid-3col" style="margin-top:10px">
           <div class="scout-card">
             <strong>결정 순효과</strong>
@@ -30464,10 +30498,53 @@
       if (!ev.message) return;
       const msg = plainText(ev.message);
       pushNotif(msg, "info");
-      lines.push({ kind: "event", ...(ECHO_TARGET[ev.type] || { tab: "pennant" }), text: msg });
+      lines.push({ kind: "event", date: ev.date || ctx.currentDate, ...(ECHO_TARGET[ev.type] || { tab: "pennant" }), text: msg });
     });
+    archiveEcho(ctx, lines); // 밑단 축적 — 시즌 회고·우승 정점에서 선별 노출 (스트립 아카이브)
     const shown = lines.slice(0, 3);
     STATE.echo = shown.length ? { date: ctx.currentDate, lines: shown, overflow: lines.length - shown.length } : null;
+  }
+
+  const ECHO_ARCHIVE_CAP = 240; // ≈3~4시즌 (주당 ≤3줄 기준) — 구세이브엔 필드 없음(읽기 가드로 처리)
+  /** 스트립 아카이브(밑단): 주간 메아리 전량을 시즌 서사로 축적 — 저장 대상(ctx 동승), 화면 노출은 선별로만.
+      (디자인 개편 2026-10-25 GD 6개월: "주간 메아리를 시즌 회고·우승 정점에서 서사로 축적") */
+  function archiveEcho(ctx, lines) {
+    if (!lines.length) return;
+    if (!Array.isArray(ctx.echoArchive)) ctx.echoArchive = [];
+    lines.forEach((l) => ctx.echoArchive.push({ y: ctx.currentYear, w: ctx.currentWeek || null, d: l.date || ctx.currentDate, k: l.kind, t: l.text }));
+    if (ctx.echoArchive.length > ECHO_ARCHIVE_CAP) ctx.echoArchive.splice(0, ctx.echoArchive.length - ECHO_ARCHIVE_CAP);
+  }
+
+  /** 시즌 아카이브 선별 — 최고의 한 주 (5승 이상 주간 중 최다 승, 동률이면 이른 주) */
+  function archiveBestWeek(ctx, year) {
+    const list = (ctx && Array.isArray(ctx.echoArchive) ? ctx.echoArchive : []).filter((e) => e && e.y === year && e.k === "record");
+    let best = null;
+    list.forEach((e) => {
+      const m = /(\d+)승\s+(\d+)패/.exec(String(e.t || ""));
+      if (!m) return;
+      const wins = Number(m[1]);
+      if (wins < 5) return;
+      if (!best || wins > best.wins) best = { wins, losses: Number(m[2]), date: e.d };
+    });
+    return best;
+  }
+
+  /** 시즌 아카이브 선별 — 마일스톤 이벤트 (키워드 우선 → 날짜순, ≤limit) */
+  const ECHO_MILESTONE_KEYWORDS = ["한국시리즈", "가을야구", "드래프트", "FA 시장 마감"];
+  function archiveMilestones(ctx, year, limit = 2) {
+    const list = (ctx && Array.isArray(ctx.echoArchive) ? ctx.echoArchive : []).filter((e) => e && e.y === year && e.k === "event");
+    const picked = [];
+    const seen = new Set();
+    ECHO_MILESTONE_KEYWORDS.forEach((kw) => {
+      list.forEach((e) => {
+        if (picked.length >= limit) return;
+        const t = String(e.t || "");
+        if (!t.includes(kw) || seen.has(t)) return;
+        seen.add(t);
+        picked.push(e);
+      });
+    });
+    return picked.sort((a, b) => String(a.d).localeCompare(String(b.d)));
   }
 
   function renderEchoStrip() {
