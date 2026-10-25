@@ -3043,6 +3043,13 @@
             <ul id="foAdvice" class="decision-list"></ul>
           </section>
           <h2 class="fo-act-head">이번 주 <span class="tiny muted">주간 결과 · 받은 보고</span></h2>
+          <section class="fo-card" aria-labelledby="foWeekMatchesTitle">
+            <div class="fo-card-head">
+              <h2 class="fo-card-title" id="foWeekMatchesTitle">이번 주 경기 결과</h2>
+              <span class="fo-card-note">카드를 누르면 박스스코어</span>
+            </div>
+            <div id="pennantWeeklyMatches"></div>
+          </section>
           <section class="fo-card" aria-labelledby="foInboxTitle">
             <div class="fo-card-head">
               <h2 class="fo-card-title" id="foInboxTitle">받은 보고</h2>
@@ -3090,42 +3097,32 @@
         </div>
       </div>
 
-      <div class="grid-2col">
-        <div class="panel">
-          <div class="panel-head">
-            <h2 class="panel-title">리그 순위</h2>
-            <span class="tiny">점선 위 5개 구단이 포스트시즌 진출</span>
-          </div>
-          <div class="table-wrap">
-            <table class="gm-table">
-              <thead>
-                <tr>
-                  <th scope="col">순위</th>
-                  <th scope="col">구단</th>
-                  <th scope="col">경기</th>
-                  <th scope="col">승</th>
-                  <th scope="col">패</th>
-                  <th scope="col">무</th>
-                  <th scope="col">승률</th>
-                  <th scope="col">게임차</th>
-                  <th scope="col">득점</th>
-                  <th scope="col">실점</th>
-                  <th scope="col">득실차</th>
-                  <th scope="col">신임도</th>
-                  <th scope="col">팬심</th>
-                </tr>
-              </thead>
-              <tbody id="pennantStandingsBody"></tbody>
-            </table>
-          </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">리그 순위</h2>
+          <span class="tiny">점선 위 5개 구단이 포스트시즌 진출</span>
         </div>
-
-        <div class="panel">
-          <div class="panel-head">
-            <h2 class="panel-title">이번 주 경기 결과</h2>
-            <span class="tiny">카드를 누르면 박스스코어</span>
-          </div>
-          <div id="pennantWeeklyMatches"></div>
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead>
+              <tr>
+                <th scope="col">순위</th>
+                <th scope="col">구단</th>
+                <th scope="col">경기</th>
+                <th scope="col">승</th>
+                <th scope="col">패</th>
+                <th scope="col">무</th>
+                <th scope="col">승률</th>
+                <th scope="col">게임차</th>
+                <th scope="col">득점</th>
+                <th scope="col">실점</th>
+                <th scope="col">득실차</th>
+                <th scope="col">신임도</th>
+                <th scope="col">팬심</th>
+              </tr>
+            </thead>
+            <tbody id="pennantStandingsBody"></tbody>
+          </table>
         </div>
       </div>
 
