@@ -509,6 +509,25 @@
     }
   }
 
+  /** 이번 진행이 3/22 정규시즌 개막일을 지났는가 (YYYY-MM-DD 문자열 비교) */
+  function openingCrossed(beforeDate, afterDate) {
+    const after = String(afterDate || "");
+    if (!beforeDate || !after) return false;
+    const target = `${after.slice(0, 4)}-03-22`;
+    return String(beforeDate) < target && after >= target;
+  }
+
+  function openingMomentPayload(ctx) {
+    return {
+      label: "정규시즌",
+      kicker: `${ctx.currentYear} KBO · 3월 22일`,
+      title: "개막",
+      sub: ctx.getUserTeam().name,
+      line: "144경기 페넌트레이스가 오늘부터 시작됩니다.",
+      cta: "정규시즌 시작"
+    };
+  }
+
   function openNotifInbox() {
     STATE.notifUnread = 0;
     renderNotifBadge();
@@ -5883,7 +5902,9 @@
       // 조건부 메아리 시트(P1.5) 트리거 준비: 진행 전 필수 결정 id 스냅샷 — "새로 생긴" 결정만 시트로 알린다
       const beforeBrief = ctx.todaysBriefing || (GM.Assistant && typeof GM.Assistant.generateDailyBriefing === "function" ? GM.Assistant.generateDailyBriefing(ctx) : null);
       const beforeIds = new Set(((beforeBrief && beforeBrief.mustDo) || []).map((t) => t.id));
+      const beforeDate = String(ctx.currentDate || "");
       const res = GM.Setup.advanceDays(ctx, days);
+      const afterDate = String(ctx.currentDate || "");
       if (res.latestWeeklyReport) {
         STATE.lastWeeklyReport = res.latestWeeklyReport;
       }
@@ -5910,7 +5931,12 @@
       renderAll();
       const afterBrief = res.todaysBriefing;
       const newItems = afterBrief && Array.isArray(afterBrief.mustDo) ? afterBrief.mustDo.filter((t) => !beforeIds.has(t.id)) : [];
-      if (newItems.length) openEchoDecisionSheet(newItems);
+      // 순간 톤-2 개막: 이번 진행이 3/22 개막일을 지났으면 정점 조판 — P1.5 시트와 겹치면 시트는 모먼트가 닫힌 뒤에
+      if (openingCrossed(beforeDate, afterDate)) {
+        showMoment(Object.assign(openingMomentPayload(ctx), newItems.length ? { onClose: () => openEchoDecisionSheet(newItems) } : {}));
+      } else if (newItems.length) {
+        openEchoDecisionSheet(newItems);
+      }
       return;
     }
 
@@ -6890,6 +6916,7 @@
           const r = GM.Setup.advanceDays(ctx, Math.max(1, Math.min(30, left)));
           if (r && r.blocked) break;
         }
+        const reached = String(ctx.currentDate) >= target;
         const res = { newYear: ctx.currentYear };
         STATE.lastWeeklyReport = null;
         STATE.lastDraftReport = null;
@@ -6899,8 +6926,10 @@
         STATE.lastCampReport = null;
         await GM.Storage.saveGame("auto_save", STATE.ctx, { label: `${res.newYear}시즌 개막 자동저장` });
         STATE.activeTab = "pennant";
-        showToast(`${res.newYear}시즌 개막일입니다. 정규시즌 일정을 진행하세요.`, "good");
         renderAll();
+        // 순간 톤-2 개막: 개막일 도달 시 정점 조판 (blocked 로 미도달이면 기존 토스트)
+        if (reached) showMoment(openingMomentPayload(ctx));
+        else showToast(`${res.newYear}시즌 개막일입니다. 정규시즌 일정을 진행하세요.`, "good");
       });
     }
 
