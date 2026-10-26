@@ -1,593 +1,3588 @@
 {
-  "viewport": {
-    "w": 1280,
-    "h": 900
-  },
-  "structure": {
-    "issues": [],
-    "regions": {
-      "statusCells": [
-        {
-          "d": "div.sb-cell",
-          "label": "오늘",
-          "r": {
-            "x": 26.7,
-            "y": 76.7,
-            "w": 259.1,
-            "h": 156.2
-          }
-        },
-        {
-          "d": "div.sb-cell",
-          "label": "순위 · 전적",
-          "r": {
-            "x": 285.8,
-            "y": 76.7,
-            "w": 205.2,
-            "h": 156.2
-          }
-        },
-        {
-          "d": "div.sb-cell",
-          "label": "예산 재정",
-          "r": {
-            "x": 490.9,
-            "y": 76.7,
-            "w": 188.4,
-            "h": 156.2
-          }
-        },
-        {
-          "d": "div.sb-cell",
-          "label": "구단주60\n  ",
-          "r": {
-            "x": 679.4,
-            "y": 76.7,
-            "w": 143.7,
-            "h": 156.2
-          }
-        },
-        {
-          "d": "button#hdrNextDeadline.sb-cell",
-          "label": "다음 마감",
-          "r": {
-            "x": 823.1,
-            "y": 76.7,
-            "w": 195.8,
-            "h": 156.2
-          }
-        },
-        {
-          "d": "div.sb-cell",
-          "label": "+1일\n    ",
-          "r": {
-            "x": 1018.9,
-            "y": 76.7,
-            "w": 221.1,
-            "h": 156.2
-          }
-        }
-      ],
-      "areaLinks": [
-        {
-          "t": "단장실",
-          "r": {
-            "x": 359.3,
-            "y": 0,
-            "w": 62.6,
-            "h": 55.3
-          }
-        },
-        {
-          "t": "선수단1",
-          "r": {
-            "x": 425.9,
-            "y": 0,
-            "w": 84.6,
-            "h": 55.3
-          }
-        },
-        {
-          "t": "스카우팅",
-          "r": {
-            "x": 514.6,
-            "y": 0,
-            "w": 75.5,
-            "h": 55.3
-          }
-        },
-        {
-          "t": "계약·이적1",
-          "r": {
-            "x": 594.1,
-            "y": 0,
-            "w": 102.4,
-            "h": 55.3
-          }
-        },
-        {
-          "t": "구단 운영",
-          "r": {
-            "x": 700.5,
-            "y": 0,
-            "w": 78,
-            "h": 55.3
-          }
-        },
-        {
-          "t": "기록실",
-          "r": {
-            "x": 782.4,
-            "y": 0,
-            "w": 62.6,
-            "h": 55.3
-          }
-        },
-        {
-          "t": "리그 뉴스",
-          "r": {
-            "x": 849.1,
-            "y": 0,
-            "w": 78,
-            "h": 55.3
-          }
-        }
-      ],
-      "foCards": [
-        {
-          "d": "section.fo-card",
-          "r": {
-            "x": 24,
-            "y": 368.6,
-            "w": 738.9,
-            "h": 214.6
-          }
-        },
-        {
-          "d": "section.fo-card",
-          "r": {
-            "x": 24,
-            "y": 599.2,
-            "w": 738.9,
-            "h": 283.1
-          }
-        },
-        {
-          "d": "section.fo-card",
-          "r": {
-            "x": 24,
-            "y": 928.9,
-            "w": 738.9,
-            "h": 173.2
-          }
-        },
-        {
-          "d": "section.fo-card",
-          "r": {
-            "x": 778.9,
-            "y": 368.6,
-            "w": 461.8,
-            "h": 227.7
-          }
-        },
-        {
-          "d": "section.fo-card",
-          "r": {
-            "x": 778.9,
-            "y": 612.2,
-            "w": 461.8,
-            "h": 443.3
-          }
-        },
-        {
-          "d": "section.fo-card",
-          "r": {
-            "x": 778.9,
-            "y": 1071.5,
-            "w": 461.8,
-            "h": 246.3
-          }
-        },
-        {
-          "d": "section.fo-card",
-          "r": {
-            "x": 778.9,
-            "y": 1333.8,
-            "w": 461.8,
-            "h": 361.1
-          }
-        }
-      ],
-      "progressButtons": {
-        "day": {
-          "x": 1046.5,
-          "y": 124.3,
-          "w": 60.7,
-          "h": 37.3
-        },
-        "week": {
-          "x": 1113.2,
-          "y": 124.3,
-          "w": 50.7,
-          "h": 37.3
-        },
-        "fourWeeks": {
-          "x": 1170,
-          "y": 124.3,
-          "w": 54,
-          "h": 37.3
-        }
-      },
-      "firstDecisionCard": {
-        "x": 40.7,
-        "y": 422,
-        "w": 705.5,
-        "h": 55.8
-      },
-      "echoStrip": {
-        "x": 24,
-        "y": 245.5,
-        "w": 1216.7,
-        "h": 37.5
-      }
-    }
-  },
-  "contrast": {
-    "checked": 34,
-    "min": 5.16,
-    "violations": [],
-    "pairs": [
-      {
-        "el": "span",
-        "key": "프런트 오피스",
-        "text": "프런트 오피스",
-        "ratio": 17.3,
-        "px": 14,
-        "bold": true,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span#hdrLockedTeamName.brand-team",
-        "key": "광주 고양이즈",
-        "text": "광주 고양이즈",
-        "ratio": 8.41,
-        "px": 14,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "button.area-link",
-        "key": "단장실",
-        "text": "단장실",
-        "ratio": 8.14,
-        "px": 14,
-        "bold": true,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "button.area-link",
-        "key": "선수단#",
-        "text": "선수단1",
-        "ratio": 8.41,
-        "px": 14,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "button.area-link",
-        "key": "스카우팅",
-        "text": "스카우팅",
-        "ratio": 8.41,
-        "px": 14,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "button.area-link",
-        "key": "계약·이적#",
-        "text": "계약·이적1",
-        "ratio": 8.41,
-        "px": 14,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "button.area-link",
-        "key": "구단 운영",
-        "text": "구단 운영",
-        "ratio": 8.41,
-        "px": 14,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "button.area-link",
-        "key": "기록실",
-        "text": "기록실",
-        "ratio": 8.41,
-        "px": 14,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "button.area-link",
-        "key": "리그 뉴스",
-        "text": "리그 뉴스",
-        "ratio": 8.41,
-        "px": 14,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span",
-        "key": "저장",
-        "text": "저장",
-        "ratio": 17.3,
-        "px": 13,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span.sb-label",
-        "key": "오늘",
-        "text": "오늘",
-        "ratio": 5.63,
-        "px": 11,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span#hdrSeasonBadge.sb-val",
-        "key": "#년 #월 #일 (수)",
-        "text": "2025년 1월 15일 (",
-        "ratio": 17.3,
-        "px": 16,
-        "bold": true,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span#hdrOwnerGoal.sb-sub",
-        "key": "#월 스토브리그 (FA·연봉·코치·외국인·트레이드 활성) · 목표 한국시리즈 디펜딩 챔피언 / 우승 목표",
-        "text": "1월 스토브리그 (FA·연",
-        "ratio": 8.41,
-        "px": 12,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span.sb-label",
-        "key": "순위 · 전적",
-        "text": "순위 · 전적",
-        "ratio": 5.63,
-        "px": 11,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span#hdrRank.sb-val",
-        "key": "#위 · #승 #패",
-        "text": "1위 · 0승 0패",
-        "ratio": 17.3,
-        "px": 16,
-        "bold": true,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span#hdrTeamMeta.sb-sub",
-        "key": "김단장 단장 · 난이도 보통 · 계약 잔여 #년",
-        "text": "김단장 단장 · 난이도 보",
-        "ratio": 8.41,
-        "px": 12,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span.sb-label",
-        "key": "예산 재정",
-        "text": "예산 재정",
-        "ratio": 5.63,
-        "px": 11,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "button#btnOpenBudgetRequestModal.btn-xs",
-        "key": "재정",
-        "text": "재정",
-        "ratio": 17.3,
-        "px": 12,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span#hdrBudget.sb-val",
-        "key": "#억",
-        "text": "314.25억",
-        "ratio": 17.3,
-        "px": 16,
-        "bold": true,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span#hdrPayrollSub.sb-sub",
-        "key": "연봉 #억 · 여유 #억",
-        "text": "연봉 209.38억 · 여",
-        "ratio": 8.41,
-        "px": 12,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span#hdrPayrollRefText.ref-text",
-        "key": "리그 평균 #% · #위",
-        "text": "리그 평균 127% · 2",
-        "ratio": 8.41,
-        "px": 12,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span",
-        "key": "구단주",
-        "text": "구단주",
-        "ratio": 17.3,
-        "px": 12,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "h2.fo-act-head",
-        "key": "결정할 일 대기함 · 비서 추천",
-        "text": "결정할 일 대기함 · 비서",
-        "ratio": 5.16,
-        "px": 12,
-        "bold": true,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span.tiny",
-        "key": "대기함 · 비서 추천",
-        "text": "대기함 · 비서 추천",
-        "ratio": 7.71,
-        "px": 12,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "h2#foDecisionTitle.fo-card-title",
-        "key": "결정 대기함 한 번 처리하면 끝나는 일",
-        "text": "결정 대기함 한 번 처리하",
-        "ratio": 17.3,
-        "px": 16,
-        "bold": true,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span.tiny",
-        "key": "한 번 처리하면 끝나는 일",
-        "text": "한 번 처리하면 끝나는 일",
-        "ratio": 8.41,
-        "px": 12,
-        "bold": true,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span#foDecisionNote.fo-card-note",
-        "key": "#건",
-        "text": "2건",
-        "ratio": 5.63,
-        "px": 12,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span.it",
-        "key": "결정 · 필수",
-        "text": "결정 · 필수",
-        "ratio": 5.7,
-        "px": 11,
-        "bold": true,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "p.decision-title",
-        "key": "스토브리그 FA 시장(#명) & 국내 선수 연봉 재계약(#명)",
-        "text": "스토브리그 FA 시장(0명",
-        "ratio": 17.3,
-        "px": 14,
-        "bold": true,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "div.decision-desc",
-        "key": "개막 전 선수단 연봉 재계약과 FA 시장 입찰/외국인 구성을 마무리하세요.",
-        "text": "개막 전 선수단 연봉 재계",
-        "ratio": 8.41,
-        "px": 13,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "button.btn-xs",
-        "key": "직접 처리",
-        "text": "직접 처리",
-        "ratio": 8.14,
-        "px": 12,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "button.btn-xs",
-        "key": "비서에게 맡기기",
-        "text": "비서에게 맡기기",
-        "ratio": 17.3,
-        "px": 12,
-        "bold": false,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "span.it",
-        "key": "결정 · 필수",
-        "text": "결정 · 필수",
-        "ratio": 5.7,
-        "px": 11,
-        "bold": true,
-        "req": 4.5,
-        "pass": true
-      },
-      {
-        "el": "p.decision-title",
-        "key": "FA #인/#인 보호명단 및 #차 드래프트 #인 보호명단 확정",
-        "text": "FA 20인/25인 보호명",
-        "ratio": 17.3,
-        "px": 14,
-        "bold": true,
-        "req": 4.5,
-        "pass": true
-      }
-    ]
-  },
-  "ariaMissing": {
-    "count": 0,
-    "elements": []
-  },
-  "consoleErrors": [],
+  "generatedAt": "2026-10-26T06:27:47.668Z",
   "boot": {
     "ok": true,
     "teamId": "KIA",
     "date": "2025-01-01"
   },
-  "generatedAt": "2026-10-24T01:58:33.509Z"
+  "cases": [
+    {
+      "viewport": {
+        "w": 375,
+        "h": 812
+      },
+      "structure": {
+        "issues": [
+          "영역 탭 클리핑: 기록실 (x 439.2~502)",
+          "영역 탭 클리핑: 리그 뉴스 (x 505.8~584)",
+          "컨테이너 오버플로: .area-nav (568 > 343)",
+          "컨테이너 오버플로: .gm-container (469 > 375)"
+        ],
+        "regions": {
+          "statusCells": [
+            {
+              "d": "div.sb-cell",
+              "label": "오늘",
+              "r": {
+                "x": 18.7,
+                "y": 107.3,
+                "w": 170,
+                "h": 81.1
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "순위 · 전적",
+              "r": {
+                "x": 188.7,
+                "y": 107.3,
+                "w": 170,
+                "h": 81.1
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "예산 재정",
+              "r": {
+                "x": 18.7,
+                "y": 188.4,
+                "w": 170,
+                "h": 131.9
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "구단주60\n  ",
+              "r": {
+                "x": 188.7,
+                "y": 188.4,
+                "w": 170,
+                "h": 131.9
+              }
+            },
+            {
+              "d": "button#hdrNextDeadline.sb-cell",
+              "label": "다음 마감",
+              "r": {
+                "x": 18.7,
+                "y": 320.3,
+                "w": 170,
+                "h": 76.9
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "+1일\n    ",
+              "r": {
+                "x": 188.7,
+                "y": 320.3,
+                "w": 170,
+                "h": 76.9
+              }
+            }
+          ],
+          "areaLinks": [
+            {
+              "t": "단장실",
+              "r": {
+                "x": 16,
+                "y": 50,
+                "w": 62.6,
+                "h": 44
+              }
+            },
+            {
+              "t": "선수단1",
+              "r": {
+                "x": 82.6,
+                "y": 50,
+                "w": 84.6,
+                "h": 44
+              }
+            },
+            {
+              "t": "스카우팅",
+              "r": {
+                "x": 171.3,
+                "y": 50,
+                "w": 75.5,
+                "h": 44
+              }
+            },
+            {
+              "t": "계약·이적1",
+              "r": {
+                "x": 250.8,
+                "y": 50,
+                "w": 102.4,
+                "h": 44
+              }
+            },
+            {
+              "t": "구단 운영",
+              "r": {
+                "x": 357.2,
+                "y": 50,
+                "w": 78,
+                "h": 44
+              }
+            },
+            {
+              "t": "기록실",
+              "r": {
+                "x": 439.2,
+                "y": 50,
+                "w": 62.6,
+                "h": 44
+              }
+            },
+            {
+              "t": "리그 뉴스",
+              "r": {
+                "x": 505.8,
+                "y": 50,
+                "w": 78,
+                "h": 44
+              }
+            }
+          ],
+          "foCards": [
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 559.1,
+                "w": 343.3,
+                "h": 416.2
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 991.3,
+                "w": 343.3,
+                "h": 552.1
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 1590,
+                "w": 343.3,
+                "h": 139.8
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 1745.8,
+                "w": 343.3,
+                "h": 202.9
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 1995.3,
+                "w": 343.3,
+                "h": 264.9
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 2276.2,
+                "w": 343.3,
+                "h": 461.9
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 2754.1,
+                "w": 343.3,
+                "h": 246.3
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 3016.3,
+                "w": 343.3,
+                "h": 385.8
+              }
+            }
+          ],
+          "progressButtons": {
+            "day": {
+              "x": 177.2,
+              "y": 328.3,
+              "w": 60.7,
+              "h": 37.3
+            },
+            "week": {
+              "x": 243.9,
+              "y": 328.3,
+              "w": 46.7,
+              "h": 37.3
+            },
+            "fourWeeks": {
+              "x": 296.6,
+              "y": 328.3,
+              "w": 50,
+              "h": 37.3
+            }
+          },
+          "firstDecisionCard": {
+            "x": 32.7,
+            "y": 612.6,
+            "w": 310,
+            "h": 166.7
+          },
+          "echoStrip": {
+            "x": 16,
+            "y": 409.9,
+            "w": 343.3,
+            "h": 63.6
+          }
+        }
+      },
+      "contrast": {
+        "checked": 33,
+        "min": 5.16,
+        "violations": [],
+        "pairs": [
+          {
+            "el": "span",
+            "key": "프런트 오피스",
+            "text": "프런트 오피스",
+            "ratio": 17.3,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "단장실",
+            "text": "단장실",
+            "ratio": 8.14,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "선수단#",
+            "text": "선수단1",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "스카우팅",
+            "text": "스카우팅",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "계약·이적#",
+            "text": "계약·이적1",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "구단 운영",
+            "text": "구단 운영",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "기록실",
+            "text": "기록실",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "리그 뉴스",
+            "text": "리그 뉴스",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span",
+            "key": "저장",
+            "text": "저장",
+            "ratio": 17.3,
+            "px": 13,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "오늘",
+            "text": "오늘",
+            "ratio": 5.63,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrSeasonBadge.sb-val",
+            "key": "#년 #월 #일 (수)",
+            "text": "2025년 1월 15일 (",
+            "ratio": 17.3,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrOwnerGoal.sb-sub",
+            "key": "#월 스토브리그 (FA·연봉·코치·외국인·트레이드 활성) · 목표 한국시리즈 디펜딩 챔피언 / 우승 목표",
+            "text": "1월 스토브리그 (FA·연",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "순위 · 전적",
+            "text": "순위 · 전적",
+            "ratio": 5.63,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrRank.sb-val",
+            "key": "#위 · #승 #패",
+            "text": "1위 · 0승 0패",
+            "ratio": 17.3,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrTeamMeta.sb-sub",
+            "key": "김단장 단장 · 난이도 보통 · 계약 잔여 #년",
+            "text": "김단장 단장 · 난이도 보",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "예산 재정",
+            "text": "예산 재정",
+            "ratio": 5.63,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button#btnOpenBudgetRequestModal.btn-xs",
+            "key": "재정",
+            "text": "재정",
+            "ratio": 17.3,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrBudget.sb-val",
+            "key": "#억",
+            "text": "314.18억",
+            "ratio": 17.3,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrPayrollSub.sb-sub",
+            "key": "연봉 #억 · 여유 #억",
+            "text": "연봉 206.35억 · 여",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrPayrollRefText.ref-text",
+            "key": "리그 평균 #% · #위",
+            "text": "리그 평균 126% · 1",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span",
+            "key": "구단주",
+            "text": "구단주",
+            "ratio": 17.3,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "h2.fo-act-head",
+            "key": "결정할 일 대기함 · 비서 추천",
+            "text": "결정할 일 대기함 · 비서",
+            "ratio": 5.16,
+            "px": 12,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.tiny",
+            "key": "대기함 · 비서 추천",
+            "text": "대기함 · 비서 추천",
+            "ratio": 7.71,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "h2#foDecisionTitle.fo-card-title",
+            "key": "결정 대기함 한 번 처리하면 끝나는 일",
+            "text": "결정 대기함 한 번 처리하",
+            "ratio": 17.3,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.tiny",
+            "key": "한 번 처리하면 끝나는 일",
+            "text": "한 번 처리하면 끝나는 일",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#foDecisionNote.fo-card-note",
+            "key": "#건",
+            "text": "2건",
+            "ratio": 5.63,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.it",
+            "key": "결정 · 필수",
+            "text": "결정 · 필수",
+            "ratio": 5.7,
+            "px": 11,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "p.decision-title",
+            "key": "스토브리그 FA 시장(#명) & 국내 선수 연봉 재계약(#명)",
+            "text": "스토브리그 FA 시장(0명",
+            "ratio": 17.3,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "div.decision-desc",
+            "key": "개막 전 선수단 연봉 재계약과 FA 시장 입찰/외국인 구성을 마무리하세요.",
+            "text": "개막 전 선수단 연봉 재계",
+            "ratio": 8.41,
+            "px": 13,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.btn-xs",
+            "key": "직접 처리",
+            "text": "직접 처리",
+            "ratio": 8.14,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.btn-xs",
+            "key": "비서에게 맡기기",
+            "text": "비서에게 맡기기",
+            "ratio": 17.3,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.it",
+            "key": "결정 · 필수",
+            "text": "결정 · 필수",
+            "ratio": 5.7,
+            "px": 11,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "p.decision-title",
+            "key": "FA #인/#인 보호명단 및 #차 드래프트 #인 보호명단 확정",
+            "text": "FA 20인/25인 보호명",
+            "ratio": 17.3,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          }
+        ]
+      },
+      "ariaMissing": {
+        "count": 0,
+        "elements": []
+      },
+      "theme": "light",
+      "severity": "info",
+      "consoleErrors": []
+    },
+    {
+      "viewport": {
+        "w": 375,
+        "h": 812
+      },
+      "structure": {
+        "issues": [
+          "영역 탭 클리핑: 기록실 (x 439.2~502)",
+          "영역 탭 클리핑: 리그 뉴스 (x 505.8~584)",
+          "컨테이너 오버플로: .area-nav (568 > 343)",
+          "컨테이너 오버플로: .gm-container (469 > 375)"
+        ],
+        "regions": {
+          "statusCells": [
+            {
+              "d": "div.sb-cell",
+              "label": "오늘",
+              "r": {
+                "x": 18.7,
+                "y": 107.3,
+                "w": 170,
+                "h": 81.1
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "순위 · 전적",
+              "r": {
+                "x": 188.7,
+                "y": 107.3,
+                "w": 170,
+                "h": 81.1
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "예산 재정",
+              "r": {
+                "x": 18.7,
+                "y": 188.4,
+                "w": 170,
+                "h": 131.9
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "구단주60\n  ",
+              "r": {
+                "x": 188.7,
+                "y": 188.4,
+                "w": 170,
+                "h": 131.9
+              }
+            },
+            {
+              "d": "button#hdrNextDeadline.sb-cell",
+              "label": "다음 마감",
+              "r": {
+                "x": 18.7,
+                "y": 320.3,
+                "w": 170,
+                "h": 76.9
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "+1일\n    ",
+              "r": {
+                "x": 188.7,
+                "y": 320.3,
+                "w": 170,
+                "h": 76.9
+              }
+            }
+          ],
+          "areaLinks": [
+            {
+              "t": "단장실",
+              "r": {
+                "x": 16,
+                "y": 50,
+                "w": 62.6,
+                "h": 44
+              }
+            },
+            {
+              "t": "선수단1",
+              "r": {
+                "x": 82.6,
+                "y": 50,
+                "w": 84.6,
+                "h": 44
+              }
+            },
+            {
+              "t": "스카우팅",
+              "r": {
+                "x": 171.3,
+                "y": 50,
+                "w": 75.5,
+                "h": 44
+              }
+            },
+            {
+              "t": "계약·이적1",
+              "r": {
+                "x": 250.8,
+                "y": 50,
+                "w": 102.4,
+                "h": 44
+              }
+            },
+            {
+              "t": "구단 운영",
+              "r": {
+                "x": 357.2,
+                "y": 50,
+                "w": 78,
+                "h": 44
+              }
+            },
+            {
+              "t": "기록실",
+              "r": {
+                "x": 439.2,
+                "y": 50,
+                "w": 62.6,
+                "h": 44
+              }
+            },
+            {
+              "t": "리그 뉴스",
+              "r": {
+                "x": 505.8,
+                "y": 50,
+                "w": 78,
+                "h": 44
+              }
+            }
+          ],
+          "foCards": [
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 559.1,
+                "w": 343.3,
+                "h": 416.2
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 991.3,
+                "w": 343.3,
+                "h": 552.1
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 1590,
+                "w": 343.3,
+                "h": 139.8
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 1745.8,
+                "w": 343.3,
+                "h": 202.9
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 1995.3,
+                "w": 343.3,
+                "h": 264.9
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 2276.2,
+                "w": 343.3,
+                "h": 461.9
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 2754.1,
+                "w": 343.3,
+                "h": 246.3
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 16,
+                "y": 3016.3,
+                "w": 343.3,
+                "h": 385.8
+              }
+            }
+          ],
+          "progressButtons": {
+            "day": {
+              "x": 177.2,
+              "y": 328.3,
+              "w": 60.7,
+              "h": 37.3
+            },
+            "week": {
+              "x": 243.9,
+              "y": 328.3,
+              "w": 46.7,
+              "h": 37.3
+            },
+            "fourWeeks": {
+              "x": 296.6,
+              "y": 328.3,
+              "w": 50,
+              "h": 37.3
+            }
+          },
+          "firstDecisionCard": {
+            "x": 32.7,
+            "y": 612.6,
+            "w": 310,
+            "h": 166.7
+          },
+          "echoStrip": {
+            "x": 16,
+            "y": 409.9,
+            "w": 343.3,
+            "h": 63.6
+          }
+        }
+      },
+      "contrast": {
+        "checked": 33,
+        "min": 5.57,
+        "violations": [],
+        "pairs": [
+          {
+            "el": "span",
+            "key": "프런트 오피스",
+            "text": "프런트 오피스",
+            "ratio": 14.32,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "단장실",
+            "text": "단장실",
+            "ratio": 7.58,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "선수단#",
+            "text": "선수단1",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "스카우팅",
+            "text": "스카우팅",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "계약·이적#",
+            "text": "계약·이적1",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "구단 운영",
+            "text": "구단 운영",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "기록실",
+            "text": "기록실",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "리그 뉴스",
+            "text": "리그 뉴스",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span",
+            "key": "저장",
+            "text": "저장",
+            "ratio": 14.32,
+            "px": 13,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "오늘",
+            "text": "오늘",
+            "ratio": 5.57,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrSeasonBadge.sb-val",
+            "key": "#년 #월 #일 (수)",
+            "text": "2025년 1월 15일 (",
+            "ratio": 14.32,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrOwnerGoal.sb-sub",
+            "key": "#월 스토브리그 (FA·연봉·코치·외국인·트레이드 활성) · 목표 한국시리즈 디펜딩 챔피언 / 우승 목표",
+            "text": "1월 스토브리그 (FA·연",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "순위 · 전적",
+            "text": "순위 · 전적",
+            "ratio": 5.57,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrRank.sb-val",
+            "key": "#위 · #승 #패",
+            "text": "1위 · 0승 0패",
+            "ratio": 14.32,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrTeamMeta.sb-sub",
+            "key": "김단장 단장 · 난이도 보통 · 계약 잔여 #년",
+            "text": "김단장 단장 · 난이도 보",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "예산 재정",
+            "text": "예산 재정",
+            "ratio": 5.57,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button#btnOpenBudgetRequestModal.btn-xs",
+            "key": "재정",
+            "text": "재정",
+            "ratio": 14.32,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrBudget.sb-val",
+            "key": "#억",
+            "text": "314.18억",
+            "ratio": 14.32,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrPayrollSub.sb-sub",
+            "key": "연봉 #억 · 여유 #억",
+            "text": "연봉 206.35억 · 여",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrPayrollRefText.ref-text",
+            "key": "리그 평균 #% · #위",
+            "text": "리그 평균 126% · 1",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span",
+            "key": "구단주",
+            "text": "구단주",
+            "ratio": 14.32,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "h2.fo-act-head",
+            "key": "결정할 일 대기함 · 비서 추천",
+            "text": "결정할 일 대기함 · 비서",
+            "ratio": 6.09,
+            "px": 12,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.tiny",
+            "key": "대기함 · 비서 추천",
+            "text": "대기함 · 비서 추천",
+            "ratio": 9.24,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "h2#foDecisionTitle.fo-card-title",
+            "key": "결정 대기함 한 번 처리하면 끝나는 일",
+            "text": "결정 대기함 한 번 처리하",
+            "ratio": 14.32,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.tiny",
+            "key": "한 번 처리하면 끝나는 일",
+            "text": "한 번 처리하면 끝나는 일",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#foDecisionNote.fo-card-note",
+            "key": "#건",
+            "text": "2건",
+            "ratio": 5.57,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.it",
+            "key": "결정 · 필수",
+            "text": "결정 · 필수",
+            "ratio": 6.78,
+            "px": 11,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "p.decision-title",
+            "key": "스토브리그 FA 시장(#명) & 국내 선수 연봉 재계약(#명)",
+            "text": "스토브리그 FA 시장(0명",
+            "ratio": 14.32,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "div.decision-desc",
+            "key": "개막 전 선수단 연봉 재계약과 FA 시장 입찰/외국인 구성을 마무리하세요.",
+            "text": "개막 전 선수단 연봉 재계",
+            "ratio": 8.45,
+            "px": 13,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.btn-xs",
+            "key": "직접 처리",
+            "text": "직접 처리",
+            "ratio": 8.29,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.btn-xs",
+            "key": "비서에게 맡기기",
+            "text": "비서에게 맡기기",
+            "ratio": 14.32,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.it",
+            "key": "결정 · 필수",
+            "text": "결정 · 필수",
+            "ratio": 6.78,
+            "px": 11,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "p.decision-title",
+            "key": "FA #인/#인 보호명단 및 #차 드래프트 #인 보호명단 확정",
+            "text": "FA 20인/25인 보호명",
+            "ratio": 14.32,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          }
+        ]
+      },
+      "ariaMissing": {
+        "count": 0,
+        "elements": []
+      },
+      "theme": "dark",
+      "severity": "info",
+      "consoleErrors": []
+    },
+    {
+      "viewport": {
+        "w": 768,
+        "h": 900
+      },
+      "structure": {
+        "issues": [],
+        "regions": {
+          "statusCells": [
+            {
+              "d": "div.sb-cell",
+              "label": "오늘",
+              "r": {
+                "x": 26.7,
+                "y": 115.3,
+                "w": 233.8,
+                "h": 117.3
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "순위 · 전적",
+              "r": {
+                "x": 260.4,
+                "y": 115.3,
+                "w": 233.8,
+                "h": 117.3
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "예산 재정",
+              "r": {
+                "x": 494.2,
+                "y": 115.3,
+                "w": 233.8,
+                "h": 117.3
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "구단주60\n  ",
+              "r": {
+                "x": 26.7,
+                "y": 232.6,
+                "w": 350.7,
+                "h": 82.4
+              }
+            },
+            {
+              "d": "button#hdrNextDeadline.sb-cell",
+              "label": "다음 마감",
+              "r": {
+                "x": 377.3,
+                "y": 232.6,
+                "w": 350.7,
+                "h": 82.4
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "+1일\n    ",
+              "r": {
+                "x": 26.7,
+                "y": 315.1,
+                "w": 701.3,
+                "h": 80.9
+              }
+            }
+          ],
+          "areaLinks": [
+            {
+              "t": "단장실",
+              "r": {
+                "x": 16,
+                "y": 50,
+                "w": 62.6,
+                "h": 44
+              }
+            },
+            {
+              "t": "선수단1",
+              "r": {
+                "x": 82.6,
+                "y": 50,
+                "w": 84.6,
+                "h": 44
+              }
+            },
+            {
+              "t": "스카우팅",
+              "r": {
+                "x": 171.3,
+                "y": 50,
+                "w": 75.5,
+                "h": 44
+              }
+            },
+            {
+              "t": "계약·이적1",
+              "r": {
+                "x": 250.8,
+                "y": 50,
+                "w": 102.4,
+                "h": 44
+              }
+            },
+            {
+              "t": "구단 운영",
+              "r": {
+                "x": 357.2,
+                "y": 50,
+                "w": 78,
+                "h": 44
+              }
+            },
+            {
+              "t": "기록실",
+              "r": {
+                "x": 439.2,
+                "y": 50,
+                "w": 62.6,
+                "h": 44
+              }
+            },
+            {
+              "t": "리그 뉴스",
+              "r": {
+                "x": 505.8,
+                "y": 50,
+                "w": 78,
+                "h": 44
+              }
+            }
+          ],
+          "foCards": [
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 557.9,
+                "w": 704.7,
+                "h": 214.6
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 788.5,
+                "w": 704.7,
+                "h": 303.3
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 1138.4,
+                "w": 704.7,
+                "h": 119.6
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 1274,
+                "w": 704.7,
+                "h": 173.2
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 1493.8,
+                "w": 704.7,
+                "h": 227.7
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 1737.5,
+                "w": 704.7,
+                "h": 443.3
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 2196.8,
+                "w": 704.7,
+                "h": 246.3
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 2459.1,
+                "w": 704.7,
+                "h": 361.1
+              }
+            }
+          ],
+          "progressButtons": {
+            "day": {
+              "x": 534.5,
+              "y": 325.1,
+              "w": 60.7,
+              "h": 37.3
+            },
+            "week": {
+              "x": 601.2,
+              "y": 325.1,
+              "w": 50.7,
+              "h": 37.3
+            },
+            "fourWeeks": {
+              "x": 658,
+              "y": 325.1,
+              "w": 54,
+              "h": 37.3
+            }
+          },
+          "firstDecisionCard": {
+            "x": 40.7,
+            "y": 611.4,
+            "w": 671.3,
+            "h": 55.8
+          },
+          "echoStrip": {
+            "x": 24,
+            "y": 408.7,
+            "w": 704.7,
+            "h": 63.6
+          }
+        }
+      },
+      "contrast": {
+        "checked": 34,
+        "min": 5.16,
+        "violations": [],
+        "pairs": [
+          {
+            "el": "span",
+            "key": "프런트 오피스",
+            "text": "프런트 오피스",
+            "ratio": 17.3,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrLockedTeamName.brand-team",
+            "key": "광주 고양이즈",
+            "text": "광주 고양이즈",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "단장실",
+            "text": "단장실",
+            "ratio": 8.14,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "선수단#",
+            "text": "선수단1",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "스카우팅",
+            "text": "스카우팅",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "계약·이적#",
+            "text": "계약·이적1",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "구단 운영",
+            "text": "구단 운영",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "기록실",
+            "text": "기록실",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "리그 뉴스",
+            "text": "리그 뉴스",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span",
+            "key": "저장",
+            "text": "저장",
+            "ratio": 17.3,
+            "px": 13,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "오늘",
+            "text": "오늘",
+            "ratio": 5.63,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrSeasonBadge.sb-val",
+            "key": "#년 #월 #일 (수)",
+            "text": "2025년 1월 15일 (",
+            "ratio": 17.3,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrOwnerGoal.sb-sub",
+            "key": "#월 스토브리그 (FA·연봉·코치·외국인·트레이드 활성) · 목표 한국시리즈 디펜딩 챔피언 / 우승 목표",
+            "text": "1월 스토브리그 (FA·연",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "순위 · 전적",
+            "text": "순위 · 전적",
+            "ratio": 5.63,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrRank.sb-val",
+            "key": "#위 · #승 #패",
+            "text": "1위 · 0승 0패",
+            "ratio": 17.3,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrTeamMeta.sb-sub",
+            "key": "김단장 단장 · 난이도 보통 · 계약 잔여 #년",
+            "text": "김단장 단장 · 난이도 보",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "예산 재정",
+            "text": "예산 재정",
+            "ratio": 5.63,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button#btnOpenBudgetRequestModal.btn-xs",
+            "key": "재정",
+            "text": "재정",
+            "ratio": 17.3,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrBudget.sb-val",
+            "key": "#억",
+            "text": "314.18억",
+            "ratio": 17.3,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrPayrollSub.sb-sub",
+            "key": "연봉 #억 · 여유 #억",
+            "text": "연봉 206.35억 · 여",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrPayrollRefText.ref-text",
+            "key": "리그 평균 #% · #위",
+            "text": "리그 평균 126% · 1",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span",
+            "key": "구단주",
+            "text": "구단주",
+            "ratio": 17.3,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "h2.fo-act-head",
+            "key": "결정할 일 대기함 · 비서 추천",
+            "text": "결정할 일 대기함 · 비서",
+            "ratio": 5.16,
+            "px": 12,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.tiny",
+            "key": "대기함 · 비서 추천",
+            "text": "대기함 · 비서 추천",
+            "ratio": 7.71,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "h2#foDecisionTitle.fo-card-title",
+            "key": "결정 대기함 한 번 처리하면 끝나는 일",
+            "text": "결정 대기함 한 번 처리하",
+            "ratio": 17.3,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.tiny",
+            "key": "한 번 처리하면 끝나는 일",
+            "text": "한 번 처리하면 끝나는 일",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#foDecisionNote.fo-card-note",
+            "key": "#건",
+            "text": "2건",
+            "ratio": 5.63,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.it",
+            "key": "결정 · 필수",
+            "text": "결정 · 필수",
+            "ratio": 5.7,
+            "px": 11,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "p.decision-title",
+            "key": "스토브리그 FA 시장(#명) & 국내 선수 연봉 재계약(#명)",
+            "text": "스토브리그 FA 시장(0명",
+            "ratio": 17.3,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "div.decision-desc",
+            "key": "개막 전 선수단 연봉 재계약과 FA 시장 입찰/외국인 구성을 마무리하세요.",
+            "text": "개막 전 선수단 연봉 재계",
+            "ratio": 8.41,
+            "px": 13,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.btn-xs",
+            "key": "직접 처리",
+            "text": "직접 처리",
+            "ratio": 8.14,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.btn-xs",
+            "key": "비서에게 맡기기",
+            "text": "비서에게 맡기기",
+            "ratio": 17.3,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.it",
+            "key": "결정 · 필수",
+            "text": "결정 · 필수",
+            "ratio": 5.7,
+            "px": 11,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "p.decision-title",
+            "key": "FA #인/#인 보호명단 및 #차 드래프트 #인 보호명단 확정",
+            "text": "FA 20인/25인 보호명",
+            "ratio": 17.3,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          }
+        ]
+      },
+      "ariaMissing": {
+        "count": 0,
+        "elements": []
+      },
+      "theme": "light",
+      "severity": "gate",
+      "consoleErrors": []
+    },
+    {
+      "viewport": {
+        "w": 768,
+        "h": 900
+      },
+      "structure": {
+        "issues": [],
+        "regions": {
+          "statusCells": [
+            {
+              "d": "div.sb-cell",
+              "label": "오늘",
+              "r": {
+                "x": 26.7,
+                "y": 115.3,
+                "w": 233.8,
+                "h": 117.3
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "순위 · 전적",
+              "r": {
+                "x": 260.4,
+                "y": 115.3,
+                "w": 233.8,
+                "h": 117.3
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "예산 재정",
+              "r": {
+                "x": 494.2,
+                "y": 115.3,
+                "w": 233.8,
+                "h": 117.3
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "구단주60\n  ",
+              "r": {
+                "x": 26.7,
+                "y": 232.6,
+                "w": 350.7,
+                "h": 82.4
+              }
+            },
+            {
+              "d": "button#hdrNextDeadline.sb-cell",
+              "label": "다음 마감",
+              "r": {
+                "x": 377.3,
+                "y": 232.6,
+                "w": 350.7,
+                "h": 82.4
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "+1일\n    ",
+              "r": {
+                "x": 26.7,
+                "y": 315.1,
+                "w": 701.3,
+                "h": 80.9
+              }
+            }
+          ],
+          "areaLinks": [
+            {
+              "t": "단장실",
+              "r": {
+                "x": 16,
+                "y": 50,
+                "w": 62.6,
+                "h": 44
+              }
+            },
+            {
+              "t": "선수단1",
+              "r": {
+                "x": 82.6,
+                "y": 50,
+                "w": 84.6,
+                "h": 44
+              }
+            },
+            {
+              "t": "스카우팅",
+              "r": {
+                "x": 171.3,
+                "y": 50,
+                "w": 75.5,
+                "h": 44
+              }
+            },
+            {
+              "t": "계약·이적1",
+              "r": {
+                "x": 250.8,
+                "y": 50,
+                "w": 102.4,
+                "h": 44
+              }
+            },
+            {
+              "t": "구단 운영",
+              "r": {
+                "x": 357.2,
+                "y": 50,
+                "w": 78,
+                "h": 44
+              }
+            },
+            {
+              "t": "기록실",
+              "r": {
+                "x": 439.2,
+                "y": 50,
+                "w": 62.6,
+                "h": 44
+              }
+            },
+            {
+              "t": "리그 뉴스",
+              "r": {
+                "x": 505.8,
+                "y": 50,
+                "w": 78,
+                "h": 44
+              }
+            }
+          ],
+          "foCards": [
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 557.9,
+                "w": 704.7,
+                "h": 214.6
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 788.5,
+                "w": 704.7,
+                "h": 303.3
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 1138.4,
+                "w": 704.7,
+                "h": 119.6
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 1274,
+                "w": 704.7,
+                "h": 173.2
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 1493.8,
+                "w": 704.7,
+                "h": 227.7
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 1737.5,
+                "w": 704.7,
+                "h": 443.3
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 2196.8,
+                "w": 704.7,
+                "h": 246.3
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 2459.1,
+                "w": 704.7,
+                "h": 361.1
+              }
+            }
+          ],
+          "progressButtons": {
+            "day": {
+              "x": 534.5,
+              "y": 325.1,
+              "w": 60.7,
+              "h": 37.3
+            },
+            "week": {
+              "x": 601.2,
+              "y": 325.1,
+              "w": 50.7,
+              "h": 37.3
+            },
+            "fourWeeks": {
+              "x": 658,
+              "y": 325.1,
+              "w": 54,
+              "h": 37.3
+            }
+          },
+          "firstDecisionCard": {
+            "x": 40.7,
+            "y": 611.4,
+            "w": 671.3,
+            "h": 55.8
+          },
+          "echoStrip": {
+            "x": 24,
+            "y": 408.7,
+            "w": 704.7,
+            "h": 63.6
+          }
+        }
+      },
+      "contrast": {
+        "checked": 34,
+        "min": 5.57,
+        "violations": [],
+        "pairs": [
+          {
+            "el": "span",
+            "key": "프런트 오피스",
+            "text": "프런트 오피스",
+            "ratio": 14.32,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrLockedTeamName.brand-team",
+            "key": "광주 고양이즈",
+            "text": "광주 고양이즈",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "단장실",
+            "text": "단장실",
+            "ratio": 7.58,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "선수단#",
+            "text": "선수단1",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "스카우팅",
+            "text": "스카우팅",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "계약·이적#",
+            "text": "계약·이적1",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "구단 운영",
+            "text": "구단 운영",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "기록실",
+            "text": "기록실",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "리그 뉴스",
+            "text": "리그 뉴스",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span",
+            "key": "저장",
+            "text": "저장",
+            "ratio": 14.32,
+            "px": 13,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "오늘",
+            "text": "오늘",
+            "ratio": 5.57,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrSeasonBadge.sb-val",
+            "key": "#년 #월 #일 (수)",
+            "text": "2025년 1월 15일 (",
+            "ratio": 14.32,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrOwnerGoal.sb-sub",
+            "key": "#월 스토브리그 (FA·연봉·코치·외국인·트레이드 활성) · 목표 한국시리즈 디펜딩 챔피언 / 우승 목표",
+            "text": "1월 스토브리그 (FA·연",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "순위 · 전적",
+            "text": "순위 · 전적",
+            "ratio": 5.57,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrRank.sb-val",
+            "key": "#위 · #승 #패",
+            "text": "1위 · 0승 0패",
+            "ratio": 14.32,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrTeamMeta.sb-sub",
+            "key": "김단장 단장 · 난이도 보통 · 계약 잔여 #년",
+            "text": "김단장 단장 · 난이도 보",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "예산 재정",
+            "text": "예산 재정",
+            "ratio": 5.57,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button#btnOpenBudgetRequestModal.btn-xs",
+            "key": "재정",
+            "text": "재정",
+            "ratio": 14.32,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrBudget.sb-val",
+            "key": "#억",
+            "text": "314.18억",
+            "ratio": 14.32,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrPayrollSub.sb-sub",
+            "key": "연봉 #억 · 여유 #억",
+            "text": "연봉 206.35억 · 여",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrPayrollRefText.ref-text",
+            "key": "리그 평균 #% · #위",
+            "text": "리그 평균 126% · 1",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span",
+            "key": "구단주",
+            "text": "구단주",
+            "ratio": 14.32,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "h2.fo-act-head",
+            "key": "결정할 일 대기함 · 비서 추천",
+            "text": "결정할 일 대기함 · 비서",
+            "ratio": 6.09,
+            "px": 12,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.tiny",
+            "key": "대기함 · 비서 추천",
+            "text": "대기함 · 비서 추천",
+            "ratio": 9.24,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "h2#foDecisionTitle.fo-card-title",
+            "key": "결정 대기함 한 번 처리하면 끝나는 일",
+            "text": "결정 대기함 한 번 처리하",
+            "ratio": 14.32,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.tiny",
+            "key": "한 번 처리하면 끝나는 일",
+            "text": "한 번 처리하면 끝나는 일",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#foDecisionNote.fo-card-note",
+            "key": "#건",
+            "text": "2건",
+            "ratio": 5.57,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.it",
+            "key": "결정 · 필수",
+            "text": "결정 · 필수",
+            "ratio": 6.78,
+            "px": 11,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "p.decision-title",
+            "key": "스토브리그 FA 시장(#명) & 국내 선수 연봉 재계약(#명)",
+            "text": "스토브리그 FA 시장(0명",
+            "ratio": 14.32,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "div.decision-desc",
+            "key": "개막 전 선수단 연봉 재계약과 FA 시장 입찰/외국인 구성을 마무리하세요.",
+            "text": "개막 전 선수단 연봉 재계",
+            "ratio": 8.45,
+            "px": 13,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.btn-xs",
+            "key": "직접 처리",
+            "text": "직접 처리",
+            "ratio": 8.29,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.btn-xs",
+            "key": "비서에게 맡기기",
+            "text": "비서에게 맡기기",
+            "ratio": 14.32,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.it",
+            "key": "결정 · 필수",
+            "text": "결정 · 필수",
+            "ratio": 6.78,
+            "px": 11,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "p.decision-title",
+            "key": "FA #인/#인 보호명단 및 #차 드래프트 #인 보호명단 확정",
+            "text": "FA 20인/25인 보호명",
+            "ratio": 14.32,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          }
+        ]
+      },
+      "ariaMissing": {
+        "count": 0,
+        "elements": []
+      },
+      "theme": "dark",
+      "severity": "gate",
+      "consoleErrors": []
+    },
+    {
+      "viewport": {
+        "w": 1280,
+        "h": 900
+      },
+      "structure": {
+        "issues": [],
+        "regions": {
+          "statusCells": [
+            {
+              "d": "div.sb-cell",
+              "label": "오늘",
+              "r": {
+                "x": 26.7,
+                "y": 76.7,
+                "w": 259.1,
+                "h": 156.2
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "순위 · 전적",
+              "r": {
+                "x": 285.8,
+                "y": 76.7,
+                "w": 205.2,
+                "h": 156.2
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "예산 재정",
+              "r": {
+                "x": 490.9,
+                "y": 76.7,
+                "w": 188.4,
+                "h": 156.2
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "구단주60\n  ",
+              "r": {
+                "x": 679.4,
+                "y": 76.7,
+                "w": 143.7,
+                "h": 156.2
+              }
+            },
+            {
+              "d": "button#hdrNextDeadline.sb-cell",
+              "label": "다음 마감",
+              "r": {
+                "x": 823.1,
+                "y": 76.7,
+                "w": 195.8,
+                "h": 156.2
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "+1일\n    ",
+              "r": {
+                "x": 1018.9,
+                "y": 76.7,
+                "w": 221.1,
+                "h": 156.2
+              }
+            }
+          ],
+          "areaLinks": [
+            {
+              "t": "단장실",
+              "r": {
+                "x": 359.3,
+                "y": 0,
+                "w": 62.6,
+                "h": 55.3
+              }
+            },
+            {
+              "t": "선수단1",
+              "r": {
+                "x": 425.9,
+                "y": 0,
+                "w": 84.6,
+                "h": 55.3
+              }
+            },
+            {
+              "t": "스카우팅",
+              "r": {
+                "x": 514.6,
+                "y": 0,
+                "w": 75.5,
+                "h": 55.3
+              }
+            },
+            {
+              "t": "계약·이적1",
+              "r": {
+                "x": 594.1,
+                "y": 0,
+                "w": 102.4,
+                "h": 55.3
+              }
+            },
+            {
+              "t": "구단 운영",
+              "r": {
+                "x": 700.5,
+                "y": 0,
+                "w": 78,
+                "h": 55.3
+              }
+            },
+            {
+              "t": "기록실",
+              "r": {
+                "x": 782.4,
+                "y": 0,
+                "w": 62.6,
+                "h": 55.3
+              }
+            },
+            {
+              "t": "리그 뉴스",
+              "r": {
+                "x": 849.1,
+                "y": 0,
+                "w": 78,
+                "h": 55.3
+              }
+            }
+          ],
+          "foCards": [
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 368.6,
+                "w": 738.9,
+                "h": 214.6
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 599.2,
+                "w": 738.9,
+                "h": 283.1
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 928.9,
+                "w": 738.9,
+                "h": 119.6
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 1064.5,
+                "w": 738.9,
+                "h": 173.2
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 778.9,
+                "y": 368.6,
+                "w": 461.8,
+                "h": 227.7
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 778.9,
+                "y": 612.2,
+                "w": 461.8,
+                "h": 443.3
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 778.9,
+                "y": 1071.5,
+                "w": 461.8,
+                "h": 246.3
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 778.9,
+                "y": 1333.8,
+                "w": 461.8,
+                "h": 361.1
+              }
+            }
+          ],
+          "progressButtons": {
+            "day": {
+              "x": 1046.5,
+              "y": 124.3,
+              "w": 60.7,
+              "h": 37.3
+            },
+            "week": {
+              "x": 1113.2,
+              "y": 124.3,
+              "w": 50.7,
+              "h": 37.3
+            },
+            "fourWeeks": {
+              "x": 1170,
+              "y": 124.3,
+              "w": 54,
+              "h": 37.3
+            }
+          },
+          "firstDecisionCard": {
+            "x": 40.7,
+            "y": 422,
+            "w": 705.5,
+            "h": 55.8
+          },
+          "echoStrip": {
+            "x": 24,
+            "y": 245.5,
+            "w": 1216.7,
+            "h": 37.5
+          }
+        }
+      },
+      "contrast": {
+        "checked": 34,
+        "min": 5.16,
+        "violations": [],
+        "pairs": [
+          {
+            "el": "span",
+            "key": "프런트 오피스",
+            "text": "프런트 오피스",
+            "ratio": 17.3,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrLockedTeamName.brand-team",
+            "key": "광주 고양이즈",
+            "text": "광주 고양이즈",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "단장실",
+            "text": "단장실",
+            "ratio": 8.14,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "선수단#",
+            "text": "선수단1",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "스카우팅",
+            "text": "스카우팅",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "계약·이적#",
+            "text": "계약·이적1",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "구단 운영",
+            "text": "구단 운영",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "기록실",
+            "text": "기록실",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "리그 뉴스",
+            "text": "리그 뉴스",
+            "ratio": 8.41,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span",
+            "key": "저장",
+            "text": "저장",
+            "ratio": 17.3,
+            "px": 13,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "오늘",
+            "text": "오늘",
+            "ratio": 5.63,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrSeasonBadge.sb-val",
+            "key": "#년 #월 #일 (수)",
+            "text": "2025년 1월 15일 (",
+            "ratio": 17.3,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrOwnerGoal.sb-sub",
+            "key": "#월 스토브리그 (FA·연봉·코치·외국인·트레이드 활성) · 목표 한국시리즈 디펜딩 챔피언 / 우승 목표",
+            "text": "1월 스토브리그 (FA·연",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "순위 · 전적",
+            "text": "순위 · 전적",
+            "ratio": 5.63,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrRank.sb-val",
+            "key": "#위 · #승 #패",
+            "text": "1위 · 0승 0패",
+            "ratio": 17.3,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrTeamMeta.sb-sub",
+            "key": "김단장 단장 · 난이도 보통 · 계약 잔여 #년",
+            "text": "김단장 단장 · 난이도 보",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "예산 재정",
+            "text": "예산 재정",
+            "ratio": 5.63,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button#btnOpenBudgetRequestModal.btn-xs",
+            "key": "재정",
+            "text": "재정",
+            "ratio": 17.3,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrBudget.sb-val",
+            "key": "#억",
+            "text": "314.18억",
+            "ratio": 17.3,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrPayrollSub.sb-sub",
+            "key": "연봉 #억 · 여유 #억",
+            "text": "연봉 206.35억 · 여",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrPayrollRefText.ref-text",
+            "key": "리그 평균 #% · #위",
+            "text": "리그 평균 126% · 1",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span",
+            "key": "구단주",
+            "text": "구단주",
+            "ratio": 17.3,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "h2.fo-act-head",
+            "key": "결정할 일 대기함 · 비서 추천",
+            "text": "결정할 일 대기함 · 비서",
+            "ratio": 5.16,
+            "px": 12,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.tiny",
+            "key": "대기함 · 비서 추천",
+            "text": "대기함 · 비서 추천",
+            "ratio": 7.71,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "h2#foDecisionTitle.fo-card-title",
+            "key": "결정 대기함 한 번 처리하면 끝나는 일",
+            "text": "결정 대기함 한 번 처리하",
+            "ratio": 17.3,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.tiny",
+            "key": "한 번 처리하면 끝나는 일",
+            "text": "한 번 처리하면 끝나는 일",
+            "ratio": 8.41,
+            "px": 12,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#foDecisionNote.fo-card-note",
+            "key": "#건",
+            "text": "2건",
+            "ratio": 5.63,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.it",
+            "key": "결정 · 필수",
+            "text": "결정 · 필수",
+            "ratio": 5.7,
+            "px": 11,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "p.decision-title",
+            "key": "스토브리그 FA 시장(#명) & 국내 선수 연봉 재계약(#명)",
+            "text": "스토브리그 FA 시장(0명",
+            "ratio": 17.3,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "div.decision-desc",
+            "key": "개막 전 선수단 연봉 재계약과 FA 시장 입찰/외국인 구성을 마무리하세요.",
+            "text": "개막 전 선수단 연봉 재계",
+            "ratio": 8.41,
+            "px": 13,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.btn-xs",
+            "key": "직접 처리",
+            "text": "직접 처리",
+            "ratio": 8.14,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.btn-xs",
+            "key": "비서에게 맡기기",
+            "text": "비서에게 맡기기",
+            "ratio": 17.3,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.it",
+            "key": "결정 · 필수",
+            "text": "결정 · 필수",
+            "ratio": 5.7,
+            "px": 11,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "p.decision-title",
+            "key": "FA #인/#인 보호명단 및 #차 드래프트 #인 보호명단 확정",
+            "text": "FA 20인/25인 보호명",
+            "ratio": 17.3,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          }
+        ]
+      },
+      "ariaMissing": {
+        "count": 0,
+        "elements": []
+      },
+      "theme": "light",
+      "severity": "gate",
+      "consoleErrors": []
+    },
+    {
+      "viewport": {
+        "w": 1280,
+        "h": 900
+      },
+      "structure": {
+        "issues": [],
+        "regions": {
+          "statusCells": [
+            {
+              "d": "div.sb-cell",
+              "label": "오늘",
+              "r": {
+                "x": 26.7,
+                "y": 76.7,
+                "w": 259.1,
+                "h": 156.2
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "순위 · 전적",
+              "r": {
+                "x": 285.8,
+                "y": 76.7,
+                "w": 205.2,
+                "h": 156.2
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "예산 재정",
+              "r": {
+                "x": 490.9,
+                "y": 76.7,
+                "w": 188.4,
+                "h": 156.2
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "구단주60\n  ",
+              "r": {
+                "x": 679.4,
+                "y": 76.7,
+                "w": 143.7,
+                "h": 156.2
+              }
+            },
+            {
+              "d": "button#hdrNextDeadline.sb-cell",
+              "label": "다음 마감",
+              "r": {
+                "x": 823.1,
+                "y": 76.7,
+                "w": 195.8,
+                "h": 156.2
+              }
+            },
+            {
+              "d": "div.sb-cell",
+              "label": "+1일\n    ",
+              "r": {
+                "x": 1018.9,
+                "y": 76.7,
+                "w": 221.1,
+                "h": 156.2
+              }
+            }
+          ],
+          "areaLinks": [
+            {
+              "t": "단장실",
+              "r": {
+                "x": 359.3,
+                "y": 0,
+                "w": 62.6,
+                "h": 55.3
+              }
+            },
+            {
+              "t": "선수단1",
+              "r": {
+                "x": 425.9,
+                "y": 0,
+                "w": 84.6,
+                "h": 55.3
+              }
+            },
+            {
+              "t": "스카우팅",
+              "r": {
+                "x": 514.6,
+                "y": 0,
+                "w": 75.5,
+                "h": 55.3
+              }
+            },
+            {
+              "t": "계약·이적1",
+              "r": {
+                "x": 594.1,
+                "y": 0,
+                "w": 102.4,
+                "h": 55.3
+              }
+            },
+            {
+              "t": "구단 운영",
+              "r": {
+                "x": 700.5,
+                "y": 0,
+                "w": 78,
+                "h": 55.3
+              }
+            },
+            {
+              "t": "기록실",
+              "r": {
+                "x": 782.4,
+                "y": 0,
+                "w": 62.6,
+                "h": 55.3
+              }
+            },
+            {
+              "t": "리그 뉴스",
+              "r": {
+                "x": 849.1,
+                "y": 0,
+                "w": 78,
+                "h": 55.3
+              }
+            }
+          ],
+          "foCards": [
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 368.6,
+                "w": 738.9,
+                "h": 214.6
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 599.2,
+                "w": 738.9,
+                "h": 283.1
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 928.9,
+                "w": 738.9,
+                "h": 119.6
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 24,
+                "y": 1064.5,
+                "w": 738.9,
+                "h": 173.2
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 778.9,
+                "y": 368.6,
+                "w": 461.8,
+                "h": 227.7
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 778.9,
+                "y": 612.2,
+                "w": 461.8,
+                "h": 443.3
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 778.9,
+                "y": 1071.5,
+                "w": 461.8,
+                "h": 246.3
+              }
+            },
+            {
+              "d": "section.fo-card",
+              "r": {
+                "x": 778.9,
+                "y": 1333.8,
+                "w": 461.8,
+                "h": 361.1
+              }
+            }
+          ],
+          "progressButtons": {
+            "day": {
+              "x": 1046.5,
+              "y": 124.3,
+              "w": 60.7,
+              "h": 37.3
+            },
+            "week": {
+              "x": 1113.2,
+              "y": 124.3,
+              "w": 50.7,
+              "h": 37.3
+            },
+            "fourWeeks": {
+              "x": 1170,
+              "y": 124.3,
+              "w": 54,
+              "h": 37.3
+            }
+          },
+          "firstDecisionCard": {
+            "x": 40.7,
+            "y": 422,
+            "w": 705.5,
+            "h": 55.8
+          },
+          "echoStrip": {
+            "x": 24,
+            "y": 245.5,
+            "w": 1216.7,
+            "h": 37.5
+          }
+        }
+      },
+      "contrast": {
+        "checked": 34,
+        "min": 5.57,
+        "violations": [],
+        "pairs": [
+          {
+            "el": "span",
+            "key": "프런트 오피스",
+            "text": "프런트 오피스",
+            "ratio": 14.32,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrLockedTeamName.brand-team",
+            "key": "광주 고양이즈",
+            "text": "광주 고양이즈",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "단장실",
+            "text": "단장실",
+            "ratio": 7.58,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "선수단#",
+            "text": "선수단1",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "스카우팅",
+            "text": "스카우팅",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "계약·이적#",
+            "text": "계약·이적1",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "구단 운영",
+            "text": "구단 운영",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "기록실",
+            "text": "기록실",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.area-link",
+            "key": "리그 뉴스",
+            "text": "리그 뉴스",
+            "ratio": 8.45,
+            "px": 14,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span",
+            "key": "저장",
+            "text": "저장",
+            "ratio": 14.32,
+            "px": 13,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "오늘",
+            "text": "오늘",
+            "ratio": 5.57,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrSeasonBadge.sb-val",
+            "key": "#년 #월 #일 (수)",
+            "text": "2025년 1월 15일 (",
+            "ratio": 14.32,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrOwnerGoal.sb-sub",
+            "key": "#월 스토브리그 (FA·연봉·코치·외국인·트레이드 활성) · 목표 한국시리즈 디펜딩 챔피언 / 우승 목표",
+            "text": "1월 스토브리그 (FA·연",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "순위 · 전적",
+            "text": "순위 · 전적",
+            "ratio": 5.57,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrRank.sb-val",
+            "key": "#위 · #승 #패",
+            "text": "1위 · 0승 0패",
+            "ratio": 14.32,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrTeamMeta.sb-sub",
+            "key": "김단장 단장 · 난이도 보통 · 계약 잔여 #년",
+            "text": "김단장 단장 · 난이도 보",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.sb-label",
+            "key": "예산 재정",
+            "text": "예산 재정",
+            "ratio": 5.57,
+            "px": 11,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button#btnOpenBudgetRequestModal.btn-xs",
+            "key": "재정",
+            "text": "재정",
+            "ratio": 14.32,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrBudget.sb-val",
+            "key": "#억",
+            "text": "314.18억",
+            "ratio": 14.32,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrPayrollSub.sb-sub",
+            "key": "연봉 #억 · 여유 #억",
+            "text": "연봉 206.35억 · 여",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#hdrPayrollRefText.ref-text",
+            "key": "리그 평균 #% · #위",
+            "text": "리그 평균 126% · 1",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span",
+            "key": "구단주",
+            "text": "구단주",
+            "ratio": 14.32,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "h2.fo-act-head",
+            "key": "결정할 일 대기함 · 비서 추천",
+            "text": "결정할 일 대기함 · 비서",
+            "ratio": 6.09,
+            "px": 12,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.tiny",
+            "key": "대기함 · 비서 추천",
+            "text": "대기함 · 비서 추천",
+            "ratio": 9.24,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "h2#foDecisionTitle.fo-card-title",
+            "key": "결정 대기함 한 번 처리하면 끝나는 일",
+            "text": "결정 대기함 한 번 처리하",
+            "ratio": 14.32,
+            "px": 16,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.tiny",
+            "key": "한 번 처리하면 끝나는 일",
+            "text": "한 번 처리하면 끝나는 일",
+            "ratio": 8.45,
+            "px": 12,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span#foDecisionNote.fo-card-note",
+            "key": "#건",
+            "text": "2건",
+            "ratio": 5.57,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.it",
+            "key": "결정 · 필수",
+            "text": "결정 · 필수",
+            "ratio": 6.78,
+            "px": 11,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "p.decision-title",
+            "key": "스토브리그 FA 시장(#명) & 국내 선수 연봉 재계약(#명)",
+            "text": "스토브리그 FA 시장(0명",
+            "ratio": 14.32,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "div.decision-desc",
+            "key": "개막 전 선수단 연봉 재계약과 FA 시장 입찰/외국인 구성을 마무리하세요.",
+            "text": "개막 전 선수단 연봉 재계",
+            "ratio": 8.45,
+            "px": 13,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.btn-xs",
+            "key": "직접 처리",
+            "text": "직접 처리",
+            "ratio": 8.29,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "button.btn-xs",
+            "key": "비서에게 맡기기",
+            "text": "비서에게 맡기기",
+            "ratio": 14.32,
+            "px": 12,
+            "bold": false,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "span.it",
+            "key": "결정 · 필수",
+            "text": "결정 · 필수",
+            "ratio": 6.78,
+            "px": 11,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          },
+          {
+            "el": "p.decision-title",
+            "key": "FA #인/#인 보호명단 및 #차 드래프트 #인 보호명단 확정",
+            "text": "FA 20인/25인 보호명",
+            "ratio": 14.32,
+            "px": 14,
+            "bold": true,
+            "req": 4.5,
+            "pass": true
+          }
+        ]
+      },
+      "ariaMissing": {
+        "count": 0,
+        "elements": []
+      },
+      "theme": "dark",
+      "severity": "gate",
+      "consoleErrors": []
+    }
+  ]
 }

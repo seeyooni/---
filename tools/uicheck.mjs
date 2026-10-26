@@ -1,25 +1,30 @@
 /**
- * uicheck — EGO 브라우저 축소 UI 계기판 (1280 · 라이트 1케이스)
+ * uicheck — EGO 브라우저 UI 계기판 (R10 확장: 6케이스 = 375/768/1280 × light/dark)
  *
  * 이 파일은 일반 node 로 실행되지 않는다. ego-browser 의 Node 런타임에서 실행한다:
  *   ego-browser nodejs -e "await import('file:///C:/Users/jusee/ego/uicheck-<날짜>/round-01.mjs')"
  *   (round-01.mjs 는 pathToFileURL 로 이 파일을 import 하는 ASCII 트램폴린)
  *
+ * 케이스: {375×812, 768×900, 1280×900} × {light, dark} — 한 페이지에서 1회 부팅·+1주×2 진행 후
+ *        deviceMetrics/테마만 전환하며 캡처한다(진행 비용 1회).
+ * 심각도: 768·1280 은 하드 게이트(exit 1). 375 는 정보 전용(모바일 폭은 아직 지원 범위 밖 —
+ *        실측 근거만 축적하는 접힘 재론 재료, 2026-10-26 R10).
+ *
  * 수집(축소판 — design 팀 논의 2026-10-23 합의):
  *   ① 구조: 가로 오버플로 · 상단 3존/상태바/fo-card 겹침 · 영역 클리핑 · 컨테이너 오버플로
  *   ② 대비: 화면의 텍스트 요소 표본(컨테이너당 최대 12개) WCAG 대비비 + AA 위반 목록
- *   ③ console: exceptionThrown / console.error / Log.entryAdded(error)
+ *   ③ console: exceptionThrown / console.error / Log.entryAdded(error) — 케이스별 귀속
  *   ④ aria 이름 없는 조작 요소 수
  *   ⑤ P1/P2 개편 3면(진행 버튼·결정 카드·메아리 스트립) rect — 스트립은 아직 없으면 null
  *
  * 출력:
- *   docs/uicheck-report.json  — 매 실행 현재값
+ *   docs/uicheck-report.json  — 매 실행 현재값 (cases 배열)
  *   docs/baseline-ui.json     — 없으면 생성. 갱신하려면 트램폴린에서 globalThis.__uicheck = { update: true } 설정
  *
  * 세이브 무오염: KBO_GM.UI.init("KIA") 는 autoSave:false 메모리 컨텍스트 (gm-setup.js › initGame 실측).
  * 캐시 함정: Network.setCacheDisabled 를 goto 전에 적용한다 (인수인계 §6).
  *
- * 종료 코드: 1 = 구조 문제 또는 console 에러 발견 (기준선 대조와 무관하게 하드 이슈)
+ * 종료 코드: 1 = 하드 케이스(768·1280)의 구조 문제 또는 console 에러 발견 (기준선 대조와 무관).
  */
 const { default: fs } = await import("node:fs");
 const path = await import("node:path");
@@ -27,17 +32,23 @@ const { fileURLToPath } = await import("node:url");
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const INDEX_URL = "http://127.0.0.1:8645/index.html?nocache=" + Date.now();
-const W = 1280;
-const H = 900;
 
-const task = await taskSpace("kbo-gm-uicheck");
+const CASES = [];
+for (const w of [375, 768, 1280]) {
+  const h = w <= 375 ? 812 : 900;
+  for (const theme of ["light", "dark"]) CASES.push({ w, h, theme });
+}
+const HARD_WIDTHS = [768, 1280]; // 375 는 정보 전용
+
+// 공간 이름: 기존 "kbo-gm-uicheck" 는 사용자 소유가 되어(2026-10-26) 새 이름으로 로테이션 — 소유 충돌 시 이 이름만 바꾸면 된다.
+const task = await taskSpace("kbo-gm-uicheck6");
 const page = task.page("p1");
 
 await page.cdp("Network.enable", {});
 await page.cdp("Network.setCacheDisabled", { cacheDisabled: true });
 await page.cdp("Runtime.enable", {});
 await page.cdp("Log.enable", {});
-await page.cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 
 await page.goto(INDEX_URL);
 await page.waitForFunction(
@@ -58,7 +69,7 @@ const boot = await page.evaluate(() => {
   }
 });
 
-// P1(주간 메아리) 이후 기준선은 '진행 후' 상태를 잰다 — +1주 ×2 로 1/15 FA 마감 메아리 스트립을 노출시킨다(내용 결정적).
+// P1(주간 메아리) 이후 기준선은 '진행 후' 상태를 잰다 — +1주 ×2 로 1/15 FA 마감 메아리 스트립을 노출(내용 결정적, 진행은 1회만).
 await page.click("#btnNextWeek");
 await page.waitForFunction(() => window.KBO_GM.UI.state.ctx.currentDate === "2025-01-08", undefined, { timeout: 120000 });
 await page.click("#btnNextWeek");
@@ -69,8 +80,9 @@ await page.waitForFunction(
 );
 await page.waitForTimeout(1200); // 렌더 안정 + 지연 에러 수집
 
-const report = await page.evaluate((viewport) => {
+const collectCase = (viewport) => {
   const out = { viewport };
+  const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
   const rectOf = (el) => {
     const r = el.getBoundingClientRect();
@@ -240,78 +252,116 @@ const report = await page.evaluate((viewport) => {
   out.ariaMissing = { count: noName.length, elements: noName.slice(0, 10) };
 
   return out;
-}, { w: W, h: H });
+};
 
-/* ── ③ console 이벤트 ─────────────────────────────────── */
-const events = await page.events();
-const consoleErrors = [];
-for (const ev of events) {
-  const method = ev.method || ev.type || "";
-  const p = ev.params || ev;
-  if (method.includes("exceptionThrown")) {
-    const d = (p.exceptionDetails && (p.exceptionDetails.exception?.description || p.exceptionDetails.text)) || "exception";
-    consoleErrors.push("exception: " + String(d).split("\n")[0].slice(0, 160));
-  } else if (method.includes("consoleAPICalled") && p.type === "error") {
-    const msg = (p.args || []).map((a) => a.value ?? a.description ?? "").join(" ");
-    consoleErrors.push("console.error: " + msg.slice(0, 160));
-  } else if (method.includes("entryAdded") && p.entry && p.entry.level === "error") {
-    const url = String(p.entry.url || "");
-    if (/favicon\.ico/.test(url)) continue; // 브라우저 자동 요청 — 게임 리소스 아님
-    consoleErrors.push("log: " + String(p.entry.text).slice(0, 140) + (url ? " @ …" + url.slice(-60) : ""));
+/* ── console 이벤트 파서 (케이스별 귀속) ─────────────────── */
+const parseConsoleEvents = (events) => {
+  const consoleErrors = [];
+  for (const ev of events) {
+    const method = ev.method || ev.type || "";
+    const p = ev.params || ev;
+    if (method.includes("exceptionThrown")) {
+      const d = (p.exceptionDetails && (p.exceptionDetails.exception?.description || p.exceptionDetails.text)) || "exception";
+      consoleErrors.push("exception: " + String(d).split("\n")[0].slice(0, 160));
+    } else if (method.includes("consoleAPICalled") && p.type === "error") {
+      const msg = (p.args || []).map((a) => a.value ?? a.description ?? "").join(" ");
+      consoleErrors.push("console.error: " + msg.slice(0, 160));
+    } else if (method.includes("entryAdded") && p.entry && p.entry.level === "error") {
+      const url = String(p.entry.url || "");
+      if (/favicon\.ico/.test(url)) continue; // 브라우저 자동 요청 — 게임 리소스 아님
+      consoleErrors.push("log: " + String(p.entry.text).slice(0, 140) + (url ? " @ …" + url.slice(-60) : ""));
+    }
   }
+  return consoleErrors;
+};
+
+/* ── 6케이스 캡처 ─────────────────────────────────────── */
+const cases = [];
+for (const c of CASES) {
+  await page.evaluate((theme) => document.documentElement.setAttribute("data-theme", theme), c.theme);
+  await page.cdp("Emulation.setDeviceMetricsOverride", { width: c.w, height: c.h, deviceScaleFactor: 1, mobile: c.w <= 375 });
+  await page.events(); // 이전 잔여 이벤트 드레인
+  await page.waitForTimeout(500); // 리플로우·미디어쿼리 정착
+  // ★ 숨김/최소화 창에서는 CSS 트랜지션이 시작값에 멈춰(렌더 프레임 없음) 계산색이 중간 상태로 잡힐 수 있다
+  //   (예: 다크 전환 직후 버튼 배경 0.15s 트랜지션 — 2026-10-26 R10 실측). 캡처 전에 유한 애니메이션/트랜지션을
+  //   끝 상태로 점프시켜 '정착값'을 잰다 (무한 애니메이션은 스킵 — finish() 는 throw).
+  await page.evaluate(() => {
+    document.getAnimations().forEach((a) => {
+      try {
+        const t = a.effect && a.effect.getComputedTiming();
+        if (!t || t.iterations !== Infinity) a.finish();
+      } catch (e) {}
+    });
+  });
+  await page.waitForTimeout(50);
+  const collected = await page.evaluate(collectCase, { w: c.w, h: c.h });
+  const consoleErrors = parseConsoleEvents(await page.events());
+  const hard = HARD_WIDTHS.includes(c.w);
+  cases.push({ ...collected, theme: c.theme, severity: hard ? "gate" : "info", consoleErrors });
 }
-report.consoleErrors = consoleErrors;
-report.boot = boot;
-report.generatedAt = new Date().toISOString();
+
+const report = { generatedAt: new Date().toISOString(), boot, cases };
 
 /* ── 저장·대조 ────────────────────────────────────────── */
 const reportPath = path.join(ROOT, "docs", "uicheck-report.json");
 const baselinePath = path.join(ROOT, "docs", "baseline-ui.json");
 fs.writeFileSync(reportPath, JSON.stringify(report, null, 2), "utf8");
 
-const hardIssues = report.structure.issues.length + report.consoleErrors.length;
-console.log(`[uicheck] viewport ${W}x${H} · light · boot=${boot.ok ? "ok" : "FAIL " + boot.error}`);
-console.log(`[uicheck] 구조 이슈 ${report.structure.issues.length} · console 에러 ${report.consoleErrors.length} · 대비 표본 ${report.contrast.checked} (최저 ${report.contrast.min}, AA 위반 ${report.contrast.violations.length}) · aria 이름 누락 ${report.ariaMissing.count}`);
-report.structure.issues.slice(0, 10).forEach((x) => console.log("  · " + x));
-report.consoleErrors.slice(0, 10).forEach((x) => console.log("  · " + x));
+const caseKey = (c) => `${c.viewport?.w ?? c.w}·${c.theme || "light"}`;
+let hardIssues = 0;
+for (const c of cases) {
+  const issues = (c.structure?.issues || []).length + (c.consoleErrors || []).length;
+  if (c.severity === "gate") hardIssues += issues;
+  const tag = c.severity === "gate" ? "" : " (정보 전용)";
+  console.log(
+    `[uicheck] ${caseKey(c)}${tag} · 구조 ${(c.structure?.issues || []).length} · console ${(c.consoleErrors || []).length} · 대비 표본 ${c.contrast?.checked} (최저 ${c.contrast?.min}, AA 위반 ${c.contrast?.violations?.length}) · aria 누락 ${c.ariaMissing?.count}`
+  );
+  (c.structure?.issues || []).slice(0, 6).forEach((x) => console.log("  · " + x));
+  (c.consoleErrors || []).slice(0, 6).forEach((x) => console.log("  · " + x));
+}
+console.log(`[uicheck] boot=${boot.ok ? "ok" : "FAIL " + boot.error}`);
 
 const update = !!(globalThis.__uicheck && globalThis.__uicheck.update);
 if (!fs.existsSync(baselinePath) || update) {
   fs.writeFileSync(baselinePath, JSON.stringify(report, null, 2), "utf8");
-  console.log(`[uicheck] 기준선 ${update ? "갱신" : "기록"}: docs/baseline-ui.json`);
+  console.log(`[uicheck] 기준선 ${update ? "갱신" : "기록"}: docs/baseline-ui.json (${cases.length}케이스)`);
 } else {
   const base = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
-  const diffs = [];
-  const baseIssues = new Set((base.structure?.issues) || []);
-  (report.structure.issues || []).forEach((x) => { if (!baseIssues.has(x)) diffs.push("+구조: " + x); });
-  const curIssues = new Set(report.structure.issues || []);
-  (base.structure?.issues || []).forEach((x) => { if (!curIssues.has(x)) diffs.push("-구조: " + x); });
-  const baseErr = new Set(base.consoleErrors || []);
-  (report.consoleErrors || []).forEach((x) => { if (!baseErr.has(x)) diffs.push("+console: " + x); });
-  const pairKey = (s) => s.el + "|" + (s.key || s.text);
-  const basePairs = new Map((base.contrast?.pairs || []).map((s) => [pairKey(s), s]));
-  for (const s of report.contrast.pairs || []) {
-    const b = basePairs.get(pairKey(s));
-    if (b && Math.abs(b.ratio - s.ratio) >= 0.05) diffs.push(`~대비 ${b.ratio}→${s.ratio} (${s.el} "${s.text}")`);
+  if (!Array.isArray(base.cases)) {
+    console.log("[uicheck] 기준선 구형식(1케이스) — 6케이스와 대조 불가. update 라운드로 재기록하세요 (globalThis.__uicheck = { update: true }).");
+  } else {
+    const diffs = [];
+    const baseByKey = new Map(base.cases.map((c) => [caseKey(c), c]));
+    for (const c of cases) {
+      const k = caseKey(c);
+      const b = baseByKey.get(k);
+      if (!b) { diffs.push(`+케이스 추가: ${k} (기준선 기록 필요)`); continue; }
+      const bIssues = new Set(b.structure?.issues || []);
+      (c.structure?.issues || []).forEach((x) => { if (!bIssues.has(x)) diffs.push(`[${k}] +구조: ${x}`); });
+      const cIssues = new Set(c.structure?.issues || []);
+      (b.structure?.issues || []).forEach((x) => { if (!cIssues.has(x)) diffs.push(`[${k}] -구조: ${x}`); });
+      const bErr = new Set(b.consoleErrors || []);
+      (c.consoleErrors || []).forEach((x) => { if (!bErr.has(x)) diffs.push(`[${k}] +console: ${x}`); });
+      const pairKey = (s) => s.el + "|" + (s.key || s.text);
+      const bPairs = new Map((b.contrast?.pairs || []).map((s) => [pairKey(s), s]));
+      for (const s of c.contrast?.pairs || []) {
+        const bp = bPairs.get(pairKey(s));
+        if (bp && Math.abs(bp.ratio - s.ratio) >= 0.05) diffs.push(`[${k}] ~대비 ${bp.ratio}→${s.ratio} (${s.el} "${s.text}")`);
+      }
+      const bEcho = b.structure?.regions?.echoStrip ? "표시" : "숨김";
+      const cEcho = c.structure?.regions?.echoStrip ? "표시" : "숨김";
+      if (bEcho !== cEcho) diffs.push(`[${k}] ~주간 메아리 스트립: ${bEcho} → ${cEcho}`);
+      const bAria = b.ariaMissing?.count;
+      if (bAria != null && bAria !== c.ariaMissing?.count) diffs.push(`[${k}] ~aria 누락 ${bAria}→${c.ariaMissing?.count}`);
+    }
+    console.log(diffs.length ? `[uicheck] 기준선 대조 — 변화 ${diffs.length}건:` : "[uicheck] 기준선 대조 — 변화 없음");
+    diffs.slice(0, 60).forEach((x) => console.log("  " + x));
   }
-  const curPairKeys = new Set((report.contrast.pairs || []).map(pairKey));
-  const addedPairs = (report.contrast.pairs || []).filter((s) => !basePairs.has(pairKey(s)));
-  const removedPairs = (base.contrast?.pairs || []).filter((s) => !curPairKeys.has(pairKey(s)));
-  if (addedPairs.length || removedPairs.length) {
-    const sample = addedPairs[0] || removedPairs[0];
-    diffs.push(`~대비 표본 변화: +${addedPairs.length} / -${removedPairs.length} (${sample.el} "${sample.text}")`);
-  }
-  const bEcho = base.structure?.regions?.echoStrip ? "표시" : "숨김";
-  const cEcho = report.structure.regions.echoStrip ? "표시" : "숨김";
-  if (bEcho !== cEcho) diffs.push(`~주간 메아리 스트립: ${bEcho} → ${cEcho}`);
-  const baseAria = base.ariaMissing?.count;
-  if (baseAria != null && baseAria !== report.ariaMissing.count) diffs.push(`~aria 누락 ${baseAria}→${report.ariaMissing.count}`);
-  console.log(diffs.length ? `[uicheck] 기준선 대조 — 변화 ${diffs.length}건:` : "[uicheck] 기준선 대조 — 변화 없음");
-  diffs.slice(0, 40).forEach((x) => console.log("  " + x));
 }
 
-await task.finish({ keep: [] });
+// 반복 실행형 계기판 하네스 — 공간을 finish 하지 않고 유지한다(다음 실행이 같은 공간·p1 을 재사용, goto 로 리로드).
 if (hardIssues > 0) {
-  console.log(`[uicheck] 하드 이슈 ${hardIssues}건 — 확인 필요`);
+  console.log(`[uicheck] 하드 이슈 ${hardIssues}건 (gate 케이스) — 확인 필요`);
   process.exitCode = 1;
 }
+console.log("[uicheck] done");
