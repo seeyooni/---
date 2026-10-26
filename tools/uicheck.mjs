@@ -12,6 +12,8 @@
  *
  * 수집(축소판 — design 팀 논의 2026-10-23 합의):
  *   ① 구조: 가로 오버플로 · 상단 3존/상태바/fo-card 겹침 · 영역 클리핑 · 컨테이너 오버플로
+ *      — 스크롤 인식(2026-10-27 접힘 재론): overflow-x auto/scroll 조상의 자식은 '클리핑'으로,
+ *        스스로 스크롤되는 컨테이너는 '오버플로'로 오탐하지 않는다(regions.scrollers 로 별도 기록).
  *   ② 대비: 화면의 텍스트 요소 표본(컨테이너당 최대 12개) WCAG 대비비 + AA 위반 목록
  *   ③ console: exceptionThrown / console.error / Log.entryAdded(error) — 케이스별 귀속
  *   ④ aria 이름 없는 조작 요소 수
@@ -50,11 +52,14 @@ await page.cdp("Runtime.enable", {});
 await page.cdp("Log.enable", {});
 await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 
-await page.goto(INDEX_URL);
+// goto 의 load 대기는 15초 기본 — 디스크/서버 일시 지연에 죽지 않게 경고 후 계속(앱 준비는 아래 waitForFunction 이 판정)
+await page.goto(INDEX_URL).catch((e) => {
+  console.log("[uicheck] goto 경고: " + String((e && e.message) || e).split("\n")[0].slice(0, 140) + " — waitForFunction 으로 계속");
+});
 await page.waitForFunction(
   () => !!(window.KBO_GM && KBO_GM.UI && typeof KBO_GM.UI.init === "function"),
   undefined,
-  { timeout: 20000 }
+  { timeout: 30000 }
 );
 
 // 세이브 무오염 부팅 + 라이트 테마 고정(속성만 — 저장소 쓰기 없음)
@@ -105,6 +110,14 @@ const collectCase = (viewport) => {
     const cls = (el.className && typeof el.className === "string") ? "." + el.className.split(/\s+/)[0] : "";
     return el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + cls;
   };
+  // 의도된 가로 스크롤(마스크 스트립·표 래퍼) 내부 — 클리핑/오버플로 판정에서 제외 (2026-10-27)
+  const inScroller = (el) => {
+    for (let n = el.parentElement; n; n = n.parentElement) {
+      const ox = getComputedStyle(n).overflowX;
+      if (ox === "auto" || ox === "scroll") return true;
+    }
+    return false;
+  };
 
   /* ── ① 구조 ─────────────────────────────────────────── */
   const doc = document.documentElement;
@@ -144,9 +157,9 @@ const collectCase = (viewport) => {
   }
 
   const navLinks = $$(".area-nav .area-link").filter(isVisible);
-  structure.regions.areaLinks = navLinks.map((el) => ({ t: el.textContent.trim(), r: rectOf(el) }));
+  structure.regions.areaLinks = navLinks.map((el) => ({ t: el.textContent.trim(), r: rectOf(el), scroller: inScroller(el) }));
   for (const l of structure.regions.areaLinks) {
-    if (l.r.x < -1 || l.r.x + l.r.w > window.innerWidth + 1) structure.issues.push(`영역 탭 클리핑: ${l.t} (x ${l.r.x}~${(l.r.x + l.r.w).toFixed(0)})`);
+    if (!l.scroller && (l.r.x < -1 || l.r.x + l.r.w > window.innerWidth + 1)) structure.issues.push(`영역 탭 클리핑: ${l.t} (x ${l.r.x}~${(l.r.x + l.r.w).toFixed(0)})`);
   }
 
   const foCards = $$(".fo-card").filter(isVisible).map((el) => ({ d: desc(el), r: rectOf(el) }));
@@ -158,10 +171,18 @@ const collectCase = (viewport) => {
     }
   }
 
+  const scrollerEls = [];
   for (const sel of [".top-bar", ".status-bar", ".area-nav", "#todaysTodoPanel", "#pennantWeeklyMatches", ".gm-container"]) {
     const el = document.querySelector(sel);
-    if (el && el.scrollWidth > el.clientWidth + 1) structure.issues.push(`컨테이너 오버플로: ${sel} (${el.scrollWidth} > ${el.clientWidth})`);
+    if (!el || el.scrollWidth <= el.clientWidth + 1) continue;
+    const own = getComputedStyle(el).overflowX;
+    if (own === "auto" || own === "scroll") {
+      scrollerEls.push({ d: sel, sw: el.scrollWidth, cw: el.clientWidth }); // 의도된 가로 스크롤 — 이슈 아님
+      continue;
+    }
+    structure.issues.push(`컨테이너 오버플로: ${sel} (${el.scrollWidth} > ${el.clientWidth})`);
   }
+  structure.regions.scrollers = scrollerEls;
 
   // P1/P2 개편 3면
   const pickRect = (sel) => { const el = document.querySelector(sel); return el && isVisible(el) ? rectOf(el) : null; };
