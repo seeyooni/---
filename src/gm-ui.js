@@ -2754,8 +2754,9 @@
     }
     const partnerTeam = ctx.getTeam(STATE.tradePartnerTeamId) || otherTeams[0];
 
-    // 1) KBO 트레이드 마감 시한(7월 31일) 상태 배너
+    // 1) KBO 트레이드 마감 시한(7월 31일) 상태 배너 — §구 트랙 A-2: 시장 동향 한 줄(PSI·데드라인 열기) 포함
     const dlInfo = GM.Setup.checkKBOTradeDeadline(ctx);
+    const mktText = GM.Economy && typeof GM.Economy.marketStatusText === "function" ? GM.Economy.marketStatusText(ctx) : null;
     const dlBanner = $("tradeDeadlineBanner");
     if (dlBanner) {
       dlBanner.innerHTML = `
@@ -2767,6 +2768,7 @@
           </div>
           <div class="tnum tiny">현재 일자: <strong>${esc(GM.Setup.formatKoreanDate(ctx.currentDate))}</strong> (마감 기준일: ${esc(dlInfo.deadlineDateStr)})</div>
         </div>
+        ${mktText ? `<div class="tiny tnum" style="width:100%;margin-top:3px">시장 동향 · ${esc(mktText)} <span class="muted">— 모든 트레이드 밸류에 적용</span></div>` : ""}
       `;
     }
 
