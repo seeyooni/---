@@ -1946,6 +1946,18 @@
       font-size: var(--fs-xs);
       color: var(--text-faint);
     }
+
+    /* §3-16 스토브 동향 패널 — 루머 목록 (시즌 밖 전용, echo-item 재사용) */
+    .stove-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 4px;
+    }
+    .stove-list .echo-item {
+      max-width: 100%;
+    }
     @media (max-width: 1100px) {
       .status-bar {
         flex-wrap: wrap;
@@ -3198,6 +3210,14 @@
          [탭 3] 스토브리그 / 프런트 오피스 업무 (드래프트 · 연봉 · FA · 외국인 · 캠프)
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="tab_offseason" hidden="">
+      <!-- §3-16 스토브 다이내믹스 C: 동향 패널 (시즌 밖 11~1월에만 표시 — renderStoveDynamics) -->
+      <section class="fo-card" id="stoveDynamics" style="margin-bottom:var(--sp-4)" hidden>
+        <div class="fo-card-head">
+          <h2 class="fo-card-title">스토브리그 동향 <span class="it it-opinion">의견</span></h2>
+          <span class="fo-card-note">루머 · 관심 — 클릭하면 관련 화면으로 이동</span>
+        </div>
+        <ul id="stoveRumorList" class="stove-list"></ul>
+      </section>
       <div class="legacy-subtabs">
         <div class="subtab-bar">
           <button type="button" class="subtab-btn active" data-off-sub="draft">01. 신인 드래프트장 (고교·대학·독립리그)</button>
@@ -26448,6 +26468,31 @@
     else if (STATE.offseasonSubTab === "camp") renderCampSubPanel();
     else if (STATE.offseasonSubTab === "trade") renderTradeSubPanel();
     else if (STATE.offseasonSubTab === "front5") renderFront5SubPanel();
+
+    renderStoveDynamics(); // §3-16 C: 스토브 동향 패널 (시즌 밖 11~1월 전용 — 그 외엔 자동 숨김)
+  }
+
+  /** §3-16 C: 스토브리그 동향 패널 — 시즌 밖(11~1월)에만, 현재 상태의 발행(결정·강제 없음).
+      클릭 이동은 기존 data-goto-tab 딥링크 재사용 (새 핸들러 0, 가드레일 ③) */
+  function renderStoveDynamics() {
+    const el = $("stoveDynamics");
+    if (!el) return;
+    const ctx = STATE.ctx;
+    const rows = ctx && GM.FrontOffice && typeof GM.FrontOffice.buildStoveRumors === "function" ? GM.FrontOffice.buildStoveRumors(ctx, { limit: 4 }) : [];
+    if (!rows.length) {
+      el.hidden = true;
+      return;
+    }
+    const list = $("stoveRumorList");
+    if (list) {
+      list.innerHTML = rows
+        .map((r) => {
+          const tg = r.target || { tab: "offseason", sub: "fa" };
+          return `<li><button type="button" class="echo-item k-event" data-goto-tab="${esc(tg.tab || "offseason")}" data-goto-sub="${esc(tg.sub || "")}" title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(r.text)}</span></button></li>`;
+        })
+        .join("");
+    }
+    el.hidden = false;
   }
 
   function renderDraftSubPanel() {

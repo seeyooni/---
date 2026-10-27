@@ -1673,6 +1673,31 @@
     else if (STATE.offseasonSubTab === "camp") renderCampSubPanel();
     else if (STATE.offseasonSubTab === "trade") renderTradeSubPanel();
     else if (STATE.offseasonSubTab === "front5") renderFront5SubPanel();
+
+    renderStoveDynamics(); // §3-16 C: 스토브 동향 패널 (시즌 밖 11~1월 전용 — 그 외엔 자동 숨김)
+  }
+
+  /** §3-16 C: 스토브리그 동향 패널 — 시즌 밖(11~1월)에만, 현재 상태의 발행(결정·강제 없음).
+      클릭 이동은 기존 data-goto-tab 딥링크 재사용 (새 핸들러 0, 가드레일 ③) */
+  function renderStoveDynamics() {
+    const el = $("stoveDynamics");
+    if (!el) return;
+    const ctx = STATE.ctx;
+    const rows = ctx && GM.FrontOffice && typeof GM.FrontOffice.buildStoveRumors === "function" ? GM.FrontOffice.buildStoveRumors(ctx, { limit: 4 }) : [];
+    if (!rows.length) {
+      el.hidden = true;
+      return;
+    }
+    const list = $("stoveRumorList");
+    if (list) {
+      list.innerHTML = rows
+        .map((r) => {
+          const tg = r.target || { tab: "offseason", sub: "fa" };
+          return `<li><button type="button" class="echo-item k-event" data-goto-tab="${esc(tg.tab || "offseason")}" data-goto-sub="${esc(tg.sub || "")}" title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(r.text)}</span></button></li>`;
+        })
+        .join("");
+    }
+    el.hidden = false;
   }
 
   function renderDraftSubPanel() {
