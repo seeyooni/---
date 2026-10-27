@@ -7421,7 +7421,35 @@
           showToast("FA 입찰을 취소했습니다.");
         } else {
           STATE.userFABids[pid] = { years, totalAmount };
-          showToast(`${years}년 총액 ${fmtMoney(totalAmount)} 입찰서가 등록되었습니다.`, "good");
+          // §3-16 B(2026-10-27 승인 C안): 에이전트 반응 — 기존 수용 확률 평가의 요약(리드 전용, 밸런스 무관)
+          let reactLine = "";
+          let reactTone = "good";
+          try {
+            const fp = (STATE.ctx.faPool || []).find((x) => x.id === pid);
+            if (fp && GM.FA && typeof GM.FA.evaluateOfferAcceptance === "function") {
+              const prof = fp.faProfile || (GM.Offseason && typeof GM.Offseason.evaluateFAPlayerMarketProfile === "function" ? GM.Offseason.evaluateFAPlayerMarketProfile(fp, STATE.ctx) : null);
+              const bd = prof && (prof.breakdown || { DP: prof.demandSigningBonus || 0, BS: (prof.demandAnnual || 0) * (prof.demandYears || 4), Opt: 0 });
+              const ev = prof
+                ? GM.FA.evaluateOfferAcceptance(fp, { years, totalAmount }, bd, {
+                    isHomeTeam: fp.formerTeamId === STATE.ctx.userTeamId,
+                    isPriorityPhase: (STATE.ctx.faMarketPhase || "PRIORITY") === "PRIORITY",
+                    context: STATE.ctx
+                  })
+                : null;
+              if (ev && typeof ev.ratio === "number") {
+                if (ev.ratio < 0.8) {
+                  reactLine = " 에이전트 반응: 이 조건으로는 테이블에 오르기 어렵다는 입장입니다.";
+                  reactTone = "info";
+                } else if (ev.ratio < 1) {
+                  reactLine = " 에이전트 반응: 조건을 검토해 보겠다고 합니다.";
+                  reactTone = "info";
+                } else {
+                  reactLine = " 에이전트 반응: 긍정적으로 검토 중입니다.";
+                }
+              }
+            }
+          } catch (e) {}
+          showToast(`${years}년 총액 ${fmtMoney(totalAmount)} 입찰서가 등록되었습니다.${reactLine}`, reactTone);
         }
         renderFASubPanel();
         return;
