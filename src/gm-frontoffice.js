@@ -133,6 +133,111 @@
   }
 
   /* ───────────────────────────────────────────────────────────────
+   * §3-16 스토브리그 다이내믹스 (2026-10-27 사용자 승인 C안 — A: 루머 발행)
+   *   "서사는 상태에서 생성": 새 시뮬 없이 기존 상태(AI 목표·니즈·매물, FA 풀)를 루머로 발행한다.
+   *   가드레일: ①밸런스 불변(리드 전용) ②결정 생성 0 ③표면은 기존 화면(뉴스·메아리·동향 패널) ④함수 제거 = 완전 롤백.
+   * ─────────────────────────────────────────────────────────────── */
+  const NEED_LABEL = { C: "포수", IF: "내야진", OF: "외야진", DH: "지명타자", SP: "선발진", BP: "불펜" };
+
+  function isStovePeriod(dateStr) {
+    const m = Number(String(dateStr || "").slice(5, 7));
+    return m === 11 || m === 12 || m === 1;
+  }
+
+  /** 스토브리그 루머 — 결정적 생성(같은 상태 = 같은 루머). limit 기본 4.
+      선별 규칙: ①복수 구단 FA 경쟁 ②구단 동향(윈나우/리빌딩) ③단일 구단 FA ④니즈 기반 겨울 리스트(폴백).
+      단일 구단 줄은 그 구단이 아직 안 쓰였을 때만 — 같은 구단 반복 방지. 스토브 기간이면 최소 1줄(폴백 덕분). */
+  function buildStoveRumors(context, options = {}) {
+    if (!context || !isStovePeriod(context.currentDate)) return [];
+    const g = gm();
+    const AIGM = g.AIGM;
+    if (!AIGM || typeof AIGM.teamNeeds !== "function" || typeof AIGM.groupOfPos !== "function") return [];
+    const limit = options.limit || 4;
+    const aiTeams = (context.kboTeams || []).filter((t) => t && t.id !== context.userTeamId);
+    const needsOf = new Map(aiTeams.map((t) => [t.id, AIGM.teamNeeds(t) || []]));
+    const candidates = [];
+
+    // 1) FA 영입전 관심 — 니즈 매칭 구단 수 (요구액 상위 8명까지 검사 — 선별)
+    const faPool = Array.isArray(context.faPool) ? context.faPool : [];
+    faPool
+      .map((p) => ({ p, demand: (p.faProfile && p.faProfile.demandTotal) || 0 }))
+      .sort((a, b) => b.demand - a.demand)
+      .slice(0, 8)
+      .forEach(({ p }) => {
+        const group = AIGM.groupOfPos(p.pos, p.type);
+        const interested = aiTeams.filter((t) => needsOf.get(t.id).includes(group));
+        if (interested.length >= 2) {
+          candidates.push({
+            text: `복수 구단(${interested.length}곳)이 FA ${p.name}(${p.pos}) 영입전에 참전할 전망입니다`,
+            teamIds: interested.slice(0, 3).map((t) => t.id),
+            weight: 4 + interested.length,
+            target: { tab: "offseason", sub: "fa" }
+          });
+        } else if (interested.length === 1) {
+          candidates.push({
+            text: `${interested[0].name}가 FA ${p.name}(${p.pos}) 영입에 관심을 보이고 있습니다`,
+            teamIds: [interested[0].id],
+            weight: 2.6,
+            target: { tab: "offseason", sub: "fa" }
+          });
+        }
+      });
+
+    // 2) 구단 동향 — AI 목표(윈나우 보강 / 리빌딩 매물)
+    aiTeams.forEach((t) => {
+      const obj = t.aiGmObjective;
+      const needs = needsOf.get(t.id);
+      if (obj === "WIN_NOW" && needs.length) {
+        candidates.push({
+          text: `${t.name}, ${NEED_LABEL[needs[0]] || needs[0]} 보강 의지를 보이고 있습니다`,
+          teamIds: [t.id],
+          weight: 3,
+          target: { tab: "offseason", sub: "trade" }
+        });
+      } else if (obj === "REBUILD" && typeof AIGM.sellList === "function") {
+        const sells = AIGM.sellList(t);
+        if (sells.length) {
+          candidates.push({
+            text: `${t.name}, 베테랑 ${sells[0].name}(${sells[0].pos})를 매물로 검토 중이라는 소문입니다`,
+            teamIds: [t.id],
+            weight: 2.8,
+            target: { tab: "offseason", sub: "trade" }
+          });
+        }
+      }
+      // 4) 폴백 — 니즈는 항상 존재한다: 겨울 보강 리스트 (낮은 가중치, 스토브 기간 최소 1줄 보장)
+      if (needs.length) {
+        candidates.push({
+          text: `${t.name}, ${NEED_LABEL[needs[0]] || needs[0]} 보강을 위해 겨울 리스트를 추리고 있습니다`,
+          teamIds: [t.id],
+          weight: 1.5,
+          target: { tab: "offseason", sub: "fa" }
+        });
+      }
+    });
+
+    // 선별: 가중치 desc(동률 텍스트순) → 단일 구단 줄은 그 구단 첫 등장만
+    const picked = [];
+    const usedTeams = new Set();
+    candidates
+      .sort((a, b) => b.weight - a.weight || a.text.localeCompare(b.text))
+      .forEach((r) => {
+        if (r.teamIds.length === 1 && usedTeams.has(r.teamIds[0])) return;
+        r.teamIds.forEach((id) => usedTeams.add(id));
+        picked.push(r);
+      });
+    return picked.slice(0, limit);
+  }
+
+  /** 주간 메아리용 — 결정적 회전(같은 주 = 같은 루머, 주가 바뀌면 다음 루머) */
+  function pickStoveRumorForWeek(context) {
+    const pool = buildStoveRumors(context, { limit: 12 });
+    if (!pool.length) return null;
+    const week = Number(context.currentWeek) || 1;
+    return pool[(((week - 1) % pool.length) + pool.length) % pool.length];
+  }
+
+  /* ───────────────────────────────────────────────────────────────
    * 단장실 정리: '한 번 처리하면 끝나는 일' vs '계속 지켜볼 지표' vs '비서 추천'
    *   - 한 번 처리하면 끝: 마감이 있는 결정 (드래프트, 스토브리그 계약, 6주 대체 외인, 시기별 보호명단)
    *   - 계속 지켜볼 지표: 상태가 계속 바뀌는 것 (엔트리·부상, 예산, 신임도, 경쟁균형세, 2군 육성, 스카우트 배정, 사기)
@@ -282,6 +387,10 @@
     INFO_TYPES,
     getUpcomingCalendar,
     getStovePhases,
+    // §3-16 스토브 다이내믹스 (2026-10-27 — A: 루머 발행)
+    isStovePeriod,
+    buildStoveRumors,
+    pickStoveRumorForWeek,
     organizeBriefing,
     buildWatchlist,
     snooze,

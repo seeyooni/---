@@ -4414,6 +4414,21 @@
       });
     });
 
+    // §3-16 스토브 루머 (시즌 밖 발행분 — 저장된 것만, 필드 없으면 자동 생략)
+    (ctx.stoveRumors || []).forEach((r) => {
+      if (!r || !r.text) return;
+      items.push({
+        kind: "stove",
+        date: r.date || null,
+        year: r.y || yearOf(r.date),
+        badge: "스토브",
+        sub: "rumor",
+        teamIds: Array.isArray(r.teamIds) ? r.teamIds : [],
+        text: r.text,
+        tone: ""
+      });
+    });
+
     // 경쟁균형세(CBT) 심사 결과 — 초과 구단만 소식으로 남긴다
     (ctx.kboTeams || []).forEach((t) => {
       (t.luxuryTaxHistory || []).forEach((h) => {
@@ -4469,8 +4484,8 @@
     const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
 
     // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
-    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재" };
-    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt"]
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머" };
+    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor"]
       .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
       .filter((x) => x.n > 0)
       .map((x) => `${label[x.k]} ${x.n}`)
@@ -5990,6 +6005,20 @@
         STATE.lastWeeklyReport = res.latestWeeklyReport;
       }
       buildEcho(res, ctx);
+      // §3-16 스토브 다이내믹스 A(2026-10-27 승인 C안): 시즌 밖(11~1월) 주간 진행에 루머 1줄 —
+      // 기존 상태(AI 목표·니즈·FA 풀)의 발행일 뿐, 밸런스·시뮬 무관. 저장(주간 회전용)·알림함·메아리(여유 시)에 싣는다.
+      if (GM.FrontOffice && typeof GM.FrontOffice.pickStoveRumorForWeek === "function") {
+        const rumor = GM.FrontOffice.pickStoveRumorForWeek(ctx);
+        if (rumor) {
+          pushNotif(rumor.text, "info");
+          if (!Array.isArray(ctx.stoveRumors)) ctx.stoveRumors = [];
+          ctx.stoveRumors.push({ date: ctx.currentDate, y: ctx.currentYear, text: rumor.text, teamIds: rumor.teamIds || [] });
+          if (ctx.stoveRumors.length > 40) ctx.stoveRumors.splice(0, ctx.stoveRumors.length - 40);
+          const line = { kind: "event", date: ctx.currentDate, ...(rumor.target || { tab: "offseason", sub: "fa" }), text: rumor.text };
+          if (STATE.echo && STATE.echo.lines.length < 3) STATE.echo.lines.push(line);
+          else if (!STATE.echo) STATE.echo = { date: ctx.currentDate, lines: [line], overflow: 0 };
+        }
+      }
       ctx.echoNote = STATE.echo; // 재진입 노트: 메아리를 저장 대상으로 승격 (불러오기에서 복원, 구세이브엔 없음)
       const retroEvent = (res.dailyEvents || []).find((ev) => ev.type === "SEASON_RETRO");
       if (retroEvent) {
@@ -8854,6 +8883,7 @@
         facilities: "facilities",
         manager: "manager",
         records: "records",
+        news: "news",
         storage: "storage"
       };
       const resolved = tabMap[tabId] || "pennant";

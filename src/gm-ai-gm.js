@@ -404,6 +404,7 @@
   return {
     AI_TRADE_CAP,
     ensureSeasonObjectives,
+    groupOfPos, // §3-16 스토브 루머 생성(gm-frontoffice)이 포지션→그룹 매칭에 재사용 (2026-10-27, 불활성 export)
     teamNeeds,
     sellList,
     playerVal,
