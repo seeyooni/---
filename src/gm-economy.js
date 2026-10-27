@@ -335,6 +335,173 @@
     };
   }
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * §구 트랙 A — 트레이드 밸류 시장 (2026-10-27 리서치 반영, 경량 축소판)
+   *   기존 밸류 공식은 유지하고 '거시 지수'를 승수로만 얹는다.
+   *   가드레일: ①PSI 클램프 [0.85,1.25]+EMA ②유저 구단 집계 제외(시장 조작 방지)
+   *   ③언터처블(팀 POT 상위 3명 ×3) ④외국인 제외(기존 규정) ⑤지연 갱신(주 1회, 훅 0).
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const MARKET_GROUPS = ["C", "IF", "OF", "DH", "SP", "BP"];
+  const MARKET_GROUP_LABEL = { C: "포수", IF: "내야진", OF: "외야진", DH: "지명타자", SP: "선발진", BP: "불펜" };
+  const PSI_MIN = 0.85;
+  const PSI_MAX = 1.25;
+  const PSI_EMA_NEW = 0.2; // 신규 지표 반영 비율(평활 — 변동 폭 억제)
+
+  function gmAIGM() {
+    return KBO_GM && KBO_GM.AIGM ? KBO_GM.AIGM : null;
+  }
+
+  function marketGroupOf(p) {
+    const AIGM = gmAIGM();
+    if (AIGM && typeof AIGM.groupOfPos === "function") return AIGM.groupOfPos(p.pos, p.type);
+    if (p.type === "pitcher") return p.pos === "SP" ? "SP" : "BP";
+    if (p.pos === "C") return "C";
+    if (["1B", "2B", "3B", "SS"].includes(p.pos)) return "IF";
+    if (["LF", "CF", "RF"].includes(p.pos)) return "OF";
+    return "DH";
+  }
+
+  function teamPlayersAll(team) {
+    return [...(team.roster1G || []), ...(team.roster2G || []), ...(team.rosterDev || []), ...(team.militaryList || [])];
+  }
+
+  /** 지연 갱신 캐시 — 주가 바뀔 때만 재계산한다(별도 훅 불필요, 밸류를 읽는 순간 1회). */
+  function ensureMarketCaches(context) {
+    const weekKey = `${(context && context.currentYear) || 0}-${(context && context.currentWeek) || 0}`;
+    const c = context._marketCache;
+    if (c && c.weekKey === weekKey) return c;
+
+    const standings =
+      Array.isArray(context.standings) && context.standings.length
+        ? context.standings
+        : KBO_GM && typeof KBO_GM.calculateKBOStandings === "function"
+          ? KBO_GM.calculateKBOStandings(context)
+          : [];
+    const rankOf = new Map((standings || []).map((s) => [s.teamId, s.rank]));
+    const aiTeams = (context.kboTeams || []).filter((t) => t.id !== context.userTeamId); // ★ 유저 구단은 집계 제외
+    const AIGM = gmAIGM();
+
+    // PSI — 수요: 상위 5위 팀의 약점 그룹(teamNeeds 재사용) / 공급: 하위 5위 팀의 '잔여 자원'(OVR 35위 밖·31세+)
+    const demand = {};
+    const supply = {};
+    aiTeams.forEach((t) => {
+      const rank = rankOf.get(t.id) || 0;
+      if (rank >= 1 && rank <= 5 && AIGM && typeof AIGM.teamNeeds === "function") {
+        (AIGM.teamNeeds(t) || []).forEach((g) => {
+          demand[g] = (demand[g] || 0) + 1;
+        });
+      }
+      if (rank >= 6) {
+        const sorted = teamPlayersAll(t)
+          .slice()
+          .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+        sorted.slice(35).forEach((p) => {
+          if ((p.age || 0) >= 31) {
+            const g = marketGroupOf(p);
+            supply[g] = (supply[g] || 0) + 1;
+          }
+        });
+      }
+    });
+    const prevPsi = (c && c.psi) || {};
+    const psi = {};
+    MARKET_GROUPS.forEach((g) => {
+      const newPsi = ((demand[g] || 0) + 1) / ((supply[g] || 0) + 1); // 0으로 나누기 방지
+      const base = typeof prevPsi[g] === "number" ? prevPsi[g] : 1.0;
+      psi[g] = clamp(base * (1 - PSI_EMA_NEW) + newPsi * PSI_EMA_NEW, PSI_MIN, PSI_MAX);
+    });
+
+    // 언터처블(팀별 POT 상위 3명) · 덤핑 후보(2차 드래프트 해 11월: 팀 OVR 35위 밖·30세+)
+    const month = Number(String(context.currentDate || "").slice(5, 7));
+    const ext = KBO_GM && KBO_GM.Extensions ? KBO_GM.Extensions : null;
+    const dumpWindow = month === 11 && (!ext || typeof ext.isBiennialDraftYear !== "function" || ext.isBiennialDraftYear(context.currentYear || 0));
+    const untouchableIds = [];
+    const dumpIds = [];
+    (context.kboTeams || []).forEach((t) => {
+      const all = teamPlayersAll(t);
+      all
+        .slice()
+        .sort((a, b) => (b.potential || 0) - (a.potential || 0))
+        .slice(0, 3)
+        .forEach((p) => {
+          if (p && p.id) untouchableIds.push(p.id);
+        });
+      if (dumpWindow) {
+        all
+          .slice()
+          .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())
+          .slice(35)
+          .forEach((p) => {
+            if (p && (p.age || 0) >= 30 && p.id) dumpIds.push(p.id);
+          });
+      }
+    });
+
+    const next = { weekKey, psi, untouchableIds, dumpIds, demand, supply, potTop10: null };
+    context._marketCache = next;
+    return next;
+  }
+
+  /** 7월 트레이드 데드라인 열기 — 날짜의 순수 함수 (7/1부터 주당 +0.03, 최대 1.15, 8월 자동 리셋) */
+  function deadlineHeat(context) {
+    const d = String((context && context.currentDate) || "");
+    if (d.slice(5, 7) !== "07") return 1.0;
+    const day = Number(d.slice(8, 10)) || 1;
+    const weekIdx = Math.min(5, Math.floor((day - 1) / 7) + 1);
+    return Math.min(1.15, +(1 + 0.03 * weekIdx).toFixed(2));
+  }
+
+  /** 리빌딩 구단의 유망주 프리미엄 — 기본 1.15, 리그 POT 상위 10%면 1.25, 군필·복무(EXEMPT 포함)면 ×1.1 */
+  function rebuildProspectPremium(context, p) {
+    if (!p) return 1.15;
+    let m = 1.15;
+    if (context) {
+      const c = ensureMarketCaches(context);
+      if (typeof c.potTop10 !== "number") {
+        const pots = [];
+        (context.kboTeams || []).forEach((t) =>
+          teamPlayersAll(t).forEach((x) => {
+            if (x.nationality === "KOR") pots.push(x.potential || 0);
+          })
+        );
+        pots.sort((a, b) => b - a);
+        c.potTop10 = pots.length ? pots[Math.max(0, Math.floor(pots.length * 0.1) - 1)] : 999;
+      }
+      if ((p.potential || 0) >= c.potTop10) m = 1.25;
+    }
+    if (p.militaryStatus && p.militaryStatus !== "UNFULFILLED") m *= 1.1;
+    return m;
+  }
+
+  /** 트레이드 밸류 시장 승수 — 기존 공식에 곱하는 '시장 몫'만 (외국인 제외 — 기존 규정과 일치) */
+  function marketValueMultiplier(context, p) {
+    if (!context || !p) return 1;
+    if (p.nationality && p.nationality !== "KOR") return 1;
+    if (typeof p.getTrueOvr !== "function") return 1;
+    const c = ensureMarketCaches(context);
+    let m = 1;
+    const ovr = p.getTrueOvr();
+    if (ovr >= 85) m *= 1 + (ovr - 85) / 100; // 슈퍼스타 비선형 프리미엄
+    m *= c.psi[marketGroupOf(p)] || 1; // 포지션 희소성 지수
+    if (c.untouchableIds.indexOf(p.id) >= 0) m *= 3; // 미래 코어(POT 상위 3)는 사실상 비매품
+    if (c.dumpIds.indexOf(p.id) >= 0) m *= 0.7; // 2차 드래프트 직전 '잉여 자원' 덤핑
+    return m;
+  }
+
+  /** 협상실 표시용 시장 동향 한 줄 (특이사항 없으면 null) */
+  function marketStatusText(context) {
+    if (!context) return null;
+    const c = ensureMarketCaches(context);
+    const parts = [];
+    const heat = deadlineHeat(context);
+    if (heat > 1.0) parts.push(`데드라인 열기 ×${heat.toFixed(2)}`);
+    const sorted = MARKET_GROUPS.map((g) => ({ g, v: c.psi[g] })).sort((a, b) => b.v - a.v);
+    if (sorted[0] && sorted[0].v >= 1.03) parts.push(`희소: ${MARKET_GROUP_LABEL[sorted[0].g]} ×${sorted[0].v.toFixed(2)}`);
+    const low = sorted[sorted.length - 1];
+    if (low && low.v <= 0.97) parts.push(`공급 과잉: ${MARKET_GROUP_LABEL[low.g]} ×${low.v.toFixed(2)}`);
+    return parts.length ? parts.join(" · ") : null;
+  }
+
   return {
     DIFFICULTY_PRESETS,
     STADIUM_CAPACITY,
@@ -355,7 +522,13 @@
     settleWeeklyFinance,
     closeSeasonBooks,
     computeNewSeasonBudget,
-    getFinanceSummary
+    getFinanceSummary,
+    // §구 트랙 A — 트레이드 밸류 시장 (2026-10-27)
+    ensureMarketCaches,
+    deadlineHeat,
+    rebuildProspectPremium,
+    marketValueMultiplier,
+    marketStatusText
   };
 });
 

@@ -1355,15 +1355,22 @@
     }
 
     // 가치 평가 (OVR + 잠재력 + 연령 가치 + 현금 보정, 협상의 달인 특성 시 +5% 우대)
+    // §구 트랙 A(2026-10-27): 시장 승수(gm-economy 단일 출처)를 양측 선수 값에 동일하게 곱한다 — 승수 없으면 기존 공식.
+    const mkt = (p) => {
+      const eco = KBO_GM.Economy;
+      return eco && typeof eco.marketValueMultiplier === "function" ? eco.marketValueMultiplier(context, p) : 1;
+    };
     const myVal =
-      myPlayer.getTrueOvr() * 0.65 +
-      (myPlayer.potential || 70) * 0.35 -
-      Math.max(0, myPlayer.age - 30) * 1.5 +
+      (myPlayer.getTrueOvr() * 0.65 +
+        (myPlayer.potential || 70) * 0.35 -
+        Math.max(0, myPlayer.age - 30) * 1.5) *
+        mkt(myPlayer) +
       cash / 8000;
     const targetVal =
-      targetPlayer.getTrueOvr() * 0.65 +
-      (targetPlayer.potential || 70) * 0.35 -
-      Math.max(0, targetPlayer.age - 30) * 1.5;
+      (targetPlayer.getTrueOvr() * 0.65 +
+        (targetPlayer.potential || 70) * 0.35 -
+        Math.max(0, targetPlayer.age - 30) * 1.5) *
+      mkt(targetPlayer);
 
     const negBonus = context.gmProfile && context.gmProfile.trait === "NEGOTIATOR" ? 2.5 : 0;
     if (myVal + negBonus < targetVal - 2.5) {
@@ -1748,7 +1755,7 @@
     10: 2.0
   };
 
-  function calcSinglePlayerTradeValue(p) {
+  function calcSinglePlayerTradeValue(context, p) {
     if (!p) return 0;
     const ovr = p.getTrueOvr();
     const pot = p.potential || 70;
@@ -1756,7 +1763,10 @@
     const warBonus = Math.max(0, p.getWar ? p.getWar() : 0) * 2.2;
     // [정리] 연봉 부담 반영: 4억 초과분 1억당 2.2점 감액 (고연봉 노장 덤핑·저가 영입 방지)
     const salaryAdj = -Math.max(0, ((Number(p.salary) || 0) - 40000) / 10000) * 2.2;
-    return +(ovr * 0.65 + pot * 0.35 + ageAdj + warBonus + salaryAdj).toFixed(1);
+    // §구 트랙 A(2026-10-27): 시장 승수(gm-economy 단일 출처) — 승수 없으면 기존 공식.
+    const eco = KBO_GM.Economy;
+    const mkt = context && eco && typeof eco.marketValueMultiplier === "function" ? eco.marketValueMultiplier(context, p) : 1;
+    return +((ovr * 0.65 + pot * 0.35 + ageAdj + warBonus + salaryAdj) * mkt).toFixed(1);
   }
 
   /**
@@ -1894,8 +1904,8 @@
     }
 
     const needBonus = myPlayers.reduce((s, p) => s + (partnerNeeds.includes(p.pos) ? 3.5 : 0), 0);
-    const myPlayerVal = myPlayers.reduce((s, p) => s + calcSinglePlayerTradeValue(p), 0) + needBonus;
-    const targetPlayerVal = targetPlayers.reduce((s, p) => s + calcSinglePlayerTradeValue(p), 0);
+    const myPlayerVal = myPlayers.reduce((s, p) => s + calcSinglePlayerTradeValue(context, p), 0) + needBonus;
+    const targetPlayerVal = targetPlayers.reduce((s, p) => s + calcSinglePlayerTradeValue(context, p), 0);
 
     const myPickVal = myPicks.reduce((s, r) => s + (DRAFT_PICK_TRADE_VALUES[r] || 3), 0);
     const targetPickVal = targetPicks.reduce((s, r) => s + (DRAFT_PICK_TRADE_VALUES[r] || 3), 0);
