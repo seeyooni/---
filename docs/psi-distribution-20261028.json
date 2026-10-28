@@ -1,0 +1,197 @@
+{
+  "weekCount": 2120,
+  "report": {
+    "C": {
+      "psi": {
+        "mean": 1.1116,
+        "p10": 0.85,
+        "p50": 1.25,
+        "p90": 1.25,
+        "max": 1.25,
+        "min": 0.85,
+        "clampHigh": 0.515,
+        "clampLow": 0.183
+      },
+      "demand": {
+        "mean": 2.8193,
+        "p10": 1,
+        "p50": 3,
+        "p90": 4,
+        "max": 5,
+        "min": 0,
+        "clampHigh": 0.883,
+        "clampLow": 0.008
+      },
+      "supply": {
+        "mean": 1.941,
+        "p10": 0,
+        "p50": 2,
+        "p90": 4,
+        "max": 9,
+        "min": 0,
+        "clampHigh": 0.556,
+        "clampLow": 0.282
+      }
+    },
+    "IF": {
+      "psi": {
+        "mean": 0.9814,
+        "p10": 0.85,
+        "p50": 0.88,
+        "p90": 1.25,
+        "max": 1.25,
+        "min": 0.85,
+        "clampHigh": 0.181,
+        "clampLow": 0.49
+      },
+      "demand": {
+        "mean": 1.5943,
+        "p10": 0,
+        "p50": 2,
+        "p90": 3,
+        "max": 5,
+        "min": 0,
+        "clampHigh": 0.525,
+        "clampLow": 0.157
+      },
+      "supply": {
+        "mean": 2.7542,
+        "p10": 0,
+        "p50": 3,
+        "p90": 6,
+        "max": 8,
+        "min": 0,
+        "clampHigh": 0.677,
+        "clampLow": 0.211
+      }
+    },
+    "OF": {
+      "psi": {
+        "mean": 1.0553,
+        "p10": 0.85,
+        "p50": 1.066,
+        "p90": 1.25,
+        "max": 1.25,
+        "min": 0.85,
+        "clampHigh": 0.327,
+        "clampLow": 0.285
+      },
+      "demand": {
+        "mean": 1.4646,
+        "p10": 0,
+        "p50": 1,
+        "p90": 3,
+        "max": 4,
+        "min": 0,
+        "clampHigh": 0.451,
+        "clampLow": 0.155
+      },
+      "supply": {
+        "mean": 1.5509,
+        "p10": 0,
+        "p50": 1,
+        "p90": 4,
+        "max": 6,
+        "min": 0,
+        "clampHigh": 0.444,
+        "clampLow": 0.328
+      }
+    },
+    "DH": {
+      "psi": {
+        "mean": 1.2091,
+        "p10": 1.066,
+        "p50": 1.25,
+        "p90": 1.25,
+        "max": 1.25,
+        "min": 0.85,
+        "clampHigh": 0.74,
+        "clampLow": 0.011
+      },
+      "demand": {
+        "mean": 1.6288,
+        "p10": 0,
+        "p50": 2,
+        "p90": 3,
+        "max": 4,
+        "min": 0,
+        "clampHigh": 0.515,
+        "clampLow": 0.139
+      },
+      "supply": {
+        "mean": 0.2547,
+        "p10": 0,
+        "p50": 0,
+        "p90": 1,
+        "max": 2,
+        "min": 0,
+        "clampHigh": 0.033,
+        "clampLow": 0.778
+      }
+    },
+    "SP": {
+      "psi": {
+        "mean": 0.9524,
+        "p10": 0.85,
+        "p50": 0.88,
+        "p90": 1.2,
+        "max": 1.25,
+        "min": 0.85,
+        "clampHigh": 0.1,
+        "clampLow": 0.484
+      },
+      "demand": {
+        "mean": 0.6307,
+        "p10": 0,
+        "p50": 0,
+        "p90": 2,
+        "max": 4,
+        "min": 0,
+        "clampHigh": 0.125,
+        "clampLow": 0.524
+      },
+      "supply": {
+        "mean": 1.4538,
+        "p10": 0,
+        "p50": 1,
+        "p90": 3,
+        "max": 6,
+        "min": 0,
+        "clampHigh": 0.494,
+        "clampLow": 0.282
+      }
+    },
+    "BP": {
+      "psi": {
+        "mean": 0.8888,
+        "p10": 0.85,
+        "p50": 0.85,
+        "p90": 1,
+        "max": 1.25,
+        "min": 0.85,
+        "clampHigh": 0.013,
+        "clampLow": 0.749
+      },
+      "demand": {
+        "mean": 0.1434,
+        "p10": 0,
+        "p50": 0,
+        "p90": 1,
+        "max": 2,
+        "min": 0,
+        "clampHigh": 0.014,
+        "clampLow": 0.87
+      },
+      "supply": {
+        "mean": 3.133,
+        "p10": 0,
+        "p50": 3,
+        "p90": 7,
+        "max": 10,
+        "min": 0,
+        "clampHigh": 0.717,
+        "clampLow": 0.211
+      }
+    }
+  }
+}
