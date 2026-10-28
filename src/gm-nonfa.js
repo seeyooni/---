@@ -229,9 +229,8 @@
     p.salary = salary;
     p.contractYears = 1;
     p.teamId = team.id;
-    p.status = "2GUN";
     p.acquiredVia = { type: "FREE_AGENT_RELEASED", date: context.currentDate || null, fromTeamId: entry.formerTeamId || null };
-    team.roster2G.push(p);
+    team.enlistPlayer(p, "2GUN"); // 2026-10-28: 2군 합류 고정, 정원 만원 시 캐스케이드
     context.releasedPool = (context.releasedPool || []).filter((x) => x.id !== p.id);
     return {
       ok: true,

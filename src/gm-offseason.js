@@ -1387,13 +1387,7 @@
           faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), years);
           faPlayer.faYears = 0;
           faPlayer.faContract = { years, signingBonus: split.DP }; // [요청 12] 계약금 안분용
-          if (formerTeam.roster1G.length < 29) {
-            faPlayer.status = "1GUN";
-            formerTeam.roster1G.push(faPlayer);
-          } else {
-            faPlayer.status = "2GUN";
-            formerTeam.roster2G.push(faPlayer);
-          }
+          formerTeam.enlistPlayer(faPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
           const rec = {
             playerId: faPlayer.id,
             playerName: faPlayer.name,
@@ -1740,8 +1734,7 @@
           .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
         if (demote1G) {
           userTeam.roster1G = userTeam.roster1G.filter((p) => p.id !== demote1G.id);
-          demote1G.status = "2GUN";
-          userTeam.roster2G.push(demote1G);
+          userTeam.enlistPlayer(demote1G, "2GUN"); // 2026-10-28: 2군 만원 시 국내 최저→육성군 캐스케이드
         }
         faPlayer.status = "1GUN";
         userTeam.roster1G.push(faPlayer);
@@ -2660,13 +2653,7 @@
     candidate.contractYears = 1;
     candidate.faYears = 0;
     candidate.joinDate = addDaysToDate(context.currentDate || `${context.currentYear || 2025}-01-01`, 10); // 입국·검진 후 합류
-    if (team.roster1G.length < 29) {
-      candidate.status = "1GUN";
-      team.roster1G.push(candidate);
-    } else {
-      candidate.status = "2GUN";
-      team.roster2G.push(candidate);
-    }
+    team.enlistPlayer(candidate); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
     if (typeof candidate.updateScoutingReport === "function") {
       candidate.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId);
     }

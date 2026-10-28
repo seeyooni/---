@@ -1198,15 +1198,13 @@
     candidate.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
     candidate.salary = shortTermFee;
     candidate.contractYears = 1;
-    candidate.status = team.roster1G.length < 29 ? "1GUN" : "2GUN";
     candidate.isTempForeignReplacement = true;
     candidate.replacesPlayerId = injuredPlayer.id;
     candidate.replacesPlayerName = injuredPlayer.name;
     candidate.tempContractWeeksLeft = 6;
     candidate.tempContractDaysLeft = 42;
 
-    if (candidate.status === "1GUN") team.roster1G.push(candidate);
-    else team.roster2G.push(candidate);
+    team.enlistPlayer(candidate); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
 
     if (typeof candidate.updateScoutingReport === "function") {
       candidate.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId);
@@ -1298,9 +1296,7 @@
       });
     }
 
-    origPlayer.status = team.roster1G.length < 29 ? "1GUN" : "2GUN";
-    if (origPlayer.status === "1GUN") team.roster1G.push(origPlayer);
-    else team.roster2G.push(origPlayer);
+    team.enlistPlayer(origPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
 
     return {
       ok: true,
@@ -1394,16 +1390,12 @@
     myPlayer.teamId = targetTeam.id;
     myPlayer.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: myPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
     myPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    myPlayer.status = targetTeam.roster1G.length < 29 ? "1GUN" : "2GUN";
-    if (myPlayer.status === "1GUN") targetTeam.roster1G.push(myPlayer);
-    else targetTeam.roster2G.push(myPlayer);
+    targetTeam.enlistPlayer(myPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
 
     targetPlayer.teamId = userTeam.id;
     targetPlayer.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: targetPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
     targetPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    targetPlayer.status = userTeam.roster1G.length < 29 ? "1GUN" : "2GUN";
-    if (targetPlayer.status === "1GUN") userTeam.roster1G.push(targetPlayer);
-    else userTeam.roster2G.push(targetPlayer);
+    userTeam.enlistPlayer(targetPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
 
     if (typeof myPlayer.updateScoutingReport === "function") {
       myPlayer.updateScoutingReport(context.scoutLevel || 1, false);
@@ -2146,9 +2138,7 @@
       mp.teamId = targetTeam.id;
       mp.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: mp.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
       mp.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-      mp.status = targetTeam.roster1G.length < 29 ? "1GUN" : "2GUN";
-      if (mp.status === "1GUN") targetTeam.roster1G.push(mp);
-      else targetTeam.roster2G.push(mp);
+      targetTeam.enlistPlayer(mp); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
       mp.tradeDemand = false;
       mp.morale = clamp((mp.morale || 75) + 15, 0, 100);
       if (typeof mp.updateScoutingReport === "function") {
@@ -2163,9 +2153,7 @@
       tp.teamId = userTeam.id;
       tp.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: tp.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
       tp.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-      tp.status = userTeam.roster1G.length < 29 ? "1GUN" : "2GUN";
-      if (tp.status === "1GUN") userTeam.roster1G.push(tp);
-      else userTeam.roster2G.push(tp);
+      userTeam.enlistPlayer(tp); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
       tp.tradeDemand = false;
       tp.morale = clamp((tp.morale || 75) + 12, 0, 100);
       if (typeof tp.updateScoutingReport === "function") {
@@ -2363,10 +2351,7 @@
     candidate.contractYears = 1;
     candidate.isAsianQuarter = true;
     candidate.isAsianQuarterEligible = true;
-    candidate.status = team.roster1G.length < 29 ? "1GUN" : "2GUN";
-
-    if (candidate.status === "1GUN") team.roster1G.push(candidate);
-    else team.roster2G.push(candidate);
+    team.enlistPlayer(candidate); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
 
     if (typeof candidate.updateScoutingReport === "function") {
       candidate.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId);

@@ -695,6 +695,49 @@
 
       return { ok: true, player: target };
     }
+
+    /**
+     * 영입/이적 수용 배치 — 정원 규정(1군≤29·2군≤30·육성군 국내 전용)을 지키며 자리를 만든다.
+     *   ①선호 레벨(1군 기본) 여유 → 배치  ②2군 여유 → 2군  ③2군 만원이면 국내 최저 OVR을 육성군으로 내림(FA 배치와 같은 캐스케이드)
+     *   ④그래도 자리 없음(2군 전원 외국인 — 이론상)이면 국내는 육성군, 외국인은 기존 동작(2군) 유지.
+     * preferred: "1GUN"(기본) | "2GUN" — 이적 칩처럼 합류 레벨이 고정된 경로용.
+     * 2026-10-28: 자가진단 간헐 HARD_FAIL(2군 31명) 원인 = 각 영입 경로가 2군 정원을 검사하지 않던 것 — 단일 출처로 통합.
+     */
+    enlistPlayer(player, preferred = "1GUN") {
+      if (!player) return { ok: false, reason: "선수 없음" };
+      if (this.roster1G.some((p) => p.id === player.id) || this.roster2G.some((p) => p.id === player.id) || this.rosterDev.some((p) => p.id === player.id)) {
+        return { ok: true, level: player.status || null, already: true };
+      }
+      if (preferred === "1GUN" && this.roster1G.length < 29) {
+        player.status = "1GUN";
+        this.roster1G.push(player);
+        return { ok: true, level: "1GUN" };
+      }
+      if (this.roster2G.length < 30) {
+        player.status = "2GUN";
+        this.roster2G.push(player);
+        return { ok: true, level: "2GUN" };
+      }
+      const demote = this.roster2G
+        .filter((p) => p.nationality === "KOR")
+        .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
+      if (demote) {
+        this.roster2G = this.roster2G.filter((p) => p.id !== demote.id);
+        demote.status = "YUKSEONG";
+        this.rosterDev.push(demote);
+        player.status = "2GUN";
+        this.roster2G.push(player);
+        return { ok: true, level: "2GUN", demoted: demote.id };
+      }
+      if (player.nationality === "KOR") {
+        player.status = "YUKSEONG";
+        this.rosterDev.push(player);
+        return { ok: true, level: "YUKSEONG" };
+      }
+      player.status = "2GUN";
+      this.roster2G.push(player);
+      return { ok: true, level: "2GUN", overflow: true };
+    }
   }
 
   const TEAM_ID_ALIASES = {

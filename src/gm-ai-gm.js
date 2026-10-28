@@ -145,9 +145,8 @@
     player.teamId = team.id;
     player.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: player.formerTeamId || null };
     player.teamSinceYear = context.currentYear || 2025;
-    player.status = team.roster1G.length < 29 ? "1GUN" : "2GUN";
-    if (player.status === "1GUN") team.roster1G.push(player);
-    else team.roster2G.push(player);
+    team.enlistPlayer(player); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
+
     if (typeof player.updateScoutingReport === "function") {
       player.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId);
     }

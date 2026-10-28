@@ -3043,19 +3043,12 @@
     tradeChip.teamId = partnerTeam.id;
     tradeChip.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: tradeChip.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
     tradeChip.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    tradeChip.status = "2GUN";
-    partnerTeam.roster2G.push(tradeChip);
+    partnerTeam.enlistPlayer(tradeChip, "2GUN"); // 2026-10-28: 이적 칩은 2군 합류 고정, 정원 만원 시 캐스케이드
 
     targetPlayer.teamId = team.id;
     targetPlayer.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: targetPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
     targetPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    if (team.roster1G.length < 29) {
-      targetPlayer.status = "1GUN";
-      team.roster1G.push(targetPlayer);
-    } else {
-      targetPlayer.status = "2GUN";
-      team.roster2G.push(targetPlayer);
-    }
+    team.enlistPlayer(targetPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
 
     fulfillTradeDirective(context, team.id, [targetPlayer]);
     if (team.id === context.userTeamId) {
@@ -4160,16 +4153,12 @@
     sendPlayer.teamId = partnerTeam.id;
     sendPlayer.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: sendPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
     sendPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    sendPlayer.status = partnerTeam.roster1G.length < 29 ? "1GUN" : "2GUN";
-    if (sendPlayer.status === "1GUN") partnerTeam.roster1G.push(sendPlayer);
-    else partnerTeam.roster2G.push(sendPlayer);
+    partnerTeam.enlistPlayer(sendPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
 
     acqPlayer.teamId = userTeam.id;
     acqPlayer.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: acqPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
     acqPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    acqPlayer.status = userTeam.roster1G.length < 29 ? "1GUN" : "2GUN";
-    if (acqPlayer.status === "1GUN") userTeam.roster1G.push(acqPlayer);
-    else userTeam.roster2G.push(acqPlayer);
+    userTeam.enlistPlayer(acqPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
     {
       const retroMod = getGM() && getGM().Retro;
       if (retroMod && typeof retroMod.recordTrade === "function") {
