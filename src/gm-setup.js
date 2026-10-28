@@ -1429,6 +1429,14 @@
       if (retroMod && typeof retroMod.recordTrade === "function") retroMod.recordTrade(context, { partnerTeamId: targetTeam.id, sentIds: [myPlayer.id], receivedIds: [targetPlayer.id], cashManwon: cash });
     }
 
+    // §구 트랙 B R1(2026-10-28): 유저 트레이드 → AI 반응 등록(대어급 영입=맞불 PRESS, 스타 순방출=관망 WATCH)
+    {
+      const AIGM = KBO_GM && KBO_GM.AIGM;
+      if (AIGM && typeof AIGM.registerUserActionReaction === "function") {
+        AIGM.registerUserActionReaction(context, AIGM.reactionEventFromPlayers([myPlayer], [targetPlayer]));
+      }
+    }
+
     return {
       ok: true,
       tradeRecord,
@@ -2243,6 +2251,14 @@
     {
       const retroMod = typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Retro;
       if (retroMod && typeof retroMod.recordTrade === "function") retroMod.recordTrade(context, { partnerTeamId: targetTeam.id, sentIds: ev.myPlayers.map((p) => p.id), receivedIds: ev.targetPlayers.map((p) => p.id), cashManwon: cash });
+    }
+
+    // §구 트랙 B R1(2026-10-28): 유저 패키지 트레이드 → AI 반응 등록(대어급 영입=맞불 PRESS, 스타 순방출=관망 WATCH)
+    {
+      const AIGM = KBO_GM && KBO_GM.AIGM;
+      if (AIGM && typeof AIGM.registerUserActionReaction === "function") {
+        AIGM.registerUserActionReaction(context, AIGM.reactionEventFromPlayers(ev.myPlayers, ev.targetPlayers));
+      }
     }
 
     // [감독 핀포인트 트레이드 요청 달성 판정]

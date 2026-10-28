@@ -19316,6 +19316,14 @@
       if (retroMod && typeof retroMod.recordTrade === "function") retroMod.recordTrade(context, { partnerTeamId: targetTeam.id, sentIds: [myPlayer.id], receivedIds: [targetPlayer.id], cashManwon: cash });
     }
 
+    // §구 트랙 B R1(2026-10-28): 유저 트레이드 → AI 반응 등록(대어급 영입=맞불 PRESS, 스타 순방출=관망 WATCH)
+    {
+      const AIGM = KBO_GM && KBO_GM.AIGM;
+      if (AIGM && typeof AIGM.registerUserActionReaction === "function") {
+        AIGM.registerUserActionReaction(context, AIGM.reactionEventFromPlayers([myPlayer], [targetPlayer]));
+      }
+    }
+
     return {
       ok: true,
       tradeRecord,
@@ -20130,6 +20138,14 @@
     {
       const retroMod = typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Retro;
       if (retroMod && typeof retroMod.recordTrade === "function") retroMod.recordTrade(context, { partnerTeamId: targetTeam.id, sentIds: ev.myPlayers.map((p) => p.id), receivedIds: ev.targetPlayers.map((p) => p.id), cashManwon: cash });
+    }
+
+    // §구 트랙 B R1(2026-10-28): 유저 패키지 트레이드 → AI 반응 등록(대어급 영입=맞불 PRESS, 스타 순방출=관망 WATCH)
+    {
+      const AIGM = KBO_GM && KBO_GM.AIGM;
+      if (AIGM && typeof AIGM.registerUserActionReaction === "function") {
+        AIGM.registerUserActionReaction(context, AIGM.reactionEventFromPlayers(ev.myPlayers, ev.targetPlayers));
+      }
     }
 
     // [감독 핀포인트 트레이드 요청 달성 판정]
@@ -24939,6 +24955,8 @@
     }
     const res = executeTeamTrade(context, userTeam, buyer, want, give, offer.cashGiveManwon);
     if (!res.ok) return res;
+    // §구 트랙 B R1(2026-10-28): 유저가 AI 오퍼를 수락한 트레이드도 반응 트리거(수락 = 유저 행동)
+    registerUserActionReaction(context, reactionEventFromPlayers([want], give ? [give] : []));
     offer.resolved = true;
     return {
       ok: true,
@@ -24979,6 +24997,119 @@
     return true;
   }
 
+  /* ═══════════ 7. 반응형 AI 카운터 R1 (2026-10-28 사용자 승인 — 리서치 B절 경량판) ═══════════
+     유저의 대형 영입/방출에 AI 구단이 반응한다 — 다음 FA 세션에서 동일 그룹 플랜B에 자기 돈으로 +15~20% 오버페이.
+     가드레일: ①쿨다운(until=FA 창 종료 1/15)+예산 관문 ②오버페이 ≤20%(AI 자체 평가 우위) ③텔레그래핑=§3-16 루머
+     ④성향 변수=기존 aiGmObjective(WIN_NOW 즉시/STEADY 감쇠/REBUILD 무반응) · 숨은 돈 0(제로섬).
+     상태는 팀별 슬롯 1개(team.aiReaction) — 구세이브는 필드 없음 = 무반응. */
+  const REACT_MIN_STRENGTH = 0.25; // 등록 하한 — 이하면 반응 자체가 없다
+  const REACT_MAX_TEAMS = 3; // 스펙: 유저와 순위 근접 1~3팀만 강반응
+  const REACT_BUDGET_FULL = 200000; // 자금 여력 만점 기준(만원) = 200억
+
+  /** FA 창(1/15) 종료일 = 쿨다운 만료. 1/15 이전이면 당해, 이후면 다음 해. */
+  function nextFAWindowEnd(context) {
+    const d = String((context && context.currentDate) || "");
+    const y = Number(d.slice(0, 4)) || 2025;
+    return d < `${y}-01-15` ? `${y}-01-15` : `${y + 1}-01-15`;
+  }
+
+  /** 반응 강도(0~1) — 4축 곱: 0축이면 무효(자금 여력 0 = 제로 룰). */
+  function reactionStrength(context, team, group) {
+    const rankOf = {};
+    (context.standings || []).forEach((s) => {
+      if (s && s.teamId) rankOf[s.teamId] = s.rank;
+    });
+    const ru = rankOf[context.userTeamId];
+    const rt = rankOf[team.id];
+    let comp;
+    if (ru != null && rt != null) {
+      const d = Math.abs(ru - rt);
+      comp = 1 / (1 + Math.pow(Math.max(d - 1, 0) / 1.3, 2)); // 경쟁 강도 — 유저와 순위 근접할수록 강반응
+    } else {
+      const obj = team.aiGmObjective; // 순위 미정 폴백 — 성향 프록시
+      comp = obj === "WIN_NOW" ? 0.8 : obj === "REBUILD" ? 0 : 0.45;
+    }
+    const needs = teamNeeds(team) || [];
+    const need = needs[0] === group ? 1 : needs.indexOf(group) >= 0 ? 0.6 : 0; // 니즈 공백 — 동일 그룹 결손
+    const room = typeof team.getAvailableBudget === "function" ? team.getAvailableBudget() : 0;
+    const budget = clamp(room / REACT_BUDGET_FULL, 0, 1); // 자금 여력 — 0이면 반응 전체 무효
+    const m = Number(String(context.currentDate || "").slice(5, 7));
+    const tp = m === 7 || m === 1 ? 1.0 : m === 11 || m === 12 ? 0.7 : 0.4; // 시간 압박 — 마감(7월)·FA 창 종료(1월) 임박
+    const obj = team.aiGmObjective; // ④성향 — 리빌딩(데이터형)은 무반응
+    const persona = obj === "REBUILD" ? 0 : obj === "WIN_NOW" ? 1.0 : 0.6;
+    return comp * need * budget * tp * persona;
+  }
+
+  /** 선수 배열 → 반응 이벤트 payload (트레이드 훅 3곳 공용) */
+  function reactionEventFromPlayers(sentPlayers, receivedPlayers) {
+    const pack = (arr) =>
+      (arr || []).filter(Boolean).map((p) => ({ ovr: p.getTrueOvr(), group: groupOfPos(p.pos, p.type) }));
+    return { sent: pack(sentPlayers), received: pack(receivedPlayers) };
+  }
+
+  /** 유저 행동 → 트리거 판정 → 반응 등록. 등록분 요약 반환(검증용).
+      event: { sent, received }(트레이드) 또는 { kind, pos, received? }(FA 대어급 — gm-offseason이 직접 판정). */
+  function registerUserActionReaction(context, event) {
+    if (!context || !Array.isArray(context.kboTeams)) return [];
+    let kind = event && event.kind;
+    let pos = event && event.pos;
+    if (!kind || !pos) {
+      const top = (arr) => (arr || []).reduce((m, x) => (x && x.ovr > m.ovr ? x : m), { ovr: 0, group: null });
+      const sentTop = top(event && event.sent);
+      const recvTop = top(event && event.received);
+      if (recvTop.ovr >= 80) {
+        kind = "PRESS"; // 즉시 전력 영입 → 직접 맞불
+        pos = recvTop.group;
+      } else if (sentTop.ovr >= 82 && recvTop.ovr <= sentTop.ovr - 3) {
+        kind = "WATCH"; // 핵심 자원 순방출 → 관망(루머만)
+        pos = sentTop.group;
+      } else {
+        return [];
+      }
+    }
+    if (ALL_GROUPS.indexOf(pos) < 0) return [];
+    const until = nextFAWindowEnd(context);
+    const registered = [];
+    context.kboTeams
+      .filter((t) => t && t.id !== context.userTeamId)
+      .map((t) => ({ t, s: reactionStrength(context, t, pos) }))
+      .filter((x) => x.s >= REACT_MIN_STRENGTH)
+      .sort((a, b) => b.s - a.s)
+      .slice(0, REACT_MAX_TEAMS)
+      .forEach(({ t, s }) => {
+        const cur = t.aiReaction;
+        if (cur && cur.until && String(context.currentDate || "") < cur.until) return; // ①쿨다운 — 활성 반응 중 재등록 금지
+        t.aiReaction = { kind, pos, until, overpay: kind === "PRESS" ? +(0.15 + 0.05 * s).toFixed(3) : 0 };
+        registered.push({ teamId: t.id, teamName: t.name, kind, pos, until, overpay: t.aiReaction.overpay });
+      });
+    return registered;
+  }
+
+  /** FA 입찰용 — 해당 팀이 pos 그룹 플랜B에 얹을 오버페이(없거나 만료면 0). */
+  function reactionOverpayFor(context, team, group) {
+    const r = team && team.aiReaction;
+    if (!r || r.kind !== "PRESS" || r.pos !== group || !r.until) return 0;
+    if (String((context && context.currentDate) || "") >= r.until) return 0;
+    return Number(r.overpay) || 0;
+  }
+
+  /** 실행(오버페이 입찰) 후 1회 소멸. */
+  function consumeReaction(team) {
+    if (team) team.aiReaction = null;
+  }
+
+  /** 텔레그래핑(§3-16 루머)용 — 살아있는 반응 목록. */
+  function activeReactions(context) {
+    const out = [];
+    ((context && context.kboTeams) || []).forEach((t) => {
+      const r = t && t.aiReaction;
+      if (!r || !r.pos || !r.until) return;
+      if (String((context && context.currentDate) || "") >= r.until) return;
+      out.push({ teamId: t.id, teamName: t.name, kind: r.kind, pos: r.pos, until: r.until, overpay: r.overpay || 0 });
+    });
+    return out;
+  }
+
   return {
     AI_TRADE_CAP,
     ensureSeasonObjectives,
@@ -24990,7 +25121,13 @@
     attemptLeagueTrade,
     maybeGenerateUserOffer,
     resolveUserOffer,
-    runWeeklyLeagueActivity
+    runWeeklyLeagueActivity,
+    // §구 트랙 B R1(2026-10-28) — 반응형 AI 카운터
+    registerUserActionReaction,
+    reactionEventFromPlayers,
+    reactionOverpayFor,
+    consumeReaction,
+    activeReactions
   };
 });
 </script>
