@@ -24342,7 +24342,7 @@
   }
 
   /** 스토브리그 루머 — 결정적 생성(같은 상태 = 같은 루머). limit 기본 4.
-      선별 규칙: ①복수 구단 FA 경쟁 ②구단 동향(윈나우/리빌딩) ③단일 구단 FA ④니즈 기반 겨울 리스트(폴백).
+      선별 규칙: ⑤반응형 AI 카운터(우선 노출) ①복수 구단 FA 경쟁 ②구단 동향(윈나우/리빌딩) ③단일 구단 FA ④니즈 기반 겨울 리스트(폴백).
       단일 구단 줄은 그 구단이 아직 안 쓰였을 때만 — 같은 구단 반복 방지. 스토브 기간이면 최소 1줄(폴백 덕분). */
   function buildStoveRumors(context, options = {}) {
     if (!context || !isStovePeriod(context.currentDate)) return [];
@@ -24413,11 +24413,40 @@
       }
     });
 
-    // 선별: 가중치 desc(동률 텍스트순) → 단일 구단 줄은 그 구단 첫 등장만
+    // 5) §구 트랙 B R1 — 유저 영입/방출에 자극받은 구단의 반응(상태에서 생성, 새 시뮬 없음)
+    const reactions = typeof AIGM.activeReactions === "function" ? AIGM.activeReactions(context) : [];
+    const userTeamName = context.getUserTeam ? (context.getUserTeam() || {}).name : null;
+    if (reactions.length && userTeamName) {
+      reactions.forEach((r) => {
+        const t = aiTeams.find((x) => x.id === r.teamId);
+        if (!t) return;
+        const label = NEED_LABEL[r.pos] || r.pos;
+        // priority: 그 외 후보(FA 경쟁 등)가 이 구단 id를 선점해도 반응 줄은 노출(가드레일 ③ 텔레그래핑)
+        candidates.push(
+          r.kind === "WATCH"
+            ? {
+                text: `${t.name}, ${userTeamName}의 전력 공백을 겨냥해 매물 시장을 살피고 있습니다`,
+                teamIds: [t.id],
+                weight: 3.2,
+                priority: true,
+                target: { tab: "offseason", sub: "trade" }
+              }
+            : {
+                text: `${t.name}, ${userTeamName}의 ${label} 보강에 자극받아 대응 카드를 물색 중입니다`,
+                teamIds: [t.id],
+                weight: 3.2,
+                priority: true,
+                target: { tab: "offseason", sub: "fa" }
+              }
+        );
+      });
+    }
+
+    // 선별: 반응(priority) 먼저 → 가중치 desc(동률 텍스트순) → 단일 구단 줄은 그 구단 첫 등장만
     const picked = [];
     const usedTeams = new Set();
     candidates
-      .sort((a, b) => b.weight - a.weight || a.text.localeCompare(b.text))
+      .sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || b.weight - a.weight || a.text.localeCompare(b.text))
       .forEach((r) => {
         if (r.teamIds.length === 1 && usedTeams.has(r.teamIds[0])) return;
         r.teamIds.forEach((id) => usedTeams.add(id));
