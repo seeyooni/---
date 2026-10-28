@@ -2087,6 +2087,7 @@
     const signedContracts = [];
     const unsignedFAs = [];
     const compensationLogs = [];
+    const userBidWins = []; // [R1-2 §구 트랙 B] 유저 대어급 FA 영입 — 풀 루프 종료 후 반응 등록(같은 세션 오염 방지)
 
     // FA 시장의 모든 선수를 대상으로 비공개 경쟁 입찰 진행
     const poolSnapshot = context.faPool.slice();
@@ -2198,7 +2199,14 @@
 
         if (rng() < bidInterestProb) {
           const years = profile.demandYears;
-          const aggression = 0.88 + rng() * 0.22 + (posNeed >= 6 ? 0.06 : 0);
+          // [R1-2 §구 트랙 B] 반응 팀의 동일 그룹 플랜B 오버페이 — 예산 관문(페이롤 계획 훼손 시 미적용) 통과 시에만
+          const AIGM = KBO_GM && KBO_GM.AIGM;
+          const reactOv =
+            AIGM && typeof AIGM.reactionOverpayFor === "function" && typeof AIGM.groupOfPos === "function"
+              ? AIGM.reactionOverpayFor(context, team, AIGM.groupOfPos(faPlayer.pos, faPlayer.type))
+              : 0;
+          const overpayMul = reactOv > 0 && teamRoom >= minBudgetRequired * (1 + reactOv) ? 1 + reactOv : 1;
+          const aggression = (0.88 + rng() * 0.22 + (posNeed >= 6 ? 0.06 : 0)) * overpayMul;
           const totalAmount = Math.max(MIN_SALARY * years, round100(profile.demandTotal * aggression));
           const aiSplit = breakdownContract(totalAmount, profile.faGrade, years, {
             competitionLevel: clamp(posNeed / 8, 0.2, 0.9)
@@ -2228,6 +2236,9 @@
             effectiveValue,
             logisticEval: aiEval
           });
+
+          // 반응은 오버페이 입찰 1회로 소비(다음 FA 세션 재적용 방지)
+          if (overpayMul > 1) AIGM.consumeReaction(team);
         }
       });
 
@@ -2238,6 +2249,11 @@
       if (winningBid && winningBid.totalAmount >= profile.demandTotal * 0.82) {
         const winTeam = context.getTeam(winningBid.teamId);
         const formerTeam = context.getTeam(faPlayer.formerTeamId);
+
+        // [R1-2 §구 트랙 B] 유저가 입찰로 A급 FA를 외부 영입한 경우 = 대어급 강화 트리거(잔류는 제외)
+        if (winningBid.isUserBid && profile.faGrade === "A" && faPlayer.formerTeamId !== winTeam.id) {
+          userBidWins.push(faPlayer);
+        }
 
         // 계약금 + 첫해 연봉 구단 예산 반영 (250억~625억 원 밸런스 범위 유지)
         winTeam.budget = clamp((winTeam.budget || 3000000) - winningBid.signingBonus, -7500000, 10000000);
@@ -2373,6 +2389,14 @@
         }
       }
     });
+
+    // [R1-2 §구 트랙 B] 유저의 대어급 FA 영입 → AI 반응 등록 — 풀 루프 종료 후(같은 세션 입찰에 미적용 보장)
+    if (userBidWins.length) {
+      const AIGM = KBO_GM && KBO_GM.AIGM;
+      if (AIGM && typeof AIGM.registerUserActionReaction === "function") {
+        userBidWins.forEach((p) => AIGM.registerUserActionReaction(context, { kind: "PRESS", pos: AIGM.groupOfPos(p.pos, p.type) }));
+      }
+    }
 
     // [R1] 개장시장 타결을 이력에 남긴다.
     // 예전에는 반환값(signedContracts)에만 담겨 UI 토스트로 한 번 쓰이고 사라졌다.
