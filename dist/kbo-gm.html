@@ -21649,6 +21649,58 @@
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
+   * [무결성 카나리아] 리그 전체 불변식 검사 — 위반 문자열 목록 반환(빈 배열 = 정상).
+   *   2026-10-28 구현 30: 2군 정원 초과(movePlayerIn)가 수개월 잠복 후 플레이크로만
+   *   표면화된 교훈 — 정원·중복 소속·명단 규정·수치 이상을 매일 전수 검사한다.
+   *   자가진단 일일 검사와 사냥 하네스(tools/hunt.mjs)의 단일 출처.
+   * ═══════════════════════════════════════════════════════════════════════ */
+  function auditLeagueInvariants(context) {
+    if (!context || !Array.isArray(context.kboTeams)) return [];
+    const out = [];
+    const seen = new Map(); // playerId → {team, tag} — 중복 소속(교차/내부) 검출
+    context.kboTeams.forEach((t) => {
+      const lists = [
+        ["1GUN", t.roster1G || []],
+        ["2GUN", t.roster2G || []],
+        ["DEV", t.rosterDev || []],
+        ["MIL", t.militaryList || []],
+        ["REHAB", t.foreignRehabList || []]
+      ];
+      if (!Number.isFinite(Number(t.budget))) out.push(`${t.id}: 예산 NaN(${t.budget})`);
+      if ((t.roster1G || []).length > 29) out.push(`${t.id}: 1군 정원 초과 ${t.roster1G.length}명`);
+      if ((t.roster2G || []).length > 30) out.push(`${t.id}: 2군 정원 초과 ${t.roster2G.length}명`);
+      if ((t.militaryList || []).length > 4) out.push(`${t.id}: 상무 명단 상한 초과 ${t.militaryList.length}명`);
+      lists.forEach(([tag, arr]) => {
+        arr.forEach((p) => {
+          if (!p || !p.id) {
+            out.push(`${t.id}/${tag}: id 없는 선수`);
+            return;
+          }
+          const prev = seen.get(p.id);
+          if (prev) {
+            if (prev.team !== t.id) out.push(`${p.id}(${p.name}): ${prev.team}/${prev.tag} + ${t.id}/${tag} 중복 소속`);
+            else out.push(`${p.id}(${p.name}): ${t.id} 내부 ${prev.tag}/${tag} 중복`);
+          } else {
+            seen.set(p.id, { team: t.id, tag });
+          }
+          if (tag === "DEV" && p.nationality && p.nationality !== "KOR") out.push(`${t.id}: 육성군 외국인(${p.name})`);
+          if (tag === "MIL") {
+            if (p.nationality && p.nationality !== "KOR") out.push(`${t.id}: 상무 명단 외국인(${p.name})`);
+            if (p.status !== "MILITARY") out.push(`${t.id}: 상무 명단 status=${p.status}(${p.name})`);
+          }
+          if (tag === "REHAB" && (!p.nationality || p.nationality === "KOR")) out.push(`${t.id}: 재활 명단 국내선수(${p.name})`);
+          if (tag !== "MIL" && tag !== "REHAB") {
+            if (!Number.isFinite(Number(p.salary))) out.push(`${t.id}/${tag}: 급여 NaN(${p.name})`);
+            else if (Number(p.salary) < 0) out.push(`${t.id}/${tag}: 급여 음수(${p.name})`);
+            if (p.teamId !== t.id) out.push(`${t.id}/${tag}: 소속 불일치 teamId=${p.teamId}(${p.name})`);
+          }
+        });
+      });
+    });
+    return out;
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════
    * [자가 진단] 1년(365일) 무인 자동 시뮬레이션 자가 진단 함수 (KBO_GM.runSelfDiagnosticTest)
    *   1) 2025년 1월 1일 신규 세션 생성 (단장 3년 8억 계약 / 2024 순위 역순 예산 검증)
    *   2) 365일(1일 단위 × 365회)을 스킵하며 페넌트레이스(1군·2군), 9월 3주차 드래프트,
@@ -21816,21 +21868,13 @@
           );
         }
 
-        // 매일 전 구단 데이터 무결성(undefined / NaN / 엔트리 정원) 검사
-        for (let t = 0; t < ctx.kboTeams.length; t++) {
-          const tm = ctx.kboTeams[t];
-          if (
-            Number.isNaN(tm.budget) ||
-            tm.roster1G.length > 29 ||
-            tm.roster2G.length > 30 ||
-            tm.rosterDev.some((p) => p.nationality !== "KOR")
-          ) {
-            nanOrUndefinedFound = true;
-            errors.push(
-              `[Day ${dayIdx} 무결성 위반] ${tm.id}: budget=${tm.budget}, 1G=${tm.roster1G.length}, 2G=${tm.roster2G.length}`
-            );
-            break;
-          }
+        // 매일 전 구단 무결성 검사 — 2026-10-28 구현 30: auditLeagueInvariants 단일 출처(정원·중복 소속·명단 규정·수치)
+        const dayViolations = auditLeagueInvariants(ctx);
+        if (dayViolations.length) {
+          nanOrUndefinedFound = true;
+          errors.push(
+            `[Day ${dayIdx} 무결성 위반] ${dayViolations.slice(0, 3).join(" / ")}${dayViolations.length > 3 ? ` 외 ${dayViolations.length - 3}건` : ""}`
+          );
         }
       }
 
@@ -22435,6 +22479,7 @@
     createNewGameContext: createGameContextSync,
     initNewGameSession,
     getSlotMetadataList,
+    auditLeagueInvariants,
     runSelfDiagnosticTest,
     run5YearSimulation,
     TestRunner

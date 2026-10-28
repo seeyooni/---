@@ -16,6 +16,7 @@
     "verify": "node tools/verify.mjs",
     "verify:fast": "node tools/verify.mjs --fast",
     "verify:update": "node tools/verify.mjs --update-baseline",
+    "hunt": "node tools/hunt.mjs",
     "check": "node tools/build.mjs --check && node tools/verify.mjs",
     "ci": "node tools/build.mjs --check && node tools/verify.mjs --fast",
     "check:docs": "node tools/code-map.mjs && node tools/build.mjs --check && node tools/sync-tests.mjs --check"
