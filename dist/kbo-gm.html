@@ -24900,9 +24900,12 @@
     const buyers = aiTeams.filter((t) => t.aiGmObjective === "WIN_NOW");
     const sellers = aiTeams.filter((t) => t.aiGmObjective === "REBUILD");
     if (!buyers.length || !sellers.length) return null;
+    // R2-C(2026-10-29): 활성 PRESS 팀은 매수 룰렛 2표(시도 확률 ×2) — 실현(체결) 시 반응 1회 소비(공유 consumeReaction)
+    const pressIds = new Set(activeReactions(context).filter((r) => r.kind === "PRESS").map((r) => r.teamId));
+    const buyPool = pressIds.size ? buyers.concat(buyers.filter((t) => pressIds.has(t.id))) : buyers;
 
     for (let tries = 0; tries < 6; tries++) {
-      const buyer = buyers[Math.floor(rng() * buyers.length)];
+      const buyer = buyPool[Math.floor(rng() * buyPool.length)];
       const seller = sellers[Math.floor(rng() * sellers.length)];
       if (!buyer || !seller || buyer.id === seller.id) continue;
       const needs = teamNeeds(buyer);
@@ -24944,7 +24947,10 @@
       if (buyerGain < 2 || sellerGain < 0) continue;
 
       const res = executeTeamTrade(context, seller, buyer, veteran, payPlayer, cash);
-      if (res.ok) return res;
+      if (res.ok) {
+        if (pressIds.has(buyer.id)) consumeReaction(buyer); // R2-C: 반응이 리그 트레이드로 실현 — 1회 소비
+        return res;
+      }
     }
     return null;
   }
@@ -25106,7 +25112,8 @@
      상태는 팀별 슬롯 1개(team.aiReaction) — 구세이브는 필드 없음 = 무반응.
      R2-A(2026-10-29): 니즈 불일치 팀은 자기 needs[0]에 비대칭 보강(강도 ×0.8, 슬롯 origin=유저 강화 그룹 — 루머 분기용).
      R2-B(2026-10-29): WATCH 활성 팀이 maybeGenerateUserOffer 주간 확률 ×2 약탈 시도 — 기존 AI_TRADE_OFFER 재사용·신규 UI 0·
-     오퍼 생성 시 1회 소비(공유 consumeReaction)·fastSimMode 격리 유지. */
+     오퍼 생성 시 1회 소비(공유 consumeReaction)·fastSimMode 격리 유지.
+     R2-C(2026-10-29): attemptLeagueTrade 매수 룰렛에 활성 PRESS 팀 1표 추가(시도 ×2) — 체결 시 1회 소비(7월 채널). */
   const REACT_MIN_STRENGTH = 0.25; // 등록 하한 — 이하면 반응 자체가 없다
   const REACT_MAX_TEAMS = 3; // 스펙: 유저와 순위 근접 1~3팀만 강반응
   const REACT_BUDGET_FULL = 200000; // 자금 여력 만점 기준(만원) = 200억
