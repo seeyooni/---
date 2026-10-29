@@ -224,24 +224,21 @@
         const t = aiTeams.find((x) => x.id === r.teamId);
         if (!t) return;
         const label = NEED_LABEL[r.pos] || r.pos;
+        // R2-A(2026-10-29): 비대칭 보강 슬롯(origin=X)은 유저 강화 그룹과 자기 니즈가 다른 팀 — 자기 니즈 기준 문구로 분기
+        const originLabel = r.origin ? NEED_LABEL[r.origin] || r.origin : null;
         // priority: 그 외 후보(FA 경쟁 등)가 이 구단 id를 선점해도 반응 줄은 노출(가드레일 ③ 텔레그래핑)
-        candidates.push(
-          r.kind === "WATCH"
-            ? {
-                text: `${t.name}, ${userTeamName}의 전력 공백을 겨냥해 매물 시장을 살피고 있습니다`,
-                teamIds: [t.id],
-                weight: 3.2,
-                priority: true,
-                target: { tab: "offseason", sub: "trade" }
-              }
-            : {
-                text: `${t.name}, ${userTeamName}의 ${label} 보강에 자극받아 대응 카드를 물색 중입니다`,
-                teamIds: [t.id],
-                weight: 3.2,
-                priority: true,
-                target: { tab: "offseason", sub: "fa" }
-              }
-        );
+        candidates.push({
+          text:
+            r.kind === "WATCH"
+              ? `${t.name}, ${userTeamName}의 전력 공백을 겨냥해 매물 시장을 살피고 있습니다`
+              : originLabel
+                ? `${t.name}, ${userTeamName}의 ${originLabel} 보강에 자극받아 자기 ${label} 보강 카드를 물색 중입니다`
+                : `${t.name}, ${userTeamName}의 ${label} 보강에 자극받아 대응 카드를 물색 중입니다`,
+          teamIds: [t.id],
+          weight: 3.2,
+          priority: true,
+          target: r.kind === "WATCH" ? { tab: "offseason", sub: "trade" } : { tab: "offseason", sub: "fa" }
+        });
       });
     }
 

@@ -425,10 +425,12 @@
      유저의 대형 영입/방출에 AI 구단이 반응한다 — 다음 FA 세션에서 동일 그룹 플랜B에 자기 돈으로 +15~20% 오버페이.
      가드레일: ①쿨다운(until=FA 창 종료 1/15)+예산 관문 ②오버페이 ≤20%(AI 자체 평가 우위) ③텔레그래핑=§3-16 루머
      ④성향 변수=기존 aiGmObjective(WIN_NOW 즉시/STEADY 감쇠/REBUILD 무반응) · 숨은 돈 0(제로섬).
-     상태는 팀별 슬롯 1개(team.aiReaction) — 구세이브는 필드 없음 = 무반응. */
+     상태는 팀별 슬롯 1개(team.aiReaction) — 구세이브는 필드 없음 = 무반응.
+     R2-A(2026-10-29): 니즈 불일치 팀은 자기 needs[0]에 비대칭 보강(강도 ×0.8, 슬롯 origin=유저 강화 그룹 — 루머 분기용). */
   const REACT_MIN_STRENGTH = 0.25; // 등록 하한 — 이하면 반응 자체가 없다
   const REACT_MAX_TEAMS = 3; // 스펙: 유저와 순위 근접 1~3팀만 강반응
   const REACT_BUDGET_FULL = 200000; // 자금 여력 만점 기준(만원) = 200억
+  const REACT_ASYM_DAMP = 0.8; // R2-A: 비대칭 보강 — 니즈 불일치 팀이 자기 needs[0]로 반응할 때 강도 감쇠
 
   /** FA 창(1/15) 종료일 = 쿨다운 만료. 1/15 이전이면 당해, 이후면 다음 해. */
   function nextFAWindowEnd(context) {
@@ -496,15 +498,27 @@
     const registered = [];
     context.kboTeams
       .filter((t) => t && t.id !== context.userTeamId)
-      .map((t) => ({ t, s: reactionStrength(context, t, pos) }))
+      .map((t) => {
+        let target = pos;
+        let s = reactionStrength(context, t, pos);
+        // R2-A(2026-10-29): 비대칭 보강 — 유저가 강화한 그룹(X)이 이 팀 니즈에 없으면 자기 needs[0]에 반응(강도 ×0.8 감쇠)
+        if (kind === "PRESS") {
+          const needs = teamNeeds(t) || [];
+          if (needs.indexOf(pos) < 0 && needs[0]) {
+            target = needs[0];
+            s = reactionStrength(context, t, target) * REACT_ASYM_DAMP;
+          }
+        }
+        return { t, s, target };
+      })
       .filter((x) => x.s >= REACT_MIN_STRENGTH)
       .sort((a, b) => b.s - a.s)
       .slice(0, REACT_MAX_TEAMS)
-      .forEach(({ t, s }) => {
+      .forEach(({ t, s, target }) => {
         const cur = t.aiReaction;
         if (cur && cur.until && String(context.currentDate || "") < cur.until) return; // ①쿨다운 — 활성 반응 중 재등록 금지
-        t.aiReaction = { kind, pos, until, overpay: kind === "PRESS" ? +(0.15 + 0.05 * s).toFixed(3) : 0 };
-        registered.push({ teamId: t.id, teamName: t.name, kind, pos, until, overpay: t.aiReaction.overpay });
+        t.aiReaction = { kind, pos: target, until, overpay: kind === "PRESS" ? +(0.15 + 0.05 * s).toFixed(3) : 0, origin: target !== pos ? pos : null };
+        registered.push({ teamId: t.id, teamName: t.name, kind, pos: target, origin: target !== pos ? pos : null, until, overpay: t.aiReaction.overpay });
       });
     return registered;
   }
@@ -529,7 +543,7 @@
       const r = t && t.aiReaction;
       if (!r || !r.pos || !r.until) return;
       if (String((context && context.currentDate) || "") >= r.until) return;
-      out.push({ teamId: t.id, teamName: t.name, kind: r.kind, pos: r.pos, until: r.until, overpay: r.overpay || 0 });
+      out.push({ teamId: t.id, teamName: t.name, kind: r.kind, pos: r.pos, until: r.until, overpay: r.overpay || 0, origin: r.origin || null });
     });
     return out;
   }
