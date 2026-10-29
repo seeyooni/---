@@ -24959,12 +24959,16 @@
     const preset = KBO_GM.Economy && typeof KBO_GM.Economy.getDifficulty === "function" ? KBO_GM.Economy.getDifficulty(context) : null;
     const key = (preset && preset.key) || "NORMAL";
     const monthlyP = key === "HARD" ? 0.5 : key === "EASY" ? 0.15 : 0.3;
-    if (rng() >= monthlyP / 4.3) return null;
-
     const userTeam = context.getUserTeam();
+    // R2-B(2026-10-29): 약탈 대기 — WATCH 활성 팀이 매수자로 나서고 주간 확률 ×2(오퍼 생성 성공 시 슬롯 소비 = WATCH당 1건).
+    // WATCH 없으면 rng 추가 소비 0 — 기존 난수 스트림 불변.
+    const watchers = activeReactions(context).filter((r) => r.kind === "WATCH" && r.teamId !== userTeam.id);
+    const raid = watchers.length ? context.getTeam(watchers[Math.floor(rng() * watchers.length)].teamId) : null;
+    if (rng() >= (monthlyP / 4.3) * (raid ? 2 : 1)) return null;
+
     const suitors = context.kboTeams.filter((t) => t.id !== userTeam.id && t.aiGmObjective === "WIN_NOW");
-    if (!suitors.length) return null;
-    const buyer = suitors[Math.floor(rng() * suitors.length)];
+    const buyer = raid || (suitors.length ? suitors[Math.floor(rng() * suitors.length)] : null);
+    if (!buyer) return null;
     const needs = teamNeeds(buyer);
     if (!needs.length) return null;
 
@@ -25018,6 +25022,7 @@
     };
     if (!Array.isArray(context.pendingEvents)) context.pendingEvents = [];
     context.pendingEvents.push(offer);
+    if (raid) consumeReaction(raid); // R2-B: 약탈 시도 소비(1회성) — 기존 슬롯 재사용(신규 필드 0)
     return offer;
   }
 
@@ -25099,7 +25104,9 @@
      가드레일: ①쿨다운(until=FA 창 종료 1/15)+예산 관문 ②오버페이 ≤20%(AI 자체 평가 우위) ③텔레그래핑=§3-16 루머
      ④성향 변수=기존 aiGmObjective(WIN_NOW 즉시/STEADY 감쇠/REBUILD 무반응) · 숨은 돈 0(제로섬).
      상태는 팀별 슬롯 1개(team.aiReaction) — 구세이브는 필드 없음 = 무반응.
-     R2-A(2026-10-29): 니즈 불일치 팀은 자기 needs[0]에 비대칭 보강(강도 ×0.8, 슬롯 origin=유저 강화 그룹 — 루머 분기용). */
+     R2-A(2026-10-29): 니즈 불일치 팀은 자기 needs[0]에 비대칭 보강(강도 ×0.8, 슬롯 origin=유저 강화 그룹 — 루머 분기용).
+     R2-B(2026-10-29): WATCH 활성 팀이 maybeGenerateUserOffer 주간 확률 ×2 약탈 시도 — 기존 AI_TRADE_OFFER 재사용·신규 UI 0·
+     오퍼 생성 시 1회 소비(공유 consumeReaction)·fastSimMode 격리 유지. */
   const REACT_MIN_STRENGTH = 0.25; // 등록 하한 — 이하면 반응 자체가 없다
   const REACT_MAX_TEAMS = 3; // 스펙: 유저와 순위 근접 1~3팀만 강반응
   const REACT_BUDGET_FULL = 200000; // 자금 여력 만점 기준(만원) = 200억
