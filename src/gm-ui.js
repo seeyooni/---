@@ -4905,7 +4905,33 @@
       nfc ? ["포스팅 조항", nfc.postingClause ? "허용" : "불허"] : null,
       nfc ? ["올해 보장 연봉", fmtMoney((nfc.schedule.find((x) => x.year === ctx.currentYear) || nfc.schedule[0]).salary)] : null
     ].filter(Boolean);
-    const careerRows = (player.career || []).slice(-8).reverse();
+    // [T1 선수 서사] 통산 성적·시즌별 기록 — career[] 아카이브 + 이번 시즌 합산 (gm-legacy.js, 표시 전용)
+    const legacy = GM.Legacy && typeof GM.Legacy.careerTotals === "function" ? GM.Legacy.careerTotals(player) : null;
+    const legacyRows = legacy
+      ? legacy.type === "pitcher"
+        ? [["경기", legacy.pit.g], ["이닝", legacy.pit.ip.toFixed(1)], ["ERA", legacy.pit.era.toFixed(2)], ["승-패-세", `${legacy.pit.w}-${legacy.pit.l}-${legacy.pit.sv}`], ["탈삼진", legacy.pit.k], ["WAR", legacy.war.toFixed(2)]]
+        : [["경기", legacy.bat.g], ["타율", legacy.bat.avg.toFixed(3)], ["홈런", legacy.bat.hr], ["타점", legacy.bat.rbi], ["도루", legacy.bat.sb], ["OPS", legacy.bat.ops.toFixed(3)], ["WAR", legacy.war.toFixed(2)]]
+      : [];
+    // 통산·시즌별 기록은 KBO 구단 소속 선수에게만 — 풀(드래프트·NPB) 선수의 rec는 아마추어 기록이라 '통산' 의미가 다르다
+    const showLegacy = Boolean(!poolType && legacy && (legacy.seasonsCount > 0 || legacy.currentIncluded));
+    const legacyNote =
+      legacy && legacy.seasonsCount > 0
+        ? `${legacy.seasonsCount}시즌 (${legacy.firstYear}~${legacy.lastYear})${legacy.currentIncluded ? " + 이번 시즌" : ""}`
+        : legacy && legacy.currentIncluded
+          ? "이번 시즌만"
+          : "";
+    const seasonRows = [...(player.career || [])].reverse();
+    const seasonRowsHtml = seasonRows
+      .map((c) => {
+        const t = c.teamId ? ctx.getTeam(c.teamId) : null;
+        const cr = c.rec || {};
+        const mid =
+          player.type === "pitcher"
+            ? `<td class="tnum">${(cr.ip || 0) > 0 ? (((cr.er || 0) * 9) / (cr.ip || 1)).toFixed(2) : "-"}</td><td class="tnum">${cr.w || 0}-${cr.l || 0}-${cr.sv || 0}</td><td class="tnum">${cr.k || 0}</td>`
+            : `<td class="tnum">${(cr.ab || 0) > 0 ? ((cr.h || 0) / (cr.ab || 1)).toFixed(3) : "-"}</td><td class="tnum">${cr.hr || 0}</td><td class="tnum">${cr.rbi || 0}</td>`;
+        return `<tr><td class="tnum">${c.year}</td><td class="tnum">${c.age}</td><td>${esc(t ? t.name : c.teamId || "-")}</td>${mid}<td class="tnum">${Number(c.war || 0).toFixed(2)}</td></tr>`;
+      })
+      .join("");
 
     const modalBody = $("gmModalBody");
     $("gmModalTitle").textContent = `${player.name} · ${report ? report.positionDetail : player.pos} · ${player.age}세 · ${fmtHand(player)}`;
@@ -4923,6 +4949,15 @@
         <h4>이번 시즌 기록 <span class="it it-fact">확정</span></h4>
         <dl class="kv-grid">${seasonLine.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(String(v))}</dd></div>`).join("")}</dl>
       </section>
+      ${
+        showLegacy
+          ? `<section class="modal-section">
+              <h4>통산 기록 <span class="it it-fact">확정</span></h4>
+              <dl class="kv-grid">${legacyRows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(String(v))}</dd></div>`).join("")}</dl>
+              <div class="tiny muted" style="margin-top:6px">${esc(legacyNote)}</div>
+            </section>`
+          : ""
+      }
       <section class="modal-section">
         <h4>계약 <span class="it it-fact">확정</span></h4>
         <dl class="kv-grid">${contractRows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(String(v))}</dd></div>`).join("")}</dl>
@@ -4933,16 +4968,13 @@
         ${pitchesHtml}
       </section>
       ${
-        careerRows.length
+        !poolType && seasonRows.length
           ? `<section class="modal-section">
-              <h4>지난 시즌 <span class="it it-fact">확정</span></h4>
-              <table class="gm-table compact"><thead><tr><th>시즌</th><th>나이</th><th>소속</th><th>WAR</th></tr></thead><tbody>
-                ${careerRows
-                  .map((c) => {
-                    const t = c.teamId ? ctx.getTeam(c.teamId) : null;
-                    return `<tr><td class="tnum">${c.year}</td><td class="tnum">${c.age}</td><td>${esc(t ? t.name : c.teamId || "-")}</td><td class="tnum">${Number(c.war || 0).toFixed(2)}</td></tr>`;
-                  })
-                  .join("")}
+              <h4>시즌별 기록 <span class="it it-fact">확정</span></h4>
+              <table class="gm-table compact"><thead><tr><th>시즌</th><th>나이</th><th>소속</th>${
+                player.type === "pitcher" ? "<th>ERA</th><th>승-패-세</th><th>탈삼진</th>" : "<th>타율</th><th>홈런</th><th>타점</th>"
+              }<th>WAR</th></tr></thead><tbody>
+                ${seasonRowsHtml}
               </tbody></table>
             </section>`
           : ""
