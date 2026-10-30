@@ -22,6 +22,10 @@
 })(typeof globalThis !== "undefined" ? globalThis : typeof self !== "undefined" ? self : this, function (KBO_GM) {
   "use strict";
 
+  const RETIRED_ARCHIVE_CAP = 600; // 은퇴 스냅샷 상한 — 초과 시 오래된 비(非)레전드부터 정리
+  const RETIRE_HISTORY_CAP = 200;  // 뉴스 피드용 이력 상한
+  const LEGEND_WAR = 25;           // [초기값 — 실측 후 조정] 통산 WAR 레전드 기준 (조각 4에서 수상 조건 추가 예정)
+
   const emptyRec = (type) =>
     KBO_GM && typeof KBO_GM.createEmptySeasonRecord === "function"
       ? KBO_GM.createEmptySeasonRecord(type)
@@ -123,5 +127,119 @@
     };
   }
 
-  return { careerTotals };
+  /** 레거시 상태 필드 보장 (구세이브 가드 — 필드 없으면 생성) */
+  function ensureLegacyState(context) {
+    if (!context) return null;
+    if (!Array.isArray(context.retiredArchive)) context.retiredArchive = [];
+    if (!Array.isArray(context.retireHistory)) context.retireHistory = [];
+    return context;
+  }
+
+  /**
+   * 리그를 영구 이탈한 선수(은퇴·정리 방출)의 커리어 스냅샷을 보관한다 — "무음 소멸" 방지.
+   * - 호출 지점: gm-spring-camp.js › finalizeOffseasonAndStartSeason, 시즌 전환 직후(팀 루프 뒤).
+   *   전환 헬퍼가 career[]를 마감한 뒤이므로 최종 시즌이 포함된다. 이 시점 age 는 이미 +1된 값이라 -1 보정(퇴역 시즌 나이).
+   * - 1군 실적(합산 PA/IP > 0) 보유 선수만 기록 — 무실적 정리 방출은 제외(캡 보호).
+   * - 시뮬 무관: rng 0회, 값 읽기 + 아카이브 기록만.
+   * @param departures [{ player, teamId, reason: "RETIRE"|"ROSTER_TRIM" }]
+   * @returns {{ total, archived, entries }} — entries 는 이번에 보관된 아카이브 항목
+   */
+  function archiveDepartures(context, departures) {
+    ensureLegacyState(context);
+    const summary = { total: Array.isArray(departures) ? departures.length : 0, archived: 0, entries: [] };
+    if (!Array.isArray(departures) || !departures.length) return summary;
+
+    departures.forEach((d) => {
+      const p = d && d.player;
+      if (!p) return;
+      const tot = careerTotals(p, { includeCurrent: false });
+      const hasRecord = tot.type === "pitcher" ? (tot.pit.ip || 0) > 0 : (tot.bat.pa || 0) > 0;
+      if (!hasRecord) return;
+
+      const team = typeof context.getTeam === "function" ? context.getTeam(d.teamId) : null;
+      const entry = {
+        id: p.id,
+        name: p.name,
+        pos: p.pos,
+        type: p.type,
+        nationality: p.nationality || "KOR",
+        age: Math.max(0, (Number(p.age) || 0) - 1),
+        teamId: d.teamId || null,
+        teamName: team ? team.name : null,
+        firstYear: tot.firstYear,
+        lastYear: tot.lastYear,
+        seasons: tot.seasonsCount,
+        war: tot.war,
+        legend: tot.war >= LEGEND_WAR,
+        retiredYear: context.currentYear || null,
+        reason: d.reason || "RETIRE",
+        bat: tot.bat
+          ? { g: tot.bat.g, pa: tot.bat.pa, ab: tot.bat.ab, h: tot.bat.h, hr: tot.bat.hr, rbi: tot.bat.rbi, sb: tot.bat.sb, avg: tot.bat.avg, ops: tot.bat.ops }
+          : null,
+        pit: tot.pit
+          ? { g: tot.pit.g, ip: tot.pit.ip, w: tot.pit.w, l: tot.pit.l, sv: tot.pit.sv, k: tot.pit.k, era: tot.pit.era }
+          : null
+      };
+      context.retiredArchive.push(entry);
+      context.retireHistory.push({
+        year: entry.retiredYear,
+        playerId: p.id,
+        name: p.name,
+        pos: p.pos,
+        type: p.type,
+        teamId: entry.teamId,
+        seasons: entry.seasons,
+        firstYear: entry.firstYear,
+        lastYear: entry.lastYear,
+        war: entry.war,
+        legend: entry.legend,
+        reason: entry.reason
+      });
+      summary.archived += 1;
+      summary.entries.push(entry);
+    });
+
+    // 캡 — 최근성 우선, 레전드 예외 보존
+    while (context.retiredArchive.length > RETIRED_ARCHIVE_CAP) {
+      const idx = context.retiredArchive.findIndex((e) => !e.legend);
+      context.retiredArchive.splice(idx === -1 ? 0 : idx, 1);
+    }
+    if (context.retireHistory.length > RETIRE_HISTORY_CAP) {
+      context.retireHistory.splice(0, context.retireHistory.length - RETIRE_HISTORY_CAP);
+    }
+    return summary;
+  }
+
+  /**
+   * 은퇴 소식 1줄 — 메아리/알림함용. 화면은 선별: 유저 구단 레전드 > 유저 구단 > 리그 레전드 > 리그 최고 (WAR 기준).
+   * 헤드라인은 경력자(3시즌+ 또는 27세+) 우선 — 19세 미정착 방출이 얼굴이 되지 않게. 없으면 전체로 폴백.
+   * 자연 은퇴(RETIRE)는 [은퇴], 미정착·정리 방출은 [방출] 문구.
+   * @returns string|null — 보관된 선수가 없으면 null(조용한 주)
+   */
+  function buildRetirementNotice(context, summary) {
+    if (!summary || !summary.archived || !summary.entries.length) return null;
+    const userTeamId = context && context.userTeamId;
+    const entries = summary.entries;
+    const established = (e) => e.seasons >= 3 || e.age >= 27;
+    const pool = (arr) => {
+      const est = arr.filter(established);
+      return est.length ? est : arr;
+    };
+    const pickMax = (arr) => arr.slice().sort((a, b) => b.war - a.war)[0];
+    const userEntries = entries.filter((e) => e.teamId === userTeamId);
+    const headline =
+      pickMax(pool(userEntries.filter((e) => e.legend))) ||
+      pickMax(pool(userEntries)) ||
+      pickMax(pool(entries.filter((e) => e.legend))) ||
+      pickMax(pool(entries));
+    const isOwn = Boolean(headline) && headline.teamId === userTeamId;
+    const desc = `${headline.name}(${headline.pos}·${headline.age}세)`;
+    const rest = entries.length > 1 ? ` 외 ${entries.length - 1}명` : "";
+    if (headline.reason !== "RETIRE") {
+      return `[방출] ${isOwn ? "우리 구단 " : ""}${desc} — ${headline.seasons}시즌${rest}`;
+    }
+    return `[은퇴] ${isOwn ? "우리 구단 " : ""}${headline.legend ? "레전드 " : ""}${desc} — ${headline.seasons}시즌 통산 ${headline.war.toFixed(1)}WAR${rest}`;
+  }
+
+  return { careerTotals, ensureLegacyState, archiveDepartures, buildRetirementNotice };
 });

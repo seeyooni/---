@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * 셀프체크 — T1 선수 서사·레거시 트랙 전용 회귀 하네스 (Legacy.careerTotals)
- * career[].rec 합산 + 현재 rec가 전수(모든 로스터 선수)에서 수동 합산과 일치하는지 검증한다.
+ * 셀프체크 — T1 선수 서사·레거시 트랙 전용 회귀 하네스
+ *   C1~C3: Legacy.careerTotals — career[].rec 합산 + 현재 rec가 전수에서 수동 합산과 일치하는지.
+ *   C4:    archiveDepartures — 아카이브 정합(실제 이탈 선수만·필드 정확·캡·세이브 가드·rng 무접촉).
+ *   C5:    buildRetirementNotice — 우선순위 4단 문구 형식.
  *
  * 사용: node tools/selfcheck-legacy.mjs   (exit 0 = 전 항목 일치)
- * 언제: gm-legacy.js·gm-schema.js(rec 구조)·gm-spring-camp.js(career 아카이브) 수정 시.
- * verify와 분리한 이유: careerTotals는 표시 전용이라 시뮬 회귀 게이트가 잡지 못한다.
+ * 언제: gm-legacy.js·gm-schema.js(rec 구조)·gm-spring-camp.js(career 아카이브·은퇴) 수정 시.
+ * verify와 분리한 이유: 이 층은 표시·발행 전용이라 시뮬 회귀 게이트가 잡지 못한다.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -112,7 +114,7 @@ const compareTotals = (p, tot, label) => {
   Object.values(src).forEach((v) => assert(Number.isFinite(v), `${label} finite ${v}`));
 };
 
-console.log("■ T1 조각 1 셀프체크 — Legacy.careerTotals");
+console.log("■ T1 셀프체크 — careerTotals · 은퇴 아카이브 · 소식 문구");
 
 /* C1: 신규 컨텍스트 — 커리어·기록 없음 */
 const ctx0 = await quiet(() => GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false }));
@@ -148,6 +150,106 @@ console.log(`  C3 다중 시즌(${ctx2.currentDate}) — career 보유 ${withCar
 const sample = multi.find((p) => p.career.length >= 3);
 const st = GM.Legacy.careerTotals(sample);
 console.log(`     ${sample.name}: ${st.seasonsCount}시즌(${st.firstYear}~${st.lastYear})+이번=${st.currentIncluded} · WAR ${st.war} · ${sample.type === "pitcher" ? `ERA ${st.pit.era} · ${st.pit.w}-${st.pit.l}-${st.pit.sv}` : `타율 ${st.bat.avg} · ${st.bat.hr}홈런`}`);
+
+/* C4: 은퇴 아카이브 — 실경로(다중 시즌 컨텍스트) 정합 */
+{
+  const arch = ctx2.retiredArchive || [];
+  const hist = ctx2.retireHistory || [];
+  assert(arch.length > 0, `C4 아카이브 ${arch.length}건 > 0`);
+  assert(hist.length > 0, `C4 이력 ${hist.length}건 > 0`);
+  assert(arch.length <= 600, "C4 아카이브 캡 ≤600");
+  assert(hist.length <= 200, "C4 이력 캡 ≤200");
+  const rosterIds = new Set(allPlayers(ctx2).map((p) => p.id));
+  const histIds = new Set(hist.map((r) => r.playerId));
+  arch.forEach((e) => {
+    assert(!rosterIds.has(e.id), `C4 ${e.name} — 로스터에 없음(영구 이탈)`);
+    assert(histIds.has(e.id), `C4 ${e.name} — 이력에 존재`);
+    assert(e.seasons >= 1 && e.firstYear <= e.lastYear, `C4 ${e.name} — 시즌 범위`);
+    assert(Number.isFinite(e.war) && e.legend === (e.war >= 25), `C4 ${e.name} — war/legend 정합`);
+    assert((e.bat && e.bat.pa > 0) || (e.pit && e.pit.ip > 0), `C4 ${e.name} — 1군 실적 보유`);
+    assert(e.bat ? !e.pit : !!e.pit, `C4 ${e.name} — type 스냅샷`);
+    assert([2025, 2026, 2027, 2028].includes(e.retiredYear), `C4 ${e.name} — retiredYear ${e.retiredYear}`);
+    assert(["RETIRE", "YOUNG_RELEASE", "ROSTER_TRIM"].includes(e.reason), `C4 ${e.name} — reason`);
+    assert(e.reason !== "RETIRE" || e.age >= 24, `C4 ${e.name} — 자연 은퇴 나이(≥24)`);
+    assert(e.reason !== "YOUNG_RELEASE" || e.age <= 23, `C4 ${e.name} — 미정착 방출 나이(≤23)`);
+    const histRow = hist.find((r) => r.playerId === e.id);
+    assert(!!histRow && histRow.reason === e.reason, `C4 ${e.name} — 이력 reason 동기`);
+  });
+  console.log(`  C4 아카이브 ${arch.length}건·이력 ${hist.length}건 — 영구 이탈·필드 정합·캡 OK (레전드 ${arch.filter((e) => e.legend).length}명)`);
+}
+
+/* C4b: archiveDepartures 단위 — 실선수 복제로 필드 대조 + 캡 제거 + 세이브 가드 + rng 무접촉 */
+{
+  const sample = allPlayers(ctx2).find((p) => p.career.length >= 2 && (p.rec.pa || 0) === 0 && (p.rec.ip || 0) === 0);
+  if (sample) {
+    const clone = JSON.parse(JSON.stringify(sample));
+    clone.getWar = sample.getWar.bind(sample);
+    clone.getWoba = sample.getWoba.bind(sample);
+    const expect = GM.Legacy.careerTotals(clone, { includeCurrent: false });
+    const scratch = {
+      userTeamId: "KIA",
+      currentYear: 2028,
+      getTeam: () => ({ name: "스크래치 구단" })
+    }; // 세이브 가드: retiredArchive/retireHistory 필드 없음 → 자동 생성
+    let rngCalls = 0;
+    const origRandom = Math.random;
+    Math.random = () => { rngCalls += 1; return origRandom(); };
+    let res;
+    try {
+      res = GM.Legacy.archiveDepartures(scratch, [{ player: clone, teamId: "KIA", reason: "RETIRE" }]);
+    } finally {
+      Math.random = origRandom;
+    }
+    assert(rngCalls === 0, `C4b rng 무접촉 (${rngCalls}회)`);
+    assert(Array.isArray(scratch.retiredArchive) && Array.isArray(scratch.retireHistory), "C4b 구세이브 가드 — 필드 생성");
+    assert(res.archived === 1 && scratch.retiredArchive.length === 1, "C4b 1건 보관");
+    const e = scratch.retiredArchive[0];
+    assert(e.war === expect.war && e.seasons === expect.seasonsCount, `C4b ${clone.name} — war/seasons 일치`);
+    assert(e.firstYear === expect.firstYear && e.lastYear === expect.lastYear, `C4b ${clone.name} — 연도 일치`);
+    assert(e.legend === (expect.war >= 25), "C4b legend 정합");
+    assert(e.age === (Number(clone.age) || 0) - 1, `C4b 나이 보정(${e.age})`);
+    assert(e.teamName === "스크래치 구단" && e.retiredYear === 2028 && e.reason === "RETIRE", "C4b 메타 일치");
+    assert(
+      clone.type === "pitcher" ? e.pit !== null && e.bat === null : e.bat !== null && e.pit === null,
+      "C4b type 스냅샷 위치"
+    );
+    // 캡: 레전드 2 + 비레전드 598 더미 프리필(600) → 신규 1건 추가(601) 시 최고참 비레전드(x2) 제거·레전드(x0·x1) 보존
+    const capCtx = { currentYear: 2028, getTeam: () => null };
+    capCtx.retiredArchive = Array.from({ length: 600 }, (_, i) => ({ id: "x" + i, legend: i < 2, war: 1, name: "더미" + i }));
+    capCtx.retireHistory = [];
+    GM.Legacy.archiveDepartures(capCtx, [{ player: clone, teamId: "KIA", reason: "RETIRE" }]);
+    assert(capCtx.retiredArchive.length === 600, `C4b 캡 유지(600) — ${capCtx.retiredArchive.length}`);
+    assert(capCtx.retiredArchive.filter((x) => x.id === "x2").length === 0, "C4b 최고참 비레전드 제거(x2)");
+    assert(capCtx.retiredArchive.filter((x) => x.legend).length === 2, "C4b 레전드 예외 보존(x0·x1)");
+    assert(capCtx.retiredArchive.some((x) => x.id === e.id), "C4b 신규 보관 유지");
+    console.log(`  C4b 단위 대조(${clone.name}) — 필드 일치·rng 0·가드·캡 OK`);
+  } else {
+    assert(false, "C4b 표본 선수(무출전 career≥2) 발견 실패");
+  }
+}
+
+/* C5: 은퇴 소식 문구 — 우선순위 4단 + 경력자 우선 + [방출] 분기 (순수 함수) */
+{
+  const mk = (name, teamId, war, pos = "C", age = 36, seasons = 10, reason = "RETIRE") => ({ name, teamId, war, pos, age, seasons, reason, legend: war >= 25 });
+  const ctxU = { userTeamId: "KIA" };
+  const n1 = GM.Legacy.buildRetirementNotice(ctxU, { archived: 1, entries: [mk("박성한", "KIA", 30)] });
+  assert(n1 === "[은퇴] 우리 구단 레전드 박성한(C·36세) — 10시즌 통산 30.0WAR", `C5 유저 레전드: ${n1}`);
+  const n2 = GM.Legacy.buildRetirementNotice(ctxU, { archived: 2, entries: [mk("김철수", "KIA", 12), mk("이영희", "LG", 28)] });
+  assert(n2 === "[은퇴] 우리 구단 김철수(C·36세) — 10시즌 통산 12.0WAR 외 1명", `C5 유저 일반(외 N명): ${n2}`);
+  const n3 = GM.Legacy.buildRetirementNotice(ctxU, { archived: 2, entries: [mk("네일", "LG", 28), mk("최건호", "한화", 5)] });
+  assert(n3 === "[은퇴] 레전드 네일(C·36세) — 10시즌 통산 28.0WAR 외 1명", `C5 리그 레전드: ${n3}`);
+  const n4 = GM.Legacy.buildRetirementNotice(ctxU, { archived: 1, entries: [mk("최건호", "한화", 5)] });
+  assert(n4 === "[은퇴] 최건호(C·36세) — 10시즌 통산 5.0WAR", `C5 리그 일반: ${n4}`);
+  const n5 = GM.Legacy.buildRetirementNotice(ctxU, { archived: 1, entries: [mk("장승현", "KIA", 0.6, "C", 19, 1, "YOUNG_RELEASE")] });
+  assert(n5 === "[방출] 우리 구단 장승현(C·19세) — 1시즌", `C5 미정착 방출: ${n5}`);
+  const n6 = GM.Legacy.buildRetirementNotice(ctxU, {
+    archived: 2,
+    entries: [mk("장승현", "KIA", 0.6, "C", 19, 1, "YOUNG_RELEASE"), mk("이수민", "KIA", 0.3, "SS", 25, 4)]
+  });
+  assert(n6 === "[은퇴] 우리 구단 이수민(SS·25세) — 4시즌 통산 0.3WAR 외 1명", `C5 경력자 우선(미정착 탈락): ${n6}`);
+  assert(GM.Legacy.buildRetirementNotice(ctxU, { archived: 0, entries: [] }) === null, "C5 빈 요약 → null(조용한 주)");
+  console.log("  C5 소식 문구 4단 + 경력자 우선 + 방출 분기 + 빈 요약 null OK");
+}
 
 console.log("");
 if (fails === 0) {

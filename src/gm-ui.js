@@ -4476,6 +4476,24 @@
       });
     });
 
+    // [T1 조각 2] 은퇴/방출 소식 — 리그를 떠난 선수 이력 (필드 없으면 자동 생략)
+    (ctx.retireHistory || []).forEach((r) => {
+      if (!r || !r.name) return;
+      const isRetire = r.reason === "RETIRE"; // 그 외(YOUNG_RELEASE·ROSTER_TRIM)=방출 (archiveDepartures가 항상 채움)
+      items.push({
+        kind: "etc",
+        date: null,
+        year: r.year || null,
+        badge: isRetire ? "은퇴" : "방출",
+        sub: isRetire ? "retire" : "release",
+        teamIds: [r.teamId].filter(Boolean),
+        text: isRetire
+          ? `${r.name}(${r.pos}) 은퇴 — ${teamNameOf(r.teamId)} · ${r.seasons}시즌 통산 ${Number(r.war || 0).toFixed(1)}WAR${r.legend ? " · 레전드" : ""}`
+          : `${r.name}(${r.pos}) 방출 — ${teamNameOf(r.teamId)} · ${r.seasons}시즌`,
+        tone: isRetire && r.legend ? "good" : ""
+      });
+    });
+
     items.sort((a, b) => {
       if (a.date && b.date) return String(b.date).localeCompare(String(a.date));
       if (a.date) return -1;
@@ -4511,8 +4529,8 @@
     const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
 
     // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
-    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머" };
-    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor"]
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출" };
+    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release"]
       .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
       .filter((x) => x.n > 0)
       .map((x) => `${label[x.k]} ${x.n}`)
@@ -5896,7 +5914,8 @@
     STOVE_FA_MARKET_CLOSED: { tab: "offseason", sub: "fa" },
     STOVE_FOREIGN_AUTO: { tab: "offseason", sub: "foreign" },
     LUXURY_TAX_AUDIT: { tab: "facilities" },
-    GM_CONTRACT_EVALUATED: { tab: "pennant" }
+    GM_CONTRACT_EVALUATED: { tab: "pennant" },
+    PLAYER_RETIREMENT: { tab: "news" }
   };
 
   // 진행 결과 → 메아리 줄 (전적 → 부상 → 일일 이벤트 순, 이벤트 전량은 알림함에 적재)

@@ -690,6 +690,8 @@
     };
 
     // 2. KBO 10개 구단 전 선수 전환(상무 군보류 및 재활명단 포함), 세대교체 로스터 밸런싱 및 팀 전적 초기화
+    // [T1 조각 2] 리그를 영구 이탈하는 선수 수집(은퇴·정리 방출) — 아래에서 아카이브로 보관. 수집만이라 시뮬 무관.
+    const departures = [];
     context.kboTeams.forEach((team) => {
       const isOwn = team.id === context.userTeamId;
       team.getAllPlayers().forEach((p) => transitionPlayerToNewSeason(p, isOwn, true));
@@ -719,6 +721,8 @@
             p.status = "RELEASED";
             p.retiredYear = context.currentYear;
             retiredCount += 1;
+            // 24세 이하(전환 +1 반영 후)는 "미정착 방출", 그 외는 자연 은퇴 — 소식 문구 분기용
+            departures.push({ player: p, teamId: team.id, reason: (Number(p.age) || 25) <= 24 ? "YOUNG_RELEASE" : "RETIRE" });
             return false;
           }
           return true;
@@ -736,6 +740,7 @@
         if (released) {
           released.teamId = null;
           released.status = "RELEASED";
+          departures.push({ player: released, teamId: team.id, reason: "ROSTER_TRIM" });
         }
       }
 
@@ -780,6 +785,14 @@
 
       team.record = { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
     });
+
+    // [T1 조각 2] 리그를 떠난 선수 아카이브 + 은퇴 소식 1줄 (발행 전용 — rng 0회·시뮬 무관).
+    // 이 시점 career[]는 전환 헬퍼가 마감했고 rec는 리셋된 상태 = 통산(커리어)만 집계된다.
+    const retirementSummary =
+      KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.archiveDepartures === "function"
+        ? KBO_GM.Legacy.archiveDepartures(context, departures)
+        : null;
+    const retireNotice = retirementSummary ? KBO_GM.Legacy.buildRetirementNotice(context, retirementSummary) : null;
 
     // 3. 해외 풀(npbPool) 전환 및 300명 정원 보충
     const genPlayerFn = KBO_GM && KBO_GM.generatePlayer;
@@ -898,7 +911,9 @@
       totalBreakouts,
       npbPoolCount: context.npbPool.length,
       draftPoolCount: context.draftPool.length,
-      userTeamExpectation: context.getUserTeam() ? context.getUserTeam().ownerExpectation : null
+      userTeamExpectation: context.getUserTeam() ? context.getUserTeam().ownerExpectation : null,
+      retirements: retirementSummary,
+      retireNotice
     };
   }
 

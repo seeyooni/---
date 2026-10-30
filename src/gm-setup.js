@@ -2942,6 +2942,14 @@
               message: finRes.gmContractEvaluation.message || `[단장 계약 심사] ${finRes.gmContractEvaluation.status}`
             });
           }
+          // [T1 조각 2] 은퇴 소식 1줄 — 메아리/알림함으로 (요약은 Legacy가 선별, 없으면 조용한 주)
+          if (finRes && finRes.retireNotice) {
+            dailyEvents.push({
+              date: context.currentDate,
+              type: "PLAYER_RETIREMENT",
+              message: finRes.retireNotice
+            });
+          }
         } else if (context.gmContract && context.gmContract._lastEvaluatedSeason !== prevYear) {
           const gmEval = evaluateGMContractRenewal(context);
           context.gmContract._lastEvaluatedSeason = prevYear;
