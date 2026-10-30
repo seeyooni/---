@@ -8647,6 +8647,7 @@
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const round100 = (v) => Math.round(v / 100) * 100;
   const MIN_SALARY = 3000; // KBO 최저연봉 3,000만원
+  const CAREER_SALARY_UNIT = 150; // [논문 반영 2026-10-29] 경력(서비스 타임) 1년당 연봉 프리미엄(만원) — docs/리서치요약_연봉결정요인.md
 
   // KBO FA 등급별 보상 규정 테이블
   const FA_GRADE_RULES = {
@@ -8732,9 +8733,15 @@
       if ((rec.rbi || 0) >= 80) statBonus += (rec.rbi - 75) * 250;
     }
 
+    // 경력 프리미엄 [논문 반영 2026-10-29] — 「프로야구 선수의 가치 평가 요인 탐색」(서울대 2018) KBO 2012~16:
+    // 경력(입단년수)이 연봉 결정요인(타자 +0.25**·투수 +0.42** 표준화). 서비스 타임 faYears 기반,
+    // FA 자격 전 선수는 정확한 경력 · FA 재계약 리셋 케이스는 기존 연봉 관성·FA 프리미엄이 이미 커버(이중 계산 방지).
+    // 초년차 2년은 제로섬 캘리브레이션으로 미적용(총액 변동 ≈+1.5% — verify 분포로 관리).
+    const careerBonus = clamp((player.faYears || 0) - 2, 0, 10) * CAREER_SALARY_UNIT;
+
     // 슈퍼스타 프리미엄: OVR 88부터 1점당 +8% (90 → +24%, 95 → +64%) — 스타를 붙잡는 비용을 키워 전력 쏠림을 완화
     const starPremium = 1 + Math.max(0, ovr - 87) * 0.08;
-    const rawTarget = (warBasedValue + statBonus) * starPremium * (KBO_GM.SALARY_SCALE || 1.8); // [권고안2 연봉 x1.8]
+    const rawTarget = (warBasedValue + statBonus + careerBonus) * starPremium * (KBO_GM.SALARY_SCALE || 1.8); // [권고안2 연봉 x1.8]
 
     // 기존 연봉 관성 반영 (성적이 좋아도 급격한 점프 완화, 성적이 부진하면 15~30% 삭감선 형성)
     let blended;
