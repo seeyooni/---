@@ -4684,6 +4684,117 @@
           </table>
         </div>
       `;
+    } else if (sub === "career") {
+      // [T1 조각 3] 통산 기록 — 현역(careerTotals 실시간)+은퇴 아카이브 통합 (데이터 출처: gm-legacy.js › collectCareerRows)
+      const board =
+        GM.Legacy && typeof GM.Legacy.collectCareerRows === "function"
+          ? GM.Legacy.collectCareerRows(ctx)
+          : { bat: [], pit: [], retired: [] };
+      const cBatGet = { war: (x) => x.war || 0, h: (x) => x.h || 0, hr: (x) => x.hr || 0, rbi: (x) => x.rbi || 0, avg: (x) => x.avg || 0, ops: (x) => x.ops || 0 };
+      const cPitGet = { war: (x) => x.war || 0, w: (x) => x.w || 0, sv: (x) => x.sv || 0, k: (x) => x.k || 0, era: (x) => -(x.era || 0) };
+      const cbk = cBatGet[rKey] ? rKey : "war";
+      const cpk = cPitGet[rKey] ? rKey : "war";
+      const batTop = board.bat.slice().sort((a, b) => (cBatGet[cbk](a) - cBatGet[cbk](b)) * rDir).slice(0, 25);
+      const pitTop = board.pit.slice().sort((a, b) => (cPitGet[cpk](a) - cPitGet[cpk](b)) * rDir).slice(0, 25);
+      const retiredList = board.retired
+        .slice()
+        .sort((a, b) =>
+          a.legend !== b.legend
+            ? (a.legend ? -1 : 1)
+            : a.legend
+              ? b.war - a.war
+              : (b.retiredYear || 0) - (a.retiredYear || 0) || b.war - a.war
+        )
+        .slice(0, 60);
+      const liveRowAttrs = (x) => (x.live ? ` class="player-row" data-player-modal="${x.id}" data-team-id="${x.teamId}"` : "");
+      const retireMark = (x) => (x.live ? "" : ` <span class="tiny muted">은퇴</span>`);
+      container.innerHTML = `
+        <div class="tiny muted" style="margin-bottom:8px">통산 = 게임 개시(2025) 이후 기록 합산 · 현역+은퇴 통합. 현역 행을 누르면 선수 상세가 열립니다.</div>
+        <div style="margin:10px 0 6px"><strong>통산 타자 TOP 25</strong> <span class="tiny muted">(${board.bat.length}명 중)</span></div>
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead><tr><th>순위</th><th>선수명</th><th>소속</th><th>포지션</th><th>시즌</th>${rHead("h", "안타")}${rHead("hr", "홈런")}${rHead("rbi", "타점")}${rHead("avg", "타율")}${rHead("ops", "OPS")}${rHead("war", "WAR")}</tr></thead>
+            <tbody>
+              ${
+                batTop.length
+                  ? batTop
+                      .map(
+                        (x, i) => `<tr${liveRowAttrs(x)}>
+                          <td class="tnum font-bold">${i + 1}</td>
+                          <td><strong>${esc(x.name)}</strong>${retireMark(x)}</td>
+                          <td>${esc(x.teamName || "-")}</td>
+                          <td>${esc(x.pos)}</td>
+                          <td class="tnum">${x.seasons || 0}</td>
+                          <td class="tnum">${x.h || 0}</td>
+                          <td class="tnum">${x.hr || 0}</td>
+                          <td class="tnum">${x.rbi || 0}</td>
+                          <td class="tnum">${(x.avg || 0).toFixed(3)}</td>
+                          <td class="tnum">${(x.ops || 0).toFixed(3)}</td>
+                          <td class="tnum font-bold text-good">${(x.war || 0).toFixed(2)}</td>
+                        </tr>`
+                      )
+                      .join("")
+                  : `<tr><td colspan="11" class="empty-cell">아직 통산 타자 기록이 없습니다 — 시즌이 쌓이면 채워집니다.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+        <div style="margin:14px 0 6px"><strong>통산 투수 TOP 25</strong> <span class="tiny muted">(${board.pit.length}명 중)</span></div>
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead><tr><th>순위</th><th>선수명</th><th>소속</th><th>보직</th><th>시즌</th><th>이닝</th>${rHead("w", "승")}${rHead("sv", "세")}${rHead("k", "탈삼진")}${rHead("era", "ERA")}${rHead("war", "WAR")}</tr></thead>
+            <tbody>
+              ${
+                pitTop.length
+                  ? pitTop
+                      .map(
+                        (x, i) => `<tr${liveRowAttrs(x)}>
+                          <td class="tnum font-bold">${i + 1}</td>
+                          <td><strong>${esc(x.name)}</strong>${retireMark(x)}</td>
+                          <td>${esc(x.teamName || "-")}</td>
+                          <td>${esc(x.pos)}</td>
+                          <td class="tnum">${x.seasons || 0}</td>
+                          <td class="tnum">${(x.ip || 0).toFixed(1)}</td>
+                          <td class="tnum">${x.w || 0}</td>
+                          <td class="tnum">${x.sv || 0}</td>
+                          <td class="tnum">${x.k || 0}</td>
+                          <td class="tnum">${(x.era || 0).toFixed(2)}</td>
+                          <td class="tnum font-bold text-good">${(x.war || 0).toFixed(2)}</td>
+                        </tr>`
+                      )
+                      .join("")
+                  : `<tr><td colspan="11" class="empty-cell">아직 통산 투수 기록이 없습니다 — 시즌이 쌓이면 채워집니다.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+        <div style="margin:14px 0 6px"><strong>은퇴·레전드</strong> <span class="tiny muted">(아카이브 ${board.retired.length}명${board.retired.length > 60 ? ` · 상위 ${retiredList.length}명 표시` : ""} · 레전드 우선)</span></div>
+        ${
+          retiredList.length
+            ? `<div class="table-wrap">
+          <table class="gm-table">
+            <thead><tr><th>순위</th><th>선수명</th><th>포지션</th><th>소속</th><th>활동 기간</th><th>시즌</th><th>통산 WAR</th><th>구분</th></tr></thead>
+            <tbody>
+              ${retiredList
+                .map(
+                  (e, i) => `<tr>
+                    <td class="tnum">${i + 1}</td>
+                    <td><strong>${esc(e.name)}</strong>${e.legend ? ` <span class="text-good tiny">레전드</span>` : ""}</td>
+                    <td>${esc(e.pos || "-")}</td>
+                    <td>${esc(e.teamName || "-")}</td>
+                    <td class="tnum">${e.firstYear || "-"}~${e.lastYear || "-"}</td>
+                    <td class="tnum">${e.seasons || 0}</td>
+                    <td class="tnum font-bold ${e.legend ? "text-good" : ""}">${Number(e.war || 0).toFixed(2)}</td>
+                    <td>${e.legend ? "레전드" : e.reason === "RETIRE" ? "은퇴" : "방출"}</td>
+                  </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>`
+            : `<div class="empty-box">아직 리그를 떠난 선수가 없습니다 — 시즌이 넘어가며 은퇴가 쌓이면 여기에 남습니다.</div>`
+        }
+      `;
     } else if (sub === "npb") {
       const topNPB = ctx.npbPool
         .slice()

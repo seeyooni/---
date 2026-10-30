@@ -241,5 +241,62 @@
     return `[은퇴] ${isOwn ? "우리 구단 " : ""}${headline.legend ? "레전드 " : ""}${desc} — ${headline.seasons}시즌 통산 ${headline.war.toFixed(1)}WAR${rest}`;
   }
 
-  return { careerTotals, ensureLegacyState, archiveDepartures, buildRetirementNotice };
+  /**
+   * 통산 기록실 데이터 — 현역(careerTotals 실시간) + 은퇴 아카이브(저장 스냅샷) 통합. (표시 전용 — 시뮬 무관)
+   * 기록실 서브탭 '통산 기록'의 단일 데이터 출처. 정렬·표시는 UI가 담당한다.
+   * @returns {{ bat: rows[], pit: rows[], retired: rows[] }}
+   *   bat/pit rows: { id, name, pos, teamId, teamName, live, war, seasons, g, ...요약 스탯 }
+   *   retired rows: { name, pos, teamName, firstYear, lastYear, seasons, war, legend, retiredYear, reason }
+   */
+  function collectCareerRows(context) {
+    const bat = [];
+    const pit = [];
+    const teams = context && Array.isArray(context.kboTeams) ? context.kboTeams : [];
+    teams.forEach((t) => {
+      t.getAllPlayers().forEach((p) => {
+        const tot = careerTotals(p, { includeCurrent: true });
+        if (tot.type === "pitcher") {
+          if ((tot.pit.ip || 0) <= 0) return;
+          pit.push({
+            id: p.id, name: p.name, pos: p.pos, teamId: p.teamId || t.id, teamName: t.name, live: true,
+            war: tot.war, seasons: tot.seasonsCount,
+            g: tot.pit.g, ip: tot.pit.ip, w: tot.pit.w, l: tot.pit.l, sv: tot.pit.sv, k: tot.pit.k, era: tot.pit.era
+          });
+        } else {
+          if ((tot.bat.pa || 0) <= 0) return;
+          bat.push({
+            id: p.id, name: p.name, pos: p.pos, teamId: p.teamId || t.id, teamName: t.name, live: true,
+            war: tot.war, seasons: tot.seasonsCount,
+            g: tot.bat.g, h: tot.bat.h, hr: tot.bat.hr, rbi: tot.bat.rbi, avg: tot.bat.avg, ops: tot.bat.ops
+          });
+        }
+      });
+    });
+    const archive = context && Array.isArray(context.retiredArchive) ? context.retiredArchive : [];
+    const retired = [];
+    archive.forEach((e) => {
+      retired.push({
+        name: e.name, pos: e.pos, teamName: e.teamName, firstYear: e.firstYear, lastYear: e.lastYear,
+        seasons: e.seasons, war: e.war, legend: e.legend, retiredYear: e.retiredYear, reason: e.reason
+      });
+      if (e.type === "pitcher") {
+        if (!e.pit) return;
+        pit.push({
+          id: e.id, name: e.name, pos: e.pos, teamId: null, teamName: e.teamName, live: false,
+          war: e.war, seasons: e.seasons,
+          g: e.pit.g, ip: e.pit.ip, w: e.pit.w, l: e.pit.l, sv: e.pit.sv, k: e.pit.k, era: e.pit.era
+        });
+      } else {
+        if (!e.bat) return;
+        bat.push({
+          id: e.id, name: e.name, pos: e.pos, teamId: null, teamName: e.teamName, live: false,
+          war: e.war, seasons: e.seasons,
+          g: e.bat.g, h: e.bat.h, hr: e.bat.hr, rbi: e.bat.rbi, avg: e.bat.avg, ops: e.bat.ops
+        });
+      }
+    });
+    return { bat, pit, retired };
+  }
+
+  return { careerTotals, ensureLegacyState, archiveDepartures, buildRetirementNotice, collectCareerRows };
 });

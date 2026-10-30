@@ -228,6 +228,43 @@ console.log(`     ${sample.name}: ${st.seasonsCount}시즌(${st.firstYear}~${st.
   }
 }
 
+/* C6: collectCareerRows — 현역+아카이브 통합 (다중 시즌 컨텍스트 전수 정합) */
+{
+  const board = GM.Legacy.collectCareerRows(ctx2);
+  const archive = ctx2.retiredArchive || [];
+  assert(board.retired.length === archive.length, `C6 retired ${board.retired.length} = 아카이브 ${archive.length}`);
+  const archBat = archive.filter((e) => e.type !== "pitcher" && e.bat).length;
+  const archPit = archive.filter((e) => e.type === "pitcher" && e.pit).length;
+  assert(board.bat.filter((x) => !x.live).length === archBat, "C6 아카이브 타자 행수");
+  assert(board.pit.filter((x) => !x.live).length === archPit, "C6 아카이브 투수 행수");
+  // 기준은 getAllPlayers()(1·2군·육성) — 형제 랭킹(kboBat/kboPit)과 동일 범위(상무·재활 제외, 모달 조회 범위와 일치)
+  const activeWithRec = [];
+  ctx2.kboTeams.forEach((t) => {
+    t.getAllPlayers().forEach((p) => {
+      const tot = GM.Legacy.careerTotals(p);
+      if (tot.type === "pitcher" ? (tot.pit.ip || 0) > 0 : (tot.bat.pa || 0) > 0) activeWithRec.push(p);
+    });
+  });
+  assert(board.bat.filter((x) => x.live).length + board.pit.filter((x) => x.live).length === activeWithRec.length, "C6 현역 행수 = 실적 보유 현역");
+  // 현역 표본 — 행 필드 = careerTotals 대조
+  const samples = activeWithRec.filter((p) => p.type === "batter").slice(0, 5);
+  samples.forEach((p) => {
+    const row = board.bat.find((x) => x.id === p.id && x.live);
+    const t = GM.Legacy.careerTotals(p);
+    assert(!!row && row.war === t.war && row.h === t.bat.h && row.hr === t.bat.hr && row.avg === t.bat.avg, `C6 표본 ${p.name} — 행=careerTotals`);
+    assert(row.teamId === p.teamId, `C6 표본 ${p.name} — teamId`);
+  });
+  // 전 행 유한성 + 필수 필드
+  [...board.bat, ...board.pit].forEach((x) => {
+    assert(Number.isFinite(x.war) && Number.isFinite(x.seasons) && typeof x.name === "string", `C6 행 유한성 ${x.name}`);
+    assert(x.live ? !!x.teamId : x.teamId === null, `C6 live/teamId 정합 ${x.name}`);
+  });
+  board.retired.forEach((e) => {
+    assert(Number.isFinite(e.war) && typeof e.legend === "boolean" && typeof e.reason === "string", `C6 은퇴 행 ${e.name}`);
+  });
+  console.log(`  C6 통합 보드 — 타자 ${board.bat.length}(현역 ${board.bat.filter((x) => x.live).length}) · 투수 ${board.pit.length}(현역 ${board.pit.filter((x) => x.live).length}) · 은퇴 ${board.retired.length} OK`);
+}
+
 /* C5: 은퇴 소식 문구 — 우선순위 4단 + 경력자 우선 + [방출] 분기 (순수 함수) */
 {
   const mk = (name, teamId, war, pos = "C", age = 36, seasons = 10, reason = "RETIRE") => ({ name, teamId, war, pos, age, seasons, reason, legend: war >= 25 });

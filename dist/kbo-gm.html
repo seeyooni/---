@@ -3513,6 +3513,7 @@
           <div class="subtab-bar">
             <button type="button" class="subtab-btn active" data-rec-sub="kboBat">KBO 타자 WAR 순위</button>
             <button type="button" class="subtab-btn" data-rec-sub="kboPit">KBO 투수 WAR 순위</button>
+            <button type="button" class="subtab-btn" data-rec-sub="career">통산 기록</button>
             <button type="button" class="subtab-btn" data-rec-sub="npb">NPB / 해외 스카우트 풀 (300명)</button>
             <button type="button" class="subtab-btn" data-rec-sub="amateur">고교/대학 유망주 랭킹 (200명)</button>
             <button type="button" class="subtab-btn" data-rec-sub="history">역대 시즌 결산</button>
@@ -24199,7 +24200,64 @@
     return `[은퇴] ${isOwn ? "우리 구단 " : ""}${headline.legend ? "레전드 " : ""}${desc} — ${headline.seasons}시즌 통산 ${headline.war.toFixed(1)}WAR${rest}`;
   }
 
-  return { careerTotals, ensureLegacyState, archiveDepartures, buildRetirementNotice };
+  /**
+   * 통산 기록실 데이터 — 현역(careerTotals 실시간) + 은퇴 아카이브(저장 스냅샷) 통합. (표시 전용 — 시뮬 무관)
+   * 기록실 서브탭 '통산 기록'의 단일 데이터 출처. 정렬·표시는 UI가 담당한다.
+   * @returns {{ bat: rows[], pit: rows[], retired: rows[] }}
+   *   bat/pit rows: { id, name, pos, teamId, teamName, live, war, seasons, g, ...요약 스탯 }
+   *   retired rows: { name, pos, teamName, firstYear, lastYear, seasons, war, legend, retiredYear, reason }
+   */
+  function collectCareerRows(context) {
+    const bat = [];
+    const pit = [];
+    const teams = context && Array.isArray(context.kboTeams) ? context.kboTeams : [];
+    teams.forEach((t) => {
+      t.getAllPlayers().forEach((p) => {
+        const tot = careerTotals(p, { includeCurrent: true });
+        if (tot.type === "pitcher") {
+          if ((tot.pit.ip || 0) <= 0) return;
+          pit.push({
+            id: p.id, name: p.name, pos: p.pos, teamId: p.teamId || t.id, teamName: t.name, live: true,
+            war: tot.war, seasons: tot.seasonsCount,
+            g: tot.pit.g, ip: tot.pit.ip, w: tot.pit.w, l: tot.pit.l, sv: tot.pit.sv, k: tot.pit.k, era: tot.pit.era
+          });
+        } else {
+          if ((tot.bat.pa || 0) <= 0) return;
+          bat.push({
+            id: p.id, name: p.name, pos: p.pos, teamId: p.teamId || t.id, teamName: t.name, live: true,
+            war: tot.war, seasons: tot.seasonsCount,
+            g: tot.bat.g, h: tot.bat.h, hr: tot.bat.hr, rbi: tot.bat.rbi, avg: tot.bat.avg, ops: tot.bat.ops
+          });
+        }
+      });
+    });
+    const archive = context && Array.isArray(context.retiredArchive) ? context.retiredArchive : [];
+    const retired = [];
+    archive.forEach((e) => {
+      retired.push({
+        name: e.name, pos: e.pos, teamName: e.teamName, firstYear: e.firstYear, lastYear: e.lastYear,
+        seasons: e.seasons, war: e.war, legend: e.legend, retiredYear: e.retiredYear, reason: e.reason
+      });
+      if (e.type === "pitcher") {
+        if (!e.pit) return;
+        pit.push({
+          id: e.id, name: e.name, pos: e.pos, teamId: null, teamName: e.teamName, live: false,
+          war: e.war, seasons: e.seasons,
+          g: e.pit.g, ip: e.pit.ip, w: e.pit.w, l: e.pit.l, sv: e.pit.sv, k: e.pit.k, era: e.pit.era
+        });
+      } else {
+        if (!e.bat) return;
+        bat.push({
+          id: e.id, name: e.name, pos: e.pos, teamId: null, teamName: e.teamName, live: false,
+          war: e.war, seasons: e.seasons,
+          g: e.bat.g, h: e.bat.h, hr: e.bat.hr, rbi: e.bat.rbi, avg: e.bat.avg, ops: e.bat.ops
+        });
+      }
+    });
+    return { bat, pit, retired };
+  }
+
+  return { careerTotals, ensureLegacyState, archiveDepartures, buildRetirementNotice, collectCareerRows };
 });
 </script>
   <script>/* gm-balance.js */
@@ -30219,6 +30277,117 @@
             </tbody>
           </table>
         </div>
+      `;
+    } else if (sub === "career") {
+      // [T1 조각 3] 통산 기록 — 현역(careerTotals 실시간)+은퇴 아카이브 통합 (데이터 출처: gm-legacy.js › collectCareerRows)
+      const board =
+        GM.Legacy && typeof GM.Legacy.collectCareerRows === "function"
+          ? GM.Legacy.collectCareerRows(ctx)
+          : { bat: [], pit: [], retired: [] };
+      const cBatGet = { war: (x) => x.war || 0, h: (x) => x.h || 0, hr: (x) => x.hr || 0, rbi: (x) => x.rbi || 0, avg: (x) => x.avg || 0, ops: (x) => x.ops || 0 };
+      const cPitGet = { war: (x) => x.war || 0, w: (x) => x.w || 0, sv: (x) => x.sv || 0, k: (x) => x.k || 0, era: (x) => -(x.era || 0) };
+      const cbk = cBatGet[rKey] ? rKey : "war";
+      const cpk = cPitGet[rKey] ? rKey : "war";
+      const batTop = board.bat.slice().sort((a, b) => (cBatGet[cbk](a) - cBatGet[cbk](b)) * rDir).slice(0, 25);
+      const pitTop = board.pit.slice().sort((a, b) => (cPitGet[cpk](a) - cPitGet[cpk](b)) * rDir).slice(0, 25);
+      const retiredList = board.retired
+        .slice()
+        .sort((a, b) =>
+          a.legend !== b.legend
+            ? (a.legend ? -1 : 1)
+            : a.legend
+              ? b.war - a.war
+              : (b.retiredYear || 0) - (a.retiredYear || 0) || b.war - a.war
+        )
+        .slice(0, 60);
+      const liveRowAttrs = (x) => (x.live ? ` class="player-row" data-player-modal="${x.id}" data-team-id="${x.teamId}"` : "");
+      const retireMark = (x) => (x.live ? "" : ` <span class="tiny muted">은퇴</span>`);
+      container.innerHTML = `
+        <div class="tiny muted" style="margin-bottom:8px">통산 = 게임 개시(2025) 이후 기록 합산 · 현역+은퇴 통합. 현역 행을 누르면 선수 상세가 열립니다.</div>
+        <div style="margin:10px 0 6px"><strong>통산 타자 TOP 25</strong> <span class="tiny muted">(${board.bat.length}명 중)</span></div>
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead><tr><th>순위</th><th>선수명</th><th>소속</th><th>포지션</th><th>시즌</th>${rHead("h", "안타")}${rHead("hr", "홈런")}${rHead("rbi", "타점")}${rHead("avg", "타율")}${rHead("ops", "OPS")}${rHead("war", "WAR")}</tr></thead>
+            <tbody>
+              ${
+                batTop.length
+                  ? batTop
+                      .map(
+                        (x, i) => `<tr${liveRowAttrs(x)}>
+                          <td class="tnum font-bold">${i + 1}</td>
+                          <td><strong>${esc(x.name)}</strong>${retireMark(x)}</td>
+                          <td>${esc(x.teamName || "-")}</td>
+                          <td>${esc(x.pos)}</td>
+                          <td class="tnum">${x.seasons || 0}</td>
+                          <td class="tnum">${x.h || 0}</td>
+                          <td class="tnum">${x.hr || 0}</td>
+                          <td class="tnum">${x.rbi || 0}</td>
+                          <td class="tnum">${(x.avg || 0).toFixed(3)}</td>
+                          <td class="tnum">${(x.ops || 0).toFixed(3)}</td>
+                          <td class="tnum font-bold text-good">${(x.war || 0).toFixed(2)}</td>
+                        </tr>`
+                      )
+                      .join("")
+                  : `<tr><td colspan="11" class="empty-cell">아직 통산 타자 기록이 없습니다 — 시즌이 쌓이면 채워집니다.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+        <div style="margin:14px 0 6px"><strong>통산 투수 TOP 25</strong> <span class="tiny muted">(${board.pit.length}명 중)</span></div>
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead><tr><th>순위</th><th>선수명</th><th>소속</th><th>보직</th><th>시즌</th><th>이닝</th>${rHead("w", "승")}${rHead("sv", "세")}${rHead("k", "탈삼진")}${rHead("era", "ERA")}${rHead("war", "WAR")}</tr></thead>
+            <tbody>
+              ${
+                pitTop.length
+                  ? pitTop
+                      .map(
+                        (x, i) => `<tr${liveRowAttrs(x)}>
+                          <td class="tnum font-bold">${i + 1}</td>
+                          <td><strong>${esc(x.name)}</strong>${retireMark(x)}</td>
+                          <td>${esc(x.teamName || "-")}</td>
+                          <td>${esc(x.pos)}</td>
+                          <td class="tnum">${x.seasons || 0}</td>
+                          <td class="tnum">${(x.ip || 0).toFixed(1)}</td>
+                          <td class="tnum">${x.w || 0}</td>
+                          <td class="tnum">${x.sv || 0}</td>
+                          <td class="tnum">${x.k || 0}</td>
+                          <td class="tnum">${(x.era || 0).toFixed(2)}</td>
+                          <td class="tnum font-bold text-good">${(x.war || 0).toFixed(2)}</td>
+                        </tr>`
+                      )
+                      .join("")
+                  : `<tr><td colspan="11" class="empty-cell">아직 통산 투수 기록이 없습니다 — 시즌이 쌓이면 채워집니다.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+        <div style="margin:14px 0 6px"><strong>은퇴·레전드</strong> <span class="tiny muted">(아카이브 ${board.retired.length}명${board.retired.length > 60 ? ` · 상위 ${retiredList.length}명 표시` : ""} · 레전드 우선)</span></div>
+        ${
+          retiredList.length
+            ? `<div class="table-wrap">
+          <table class="gm-table">
+            <thead><tr><th>순위</th><th>선수명</th><th>포지션</th><th>소속</th><th>활동 기간</th><th>시즌</th><th>통산 WAR</th><th>구분</th></tr></thead>
+            <tbody>
+              ${retiredList
+                .map(
+                  (e, i) => `<tr>
+                    <td class="tnum">${i + 1}</td>
+                    <td><strong>${esc(e.name)}</strong>${e.legend ? ` <span class="text-good tiny">레전드</span>` : ""}</td>
+                    <td>${esc(e.pos || "-")}</td>
+                    <td>${esc(e.teamName || "-")}</td>
+                    <td class="tnum">${e.firstYear || "-"}~${e.lastYear || "-"}</td>
+                    <td class="tnum">${e.seasons || 0}</td>
+                    <td class="tnum font-bold ${e.legend ? "text-good" : ""}">${Number(e.war || 0).toFixed(2)}</td>
+                    <td>${e.legend ? "레전드" : e.reason === "RETIRE" ? "은퇴" : "방출"}</td>
+                  </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>`
+            : `<div class="empty-box">아직 리그를 떠난 선수가 없습니다 — 시즌이 넘어가며 은퇴가 쌓이면 여기에 남습니다.</div>`
+        }
       `;
     } else if (sub === "npb") {
       const topNPB = ctx.npbPool
