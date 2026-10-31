@@ -717,6 +717,17 @@
       });
 
       if (updateSeasonRecord) {
+        // [T2 조각 1] 수비 이닝 추적 — 비(非)DH 야수가 이 경기 소화한 팀 수비 이닝을 포지션별로 누적.
+        // 팀 수비 이닝 = 상대 공격 반이닝 수(inningScores는 반이닝마다 1개 push — 끝내기 단축 포함).
+        // 표시·기록 전용(판정·난수 무접촉). rec.fldInn은 lazy 생성 — createEmptySeasonRecord·합산기 무수정.
+        const defInnings = (state === home ? away : home).inningScores.length;
+        state.batterBoxes.forEach((b) => {
+          if (!b || b.pos === "DH") return;
+          const rec = b.playerRef.rec;
+          if (!rec.fldInn) rec.fldInn = {};
+          rec.fldInn[b.pos] = (rec.fldInn[b.pos] || 0) + defInnings;
+        });
+
         state.batterBoxes.forEach((b) => {
           if (b.pa <= 0) return;
           const rec = b.playerRef.rec;

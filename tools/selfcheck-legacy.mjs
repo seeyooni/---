@@ -8,6 +8,7 @@
  *   C7:    computeSeasonAwards — 경계 전/후 대조(독립 재계산)·자격 invariant·결정성·rng 무접촉.
  *   C8:    checkMilestones — 카탈로그 열거·주간 돌파(이번 주 획득분)·중복/캡·주당 선별·배선·결정성(rng 0).
  *   C9:    maybeRenamePlayers — 조건(내국인·26세+·지난 시즌 WAR<0.5·1회)·확률·상한·성 유지·금지어 회피·결정성 + 실경로(finalize).
+ *   C10:   rec.fldInn 수비 이닝 추적 — 주간 박스 독립 재계산 대조·투수/DH 제외·아카이브 동승.
  *
  * 사용: node tools/selfcheck-legacy.mjs   (exit 0 = 전 항목 일치)
  * 언제: gm-legacy.js·gm-schema.js(rec 구조)·gm-spring-camp.js(career 아카이브·은퇴)·gm-weekly-sim.js(주간 훅) 수정 시.
@@ -727,6 +728,70 @@ let ctx3 = null; // C7에서 생성(2026 크로스) → C9(개명 실경로)에�
     });
     console.log(`  C9 H 실경로 — 크로스 ${beforeH}명 + finalize(rng 시드) ${rh.length}명 (${allRh.map((e) => e.oldName + "→" + e.newName).join(", ")})`);
     console.log(`  C9 개명 — 조건·확률·상한·성 유지·금지어 회피·1회 제한·결정성 OK`);
+  }
+}
+
+/* C10: 수비 이닝 추적 — rec.fldInn (주간 박스 독립 재계산 대조·투수/DH 제외·아카이브 동승) */
+{
+  console.log("■ C10 수비 이닝 추적");
+  if (typeof GM.advanceOneWeek !== "function") {
+    assert(false, "C10 advanceOneWeek 미배선");
+  } else {
+    const snapFld = new Map();
+    allPlayers(ctx1).forEach((p) => snapFld.set(p.id, JSON.parse(JSON.stringify(p.rec.fldInn || {}))));
+    const wk = await quiet(() => GM.advanceOneWeek(ctx1, { autoRunDraft: false }));
+    const boxes = (wk && wk.kbo && wk.kbo.matchResults) || [];
+    assert(boxes.length > 0, `C10 주간 박스 ${boxes.length}경기 > 0`);
+    // 독립 재계산 — 리포트 이닝 배열(공격 반이닝) 길이로 팀 수비 이닝, 박스(pos≠DH)로 대상
+    const expected = new Map();
+    boxes.forEach((m) => {
+      const homeDef = m.innings && Array.isArray(m.innings.away) ? m.innings.away.length : 0;
+      const awayDef = m.innings && Array.isArray(m.innings.home) ? m.innings.home.length : 0;
+      const add = (box, defInn) => {
+        if (!Array.isArray(box)) return;
+        box.forEach((b) => {
+          if (!b || b.role !== "batter" || !b.playerId || b.pos === "DH") return;
+          const cur = expected.get(b.playerId) || {};
+          cur[b.pos] = (cur[b.pos] || 0) + defInn;
+          expected.set(b.playerId, cur);
+        });
+      };
+      add(m.homeBoxScore, homeDef);
+      add(m.awayBoxScore, awayDef);
+    });
+    let checked = 0;
+    let mismatches = 0;
+    let sampleBad = "";
+    allPlayers(ctx1).forEach((p) => {
+      const before = snapFld.get(p.id) || {};
+      const now = p.rec.fldInn || {};
+      const exp = expected.get(p.id) || {};
+      new Set([...Object.keys(before), ...Object.keys(now), ...Object.keys(exp)]).forEach((k) => {
+        const b0 = Number(before[k] || 0);
+        const n0 = Number(now[k] || 0);
+        const e0 = Number(exp[k] || 0);
+        checked += 1;
+        if (n0 !== b0 + e0) {
+          mismatches += 1;
+          if (!sampleBad) sampleBad = `${p.name} ${k}: ${n0} ≠ ${b0}+${e0}`;
+        }
+      });
+    });
+    assert(mismatches === 0, `C10 델타 불일치 ${mismatches}/${checked} — ${sampleBad}`);
+    assert(checked >= 50, `C10 검사 키 ${checked} ≥ 50`);
+    let maxVal = 0;
+    allPlayers(ctx1).forEach((p) => Object.values(p.rec.fldInn || {}).forEach((v) => { if (v > maxVal) maxVal = v; }));
+    const maxGames10 = Math.max(...ctx1.kboTeams.map((t) => (t.record.w || 0) + (t.record.l || 0) + (t.record.d || 0)));
+    assert(Number.isFinite(maxVal) && maxVal <= 12 * maxGames10, `C10 시즌 fldInn 최대 ${maxVal} ≤ 12×팀 경기 ${maxGames10}`);
+    const pitchersWithFld = allPlayers(ctx1).filter((p) => p.type === "pitcher" && p.rec.fldInn);
+    assert(pitchersWithFld.length === 0, `C10 투수 fldInn ${pitchersWithFld.length}건 = 0`);
+    allPlayers(ctx1)
+      .filter((p) => p.rec.fldInn && Object.keys(p.rec.fldInn).length)
+      .slice(0, 3)
+      .forEach((p) => compareTotals(p, GM.Legacy.careerTotals(p), `C10 회귀 ${p.name}`));
+    const archFld = allPlayers(ctx2).find((p) => (p.career || []).some((c) => c && c.rec && c.rec.fldInn && Object.keys(c.rec.fldInn).length));
+    assert(!!archFld, "C10 career 아카이브 fldInn 동승 표본");
+    console.log(`  C10 수비 이닝 — 주간 델타 ${checked}키 전수 일치 · 최대 ${maxVal} · 투수 0 · 아카이브 동승 OK`);
   }
 }
 
