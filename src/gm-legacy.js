@@ -30,6 +30,11 @@
   const QUAL_PA = 446; // 규정타석 (144경기 × 3.1 = 446.4 → 446)
   const QUAL_IP = 144; // 규정이닝 (144경기 × 1.0)
 
+  // ── 골든글러브 (T2 조각 2 — 리서치요약 §1: 후보 정량 기준) ──
+  const GG_POSITIONS = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"];
+  const GG_FIELD_INN = 720; // 포수·야수: 해당 포지션 수비 720이닝
+  const GG_DH_PA = 297;     // 지명타자: 297타석 (규정타석 446의 2/3)
+
   // 개인 타이틀 14부문 — rate: 비율 기록(규정 충족 필수) · count: 개수 기록(0이면 수상자 없음) · lowerBetter: 낮을수록 우위(ERA)
   const AWARD_TITLES = [
     { key: "avg",  label: "타율왕",    type: "batter",  rate: true,  value: (r) => ((r.ab || 0) > 0 ? (r.h || 0) / r.ab : 0), fmt: (v) => v.toFixed(3) },
@@ -205,6 +210,10 @@
         const t = a.titles[k];
         if (t && t.playerId === playerId) out.push({ year: a.year, label: TITLE_LABEL[k] || k });
       });
+      Object.keys(a.goldGlove || {}).forEach((k) => {
+        const g = a.goldGlove[k];
+        if (g && g.playerId === playerId) out.push({ year: a.year, label: `골든글러브 ${k}` });
+      });
     });
     return out.slice(-60);
   }
@@ -290,7 +299,61 @@
     if (!entry) return null;
     const part = (x, label) => (x ? `${label} ${x.name}(${x.teamName})` : `${label} -`);
     const titleCount = Object.values(entry.titles || {}).filter(Boolean).length;
-    return `[시상] ${entry.year} 정규시즌 — ${part(entry.mvp, "MVP")} · ${part(entry.rookie, "신인왕")} · 타이틀 ${titleCount}부문`;
+    const ggCount = Object.values(entry.goldGlove || {}).filter(Boolean).length;
+    return `[시상] ${entry.year} 정규시즌 — ${part(entry.mvp, "MVP")} · ${part(entry.rookie, "신인왕")} · 타이틀 ${titleCount}부문${ggCount ? ` · 골든글러브 ${ggCount}명` : ""}`;
+  }
+
+  /**
+   * 골든글러브 산정 — 포지션별 베스트 11의 게임 재현. (T2 조각 2 — 발행 전용 · rng 0회 · 보상 0)
+   * - 호출: gm-spring-camp.js › finalize — computeSeasonAwards 직후(rec=완료 시즌 · fldInn 생존 · 같은 awardsHistory 엔트리에 병합).
+   * - 후보(리서치 후보 정량 기준 + 타이틀 홀더 예외): P=규정이닝 144 또는 10승/30세이브/30홀드 · C~RF=해당 포지션 수비 720이닝
+   *   · DH=297타석 · 해당 시즌 타이틀 홀더는 자기 포지션(P=투수 전체) 후보 자동 등재.
+   * - 선정 = [단순화: 미디어 투표 대신] 후보 중 시즌 WAR 최고 — 부문 순서 고정(P→…→DH)·중복 수상 배제(결정적).
+   * @returns {{ [pos]: {playerId, name, pos, teamId, teamName, war} | null }}
+   */
+  function computeGoldenGlove(context) {
+    if (!context || !Array.isArray(context.kboTeams)) return null;
+    const entry = (context.awardsHistory || []).find((a) => a && a.year === context.currentYear) || null;
+    const titleHolders = new Set();
+    Object.values((entry && entry.titles) || {}).forEach((t) => { if (t) titleHolders.add(t.playerId); });
+    const rows = [];
+    context.kboTeams.forEach((t) => {
+      t.getAllPlayers().forEach((p) => {
+        const rec = p.rec || {};
+        if ((rec.g || 0) <= 0) return;
+        rows.push({ p, team: t, rec, war: typeof p.getWar === "function" ? p.getWar(rec) : 0 });
+      });
+    });
+    const picked = new Set();
+    const out = {};
+    GG_POSITIONS.forEach((pos) => {
+      let pool;
+      if (pos === "P") {
+        pool = rows.filter((x) => (x.p.type || "batter") === "pitcher" && ((x.rec.ip || 0) >= QUAL_IP || (x.rec.w || 0) >= 10 || (x.rec.sv || 0) >= 30 || (x.rec.hld || 0) >= 30));
+        titleHolders.forEach((id) => {
+          const x = rows.find((r) => r.p.id === id && (r.p.type || "batter") === "pitcher");
+          if (x && !pool.includes(x)) pool.push(x);
+        });
+      } else if (pos === "DH") {
+        pool = rows.filter((x) => (x.p.type || "batter") !== "pitcher" && x.p.pos === "DH" && (x.rec.pa || 0) >= GG_DH_PA);
+        titleHolders.forEach((id) => {
+          const x = rows.find((r) => r.p.id === id && (r.p.type || "batter") !== "pitcher" && r.p.pos === "DH");
+          if (x && !pool.includes(x)) pool.push(x);
+        });
+      } else {
+        pool = rows.filter((x) => (x.p.type || "batter") !== "pitcher" && x.rec.fldInn && (x.rec.fldInn[pos] || 0) >= GG_FIELD_INN);
+        titleHolders.forEach((id) => {
+          const x = rows.find((r) => r.p.id === id && (r.p.type || "batter") !== "pitcher" && r.p.pos === pos);
+          if (x && !pool.includes(x)) pool.push(x);
+        });
+      }
+      const best = pool.filter((x) => !picked.has(x.p.id)).sort((a, b) => b.war - a.war)[0] || null;
+      if (best) picked.add(best.p.id);
+      out[pos] = best
+        ? { playerId: best.p.id, name: best.p.name, pos, teamId: best.team.id, teamName: best.team.name, war: best.war }
+        : null;
+    });
+    return out;
   }
 
   /**
@@ -591,6 +654,8 @@
     buildRetirementNotice,
     collectCareerRows,
     computeSeasonAwards,
+    computeGoldenGlove,
+    GG_POSITIONS,
     buildAwardsNotice,
     awardsSummaryOf,
     AWARD_TITLES,

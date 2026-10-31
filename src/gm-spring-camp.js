@@ -632,6 +632,10 @@
       KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.computeSeasonAwards === "function"
         ? KBO_GM.Legacy.computeSeasonAwards(context)
         : null;
+    // [T2 조각 2] 골든글러브 산정 — 같은 엔트리에 병합 (rec=완료 시즌·fldInn 생존 · rng 0 · 보상 0)
+    if (seasonAwards && KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.computeGoldenGlove === "function") {
+      seasonAwards.goldGlove = KBO_GM.Legacy.computeGoldenGlove(context);
+    }
     const awardNotice = seasonAwards ? KBO_GM.Legacy.buildAwardsNotice(context, seasonAwards) : null;
 
     let totalArchivedPlayers = 0;

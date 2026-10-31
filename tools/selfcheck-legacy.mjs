@@ -295,6 +295,7 @@ console.log(`     ${sample.name}: ${st.seasonsCount}시즌(${st.firstYear}~${st.
 
 /* C7: 시즌 어워드 — 경계 전/후 대조(독립 재계산) + 자격 invariant + 결정성 */
 let ctx3 = null; // C7에서 생성(2026 크로스) → C9(개명 실경로)에서 재사용
+let snap7 = null; // C7의 경계 전 스냅샷(rec clone) → C11(골든글러브 독립 재계산)에서 재사용
 {
   // 독립 구현 (구현과 별개로 재작성 — 교차 검증)
   const valueFns = {
@@ -342,10 +343,11 @@ let ctx3 = null; // C7에서 생성(2026 크로스) → C9(개명 실경로)에�
       }
     });
     snap.push({
-      id: p.id, name: p.name, type: p.type, origin: p.origin || "KBO", nationality: p.nationality || "KOR",
+      id: p.id, name: p.name, pos: p.pos, type: p.type, origin: p.origin || "KBO", nationality: p.nationality || "KOR",
       kboSeasons: Number(p.kboSeasons) || 0, careerPa, careerIp, war: p.getWar(rec), rec: JSON.parse(JSON.stringify(rec))
     });
   }));
+  snap7 = snap; // 경계 전 스냅샷 → C11 독립 재계산용
   const qualified = (x, meta) => (meta.type === "pitcher" ? (x.rec.ip || 0) >= 144 : (x.rec.pa || 0) >= 446);
   const cats = {};
   Object.keys(specMeta).forEach((k) => {
@@ -792,6 +794,77 @@ let ctx3 = null; // C7에서 생성(2026 크로스) → C9(개명 실경로)에�
     const archFld = allPlayers(ctx2).find((p) => (p.career || []).some((c) => c && c.rec && c.rec.fldInn && Object.keys(c.rec.fldInn).length));
     assert(!!archFld, "C10 career 아카이브 fldInn 동승 표본");
     console.log(`  C10 수비 이닝 — 주간 델타 ${checked}키 전수 일치 · 최대 ${maxVal} · 투수 0 · 아카이브 동승 OK`);
+  }
+}
+
+/* C11: 골든글러브 — C7 경계 전 스냅샷 독립 재계산 대조·자격 invariant·결정성(rng 0) */
+{
+  console.log("■ C11 골든글러브");
+  const L = GM.Legacy;
+  if (typeof L.computeGoldenGlove !== "function" || !snap7) {
+    assert(false, "C11 computeGoldenGlove·snap7 미배선");
+  } else {
+    const hist = ctx3.awardsHistory || [];
+    const aw25 = hist.find((a) => a && a.year === 2025) || null;
+    assert(!!(aw25 && aw25.goldGlove), "C11 2025 엔트리 goldGlove 존재");
+    const gg = (aw25 && aw25.goldGlove) || {};
+    const POS11 = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"];
+    assert(POS11.every((k) => k in gg), `C11 부문 10키 — ${Object.keys(gg).join(",")}`);
+
+    // 독립 재계산 — 스냅샷(rec clone·war·pos) + 타이틀 홀더 예외 replica + 수상자 중복 배제(부문 순서 고정)
+    const th = new Set();
+    Object.values((aw25 && aw25.titles) || {}).forEach((t) => { if (t) th.add(t.playerId); });
+    const picked = new Set();
+    const exp = {};
+    const P_QUAL = (r) => ((r.ip || 0) >= 144 || (r.w || 0) >= 10 || (r.sv || 0) >= 30 || (r.hld || 0) >= 30);
+    POS11.forEach((pos) => {
+      let pool;
+      if (pos === "P") pool = snap7.filter((x) => x.type === "pitcher" && (P_QUAL(x.rec) || th.has(x.id)));
+      else if (pos === "DH") pool = snap7.filter((x) => x.type !== "pitcher" && x.pos === "DH" && ((x.rec.pa || 0) >= 297 || th.has(x.id)));
+      else pool = snap7.filter((x) => x.type !== "pitcher" && (((x.rec.fldInn && (x.rec.fldInn[pos] || 0)) >= 720) || (th.has(x.id) && x.pos === pos)));
+      const best = pool.filter((x) => !picked.has(x.id)).sort((a, b) => b.war - a.war)[0] || null;
+      exp[pos] = best ? { id: best.id, war: best.war, name: best.name } : null;
+      if (best) picked.add(best.id);
+    });
+    let mism11 = 0;
+    let firstBad11 = "";
+    POS11.forEach((pos) => {
+      const e = exp[pos];
+      const g = gg[pos] || null;
+      const ok = !!e === !!g && (!e || (g.playerId === e.id && g.war === e.war && g.pos === pos));
+      if (!ok) {
+        mism11 += 1;
+        if (!firstBad11) firstBad11 = `${pos}: ${g && g.name} vs ${e && e.name}`;
+      }
+    });
+    assert(mism11 === 0, `C11 독립 재계산 불일치 ${mism11}/10 — ${firstBad11}`);
+    const filled11 = POS11.filter((k) => gg[k]).length;
+    assert(filled11 >= 5, `C11 수상 부문 ${filled11}/10 ≥ 5`);
+    // 자격 invariant — 필드 부문 수상자는 720이닝 또는 타이틀 홀더
+    POS11.forEach((pos) => {
+      const g = gg[pos];
+      if (!g || pos === "P" || pos === "DH") return;
+      const s = snap7.find((x) => x.id === g.playerId);
+      assert(!!s && ((s.rec.fldInn && (s.rec.fldInn[pos] || 0) >= 720) || th.has(s.id)), `C11 ${pos} ${g.name} 자격(720이닝∪타이틀)`);
+    });
+    const aw26 = hist.find((a) => a && a.year === 2026) || null;
+    assert(!!(aw26 && aw26.goldGlove), "C11 2026 엔트리 goldGlove 존재");
+    const nt11 = L.buildAwardsNotice(ctx3, aw25);
+    assert(typeof nt11 === "string" && nt11.includes("골든글러브") && nt11.includes("MVP"), `C11 메아리 병기 — ${nt11}`);
+    // 결정성·rng 0 — ctx1(시즌 중) 직접 호출 2회 동일 + 스파이 0회
+    let rngCalls11 = 0;
+    const origR11 = Math.random;
+    Math.random = () => { rngCalls11 += 1; return origR11(); };
+    let g1_11, g2_11;
+    try {
+      g1_11 = L.computeGoldenGlove(ctx1);
+      g2_11 = L.computeGoldenGlove(ctx1);
+    } finally {
+      Math.random = origR11;
+    }
+    assert(rngCalls11 === 0, `C11 rng 무접촉(${rngCalls11})`);
+    assert(JSON.stringify(g1_11) === JSON.stringify(g2_11), "C11 결정성(2회 동일)");
+    console.log(`  C11 골든글러브 — 2025 수상 ${filled11}/10부문(독립 재계산 일치·부문 ${POS11.filter((k) => gg[k]).join("/")}) · 2026 존재 · 메아리 병기 · rng 0 OK`);
   }
 }
 

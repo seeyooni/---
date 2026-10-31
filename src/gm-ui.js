@@ -4494,6 +4494,23 @@
       });
     });
 
+    // [T2 조각 2] 골든글러브 — 포지션별 수상자 요약 (필드 없으면 자동 생략)
+    (ctx.awardsHistory || []).forEach((a) => {
+      if (!a || !a.goldGlove) return;
+      const winners = Object.keys(a.goldGlove).filter((k) => a.goldGlove[k]);
+      if (!winners.length) return;
+      items.push({
+        kind: "etc",
+        date: null,
+        year: a.year || null,
+        badge: "골든글러브",
+        sub: "goldglove",
+        teamIds: winners.map((k) => a.goldGlove[k].teamId).filter(Boolean),
+        text: `${a.year} 골든글러브 — ${winners.map((k) => `${k} ${a.goldGlove[k].name}`).join(" · ")}`,
+        tone: ""
+      });
+    });
+
     // [T1 조각 2] 은퇴/방출 소식 — 리그를 떠난 선수 이력 (필드 없으면 자동 생략)
     (ctx.retireHistory || []).forEach((r) => {
       if (!r || !r.name) return;
@@ -4577,8 +4594,8 @@
     const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
 
     // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
-    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명" };
-    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award", "milestone", "rename"]
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브" };
+    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award", "milestone", "rename", "goldglove"]
       .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
       .filter((x) => x.n > 0)
       .map((x) => `${label[x.k]} ${x.n}`)
@@ -4952,9 +4969,17 @@
           })
           .filter(Boolean)
           .join(" · ");
+        // [T2 조각 2] 골든글러브 블록 — 포지션별 수상자
+        const ggLine = aw.goldGlove
+          ? Object.keys(aw.goldGlove)
+              .filter((k) => aw.goldGlove[k])
+              .map((k) => `${k} ${esc(aw.goldGlove[k].name)}`)
+              .join(" · ")
+          : "";
         return `
                 <div style="margin-top:8px"><strong>${aw.year} 수상</strong> <span class="tiny">· ${mvp} · ${rookie}</span></div>
-                ${titleLine ? `<div class="tiny" style="margin-top:4px">${titleLine}</div>` : ""}`;
+                ${titleLine ? `<div class="tiny" style="margin-top:4px">${titleLine}</div>` : ""}
+                ${ggLine ? `<div class="tiny" style="margin-top:4px"><strong>골든글러브</strong> · ${ggLine}</div>` : ""}`;
       };
       container.innerHTML = hist.length
         ? hist

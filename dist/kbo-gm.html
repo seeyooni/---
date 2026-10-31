@@ -12321,6 +12321,10 @@
       KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.computeSeasonAwards === "function"
         ? KBO_GM.Legacy.computeSeasonAwards(context)
         : null;
+    // [T2 조각 2] 골든글러브 산정 — 같은 엔트리에 병합 (rec=완료 시즌·fldInn 생존 · rng 0 · 보상 0)
+    if (seasonAwards && KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.computeGoldenGlove === "function") {
+      seasonAwards.goldGlove = KBO_GM.Legacy.computeGoldenGlove(context);
+    }
     const awardNotice = seasonAwards ? KBO_GM.Legacy.buildAwardsNotice(context, seasonAwards) : null;
 
     let totalArchivedPlayers = 0;
@@ -24042,6 +24046,11 @@
   const QUAL_PA = 446; // 규정타석 (144경기 × 3.1 = 446.4 → 446)
   const QUAL_IP = 144; // 규정이닝 (144경기 × 1.0)
 
+  // ── 골든글러브 (T2 조각 2 — 리서치요약 §1: 후보 정량 기준) ──
+  const GG_POSITIONS = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"];
+  const GG_FIELD_INN = 720; // 포수·야수: 해당 포지션 수비 720이닝
+  const GG_DH_PA = 297;     // 지명타자: 297타석 (규정타석 446의 2/3)
+
   // 개인 타이틀 14부문 — rate: 비율 기록(규정 충족 필수) · count: 개수 기록(0이면 수상자 없음) · lowerBetter: 낮을수록 우위(ERA)
   const AWARD_TITLES = [
     { key: "avg",  label: "타율왕",    type: "batter",  rate: true,  value: (r) => ((r.ab || 0) > 0 ? (r.h || 0) / r.ab : 0), fmt: (v) => v.toFixed(3) },
@@ -24217,6 +24226,10 @@
         const t = a.titles[k];
         if (t && t.playerId === playerId) out.push({ year: a.year, label: TITLE_LABEL[k] || k });
       });
+      Object.keys(a.goldGlove || {}).forEach((k) => {
+        const g = a.goldGlove[k];
+        if (g && g.playerId === playerId) out.push({ year: a.year, label: `골든글러브 ${k}` });
+      });
     });
     return out.slice(-60);
   }
@@ -24302,7 +24315,61 @@
     if (!entry) return null;
     const part = (x, label) => (x ? `${label} ${x.name}(${x.teamName})` : `${label} -`);
     const titleCount = Object.values(entry.titles || {}).filter(Boolean).length;
-    return `[시상] ${entry.year} 정규시즌 — ${part(entry.mvp, "MVP")} · ${part(entry.rookie, "신인왕")} · 타이틀 ${titleCount}부문`;
+    const ggCount = Object.values(entry.goldGlove || {}).filter(Boolean).length;
+    return `[시상] ${entry.year} 정규시즌 — ${part(entry.mvp, "MVP")} · ${part(entry.rookie, "신인왕")} · 타이틀 ${titleCount}부문${ggCount ? ` · 골든글러브 ${ggCount}명` : ""}`;
+  }
+
+  /**
+   * 골든글러브 산정 — 포지션별 베스트 11의 게임 재현. (T2 조각 2 — 발행 전용 · rng 0회 · 보상 0)
+   * - 호출: gm-spring-camp.js › finalize — computeSeasonAwards 직후(rec=완료 시즌 · fldInn 생존 · 같은 awardsHistory 엔트리에 병합).
+   * - 후보(리서치 후보 정량 기준 + 타이틀 홀더 예외): P=규정이닝 144 또는 10승/30세이브/30홀드 · C~RF=해당 포지션 수비 720이닝
+   *   · DH=297타석 · 해당 시즌 타이틀 홀더는 자기 포지션(P=투수 전체) 후보 자동 등재.
+   * - 선정 = [단순화: 미디어 투표 대신] 후보 중 시즌 WAR 최고 — 부문 순서 고정(P→…→DH)·중복 수상 배제(결정적).
+   * @returns {{ [pos]: {playerId, name, pos, teamId, teamName, war} | null }}
+   */
+  function computeGoldenGlove(context) {
+    if (!context || !Array.isArray(context.kboTeams)) return null;
+    const entry = (context.awardsHistory || []).find((a) => a && a.year === context.currentYear) || null;
+    const titleHolders = new Set();
+    Object.values((entry && entry.titles) || {}).forEach((t) => { if (t) titleHolders.add(t.playerId); });
+    const rows = [];
+    context.kboTeams.forEach((t) => {
+      t.getAllPlayers().forEach((p) => {
+        const rec = p.rec || {};
+        if ((rec.g || 0) <= 0) return;
+        rows.push({ p, team: t, rec, war: typeof p.getWar === "function" ? p.getWar(rec) : 0 });
+      });
+    });
+    const picked = new Set();
+    const out = {};
+    GG_POSITIONS.forEach((pos) => {
+      let pool;
+      if (pos === "P") {
+        pool = rows.filter((x) => (x.p.type || "batter") === "pitcher" && ((x.rec.ip || 0) >= QUAL_IP || (x.rec.w || 0) >= 10 || (x.rec.sv || 0) >= 30 || (x.rec.hld || 0) >= 30));
+        titleHolders.forEach((id) => {
+          const x = rows.find((r) => r.p.id === id && (r.p.type || "batter") === "pitcher");
+          if (x && !pool.includes(x)) pool.push(x);
+        });
+      } else if (pos === "DH") {
+        pool = rows.filter((x) => (x.p.type || "batter") !== "pitcher" && x.p.pos === "DH" && (x.rec.pa || 0) >= GG_DH_PA);
+        titleHolders.forEach((id) => {
+          const x = rows.find((r) => r.p.id === id && (r.p.type || "batter") !== "pitcher" && r.p.pos === "DH");
+          if (x && !pool.includes(x)) pool.push(x);
+        });
+      } else {
+        pool = rows.filter((x) => (x.p.type || "batter") !== "pitcher" && x.rec.fldInn && (x.rec.fldInn[pos] || 0) >= GG_FIELD_INN);
+        titleHolders.forEach((id) => {
+          const x = rows.find((r) => r.p.id === id && (r.p.type || "batter") !== "pitcher" && r.p.pos === pos);
+          if (x && !pool.includes(x)) pool.push(x);
+        });
+      }
+      const best = pool.filter((x) => !picked.has(x.p.id)).sort((a, b) => b.war - a.war)[0] || null;
+      if (best) picked.add(best.p.id);
+      out[pos] = best
+        ? { playerId: best.p.id, name: best.p.name, pos, teamId: best.team.id, teamName: best.team.name, war: best.war }
+        : null;
+    });
+    return out;
   }
 
   /**
@@ -24603,6 +24670,8 @@
     buildRetirementNotice,
     collectCareerRows,
     computeSeasonAwards,
+    computeGoldenGlove,
+    GG_POSITIONS,
     buildAwardsNotice,
     awardsSummaryOf,
     AWARD_TITLES,
@@ -30440,6 +30509,23 @@
       });
     });
 
+    // [T2 조각 2] 골든글러브 — 포지션별 수상자 요약 (필드 없으면 자동 생략)
+    (ctx.awardsHistory || []).forEach((a) => {
+      if (!a || !a.goldGlove) return;
+      const winners = Object.keys(a.goldGlove).filter((k) => a.goldGlove[k]);
+      if (!winners.length) return;
+      items.push({
+        kind: "etc",
+        date: null,
+        year: a.year || null,
+        badge: "골든글러브",
+        sub: "goldglove",
+        teamIds: winners.map((k) => a.goldGlove[k].teamId).filter(Boolean),
+        text: `${a.year} 골든글러브 — ${winners.map((k) => `${k} ${a.goldGlove[k].name}`).join(" · ")}`,
+        tone: ""
+      });
+    });
+
     // [T1 조각 2] 은퇴/방출 소식 — 리그를 떠난 선수 이력 (필드 없으면 자동 생략)
     (ctx.retireHistory || []).forEach((r) => {
       if (!r || !r.name) return;
@@ -30523,8 +30609,8 @@
     const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
 
     // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
-    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명" };
-    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award", "milestone", "rename"]
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브" };
+    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award", "milestone", "rename", "goldglove"]
       .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
       .filter((x) => x.n > 0)
       .map((x) => `${label[x.k]} ${x.n}`)
@@ -30898,9 +30984,17 @@
           })
           .filter(Boolean)
           .join(" · ");
+        // [T2 조각 2] 골든글러브 블록 — 포지션별 수상자
+        const ggLine = aw.goldGlove
+          ? Object.keys(aw.goldGlove)
+              .filter((k) => aw.goldGlove[k])
+              .map((k) => `${k} ${esc(aw.goldGlove[k].name)}`)
+              .join(" · ")
+          : "";
         return `
                 <div style="margin-top:8px"><strong>${aw.year} 수상</strong> <span class="tiny">· ${mvp} · ${rookie}</span></div>
-                ${titleLine ? `<div class="tiny" style="margin-top:4px">${titleLine}</div>` : ""}`;
+                ${titleLine ? `<div class="tiny" style="margin-top:4px">${titleLine}</div>` : ""}
+                ${ggLine ? `<div class="tiny" style="margin-top:4px"><strong>골든글러브</strong> · ${ggLine}</div>` : ""}`;
       };
       container.innerHTML = hist.length
         ? hist
