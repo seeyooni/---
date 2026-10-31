@@ -518,6 +518,22 @@ let ctx3 = null; // C7에서 생성(2026 크로스) → C9(개명 실경로)에�
     }
     assert(!!(weeklyRes && Object.prototype.hasOwnProperty.call(weeklyRes, "milestoneNotice")), "C8 G advanceOneWeek → milestoneNotice 배선");
 
+    // G2) 실경로 발화 단언 — 실제 주간 시뮬(박스스코어) + 실제 훅으로 임계 돌파 1건 이상 (박스 필드 드리프트·훅 무력화 회귀 감지)
+    const injectG2 = allPlayers(ctx0)
+      .filter((p) => p.type === "batter")
+      .sort((a, b) => (b.rec.h || 0) - (a.rec.h || 0))
+      .slice(0, 3); // 상위 3명 주입 — 한 주 내 안타 1개 이상 확률 사실상 1
+    injectG2.forEach((p) => {
+      const cur = GM.Legacy.careerTotals(p).bat.h;
+      p.rec.h = (p.rec.h || 0) + (999 - cur);
+    });
+    const mhBeforeG2 = (ctx0.milestoneHistory || []).length;
+    const weekG2 = await quiet(() => GM.advanceOneWeek(ctx0, { autoRunDraft: false }));
+    const newG2 = (ctx0.milestoneHistory || []).slice(mhBeforeG2);
+    const injIdsG2 = new Set(injectG2.map((p) => p.id));
+    assert(newG2.length >= 1 && newG2.some((e) => injIdsG2.has(e.playerId) && e.key === "hit1000"), `C8 G2 실경로 돌파 발화 — ${newG2.length}건`);
+    assert(!!weekG2 && typeof weekG2.milestoneNotice === "string" && weekG2.milestoneNotice.includes("[마일스톤]"), `C8 G2 실경로 메아리 — ${weekG2 && weekG2.milestoneNotice}`);
+
     // H) 실데이터 감지 — 4시즌 누적 이력 정합 + 실제 선수 1명 주입 돌파
     const mh = ctx2.milestoneHistory || [];
     assert(Array.isArray(mh), "C8 H milestoneHistory 가드(배열)");
