@@ -4,6 +4,8 @@
  *   C1~C3: Legacy.careerTotals — career[].rec 합산 + 현재 rec가 전수에서 수동 합산과 일치하는지.
  *   C4:    archiveDepartures — 아카이브 정합(실제 이탈 선수만·필드 정확·캡·세이브 가드·rng 무접촉).
  *   C5:    buildRetirementNotice — 우선순위 4단 문구 형식.
+ *   C6:    collectCareerRows — 현역+아카이브 통합 보드 정합.
+ *   C7:    computeSeasonAwards — 경계 전/후 대조(독립 재계산)·자격 invariant·결정성·rng 무접촉.
  *
  * 사용: node tools/selfcheck-legacy.mjs   (exit 0 = 전 항목 일치)
  * 언제: gm-legacy.js·gm-schema.js(rec 구조)·gm-spring-camp.js(career 아카이브·은퇴) 수정 시.
@@ -288,7 +290,122 @@ console.log(`     ${sample.name}: ${st.seasonsCount}시즌(${st.firstYear}~${st.
   console.log("  C5 소식 문구 4단 + 경력자 우선 + 방출 분기 + 빈 요약 null OK");
 }
 
-console.log("");
+/* C7: 시즌 어워드 — 경계 전/후 대조(독립 재계산) + 자격 invariant + 결정성 */
+{
+  // 독립 구현 (구현과 별개로 재작성 — 교차 검증)
+  const valueFns = {
+    avg: (r) => ((r.ab || 0) > 0 ? (r.h || 0) / r.ab : 0),
+    hits: (r) => r.h || 0,
+    hr: (r) => r.hr || 0,
+    rbi: (r) => r.rbi || 0,
+    runs: (r) => r.r || 0,
+    sb: (r) => r.sb || 0,
+    obp: (r) => ((r.pa || 0) > 0 ? ((r.h || 0) + (r.bb || 0)) / r.pa : 0),
+    slg: (r) => { const ab = r.ab || 0; if (ab <= 0) return 0; const s = Math.max(0, (r.h || 0) - (r.d || 0) - (r.t || 0) - (r.hr || 0)); return (s + (r.d || 0) * 2 + (r.t || 0) * 3 + (r.hr || 0) * 4) / ab; },
+    wins: (r) => r.w || 0,
+    era: (r) => ((r.ip || 0) > 0 ? ((r.er || 0) * 9) / r.ip : 99),
+    so: (r) => r.k || 0,
+    sv: (r) => r.sv || 0,
+    hld: (r) => r.hld || 0,
+    wpct: (r) => ((r.w || 0) + (r.l || 0) > 0 ? (r.w || 0) / ((r.w || 0) + (r.l || 0)) : 0)
+  };
+  const specMeta = {
+    avg: { type: "batter", rate: true }, hits: { type: "batter" }, hr: { type: "batter" }, rbi: { type: "batter" },
+    runs: { type: "batter" }, sb: { type: "batter" }, obp: { type: "batter", rate: true }, slg: { type: "batter", rate: true },
+    wins: { type: "pitcher" }, era: { type: "pitcher", rate: true, lower: true }, so: { type: "pitcher" },
+    sv: { type: "pitcher" }, hld: { type: "pitcher" }, wpct: { type: "pitcher", rate: true }
+  };
+
+  const ctx3 = await quiet(() => GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false }));
+  let remaining = 349;
+  while (remaining > 0) {
+    const step = Math.min(30, remaining);
+    await quiet(() => GM.Setup.advanceDays(ctx3, step));
+    remaining -= step;
+  }
+
+  // 경계 크로스(선수 변이) 전 스냅샷
+  const snap = [];
+  ctx3.kboTeams.forEach((t) => t.getAllPlayers().forEach((p) => {
+    const rec = p.rec || {};
+    if ((rec.g || 0) <= 0) return;
+    let careerPa = 0;
+    let careerIp = 0;
+    (p.career || []).forEach((c) => {
+      if (c && c.rec) {
+        careerPa += Number(c.rec.pa) || 0;
+        careerIp += Number(c.rec.ip) || 0;
+      }
+    });
+    snap.push({
+      id: p.id, name: p.name, type: p.type, origin: p.origin || "KBO", nationality: p.nationality || "KOR",
+      kboSeasons: Number(p.kboSeasons) || 0, careerPa, careerIp, war: p.getWar(rec), rec: JSON.parse(JSON.stringify(rec))
+    });
+  }));
+  const qualified = (x, meta) => (meta.type === "pitcher" ? (x.rec.ip || 0) >= 144 : (x.rec.pa || 0) >= 446);
+  const cats = {};
+  Object.keys(specMeta).forEach((k) => {
+    const meta = specMeta[k];
+    const pool = snap.filter((x) => x.type === meta.type && (!meta.rate || qualified(x, meta)));
+    cats[k] = pool.slice().sort((a, b) => (meta.lower ? valueFns[k](a.rec) - valueFns[k](b.rec) : valueFns[k](b.rec) - valueFns[k](a.rec)));
+  });
+  const countKeys = ["hits", "hr", "rbi", "runs", "sb", "wins", "so", "sv", "hld"];
+  const bestOf = (k) => {
+    const top = cats[k][0] || null;
+    if (!top) return null;
+    const v = valueFns[k](top.rec);
+    return !countKeys.includes(k) || v > 0 ? { id: top.id, name: top.name, value: +Number(v).toFixed(4) } : null;
+  };
+  const candIds = new Set();
+  snap.forEach((x) => {
+    if (qualified(x, specMeta.avg) || qualified(x, specMeta.wins)) candIds.add(x.id);
+  });
+  Object.keys(cats).forEach((k) => cats[k].slice(0, 10).forEach((x) => candIds.add(x.id)));
+  const expMvp = snap.filter((x) => candIds.has(x.id)).sort((a, b) => b.war - a.war)[0] || null;
+  const expRookie = snap
+    .filter((x) => x.nationality === "KOR" && ["HS", "UNIV", "IND"].includes(x.origin) && x.kboSeasons <= 5 && x.careerPa <= 60 && x.careerIp <= 30)
+    .sort((a, b) => b.war - a.war)[0] || null;
+
+  // 경계 크로스 — finalize가 어워드 산정
+  await quiet(() => GM.Setup.advanceDays(ctx3, 30));
+  const hist = ctx3.awardsHistory || [];
+  assert(hist.length === 1 && hist[0].year === 2025, `C7 경계 크로스 후 awardsHistory 1건(2025) — ${hist.length}`);
+  const aw = hist[0] || {};
+  assert(Object.keys(aw.titles || {}).length === 14, "C7 타이틀 14키");
+  ["avg", "hr", "era", "sv"].forEach((k) => {
+    const exp = bestOf(k);
+    const got = aw.titles ? aw.titles[k] : null;
+    assert(!!exp === !!got, `C7 ${k} 존재 여부`);
+    if (exp && got) assert(got.playerId === exp.id && got.name === exp.name && got.value === exp.value, `C7 ${k} 일치(${got.name} ${got.value} vs ${exp.name} ${exp.value})`);
+  });
+  assert(!!expMvp === !!aw.mvp && (!expMvp || (aw.mvp.playerId === expMvp.id && aw.mvp.war === expMvp.war)), `C7 MVP ${aw.mvp && aw.mvp.name} vs ${expMvp && expMvp.name}`);
+  assert(!!expRookie === !!aw.rookie && (!expRookie || aw.rookie.playerId === expRookie.id), `C7 신인왕 ${aw.rookie && aw.rookie.name} vs ${expRookie && expRookie.name}`);
+  if (aw.rookie) {
+    const w = snap.find((x) => x.id === aw.rookie.playerId);
+    assert(w && w.nationality === "KOR" && w.origin !== "KBO" && w.kboSeasons <= 5 && w.careerPa <= 60 && w.careerIp <= 30, "C7 신인왕 자격 invariant");
+  }
+  const kboOriginYoung = snap.filter((x) => x.origin === "KBO" && x.nationality === "KOR" && x.kboSeasons <= 5 && x.careerPa <= 60 && x.careerIp <= 30);
+  assert(!aw.rookie || !kboOriginYoung.some((x) => x.id === aw.rookie.playerId), `C7 KBO 원천 제외 비공허(대상 ${kboOriginYoung.length}명)`);
+  const notice = GM.Legacy.buildAwardsNotice(ctx3, aw);
+  assert(typeof notice === "string" && notice.includes("MVP") && notice.includes("2025"), `C7 소식 문구: ${notice}`);
+  console.log(`  C7 어워드 — ${aw.year} MVP ${aw.mvp && aw.mvp.name} · 신인왕 ${aw.rookie && aw.rookie.name} · 타이틀 ${Object.values(aw.titles || {}).filter(Boolean).length}부문 (avg/hr/era/sv 독립 재계산 일치) OK`);
+
+  // 결정성·rng 무접촉 — ctx1(시즌 중) 직접 호출 2회 동일 + 스파이 0회
+  let rngCalls = 0;
+  const origRandom = Math.random;
+  Math.random = () => { rngCalls += 1; return origRandom(); };
+  let e1, e2;
+  try {
+    e1 = GM.Legacy.computeSeasonAwards(ctx1);
+    e2 = GM.Legacy.computeSeasonAwards(ctx1);
+  } finally {
+    Math.random = origRandom;
+  }
+  assert(rngCalls === 0, `C7 rng 무접촉(${rngCalls})`);
+  assert(JSON.stringify(e1) === JSON.stringify(e2), "C7 결정성(2회 동일)");
+  ctx1.awardsHistory = (ctx1.awardsHistory || []).filter((a) => !a || a.year !== (e1 && e1.year)); // 정리
+  console.log("  C7 결정성·rng 무접촉 OK");
+}
 if (fails === 0) {
   console.log(`✅ 셀프체크 PASS — 검사 ${checks}건 전부 통과`);
   process.exit(0);

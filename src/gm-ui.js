@@ -4476,6 +4476,24 @@
       });
     });
 
+    // [T1 조각 4] 시즌 시상 — 연도별 MVP·신인왕 요약 (전체 부문은 기록실 '역대 시즌 결산'에서)
+    (ctx.awardsHistory || []).forEach((a) => {
+      if (!a) return;
+      const mvp = a.mvp ? `${a.mvp.name}(${a.mvp.teamName})` : "-";
+      const rookie = a.rookie ? `${a.rookie.name}(${a.rookie.teamName})` : "-";
+      const teamIds = [a.mvp && a.mvp.teamId, a.rookie && a.rookie.teamId, ...Object.values(a.titles || {}).filter(Boolean).map((t) => t.teamId)].filter(Boolean);
+      items.push({
+        kind: "etc",
+        date: null,
+        year: a.year || null,
+        badge: "시상",
+        sub: "award",
+        teamIds,
+        text: `${a.year} 정규시즌 시상 — MVP ${mvp} · 신인왕 ${rookie} · 타이틀 ${Object.values(a.titles || {}).filter(Boolean).length}부문`,
+        tone: ""
+      });
+    });
+
     // [T1 조각 2] 은퇴/방출 소식 — 리그를 떠난 선수 이력 (필드 없으면 자동 생략)
     (ctx.retireHistory || []).forEach((r) => {
       if (!r || !r.name) return;
@@ -4529,8 +4547,8 @@
     const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
 
     // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
-    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출" };
-    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release"]
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상" };
+    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award"]
       .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
       .filter((x) => x.n > 0)
       .map((x) => `${label[x.k]} ${x.n}`)
@@ -4779,7 +4797,7 @@
                 .map(
                   (e, i) => `<tr>
                     <td class="tnum">${i + 1}</td>
-                    <td><strong>${esc(e.name)}</strong>${e.legend ? ` <span class="text-good tiny">레전드</span>` : ""}</td>
+                    <td><strong>${esc(e.name)}</strong>${e.legend ? ` <span class="text-good tiny">레전드</span>` : ""}${e.awards ? ` <span class="tiny muted">수상 ${e.awards}</span>` : ""}</td>
                     <td>${esc(e.pos || "-")}</td>
                     <td>${esc(e.teamName || "-")}</td>
                     <td class="tnum">${e.firstYear || "-"}~${e.lastYear || "-"}</td>
@@ -4889,6 +4907,25 @@
       `;
     } else {
       const hist = ctx.seasonHistory || [];
+      // [T1 조각 4] 연도별 수상 블록 — KBO 표창규정 14부문 (없는 해는 자동 생략)
+      const awardsByYear = new Map(((GM.Legacy && ctx.awardsHistory) || []).map((a) => [a && a.year, a]));
+      const awardTitles = (GM.Legacy && GM.Legacy.AWARD_TITLES) || [];
+      const awardsBlock = (year) => {
+        const aw = awardsByYear.get(year);
+        if (!aw) return "";
+        const mvp = aw.mvp ? `MVP ${esc(aw.mvp.name)}(${esc(aw.mvp.teamName)})` : "MVP -";
+        const rookie = aw.rookie ? `신인왕 ${esc(aw.rookie.name)}(${esc(aw.rookie.teamName)})` : "신인왕 -";
+        const titleLine = awardTitles
+          .map((s) => {
+            const t = aw.titles && aw.titles[s.key];
+            return t ? `${s.label} ${s.fmt(t.value)} ${esc(t.name)}(${esc(t.teamName)})` : null;
+          })
+          .filter(Boolean)
+          .join(" · ");
+        return `
+                <div style="margin-top:8px"><strong>${aw.year} 수상</strong> <span class="tiny">· ${mvp} · ${rookie}</span></div>
+                ${titleLine ? `<div class="tiny" style="margin-top:4px">${titleLine}</div>` : ""}`;
+      };
       container.innerHTML = hist.length
         ? hist
             .map(
@@ -4898,6 +4935,7 @@
                 <div class="tiny" style="margin-top:6px">
                   ${h.standings.map((s) => `${s.rank}위 ${esc(s.teamName)}(${s.w}승 ${s.l}패)`).join(" · ")}
                 </div>
+                ${awardsBlock(h.year)}
               </div>
             `
             )
@@ -5049,6 +5087,8 @@
         : legacy && legacy.currentIncluded
           ? "이번 시즌만"
           : "";
+    // [T1 조각 4] 선수 수상 이력 — awardsHistory 스캔 (연도별 그룹핑은 템플릿에서)
+    const awardsOfPlayer = GM.Legacy && typeof GM.Legacy.awardsSummaryOf === "function" ? GM.Legacy.awardsSummaryOf(ctx, player.id) : [];
     const seasonRows = [...(player.career || [])].reverse();
     const seasonRowsHtml = seasonRows
       .map((c) => {
@@ -5105,6 +5145,23 @@
               }<th>WAR</th></tr></thead><tbody>
                 ${seasonRowsHtml}
               </tbody></table>
+            </section>`
+          : ""
+      }
+      ${
+        awardsOfPlayer.length
+          ? `<section class="modal-section">
+              <h4>수상 <span class="it it-fact">확정</span></h4>
+              <div class="tiny">${(() => {
+                const byYear = {};
+                awardsOfPlayer.forEach((a) => {
+                  (byYear[a.year] = byYear[a.year] || []).push(a.label);
+                });
+                return Object.keys(byYear)
+                  .sort((x, y) => Number(y) - Number(x))
+                  .map((y) => `${esc(String(y))} · ${byYear[y].map((l) => esc(String(l))).join(" · ")}`)
+                  .join("<br/>");
+              })()}</div>
             </section>`
           : ""
       }
@@ -6026,7 +6083,8 @@
     STOVE_FOREIGN_AUTO: { tab: "offseason", sub: "foreign" },
     LUXURY_TAX_AUDIT: { tab: "facilities" },
     GM_CONTRACT_EVALUATED: { tab: "pennant" },
-    PLAYER_RETIREMENT: { tab: "news" }
+    PLAYER_RETIREMENT: { tab: "news" },
+    SEASON_AWARDS: { tab: "records", sub: "history" }
   };
 
   // 진행 결과 → 메아리 줄 (전적 → 부상 → 일일 이벤트 순, 이벤트 전량은 알림함에 적재)

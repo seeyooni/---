@@ -24,7 +24,31 @@
 
   const RETIRED_ARCHIVE_CAP = 600; // 은퇴 스냅샷 상한 — 초과 시 오래된 비(非)레전드부터 정리
   const RETIRE_HISTORY_CAP = 200;  // 뉴스 피드용 이력 상한
-  const LEGEND_WAR = 25;           // [초기값 — 실측 후 조정] 통산 WAR 레전드 기준 (조각 4에서 수상 조건 추가 예정)
+  const LEGEND_WAR = 25;           // [초기값 — 실측 후 조정] 통산 WAR 레전드 기준
+
+  // ── 시즌 어워드 (KBO 표창규정 — docs/리서치요약_KBO시상제도.md) ──
+  const QUAL_PA = 446; // 규정타석 (144경기 × 3.1 = 446.4 → 446)
+  const QUAL_IP = 144; // 규정이닝 (144경기 × 1.0)
+
+  // 개인 타이틀 14부문 — rate: 비율 기록(규정 충족 필수) · count: 개수 기록(0이면 수상자 없음) · lowerBetter: 낮을수록 우위(ERA)
+  const AWARD_TITLES = [
+    { key: "avg",  label: "타율왕",    type: "batter",  rate: true,  value: (r) => ((r.ab || 0) > 0 ? (r.h || 0) / r.ab : 0), fmt: (v) => v.toFixed(3) },
+    { key: "hits", label: "최다안타",  type: "batter",  count: true, value: (r) => r.h || 0,   fmt: (v) => String(v) },
+    { key: "hr",   label: "홈런왕",    type: "batter",  count: true, value: (r) => r.hr || 0,  fmt: (v) => String(v) },
+    { key: "rbi",  label: "타점왕",    type: "batter",  count: true, value: (r) => r.rbi || 0, fmt: (v) => String(v) },
+    { key: "runs", label: "득점왕",    type: "batter",  count: true, value: (r) => r.r || 0,   fmt: (v) => String(v) },
+    { key: "sb",   label: "도루왕",    type: "batter",  count: true, value: (r) => r.sb || 0,  fmt: (v) => String(v) },
+    { key: "obp",  label: "출루율왕",  type: "batter",  rate: true,  value: (r) => ((r.pa || 0) > 0 ? ((r.h || 0) + (r.bb || 0)) / r.pa : 0), fmt: (v) => v.toFixed(3) },
+    { key: "slg",  label: "장타율왕",  type: "batter",  rate: true,  value: (r) => { const ab = r.ab || 0; if (ab <= 0) return 0; const singles = Math.max(0, (r.h || 0) - (r.d || 0) - (r.t || 0) - (r.hr || 0)); return (singles + (r.d || 0) * 2 + (r.t || 0) * 3 + (r.hr || 0) * 4) / ab; }, fmt: (v) => v.toFixed(3) },
+    { key: "wins", label: "다승왕",    type: "pitcher", count: true, value: (r) => r.w || 0,   fmt: (v) => String(v) },
+    { key: "era",  label: "평균자책왕", type: "pitcher", rate: true, lowerBetter: true, value: (r) => ((r.ip || 0) > 0 ? ((r.er || 0) * 9) / r.ip : 99), fmt: (v) => v.toFixed(2) },
+    { key: "so",   label: "탈삼진왕",  type: "pitcher", count: true, value: (r) => r.k || 0,   fmt: (v) => String(v) },
+    { key: "sv",   label: "세이브왕",  type: "pitcher", count: true, value: (r) => r.sv || 0,  fmt: (v) => String(v) },
+    { key: "hld",  label: "홀드왕",    type: "pitcher", count: true, value: (r) => r.hld || 0, fmt: (v) => String(v) },
+    { key: "wpct", label: "승률왕",    type: "pitcher", rate: true,  value: (r) => ((r.w || 0) + (r.l || 0) > 0 ? (r.w || 0) / ((r.w || 0) + (r.l || 0)) : 0), fmt: (v) => v.toFixed(3) }
+  ];
+  const TITLE_LABEL = {};
+  AWARD_TITLES.forEach((s) => { TITLE_LABEL[s.key] = s.label; });
 
   const emptyRec = (type) =>
     KBO_GM && typeof KBO_GM.createEmptySeasonRecord === "function"
@@ -132,7 +156,107 @@
     if (!context) return null;
     if (!Array.isArray(context.retiredArchive)) context.retiredArchive = [];
     if (!Array.isArray(context.retireHistory)) context.retireHistory = [];
+    if (!Array.isArray(context.awardsHistory)) context.awardsHistory = [];
     return context;
+  }
+
+  /** 선수 1명의 수상 요약 (awardsHistory 스캔 — 모달·아카이브 스냅샷 공용, 최근 60건 상한) */
+  function awardsSummaryOf(context, playerId) {
+    const out = [];
+    ((context && context.awardsHistory) || []).forEach((a) => {
+      if (!a) return;
+      if (a.mvp && a.mvp.playerId === playerId) out.push({ year: a.year, label: "MVP" });
+      if (a.rookie && a.rookie.playerId === playerId) out.push({ year: a.year, label: "신인왕" });
+      Object.keys(a.titles || {}).forEach((k) => {
+        const t = a.titles[k];
+        if (t && t.playerId === playerId) out.push({ year: a.year, label: TITLE_LABEL[k] || k });
+      });
+    });
+    return out.slice(-60);
+  }
+
+  /**
+   * 시즌 어워드 산정 — 정규시즌 MVP·신인왕 + 개인 타이틀 14부문. (KBO 표창규정 반영 — docs/리서치요약_KBO시상제도.md)
+   * - 호출 지점: gm-spring-camp.js › finalizeOffseasonAndStartSeason **전환 루프 전** (rec=완료 시즌 · kboSeasons·career=직전까지).
+   * - MVP 후보 = 규정타석/이닝 충족자 ∪ 타이틀 부문 10위 이내 → 후보 중 시즌 WAR 최댓값 [투표제 단순화 — 결정적].
+   * - 신인왕 = 국내 신인 경로(HS/UNIV/IND) + kboSeasons≤5 + career[] 누적 ≤30이닝/≤60타석 [근사].
+   * - 시뮬 무관: rng 0회 · 값 읽기 + 기록만. 보상 0(밸런스 불변).
+   */
+  function computeSeasonAwards(context) {
+    if (!context || !Array.isArray(context.kboTeams)) return null;
+    ensureLegacyState(context);
+    const year = context.currentYear;
+    const rows = [];
+    context.kboTeams.forEach((t) => {
+      t.getAllPlayers().forEach((p) => {
+        const rec = p.rec || {};
+        if ((rec.g || 0) <= 0) return;
+        rows.push({ p, team: t, rec, war: typeof p.getWar === "function" ? p.getWar(rec) : 0 });
+      });
+    });
+    const poolOf = (type) => rows.filter((x) => (x.p.type || "batter") === type);
+    const qualOf = (x) => ((x.p.type || "batter") === "pitcher" ? (x.rec.ip || 0) >= QUAL_IP : (x.rec.pa || 0) >= QUAL_PA);
+
+    const titles = {};
+    const top10 = [];
+    AWARD_TITLES.forEach((spec) => {
+      const pool = poolOf(spec.type).filter((x) => (spec.rate ? qualOf(x) : true));
+      const sorted = pool
+        .slice()
+        .sort((a, b) => (spec.lowerBetter ? spec.value(a.rec) - spec.value(b.rec) : spec.value(b.rec) - spec.value(a.rec)));
+      top10.push(sorted.slice(0, 10));
+      const best = sorted[0] || null;
+      const bestVal = best ? spec.value(best.rec) : 0;
+      titles[spec.key] =
+        best && (!spec.count || bestVal > 0)
+          ? { playerId: best.p.id, name: best.p.name, pos: best.p.pos, teamId: best.team.id, teamName: best.team.name, value: +Number(bestVal).toFixed(4) }
+          : null;
+    });
+
+    // MVP 후보 — 규정 충족자 ∪ 타이틀 부문 10위 이내 (KBO 표창규정)
+    const candMap = new Map();
+    rows.forEach((x) => { if (qualOf(x)) candMap.set(x.p.id, x); });
+    top10.forEach((arr) => arr.forEach((x) => candMap.set(x.p.id, x)));
+    const mvpRow = Array.from(candMap.values()).sort((a, b) => b.war - a.war)[0] || null;
+
+    // 신인왕 — 국내 신인 경로 + kboSeasons ≤5 + 이전 시즌 누적 ≤30이닝/≤60타석 (해외·기존 프로 제외)
+    const rookies = rows.filter((x) => {
+      const p = x.p;
+      if ((p.nationality || "KOR") !== "KOR") return false;
+      const origin = p.origin || "KBO";
+      if (origin !== "HS" && origin !== "UNIV" && origin !== "IND") return false;
+      if ((Number(p.kboSeasons) || 0) > 5) return false;
+      let priorPa = 0;
+      let priorIp = 0;
+      (p.career || []).forEach((c) => {
+        if (c && c.rec) {
+          priorPa += Number(c.rec.pa) || 0;
+          priorIp += Number(c.rec.ip) || 0;
+        }
+      });
+      return priorPa <= 60 && priorIp <= 30;
+    });
+    const rookieRow = rookies.slice().sort((a, b) => b.war - a.war)[0] || null;
+
+    const brief = (x) => ({ playerId: x.p.id, name: x.p.name, pos: x.p.pos, teamId: x.team.id, teamName: x.team.name, war: x.war });
+    const entry = {
+      year,
+      mvp: mvpRow ? brief(mvpRow) : null,
+      rookie: rookieRow ? brief(rookieRow) : null,
+      titles
+    };
+    context.awardsHistory = context.awardsHistory.filter((a) => !a || a.year !== year);
+    context.awardsHistory.push(entry);
+    if (context.awardsHistory.length > 60) context.awardsHistory.splice(0, context.awardsHistory.length - 60);
+    return entry;
+  }
+
+  /** 시상 소식 1줄 — 메아리/알림함용 (기록실 history로 딥링크) */
+  function buildAwardsNotice(context, entry) {
+    if (!entry) return null;
+    const part = (x, label) => (x ? `${label} ${x.name}(${x.teamName})` : `${label} -`);
+    const titleCount = Object.values(entry.titles || {}).filter(Boolean).length;
+    return `[시상] ${entry.year} 정규시즌 — ${part(entry.mvp, "MVP")} · ${part(entry.rookie, "신인왕")} · 타이틀 ${titleCount}부문`;
   }
 
   /**
@@ -178,7 +302,8 @@
           : null,
         pit: tot.pit
           ? { g: tot.pit.g, ip: tot.pit.ip, w: tot.pit.w, l: tot.pit.l, sv: tot.pit.sv, k: tot.pit.k, era: tot.pit.era }
-          : null
+          : null,
+        awards: awardsSummaryOf(context, p.id) // 수상 스냅샷 (awardsHistory 스캔 — 조각 4)
       };
       context.retiredArchive.push(entry);
       context.retireHistory.push({
@@ -277,7 +402,8 @@
     archive.forEach((e) => {
       retired.push({
         name: e.name, pos: e.pos, teamName: e.teamName, firstYear: e.firstYear, lastYear: e.lastYear,
-        seasons: e.seasons, war: e.war, legend: e.legend, retiredYear: e.retiredYear, reason: e.reason
+        seasons: e.seasons, war: e.war, legend: e.legend, retiredYear: e.retiredYear, reason: e.reason,
+        awards: Array.isArray(e.awards) ? e.awards.length : 0
       });
       if (e.type === "pitcher") {
         if (!e.pit) return;
@@ -298,5 +424,15 @@
     return { bat, pit, retired };
   }
 
-  return { careerTotals, ensureLegacyState, archiveDepartures, buildRetirementNotice, collectCareerRows };
+  return {
+    careerTotals,
+    ensureLegacyState,
+    archiveDepartures,
+    buildRetirementNotice,
+    collectCareerRows,
+    computeSeasonAwards,
+    buildAwardsNotice,
+    awardsSummaryOf,
+    AWARD_TITLES
+  };
 });

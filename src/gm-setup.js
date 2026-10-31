@@ -2950,6 +2950,14 @@
               message: finRes.retireNotice
             });
           }
+          // [T1 조각 4] 시즌 시상 1줄 — 메아리/알림함으로 (기록실 history 딥링크)
+          if (finRes && finRes.awardNotice) {
+            dailyEvents.push({
+              date: context.currentDate,
+              type: "SEASON_AWARDS",
+              message: finRes.awardNotice
+            });
+          }
         } else if (context.gmContract && context.gmContract._lastEvaluatedSeason !== prevYear) {
           const gmEval = evaluateGMContractRenewal(context);
           context.gmContract._lastEvaluatedSeason = prevYear;

@@ -625,6 +625,15 @@
       });
     }
 
+    // [T1 조각 4] 시즌 어워드 산정 — 전환 루프 **전**(rec=완료 시즌 · kboSeasons·career=직전 시즌까지).
+    // KBO 표창규정 반영(타이틀 14부문·MVP 후보=규정∪top10·신인왕 자격) — docs/리서치요약_KBO시상제도.md.
+    // rng 0회 · 보상 0(밸런스 불변).
+    const seasonAwards =
+      KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.computeSeasonAwards === "function"
+        ? KBO_GM.Legacy.computeSeasonAwards(context)
+        : null;
+    const awardNotice = seasonAwards ? KBO_GM.Legacy.buildAwardsNotice(context, seasonAwards) : null;
+
     let totalArchivedPlayers = 0;
     let totalAgingDecayedPlayers = 0;
     let totalDevelopedPlayers = 0;
@@ -913,7 +922,9 @@
       draftPoolCount: context.draftPool.length,
       userTeamExpectation: context.getUserTeam() ? context.getUserTeam().ownerExpectation : null,
       retirements: retirementSummary,
-      retireNotice
+      retireNotice,
+      seasonAwards,
+      awardNotice
     };
   }
 
