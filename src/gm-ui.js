@@ -4527,6 +4527,21 @@
       });
     });
 
+    // [T1 조각 6] 개명 소식 — 시즌 종료 확률 이벤트 (필드 없으면 자동 생략)
+    (ctx.renameHistory || []).forEach((r) => {
+      if (!r || !r.newName) return;
+      items.push({
+        kind: "etc",
+        date: null,
+        year: r.year || null,
+        badge: "개명",
+        sub: "rename",
+        teamIds: [r.teamId].filter(Boolean),
+        text: `${r.oldName} → ${r.newName}(${r.pos}) — ${teamNameOf(r.teamId)} · 성적 반등을 기원합니다`,
+        tone: ""
+      });
+    });
+
     items.sort((a, b) => {
       if (a.date && b.date) return String(b.date).localeCompare(String(a.date));
       if (a.date) return -1;
@@ -4562,8 +4577,8 @@
     const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
 
     // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
-    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤" };
-    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award", "milestone"]
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명" };
+    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award", "milestone", "rename"]
       .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
       .filter((x) => x.n > 0)
       .map((x) => `${label[x.k]} ${x.n}`)
@@ -5128,6 +5143,7 @@
           <div><dt>소속 · 상태</dt><dd>${esc(report ? report.groupLabel : player.teamId || player.status)}</dd></div>
         </dl>
         ${known ? "" : `<div class="tiny muted" style="margin-top:6px">범위로 표시된 값은 스카우트 추정치입니다. 조사도가 오르거나 단장이 직접 보면 범위가 좁아집니다.</div>`}
+        ${player.renamedFrom ? `<div class="tiny muted" style="margin-top:6px">개명 전 이름: ${esc(player.renamedFrom)}</div>` : ""}
       </section>
       <section class="modal-section">
         <h4>이번 시즌 기록 <span class="it it-fact">확정</span></h4>

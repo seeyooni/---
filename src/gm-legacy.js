@@ -70,6 +70,18 @@
   ];
   const MILESTONE_HISTORY_CAP = 500; // 발화 이력 상한 (중복 차단용)
 
+  // ── 개명 이벤트 (조각 6) — 리서치 스펙: docs/research/extracted/kbo_names.txt §5.4 ──
+  const RENAME_CHANCE = 0.05;     // 조건 충족 선수별 시즌 확률
+  const RENAME_LIMIT = 3;         // 리그 시즌 상한
+  const RENAME_HISTORY_CAP = 200; // 뉴스 피드용 이력 상한
+
+  /** 이름 분해 — 생성기(성+이름) 기준: 3자 이상 = 마지막 2음절이 이름 / 2자 = 성 1 + 이름 1(외자) */
+  const splitKoreanName = (full) => {
+    const s = String(full || "");
+    if (s.length < 2) return { surname: s, given: "" };
+    return s.length === 2 ? { surname: s.slice(0, 1), given: s.slice(1) } : { surname: s.slice(0, s.length - 2), given: s.slice(-2) };
+  };
+
   const emptyRec = (type) =>
     KBO_GM && typeof KBO_GM.createEmptySeasonRecord === "function"
       ? KBO_GM.createEmptySeasonRecord(type)
@@ -178,6 +190,7 @@
     if (!Array.isArray(context.retireHistory)) context.retireHistory = [];
     if (!Array.isArray(context.awardsHistory)) context.awardsHistory = [];
     if (!Array.isArray(context.milestoneHistory)) context.milestoneHistory = [];
+    if (!Array.isArray(context.renameHistory)) context.renameHistory = [];
     return context;
   }
 
@@ -359,6 +372,54 @@
   }
 
   /**
+   * 개명 이벤트 — 시즌 종료 시 확률 발화, 성(姓) 유지·이름만 재생성. (표시·발행 전용 — 시뮬 무관)
+   * - 호출 지점: gm-spring-camp.js › finalizeOffseasonAndStartSeason — 시즌 전환·풀 재생성 뒤(연도 +1 전).
+   *   이 시점 rec 는 리셋되어 "지난 시즌" 기록은 career[year=완료 연도](isKboRoster 전원 보유). 이탈자(은퇴·방출)는 로스터 밖이라 제외된다.
+   * - 조건(리서치 스펙 §5.4 — 연속 저성적·부상 대신 [단순화]: 지난 시즌 WAR<0.5): ①내국인 ②26세+ ③지난 시즌 WAR<0.5 ④개명 이력 없음 → 각 5% · 리그 상한 3명.
+   * - 새 이름: genKoreanName 음절 풀 재사용(성 유지 목적이라 이름부만 취함) · EXCLUDED_NAMES 회피 · 동일명 재시도(8회 후 포기).
+   * - rng: finalize 의 options.rng (고정 시드 재현성).
+   * @returns 발화 목록 [{ year, playerId, oldName, newName, pos, teamId, teamName }]
+   */
+  function maybeRenamePlayers(context, rng = Math.random) {
+    const fired = [];
+    if (!context || !Array.isArray(context.kboTeams)) return fired;
+    ensureLegacyState(context);
+    const year = context.currentYear;
+    const excluded = KBO_GM && KBO_GM.EXCLUDED_NAMES instanceof Set ? KBO_GM.EXCLUDED_NAMES : null;
+    context.kboTeams.forEach((team) => {
+      team.getAllPlayers().forEach((p) => {
+        if (fired.length >= RENAME_LIMIT) return;
+        if (!p || p.renamedFrom || (p.nationality || "KOR") !== "KOR") return;
+        if ((Number(p.age) || 0) < 26) return;
+        let lastWar = 0;
+        (p.career || []).forEach((c) => { if (c && c.year === year) lastWar = Number(c.war) || 0; });
+        if (lastWar >= 0.5) return;
+        if (rng() >= RENAME_CHANCE) return;
+        const oldName = String(p.name || "");
+        const baseName = oldName.replace(/[0-9]+$/, ""); // 초기 세팅의 같은 구단 동명이인 순번(김민준53)을 제거한 원이름
+        const surname = splitKoreanName(baseName).surname;
+        let newName = null;
+        for (let i = 0; i < 8 && !newName; i++) {
+          const gen = typeof KBO_GM.genKoreanName === "function" ? KBO_GM.genKoreanName(Number(p.age) || 26, rng) : null;
+          if (!gen || gen.length < 2) break;
+          const candidate = surname + splitKoreanName(gen).given;
+          if (candidate.length >= 2 && candidate !== baseName && !(excluded && excluded.has(candidate))) newName = candidate;
+        }
+        if (!newName) return;
+        p.renamedFrom = oldName;
+        p.name = newName;
+        const entry = { year, playerId: p.id, oldName, newName, pos: p.pos, teamId: team.id, teamName: team.name };
+        context.renameHistory.push(entry);
+        fired.push(entry);
+      });
+    });
+    if (context.renameHistory.length > RENAME_HISTORY_CAP) {
+      context.renameHistory.splice(0, context.renameHistory.length - RENAME_HISTORY_CAP);
+    }
+    return fired;
+  }
+
+  /**
    * 리그를 영구 이탈한 선수(은퇴·정리 방출)의 커리어 스냅샷을 보관한다 — "무음 소멸" 방지.
    * - 호출 지점: gm-spring-camp.js › finalizeOffseasonAndStartSeason, 시즌 전환 직후(팀 루프 뒤).
    *   전환 헬퍼가 career[]를 마감한 뒤이므로 최종 시즌이 포함된다. 이 시점 age 는 이미 +1된 값이라 -1 보정(퇴역 시즌 나이).
@@ -534,6 +595,7 @@
     awardsSummaryOf,
     AWARD_TITLES,
     checkMilestones,
-    MILESTONE_CATALOG
+    MILESTONE_CATALOG,
+    maybeRenamePlayers
   };
 });

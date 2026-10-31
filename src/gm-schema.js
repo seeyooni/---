@@ -1093,9 +1093,10 @@
     // [권고안2 경제 스케일업] 전 모듈 공용 스케일 상수
     SALARY_SCALE,
     BUDGET_SCALE,
-    // [이름 조사 반영] 전 모듈 공용 이름 생성기
+    // [이름 조사 반영] 전 모듈 공용 이름 생성기 (+ 개명 이벤트가 재사용하는 금지어 집합)
     randomName,
-    genKoreanName
+    genKoreanName,
+    EXCLUDED_NAMES
   };
 });
 

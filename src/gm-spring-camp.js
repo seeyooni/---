@@ -872,6 +872,13 @@
       });
     }
 
+    // [T1 조각 6] 시즌 종료 개명 이벤트 — 조건(내국인·26세+·지난 시즌 WAR<0.5·1회 제한) 각 5%·리그 상한 3명.
+    // 연도 +1 전(= currentYear=완료 연도 · career 마감 후)이라 "지난 시즌"은 career[완료 연도].war, 이탈자는 이미 로스터 밖.
+    // rng 사용은 이 지점 이후가 없어 기존 시뮬 시퀀스가 밀리지 않는다. 발행 전용 — 보상 0(밸런스 불변).
+    if (KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.maybeRenamePlayers === "function") {
+      KBO_GM.Legacy.maybeRenamePlayers(context, rng);
+    }
+
     // 5. 연도 +1, 주차 1주차로 리셋, 단장 3년 주기 계약 심사 연동 및 구단주 새 시즌 예산/목표 자동 설정
     let gmContractEvaluation = null;
     if (

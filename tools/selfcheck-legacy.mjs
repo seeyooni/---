@@ -7,6 +7,7 @@
  *   C6:    collectCareerRows — 현역+아카이브 통합 보드 정합.
  *   C7:    computeSeasonAwards — 경계 전/후 대조(독립 재계산)·자격 invariant·결정성·rng 무접촉.
  *   C8:    checkMilestones — 카탈로그 열거·주간 돌파(이번 주 획득분)·중복/캡·주당 선별·배선·결정성(rng 0).
+ *   C9:    maybeRenamePlayers — 조건(내국인·26세+·지난 시즌 WAR<0.5·1회)·확률·상한·성 유지·금지어 회피·결정성 + 실경로(finalize).
  *
  * 사용: node tools/selfcheck-legacy.mjs   (exit 0 = 전 항목 일치)
  * 언제: gm-legacy.js·gm-schema.js(rec 구조)·gm-spring-camp.js(career 아카이브·은퇴)·gm-weekly-sim.js(주간 훅) 수정 시.
@@ -292,6 +293,7 @@ console.log(`     ${sample.name}: ${st.seasonsCount}시즌(${st.firstYear}~${st.
 }
 
 /* C7: 시즌 어워드 — 경계 전/후 대조(독립 재계산) + 자격 invariant + 결정성 */
+let ctx3 = null; // C7에서 생성(2026 크로스) → C9(개명 실경로)에서 재사용
 {
   // 독립 구현 (구현과 별개로 재작성 — 교차 검증)
   const valueFns = {
@@ -317,7 +319,7 @@ console.log(`     ${sample.name}: ${st.seasonsCount}시즌(${st.firstYear}~${st.
     sv: { type: "pitcher" }, hld: { type: "pitcher" }, wpct: { type: "pitcher", rate: true }
   };
 
-  const ctx3 = await quiet(() => GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false }));
+  ctx3 = await quiet(() => GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false }));
   let remaining = 349;
   while (remaining > 0) {
     const step = Math.min(30, remaining);
@@ -543,6 +545,172 @@ console.log(`     ${sample.name}: ${st.seasonsCount}시즌(${st.firstYear}~${st.
       assert(false, "C8 H 주입 대상(통산 안타 1~999·미발화) 발견 실패");
     }
     console.log(`  C8 마일스톤 — 열거 15종·주간 돌파·중복/캡·선별 OK (4시즌 실경로 누적 ${mh.length}건)`);
+  }
+}
+
+/* C9: 개명 — 조건(내국인·26세+·지난 시즌 WAR<0.5)·확률·상한·성 유지·금지어 회피·1회 제한·결정성 (rng 주입) + 실경로(finalize) */
+{
+  console.log("■ C9 개명");
+  const L = GM.Legacy;
+  if (typeof L.maybeRenamePlayers !== "function" || !(GM.EXCLUDED_NAMES instanceof Set)) {
+    assert(false, "C9 maybeRenamePlayers·EXCLUDED_NAMES 미배선");
+  } else {
+    const lcg = (seed) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    // 동명이인 순번(김민준53) 제거 후 성 분해 — 구현과 동일 규칙
+    const surnameOf = (s) => {
+      const b = String(s).replace(/[0-9]+$/, "");
+      return b.length >= 3 ? b.slice(0, b.length - 2) : b.slice(0, 1);
+    };
+    const mkP9 = (id, name, opts = {}) => ({
+      id, name, pos: opts.pos || "SS", type: "batter", age: opts.age != null ? opts.age : 27,
+      nationality: opts.nat || "KOR", teamId: opts.teamId || "TT", rec: {},
+      career: opts.noCareer ? [] : [{ year: 2026, war: opts.war != null ? opts.war : 0.1, rec: {} }]
+    });
+    const mkCtx9 = (players, year = 2026) => ({
+      userTeamId: "TT", currentYear: year,
+      kboTeams: [{ id: "TT", name: "테스트 구단", getAllPlayers: () => players }]
+    });
+    const origGen9 = GM.genKoreanName;
+
+    // A) 발화 3명 상한 — 성 유지·renamedFrom·이력·비대상(25세·외국인·WAR≥0.5) 불변
+    const listA = [
+      mkP9("r1", "이민호"),
+      mkP9("r2", "박철수", { age: 25 }),
+      mkP9("r3", "제임스", { nat: "USA", age: 30 }),
+      mkP9("r4", "최건호", { age: 32, war: 1.2 }),
+      mkP9("r5", "한상우", { war: 0.49 }),
+      mkP9("r6", "오재원", { noCareer: true })
+    ];
+    const cA = mkCtx9(listA);
+    GM.genKoreanName = () => "박준서";
+    let firedA;
+    try { firedA = L.maybeRenamePlayers(cA, () => 0.01); } finally { GM.genKoreanName = origGen9; }
+    assert(firedA.length === 3, `C9 A 상한 3명 — ${firedA.length}`);
+    assert(listA[0].name === "이준서" && listA[0].renamedFrom === "이민호", `C9 A 성 유지·개명 — ${listA[0].name}`);
+    assert(listA[1].name === "박철수" && !listA[1].renamedFrom, "C9 A 25세 불변");
+    assert(listA[2].name === "제임스" && !listA[2].renamedFrom, "C9 A 외국인 불변");
+    assert(listA[3].name === "최건호" && !listA[3].renamedFrom, "C9 A WAR≥0.5 불변");
+    assert(listA[4].name === "한준서" && listA[4].renamedFrom === "한상우", "C9 A WAR<0.5 경계 발화");
+    assert(listA[5].name === "오준서" && listA[5].renamedFrom === "오재원", "C9 A career 없음(WAR 0) 발화");
+    assert(cA.renameHistory.length === 3 && cA.renameHistory.every((e) => e.year === 2026 && !!e.oldName && !!e.newName && !!e.teamName), "C9 A 이력 3건 필드");
+    assert(cA.renameHistory[0].playerId === "r1" && cA.renameHistory[0].pos === "SS" && cA.renameHistory[0].teamId === "TT", "C9 A 이력 내용");
+
+    // B) 캡 초과 대상 — 먼저 만난 3명만
+    const listB = Array.from({ length: 5 }, (_, i) => mkP9("b" + i, "김테스트" + i));
+    const cB = mkCtx9(listB);
+    GM.genKoreanName = () => "박준서";
+    let firedB;
+    try { firedB = L.maybeRenamePlayers(cB, () => 0.01); } finally { GM.genKoreanName = origGen9; }
+    assert(firedB.length === 3 && firedB.map((e) => e.playerId).join(",") === "b0,b1,b2", `C9 B 스캔 순 3명 — ${firedB.map((e) => e.playerId)}`);
+    assert(!listB[3].renamedFrom && !listB[4].renamedFrom, "C9 B b3·b4 불변");
+
+    // C) 5% 게이트 — 0.9는 미발화 · 0.049는 발화
+    const cC1 = mkCtx9([mkP9("c1", "강민수")]);
+    GM.genKoreanName = () => "박준서";
+    let firedC1, firedC2;
+    try {
+      firedC1 = L.maybeRenamePlayers(cC1, () => 0.9);
+      firedC2 = L.maybeRenamePlayers(mkCtx9([mkP9("c2", "강민수")]), () => 0.049);
+    } finally { GM.genKoreanName = origGen9; }
+    assert(firedC1.length === 0 && !cC1.renameHistory.length, "C9 C 5% 미달(0.9) 무발화");
+    assert(firedC2.length === 1, `C9 C 5% 통과(0.049) 발화 — ${firedC2.length}`);
+
+    // D) 금지어 회피 — 금지명 1회 후 재시도 성공 / 전부 금지명이면 8회 후 포기
+    const d1 = mkP9("d1", "이민수");
+    const cD1 = mkCtx9([d1]);
+    let callsD = 0;
+    GM.genKoreanName = () => (callsD++ === 0 ? "이승엽" : "이강민"); // 이승엽=EXCLUDED_NAMES
+    let firedD1;
+    try { firedD1 = L.maybeRenamePlayers(cD1, () => 0.01); } finally { GM.genKoreanName = origGen9; }
+    assert(firedD1.length === 1 && d1.name === "이강민" && callsD === 2, `C9 D 금지어 회피 재시도 — ${d1.name} (호출 ${callsD})`);
+    const d2 = mkP9("d2", "이민수");
+    const cD2 = mkCtx9([d2]);
+    let callsD2 = 0;
+    GM.genKoreanName = () => { callsD2++; return "이승엽"; };
+    let firedD2;
+    try { firedD2 = L.maybeRenamePlayers(cD2, () => 0.01); } finally { GM.genKoreanName = origGen9; }
+    assert(firedD2.length === 0 && d2.name === "이민수" && !d2.renamedFrom && callsD2 === 8, `C9 D 전부 금지명 8회 후 포기 — 호출 ${callsD2}`);
+
+    // E) 외자(2자) 대응 — 성 1음절 유지 · 동일명 후보는 재시도
+    const e1 = mkP9("e1", "김호");
+    const cE1 = mkCtx9([e1]);
+    GM.genKoreanName = () => "박훈";
+    let firedE1;
+    try { firedE1 = L.maybeRenamePlayers(cE1, () => 0.01); } finally { GM.genKoreanName = origGen9; }
+    assert(firedE1.length === 1 && e1.name === "김훈" && e1.renamedFrom === "김호", `C9 E 외자 — ${e1.name}`);
+    const e2 = mkP9("e2", "김호");
+    const cE2 = mkCtx9([e2]);
+    let callsE = 0;
+    GM.genKoreanName = () => (callsE++ === 0 ? "이호" : "박훈"); // 첫 후보 → 김호(동일) → 재시도
+    let firedE2;
+    try { firedE2 = L.maybeRenamePlayers(cE2, () => 0.01); } finally { GM.genKoreanName = origGen9; }
+    assert(firedE2.length === 1 && e2.name === "김훈" && callsE === 2, `C9 E 동일명 재시도 — ${e2.name}`);
+    // E2) 같은 구단 동명이인 순번(김민준53, gm-setup 초기 세팅) — 순번 제거 후 성 유지
+    const e3 = mkP9("e3", "김민준53");
+    const cE3 = mkCtx9([e3]);
+    GM.genKoreanName = () => "박철수";
+    let firedE3;
+    try { firedE3 = L.maybeRenamePlayers(cE3, () => 0.01); } finally { GM.genKoreanName = origGen9; }
+    assert(firedE3.length === 1 && e3.name === "김철수" && e3.renamedFrom === "김민준53", `C9 E2 동명이인 순번 — ${e3.name}`);
+
+    // F) 1회 제한 — 이미 개명한 선수는 재발화 0
+    GM.genKoreanName = () => "박준서";
+    let firedF;
+    try { firedF = L.maybeRenamePlayers(cA, () => 0.01); } finally { GM.genKoreanName = origGen9; }
+    assert(firedF.length === 0 && listA[0].name === "이준서" && cA.renameHistory.length === 3, "C9 F 재발화 0(1회 제한)");
+
+    // G) 결정성 — 동일 시드 2회 동일 (실제 genKoreanName·성 유지·금지어 회피 전수)
+    const mkReal9 = (seed) => {
+      const players = [
+        mkP9("g1", "권도현"), mkP9("g2", "백승호"), mkP9("g3", "문태양", { age: 33 }), mkP9("g4", "서강준", { age: 28 }),
+        mkP9("g5", "임재선"), mkP9("g6", "노진욱", { age: 31 }), mkP9("g7", "하성민"), mkP9("g8", "전우빈", { age: 29 }),
+        mkP9("g9", "윤태호"), mkP9("g10", "장시환", { age: 35 }), mkP9("g11", "조현우"), mkP9("g12", "강백호", { age: 26 })
+      ];
+      const c = mkCtx9(players);
+      const fired = L.maybeRenamePlayers(c, lcg(seed));
+      return { fired, hist: c.renameHistory, names: players.map((p) => p.name + "/" + (p.renamedFrom || "-")) };
+    };
+    const g1 = mkReal9(7);
+    const g2 = mkReal9(7);
+    assert(JSON.stringify(g1) === JSON.stringify(g2), `C9 G 결정성 — ${JSON.stringify(g1.names)}`);
+    assert(g1.hist.length >= 1 && g1.hist.length <= 3, `C9 G 시드 7 발화 1~3 — ${g1.hist.length}`);
+    assert(g1.hist.every((e) => surnameOf(e.oldName) === surnameOf(e.newName)), "C9 G 실생성 성 유지");
+    assert(g1.hist.every((e) => !GM.EXCLUDED_NAMES.has(e.newName)), "C9 G 실생성 금지어 회피");
+
+    // H) 실경로 — ctx3(2026 시즌 진행분)에 finalize 직접 호출(rng 주입) → 실제 선수 개명
+    let remaining9 = 300;
+    while (remaining9 > 0) {
+      const step = Math.min(30, remaining9);
+      await quiet(() => GM.Setup.advanceDays(ctx3, step));
+      remaining9 -= step;
+    }
+    // C7의 연말 크로스(finalize, Math.random)에서 이미 실경로 발화분이 있다 — 그 몫과 이번 직접 호출 몫을 나눠 검증
+    const beforeH = (ctx3.renameHistory || []).length;
+    const yearBefore = ctx3.currentYear;
+    await quiet(() => GM.SpringCamp.finalizeOffseasonAndStartSeason(ctx3, { rng: lcg(42), preserveCalendarDate: true }));
+    const allRh = ctx3.renameHistory || [];
+    const rh = allRh.slice(beforeH);
+    assert(beforeH >= 1 && beforeH <= 3, `C9 H 연말 크로스(실경로) 발화 1~3 — ${beforeH}`);
+    assert(rh.length >= 1 && rh.length <= 3, `C9 H 직접 finalize(rng 시드) 발화 1~3 — ${rh.length}`);
+    rh.forEach((e) => assert(e.year === yearBefore, `C9 H ${e.newName} 발화 연도 ${e.year}`));
+    const rosterMap9 = new Map();
+    ctx3.kboTeams.forEach((t) => t.getAllPlayers().forEach((p) => rosterMap9.set(p.id, p)));
+    allRh.forEach((e) => {
+      assert(e.oldName !== e.newName && surnameOf(e.oldName) === surnameOf(e.newName), `C9 H ${e.oldName}→${e.newName} 성 유지`);
+      assert(!GM.EXCLUDED_NAMES.has(e.newName), `C9 H ${e.newName} 금지어 아님`);
+      const p = rosterMap9.get(e.playerId);
+      if (p) {
+        assert(p.name === e.newName && p.renamedFrom === e.oldName && (p.nationality || "KOR") === "KOR" && p.age >= 26, `C9 H ${e.newName} 실선수 반영·조건`);
+        const c = (p.career || []).find((x) => x && x.year === e.year);
+        assert(!!c && Number(c.war) < 0.5, `C9 H ${e.newName} ${e.year} 시즌 WAR<0.5 — ${c && c.war}`);
+      } else {
+        // 이탈자 — 1군 실적 보유분만 아카이브된다(조각 2 규칙). 보관돼 있다면 이름은 개명 후 이름이어야 한다.
+        const arch = (ctx3.retiredArchive || []).find((x) => x && x.id === e.playerId);
+        assert(!arch || arch.name === e.newName, `C9 H ${e.newName} 이탈자 아카이브 이름 정합`);
+      }
+    });
+    console.log(`  C9 H 실경로 — 크로스 ${beforeH}명 + finalize(rng 시드) ${rh.length}명 (${allRh.map((e) => e.oldName + "→" + e.newName).join(", ")})`);
+    console.log(`  C9 개명 — 조건·확률·상한·성 유지·금지어 회피·1회 제한·결정성 OK`);
   }
 }
 
