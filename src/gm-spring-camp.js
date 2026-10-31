@@ -636,6 +636,10 @@
     if (seasonAwards && KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.computeGoldenGlove === "function") {
       seasonAwards.goldGlove = KBO_GM.Legacy.computeGoldenGlove(context);
     }
+    // [T2 조각 3] KBO 수비상 산정 — 같은 엔트리에 병합 (rng 0 · 보상 0)
+    if (seasonAwards && KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.computeDefenseAward === "function") {
+      seasonAwards.defenseAward = KBO_GM.Legacy.computeDefenseAward(context);
+    }
     const awardNotice = seasonAwards ? KBO_GM.Legacy.buildAwardsNotice(context, seasonAwards) : null;
 
     let totalArchivedPlayers = 0;

@@ -35,6 +35,13 @@
   const GG_FIELD_INN = 720; // 포수·야수: 해당 포지션 수비 720이닝
   const GG_DH_PA = 297;     // 지명타자: 297타석 (규정타석 446의 2/3)
 
+  // ── KBO 수비상 (T2 조각 3 — 리서치요약 §1: 현장 투표 75% + 수비 기록 25%의 결정적 재현) ──
+  const KDA_POSITIONS = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "UTIL"];
+  const KDA_P_IP = 48;       // 투수: 48이닝 (팀 경기 144의 1/3)
+  const KDA_C_INN = 648;     // 포수: 72경기 [프록시 — 경기 단위 미추적이라 72×9이닝]
+  const KDA_FIELD_INN = 720; // 내·외야수: 720이닝
+  const KDA_UTIL_INN = 540;  // 유틸리티: 총 540이닝 + 3개 이상 포지션 각 50이닝
+
   // 개인 타이틀 14부문 — rate: 비율 기록(규정 충족 필수) · count: 개수 기록(0이면 수상자 없음) · lowerBetter: 낮을수록 우위(ERA)
   const AWARD_TITLES = [
     { key: "avg",  label: "타율왕",    type: "batter",  rate: true,  value: (r) => ((r.ab || 0) > 0 ? (r.h || 0) / r.ab : 0), fmt: (v) => v.toFixed(3) },
@@ -214,6 +221,10 @@
         const g = a.goldGlove[k];
         if (g && g.playerId === playerId) out.push({ year: a.year, label: `골든글러브 ${k}` });
       });
+      Object.keys(a.defenseAward || {}).forEach((k) => {
+        const g = a.defenseAward[k];
+        if (g && g.playerId === playerId) out.push({ year: a.year, label: `KBO 수비상 ${k}` });
+      });
     });
     return out.slice(-60);
   }
@@ -300,7 +311,8 @@
     const part = (x, label) => (x ? `${label} ${x.name}(${x.teamName})` : `${label} -`);
     const titleCount = Object.values(entry.titles || {}).filter(Boolean).length;
     const ggCount = Object.values(entry.goldGlove || {}).filter(Boolean).length;
-    return `[시상] ${entry.year} 정규시즌 — ${part(entry.mvp, "MVP")} · ${part(entry.rookie, "신인왕")} · 타이틀 ${titleCount}부문${ggCount ? ` · 골든글러브 ${ggCount}명` : ""}`;
+    const daCount = Object.values(entry.defenseAward || {}).filter(Boolean).length;
+    return `[시상] ${entry.year} 정규시즌 — ${part(entry.mvp, "MVP")} · ${part(entry.rookie, "신인왕")} · 타이틀 ${titleCount}부문${ggCount ? ` · 골든글러브 ${ggCount}명` : ""}${daCount ? ` · KBO 수비상 ${daCount}명` : ""}`;
   }
 
   /**
@@ -351,6 +363,64 @@
       if (best) picked.add(best.p.id);
       out[pos] = best
         ? { playerId: best.p.id, name: best.p.name, pos, teamId: best.team.id, teamName: best.team.name, war: best.war }
+        : null;
+    });
+    return out;
+  }
+
+  /**
+   * KBO 수비상 산정 — "현장 투표 75% + 수비 기록 25%"의 결정적 재현. (T2 조각 3 — 발행 전용 · rng 0회 · 보상 0)
+   * - 호출: finalize — computeGoldenGlove 직후 (같은 awardsHistory 엔트리에 병합).
+   * - 부문 10: P·C·1B·2B·3B·SS·LF·CF·RF·UTIL. 후보 자격(리서치): P=48이닝 · C=72경기[프록시 648이닝] ·
+   *   내외야=720이닝 · UTIL=총 540이닝+3개 포지션 각 50이닝.
+   * - 점수 = 0.75 × 수비 능력치 [단순화: P는 control 프록시] + 0.25 × (이닝 ÷ 부문 후보 최다 이닝 × 100).
+   *   동점 = 이닝 → playerId(결정적). 부문 순서 고정·중복 수상 배제.
+   * @returns {{ [pos]: {playerId, name, pos, teamId, teamName, score, inn, def} | null }}
+   */
+  function computeDefenseAward(context) {
+    if (!context || !Array.isArray(context.kboTeams)) return null;
+    const rows = [];
+    context.kboTeams.forEach((t) => {
+      t.getAllPlayers().forEach((p) => {
+        const rec = p.rec || {};
+        if ((rec.g || 0) <= 0) return;
+        rows.push({ p, team: t, rec });
+      });
+    });
+    const picked = new Set();
+    const out = {};
+    KDA_POSITIONS.forEach((pos) => {
+      let pool;
+      if (pos === "P") {
+        pool = rows
+          .filter((x) => (x.p.type || "batter") === "pitcher" && (x.rec.ip || 0) >= KDA_P_IP)
+          .map((x) => ({ p: x.p, team: x.team, inn: x.rec.ip || 0, def: (x.p.st && x.p.st.control) || 50 }));
+      } else if (pos === "UTIL") {
+        pool = rows
+          .filter((x) => {
+            if ((x.p.type || "batter") === "pitcher") return false;
+            const vals = Object.values(x.rec.fldInn || {});
+            return vals.reduce((s, v) => s + v, 0) >= KDA_UTIL_INN && vals.filter((v) => v >= 50).length >= 3;
+          })
+          .map((x) => ({ p: x.p, team: x.team, inn: Object.values(x.rec.fldInn || {}).reduce((s, v) => s + v, 0), def: (x.p.st && x.p.st.defense) || 50 }));
+      } else if (pos === "C") {
+        pool = rows
+          .filter((x) => (x.p.type || "batter") !== "pitcher" && ((x.rec.fldInn && x.rec.fldInn.C) || 0) >= KDA_C_INN)
+          .map((x) => ({ p: x.p, team: x.team, inn: x.rec.fldInn.C, def: (x.p.st && x.p.st.defense) || 50 }));
+      } else {
+        pool = rows
+          .filter((x) => (x.p.type || "batter") !== "pitcher" && ((x.rec.fldInn && x.rec.fldInn[pos]) || 0) >= KDA_FIELD_INN)
+          .map((x) => ({ p: x.p, team: x.team, inn: x.rec.fldInn[pos], def: (x.p.st && x.p.st.defense) || 50 }));
+      }
+      pool = pool.filter((x) => !picked.has(x.p.id));
+      const maxInn = pool.reduce((m, x) => Math.max(m, x.inn), 0);
+      pool.forEach((x) => {
+        x.score = 0.75 * x.def + 0.25 * (maxInn > 0 ? (x.inn / maxInn) * 100 : 0);
+      });
+      const best = pool.slice().sort((a, b) => b.score - a.score || b.inn - a.inn || String(a.p.id).localeCompare(String(b.p.id)))[0] || null;
+      if (best) picked.add(best.p.id);
+      out[pos] = best
+        ? { playerId: best.p.id, name: best.p.name, pos, teamId: best.team.id, teamName: best.team.name, score: +best.score.toFixed(1), inn: best.inn, def: best.def }
         : null;
     });
     return out;
@@ -656,6 +726,8 @@
     computeSeasonAwards,
     computeGoldenGlove,
     GG_POSITIONS,
+    computeDefenseAward,
+    KDA_POSITIONS,
     buildAwardsNotice,
     awardsSummaryOf,
     AWARD_TITLES,

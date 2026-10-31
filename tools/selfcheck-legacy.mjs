@@ -344,10 +344,12 @@ let snap7 = null; // C7의 경계 전 스냅샷(rec clone) → C11(골든글러�
     });
     snap.push({
       id: p.id, name: p.name, pos: p.pos, type: p.type, origin: p.origin || "KBO", nationality: p.nationality || "KOR",
-      kboSeasons: Number(p.kboSeasons) || 0, careerPa, careerIp, war: p.getWar(rec), rec: JSON.parse(JSON.stringify(rec))
+      kboSeasons: Number(p.kboSeasons) || 0, careerPa, careerIp, war: p.getWar(rec),
+      def: (p.st && p.st.defense) || 50, ctrl: (p.st && p.st.control) || 50,
+      rec: JSON.parse(JSON.stringify(rec))
     });
   }));
-  snap7 = snap; // 경계 전 스냅샷 → C11 독립 재계산용
+  snap7 = snap; // 경계 전 스냅샷 → C11·C12 독립 재계산용
   const qualified = (x, meta) => (meta.type === "pitcher" ? (x.rec.ip || 0) >= 144 : (x.rec.pa || 0) >= 446);
   const cats = {};
   Object.keys(specMeta).forEach((k) => {
@@ -865,6 +867,93 @@ let snap7 = null; // C7의 경계 전 스냅샷(rec clone) → C11(골든글러�
     assert(rngCalls11 === 0, `C11 rng 무접촉(${rngCalls11})`);
     assert(JSON.stringify(g1_11) === JSON.stringify(g2_11), "C11 결정성(2회 동일)");
     console.log(`  C11 골든글러브 — 2025 수상 ${filled11}/10부문(독립 재계산 일치·부문 ${POS11.filter((k) => gg[k]).join("/")}) · 2026 존재 · 메아리 병기 · rng 0 OK`);
+  }
+}
+
+/* C12: KBO 수비상 — 스냅샷 독립 재계산·자격 invariant(유틸 540+3×50)·결정성(rng 0) */
+{
+  console.log("■ C12 KBO 수비상");
+  const L = GM.Legacy;
+  if (typeof L.computeDefenseAward !== "function" || !snap7) {
+    assert(false, "C12 computeDefenseAward·snap7 미배선");
+  } else {
+    const hist = ctx3.awardsHistory || [];
+    const aw25 = hist.find((a) => a && a.year === 2025) || null;
+    assert(!!(aw25 && aw25.defenseAward), "C12 2025 엔트리 defenseAward 존재");
+    const da = (aw25 && aw25.defenseAward) || {};
+    const POS12 = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "UTIL"];
+    assert(POS12.every((k) => k in da), `C12 부문 10키 — ${Object.keys(da).join(",")}`);
+
+    // 독립 재계산 — 자격 → 중복 배제 → 부문 최다 이닝 정규화 → 0.75×수비 능력치 + 0.25×정규화
+    const picked12 = new Set();
+    const exp12 = {};
+    POS12.forEach((pos) => {
+      let pool;
+      if (pos === "P") pool = snap7.filter((x) => x.type === "pitcher" && (x.rec.ip || 0) >= 48).map((x) => ({ id: x.id, inn: x.rec.ip || 0, def: x.ctrl }));
+      else if (pos === "UTIL") pool = snap7
+        .filter((x) => {
+          if (x.type === "pitcher") return false;
+          const vals = Object.values(x.rec.fldInn || {});
+          return vals.reduce((s, v) => s + v, 0) >= 540 && vals.filter((v) => v >= 50).length >= 3;
+        })
+        .map((x) => { const vals = Object.values(x.rec.fldInn || {}); return { id: x.id, inn: vals.reduce((s, v) => s + v, 0), def: x.def }; });
+      else if (pos === "C") pool = snap7.filter((x) => x.type !== "pitcher" && ((x.rec.fldInn && x.rec.fldInn.C) || 0) >= 648).map((x) => ({ id: x.id, inn: x.rec.fldInn.C, def: x.def }));
+      else pool = snap7.filter((x) => x.type !== "pitcher" && ((x.rec.fldInn && x.rec.fldInn[pos]) || 0) >= 720).map((x) => ({ id: x.id, inn: x.rec.fldInn[pos], def: x.def }));
+      pool = pool.filter((x) => !picked12.has(x.id));
+      const maxInn = pool.reduce((m, x) => Math.max(m, x.inn), 0);
+      pool.forEach((x) => { x.score = 0.75 * x.def + 0.25 * (maxInn > 0 ? (x.inn / maxInn) * 100 : 0); });
+      const best = pool.slice().sort((a, b) => b.score - a.score || b.inn - a.inn || String(a.id).localeCompare(String(b.id)))[0] || null;
+      exp12[pos] = best ? { id: best.id, score: +best.score.toFixed(1), inn: best.inn } : null;
+      if (best) picked12.add(best.id);
+    });
+    let mism12 = 0;
+    let firstBad12 = "";
+    POS12.forEach((pos) => {
+      const e = exp12[pos];
+      const g = da[pos] || null;
+      const ok = !!e === !!g && (!e || (g.playerId === e.id && g.score === e.score && g.inn === e.inn && g.pos === pos));
+      if (!ok) {
+        mism12 += 1;
+        if (!firstBad12) firstBad12 = `${pos}: ${g && g.name}/${g && g.score} vs ${e && e.id}/${e && e.score}`;
+      }
+    });
+    assert(mism12 === 0, `C12 독립 재계산 불일치 ${mism12}/10 — ${firstBad12}`);
+    const filled12 = POS12.filter((k) => da[k]).length;
+    assert(filled12 >= 5, `C12 수상 부문 ${filled12}/10 ≥ 5`);
+    // 자격 invariant — 수상자는 부문 기준 충족(유틸 540+3×50 포함)
+    POS12.forEach((pos) => {
+      const g = da[pos];
+      if (!g) return;
+      const s = snap7.find((x) => x.id === g.playerId);
+      if (!s) {
+        assert(false, `C12 ${pos} 스냅샷 없음`);
+        return;
+      }
+      if (pos === "P") assert((s.rec.ip || 0) >= 48, `C12 P ${g.name} 48이닝`);
+      else if (pos === "UTIL") {
+        const vals = Object.values(s.rec.fldInn || {});
+        assert(vals.reduce((a, b) => a + b, 0) >= 540 && vals.filter((v) => v >= 50).length >= 3, `C12 UTIL ${g.name} 자격`);
+      } else if (pos === "C") assert(((s.rec.fldInn && s.rec.fldInn.C) || 0) >= 648, `C12 C ${g.name} 프록시 648이닝`);
+      else assert(((s.rec.fldInn && s.rec.fldInn[pos]) || 0) >= 720, `C12 ${pos} ${g.name} 720이닝`);
+    });
+    const aw26 = hist.find((a) => a && a.year === 2026) || null;
+    assert(!!(aw26 && aw26.defenseAward), "C12 2026 엔트리 defenseAward 존재");
+    const nt12 = L.buildAwardsNotice(ctx3, aw25);
+    assert(typeof nt12 === "string" && nt12.includes("KBO 수비상") && nt12.includes("골든글러브") && nt12.includes("MVP"), `C12 메아리 병기 — ${nt12}`);
+    // 결정성·rng 0 — ctx1 직접 호출 2회 동일 + 스파이 0회
+    let rngCalls12 = 0;
+    const origR12 = Math.random;
+    Math.random = () => { rngCalls12 += 1; return origR12(); };
+    let d1_12, d2_12;
+    try {
+      d1_12 = L.computeDefenseAward(ctx1);
+      d2_12 = L.computeDefenseAward(ctx1);
+    } finally {
+      Math.random = origR12;
+    }
+    assert(rngCalls12 === 0, `C12 rng 무접촉(${rngCalls12})`);
+    assert(JSON.stringify(d1_12) === JSON.stringify(d2_12), "C12 결정성(2회 동일)");
+    console.log(`  C12 KBO 수비상 — 2025 수상 ${filled12}/10부문(독립 재계산 일치·부문 ${POS12.filter((k) => da[k]).join("/")}) · 2026 존재 · 메아리 병기 · rng 0 OK`);
   }
 }
 

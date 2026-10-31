@@ -4511,6 +4511,23 @@
       });
     });
 
+    // [T2 조각 3] KBO 수비상 — 부문별 수상자 요약 (필드 없으면 자동 생략)
+    (ctx.awardsHistory || []).forEach((a) => {
+      if (!a || !a.defenseAward) return;
+      const winners = Object.keys(a.defenseAward).filter((k) => a.defenseAward[k]);
+      if (!winners.length) return;
+      items.push({
+        kind: "etc",
+        date: null,
+        year: a.year || null,
+        badge: "KBO 수비상",
+        sub: "defenseaward",
+        teamIds: winners.map((k) => a.defenseAward[k].teamId).filter(Boolean),
+        text: `${a.year} KBO 수비상 — ${winners.map((k) => `${k} ${a.defenseAward[k].name}`).join(" · ")}`,
+        tone: ""
+      });
+    });
+
     // [T1 조각 2] 은퇴/방출 소식 — 리그를 떠난 선수 이력 (필드 없으면 자동 생략)
     (ctx.retireHistory || []).forEach((r) => {
       if (!r || !r.name) return;
@@ -4594,8 +4611,8 @@
     const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
 
     // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
-    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브" };
-    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award", "milestone", "rename", "goldglove"]
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브", defenseaward: "KBO 수비상" };
+    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award", "milestone", "rename", "goldglove", "defenseaward"]
       .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
       .filter((x) => x.n > 0)
       .map((x) => `${label[x.k]} ${x.n}`)
@@ -4969,17 +4986,24 @@
           })
           .filter(Boolean)
           .join(" · ");
-        // [T2 조각 2] 골든글러브 블록 — 포지션별 수상자
+        // [T2 조각 2·3] 골든글러브·KBO 수비상 블록 — 부문별 수상자
         const ggLine = aw.goldGlove
           ? Object.keys(aw.goldGlove)
               .filter((k) => aw.goldGlove[k])
               .map((k) => `${k} ${esc(aw.goldGlove[k].name)}`)
               .join(" · ")
           : "";
+        const daLine = aw.defenseAward
+          ? Object.keys(aw.defenseAward)
+              .filter((k) => aw.defenseAward[k])
+              .map((k) => `${k} ${esc(aw.defenseAward[k].name)}`)
+              .join(" · ")
+          : "";
         return `
                 <div style="margin-top:8px"><strong>${aw.year} 수상</strong> <span class="tiny">· ${mvp} · ${rookie}</span></div>
                 ${titleLine ? `<div class="tiny" style="margin-top:4px">${titleLine}</div>` : ""}
-                ${ggLine ? `<div class="tiny" style="margin-top:4px"><strong>골든글러브</strong> · ${ggLine}</div>` : ""}`;
+                ${ggLine ? `<div class="tiny" style="margin-top:4px"><strong>골든글러브</strong> · ${ggLine}</div>` : ""}
+                ${daLine ? `<div class="tiny" style="margin-top:4px"><strong>KBO 수비상</strong> · ${daLine}</div>` : ""}`;
       };
       container.innerHTML = hist.length
         ? hist
