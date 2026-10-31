@@ -1475,6 +1475,12 @@
       context.currentWeek = weekPlayed + 1;
     }
 
+    // [T1 조각 5] 주간 마일스톤 감지 — 이번 주 통산 임계 돌파(발행 전용 · 시뮬 무관 · rng 0회)
+    const milestoneResult =
+      gmRoot && gmRoot.Legacy && typeof gmRoot.Legacy.checkMilestones === "function"
+        ? gmRoot.Legacy.checkMilestones(context, kboReport)
+        : null;
+
     const summary = {
       ok: true,
       blocked: false,
@@ -1482,6 +1488,7 @@
       weekPlayed,
       nextWeek: context.currentWeek,
       isRegularSeasonEnd,
+      milestoneNotice: milestoneResult ? milestoneResult.notice : null,
       kbo: kboReport,
       futures: futuresReport,
       npb: npbReport,

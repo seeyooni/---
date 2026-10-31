@@ -6,9 +6,10 @@
  *   C5:    buildRetirementNotice — 우선순위 4단 문구 형식.
  *   C6:    collectCareerRows — 현역+아카이브 통합 보드 정합.
  *   C7:    computeSeasonAwards — 경계 전/후 대조(독립 재계산)·자격 invariant·결정성·rng 무접촉.
+ *   C8:    checkMilestones — 카탈로그 열거·주간 돌파(이번 주 획득분)·중복/캡·주당 선별·배선·결정성(rng 0).
  *
  * 사용: node tools/selfcheck-legacy.mjs   (exit 0 = 전 항목 일치)
- * 언제: gm-legacy.js·gm-schema.js(rec 구조)·gm-spring-camp.js(career 아카이브·은퇴) 수정 시.
+ * 언제: gm-legacy.js·gm-schema.js(rec 구조)·gm-spring-camp.js(career 아카이브·은퇴)·gm-weekly-sim.js(주간 훅) 수정 시.
  * verify와 분리한 이유: 이 층은 표시·발행 전용이라 시뮬 회귀 게이트가 잡지 못한다.
  */
 import fs from "node:fs";
@@ -406,6 +407,145 @@ console.log(`     ${sample.name}: ${st.seasonsCount}시즌(${st.firstYear}~${st.
   ctx1.awardsHistory = (ctx1.awardsHistory || []).filter((a) => !a || a.year !== (e1 && e1.year)); // 정리
   console.log("  C7 결정성·rng 무접촉 OK");
 }
+
+/* C8: 마일스톤 — 카탈로그 열거(15종)·주간 돌파 감지·중복/캡·주당 선별·배선·결정성 (rng 0) */
+{
+  console.log("■ C8 마일스톤");
+  const L = GM.Legacy;
+  if (typeof L.checkMilestones !== "function" || !Array.isArray(L.MILESTONE_CATALOG)) {
+    assert(false, "C8 checkMilestones·MILESTONE_CATALOG 미배선");
+  } else {
+    // 카탈로그 — 열거 스펙: 안타 1000/2000 · 홈런 100~400 · 도루 300 · 승 50/100/150 · 세이브 100~300 · 탈삼진 1000/2000
+    const want = { h: [1000, 2000], hr: [100, 200, 300, 400], sb: [300], w: [50, 100, 150], sv: [100, 200, 300], k: [1000, 2000] };
+    assert(L.MILESTONE_CATALOG.length === 15, `C8 카탈로그 15종 — ${L.MILESTONE_CATALOG.length}`);
+    Object.entries(want).forEach(([stat, ns]) => {
+      const got = L.MILESTONE_CATALOG.filter((s) => s.stat === stat).map((s) => s.n).sort((a, b) => a - b);
+      assert(JSON.stringify(got) === JSON.stringify(ns), `C8 ${stat} 임계 ${got}`);
+    });
+    const keys = new Set(L.MILESTONE_CATALOG.map((s) => s.key));
+    assert(keys.size === 15, "C8 key 유일 15");
+    assert(
+      L.MILESTONE_CATALOG.every((s) => !!s.key && !!s.label && Number.isFinite(s.n) && (s.type === "batter" ? ["h", "hr", "sb"] : ["w", "sv", "k"]).includes(s.stat)),
+      "C8 카탈로그 필드"
+    );
+
+    // 스크래치 팩토리 — 합성 선수(순수 객체: careerTotals가 인정하는 최소 형상)
+    const mkBat = (id, name, teamId, careerH, recH, careerHr, recHr, war, age) => ({
+      id, name, pos: "SS", type: "batter", age, nationality: "KOR", teamId,
+      rec: { g: 5, pa: 20, ab: 18, h: recH, d: 0, t: 0, hr: recHr, bb: 2, k: 4, rbi: 0, r: 0, sb: 0, cs: 0, gidp: 0 },
+      career: [{ year: 2026, war, rec: { g: 120, pa: 500, ab: 450, h: careerH, d: 0, t: 0, hr: careerHr, bb: 0, k: 0, rbi: 0, r: 0, sb: 0, cs: 0, gidp: 0 } }]
+    });
+    const mkScratch = (players, userTeamId = "TT") => ({
+      userTeamId, currentYear: 2027, currentWeek: 10,
+      kboTeams: [
+        { id: "TT", name: "테스트 구단", getAllPlayers: () => players.filter((p) => p.teamId === "TT") },
+        { id: "OO", name: "상대 구단", getAllPlayers: () => players.filter((p) => p.teamId === "OO") }
+      ]
+    });
+    const boxBat = (playerId, h, hr, sb = 0) => ({ playerId, role: "batter", h, hr, sb });
+
+    // A) 이번 주 획득분으로 돌파 → 1회 발화 + 재발화 0 (996+4=1000 · 이번 주 h 4)
+    const pA = mkBat("m1", "이테스트", "TT", 996, 4, 39, 1, 0.1, 30);
+    const sA = mkScratch([pA]);
+    const repA = { matchResults: [{ homeBoxScore: [boxBat("m1", 4, 1)], awayBoxScore: [] }] };
+    const rA = L.checkMilestones(sA, repA);
+    assert(rA.fired.length === 1 && rA.fired[0].key === "hit1000" && rA.fired[0].playerId === "m1", `C8 A 돌파 1건 — ${rA.fired.map((x) => x.key)}`);
+    assert(rA.notice === "[마일스톤] 우리 구단 이테스트(SS) — 통산 1000안타 돌파", `C8 A 메아리 문구 — ${rA.notice}`);
+    assert(sA.milestoneHistory.length === 1, "C8 A 이력 1건");
+    const rA2 = L.checkMilestones(sA, repA);
+    assert(rA2.fired.length === 0 && sA.milestoneHistory.length === 1, "C8 A 재발화 0(중복 차단)");
+
+    // B) 이미 지나간 임계(+이번 주 획득은 다음 구간) → 미발화 (기능 도입 전 누적분 대량 발화 방지)
+    const pB = mkBat("m2", "박구세", "TT", 1100, 0, 0, 0, 0.1, 30);
+    const sB = mkScratch([pB]);
+    const rB = L.checkMilestones(sB, { matchResults: [{ homeBoxScore: [boxBat("m2", 1, 0)], awayBoxScore: [] }] });
+    assert(rB.fired.length === 0 && rB.notice === null, "C8 B 지나간 임계 → 미발화");
+
+    // C) 투수 3중 돌파 + 최고 임계 선별 (w 49+1 · sv 99+1 · k 999+1, 유저 구단)
+    const pC = {
+      id: "m3", name: "최투수", pos: "CP", type: "pitcher", age: 31, nationality: "KOR", teamId: "TT",
+      rec: { g: 2, gs: 0, ip: 10, er: 0, k: 1, bb: 0, h: 0, hr: 0, w: 1, l: 0, sv: 1, hld: 0, maxV: 0 },
+      career: [{ year: 2026, war: 0.2, rec: { g: 100, gs: 0, ip: 900, er: 0, k: 999, bb: 0, h: 0, hr: 0, w: 49, l: 0, sv: 99, hld: 0, maxV: 0 } }]
+    };
+    const sC = mkScratch([pC]);
+    const rC = L.checkMilestones(sC, {
+      matchResults: [{ homeBoxScore: [], awayBoxScore: [{ playerId: "m3", role: "pitcher", k: 1, decision: "W" }, { playerId: "m3", role: "pitcher", k: 0, decision: "SV" }] }]
+    });
+    assert(rC.fired.map((x) => x.key).join(",") === "win50,sv100,k1000", `C8 C 투수 3중 돌파 — ${rC.fired.map((x) => x.key)}`);
+    assert(rC.notice.includes("우리 구단") && rC.notice.includes("1000탈삼진") && rC.notice.includes("외 2명"), `C8 C 최고 임계 선별 — ${rC.notice}`);
+
+    // D) 주당 선별 — 타 구단이 더 높은 임계여도 유저 구단 우선
+    const pD1 = mkBat("m4", "김유저", "TT", 0, 0, 99, 1, 0.1, 30);   // hr 99+1=100 → hr100
+    const pD2 = mkBat("m5", "이타팀", "OO", 1999, 1, 0, 0, 0.1, 30); // 안타 1999+1=2000 → hit2000
+    const sD = mkScratch([pD1, pD2]);
+    const rD = L.checkMilestones(sD, { matchResults: [{ homeBoxScore: [boxBat("m4", 0, 1)], awayBoxScore: [boxBat("m5", 1, 0)] }] });
+    assert(rD.fired.length === 2, `C8 D 2건 동시 — ${rD.fired.length}`);
+    assert(rD.notice.includes("우리 구단") && rD.notice.includes("김유저") && rD.notice.includes("100홈런") && rD.notice.includes("외 1명"), `C8 D 유저 구단 우선 — ${rD.notice}`);
+
+    // E) 이력 캡 500 — 최고참 제거·신규 유지
+    const pE = mkBat("m6", "조캡", "TT", 999, 1, 0, 0, 0.1, 30);
+    const sE = mkScratch([pE]);
+    sE.milestoneHistory = Array.from({ length: 500 }, (_, i) => ({ playerId: "x" + i, key: "k" }));
+    const rE = L.checkMilestones(sE, { matchResults: [{ homeBoxScore: [boxBat("m6", 1, 0)], awayBoxScore: [] }] });
+    assert(rE.fired.length === 1 && sE.milestoneHistory.length === 500, `C8 E 캡 500 — ${sE.milestoneHistory.length}`);
+    assert(sE.milestoneHistory[0].playerId === "x1" && sE.milestoneHistory[499].playerId === "m6", "C8 E 최고참 제거·신규 유지");
+    assert(sE.milestoneHistory[499].year === 2027 && sE.milestoneHistory[499].n === 1000 && sE.milestoneHistory[499].pos === "SS", "C8 E 이력 필드(year/n/pos)");
+
+    // F) rng 무접촉 + 결정성
+    let rngCalls8 = 0;
+    const origRandom8 = Math.random;
+    Math.random = () => { rngCalls8 += 1; return origRandom8(); };
+    let r1_8, r2_8;
+    try {
+      r1_8 = L.checkMilestones(mkScratch([mkBat("m7", "한결정", "TT", 996, 4, 0, 0, 0.1, 30)]), { matchResults: [{ homeBoxScore: [boxBat("m7", 4, 0)], awayBoxScore: [] }] });
+      r2_8 = L.checkMilestones(mkScratch([mkBat("m7", "한결정", "TT", 996, 4, 0, 0, 0.1, 30)]), { matchResults: [{ homeBoxScore: [boxBat("m7", 4, 0)], awayBoxScore: [] }] });
+    } finally {
+      Math.random = origRandom8;
+    }
+    assert(rngCalls8 === 0, `C8 F rng 무접촉(${rngCalls8})`);
+    assert(JSON.stringify(r1_8) === JSON.stringify(r2_8), "C8 F 결정성(2회 동일)");
+
+    // G) 실경로 배선 — advanceDays → advanceOneWeek → summary.milestoneNotice (신규 컨텍스트는 1/1 시작 → 정규시즌 진입 후 주간 호출 · advanceDays는 1회 30일 상한 → 청킹)
+    let weeklyRes = null;
+    let remaining8 = 110;
+    while (remaining8 > 0) {
+      const step = Math.min(30, remaining8);
+      const r = await quiet(() => GM.Setup.advanceDays(ctx0, step));
+      if (r.latestWeeklyReport) weeklyRes = r.latestWeeklyReport;
+      remaining8 -= step;
+    }
+    assert(!!(weeklyRes && Object.prototype.hasOwnProperty.call(weeklyRes, "milestoneNotice")), "C8 G advanceOneWeek → milestoneNotice 배선");
+
+    // H) 실데이터 감지 — 4시즌 누적 이력 정합 + 실제 선수 1명 주입 돌파
+    const mh = ctx2.milestoneHistory || [];
+    assert(Array.isArray(mh), "C8 H milestoneHistory 가드(배열)");
+    const mhSeen = new Set();
+    mh.forEach((e) => {
+      const k = `${e.playerId}:${e.key}`;
+      assert(!mhSeen.has(k), `C8 H 중복 없음 ${k}`);
+      mhSeen.add(k);
+      assert(Number.isFinite(e.n) && e.n > 0 && !!e.label && e.year >= 2025 && typeof e.name === "string" && !!e.pos, `C8 H 이력 필드 ${k}`);
+    });
+    const alreadyHit = new Set(mh.map((e) => `${e.playerId}:hit1000`));
+    const cand = allPlayers(ctx2).find((p) => {
+      if (p.type !== "batter" || alreadyHit.has(`${p.id}:hit1000`)) return false;
+      const h = GM.Legacy.careerTotals(p).bat.h;
+      return h > 0 && h < 1000;
+    });
+    if (cand) {
+      const cur = GM.Legacy.careerTotals(cand).bat.h;
+      const last = cand.career[cand.career.length - 1];
+      last.rec.h = (last.rec.h || 0) + (1000 - cur); // 통산 안타를 1000으로 맞추고 이번 주 h 1 부여
+      const inj = GM.Legacy.checkMilestones(ctx2, { matchResults: [{ homeBoxScore: [{ playerId: cand.id, role: "batter", h: 1, hr: 0, sb: 0 }], awayBoxScore: [] }] });
+      assert(inj.fired.some((x) => x.playerId === cand.id && x.key === "hit1000"), `C8 H 실데이터 돌파 감지 — ${cand.name}`);
+      assert(!!inj.notice && inj.notice.includes(cand.name), `C8 H 실데이터 메아리 — ${inj.notice}`);
+    } else {
+      assert(false, "C8 H 주입 대상(통산 안타 1~999·미발화) 발견 실패");
+    }
+    console.log(`  C8 마일스톤 — 열거 15종·주간 돌파·중복/캡·선별 OK (4시즌 실경로 누적 ${mh.length}건)`);
+  }
+}
+
 if (fails === 0) {
   console.log(`✅ 셀프체크 PASS — 검사 ${checks}건 전부 통과`);
   process.exit(0);

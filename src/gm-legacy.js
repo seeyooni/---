@@ -50,6 +50,26 @@
   const TITLE_LABEL = {};
   AWARD_TITLES.forEach((s) => { TITLE_LABEL[s.key] = s.label; });
 
+  // ── 마일스톤 (조각 5) — 통산 임계 카탈로그 15종 (열거 스펙: 안타 1000/2000 · 홈런 100~400 · 도루 300 · 승 50/100/150 · 세이브 100~300 · 탈삼진 1000/2000) ──
+  const MILESTONE_CATALOG = [
+    { key: "hit1000", type: "batter", stat: "h", n: 1000, label: "안타" },
+    { key: "hit2000", type: "batter", stat: "h", n: 2000, label: "안타" },
+    { key: "hr100", type: "batter", stat: "hr", n: 100, label: "홈런" },
+    { key: "hr200", type: "batter", stat: "hr", n: 200, label: "홈런" },
+    { key: "hr300", type: "batter", stat: "hr", n: 300, label: "홈런" },
+    { key: "hr400", type: "batter", stat: "hr", n: 400, label: "홈런" },
+    { key: "sb300", type: "batter", stat: "sb", n: 300, label: "도루" },
+    { key: "win50", type: "pitcher", stat: "w", n: 50, label: "승" },
+    { key: "win100", type: "pitcher", stat: "w", n: 100, label: "승" },
+    { key: "win150", type: "pitcher", stat: "w", n: 150, label: "승" },
+    { key: "sv100", type: "pitcher", stat: "sv", n: 100, label: "세이브" },
+    { key: "sv200", type: "pitcher", stat: "sv", n: 200, label: "세이브" },
+    { key: "sv300", type: "pitcher", stat: "sv", n: 300, label: "세이브" },
+    { key: "k1000", type: "pitcher", stat: "k", n: 1000, label: "탈삼진" },
+    { key: "k2000", type: "pitcher", stat: "k", n: 2000, label: "탈삼진" }
+  ];
+  const MILESTONE_HISTORY_CAP = 500; // 발화 이력 상한 (중복 차단용)
+
   const emptyRec = (type) =>
     KBO_GM && typeof KBO_GM.createEmptySeasonRecord === "function"
       ? KBO_GM.createEmptySeasonRecord(type)
@@ -157,6 +177,7 @@
     if (!Array.isArray(context.retiredArchive)) context.retiredArchive = [];
     if (!Array.isArray(context.retireHistory)) context.retireHistory = [];
     if (!Array.isArray(context.awardsHistory)) context.awardsHistory = [];
+    if (!Array.isArray(context.milestoneHistory)) context.milestoneHistory = [];
     return context;
   }
 
@@ -257,6 +278,84 @@
     const part = (x, label) => (x ? `${label} ${x.name}(${x.teamName})` : `${label} -`);
     const titleCount = Object.values(entry.titles || {}).filter(Boolean).length;
     return `[시상] ${entry.year} 정규시즌 — ${part(entry.mvp, "MVP")} · ${part(entry.rookie, "신인왕")} · 타이틀 ${titleCount}부문`;
+  }
+
+  /**
+   * 주간 마일스톤 감지 — 통산 합산이 **이번 주** 임계를 돌파한 선수만 발화한다. (발행 전용 — 시뮬 무관 · rng 0회)
+   * - 호출 지점: gm-weekly-sim.js › advanceOneWeek 끝(주간 경기 시뮬 직후). 반환 notice 는 gm-setup 이 MILESTONE 이벤트로 발행.
+   * - 돌파 판정: 통산(커리어+현재) ≥ 임계 AND (통산 − 이번 주 획득분) < 임계 — 주간 획득분은 박스스코어 합산
+   *   (finalizeTeamBoxes 의 rec 누적과 동일 필드). 지나간 임계는 획득분이 있어도 발화하지 않는다(구세이브 대량 발화 방지).
+   * - 중복 차단: milestoneHistory(캡 500)의 (playerId, key). 메아리는 주당 최대 1건 — 유저 구단 우선, 같은 조건이면 높은 임계 우선.
+   * @param weeklyReport advanceOneWeek 의 kbo 리포트(matchResults 박스스코어 포함)
+   * @returns {{ fired: entry[], notice: string|null }}
+   */
+  function checkMilestones(context, weeklyReport) {
+    if (!context || !Array.isArray(context.kboTeams)) return { fired: [], notice: null };
+    ensureLegacyState(context);
+    const firedSet = new Set(context.milestoneHistory.map((e) => (e ? `${e.playerId}:${e.key}` : "")));
+
+    // 이번 주 획득분 — 박스스코어 합산 (h·hr·sb / k·승·세이브)
+    const gains = new Map();
+    ((weeklyReport && weeklyReport.matchResults) || []).forEach((m) => {
+      if (!m) return;
+      [m.homeBoxScore, m.awayBoxScore].forEach((box) => {
+        if (!Array.isArray(box)) return;
+        box.forEach((b) => {
+          if (!b || !b.playerId) return;
+          const g = gains.get(b.playerId) || { h: 0, hr: 0, sb: 0, w: 0, sv: 0, k: 0 };
+          if (b.role === "batter") {
+            g.h += b.h || 0;
+            g.hr += b.hr || 0;
+            g.sb += b.sb || 0;
+          } else if (b.role === "pitcher") {
+            g.k += b.k || 0;
+            if (b.decision === "W") g.w += 1;
+            else if (b.decision === "SV") g.sv += 1;
+          }
+          gains.set(b.playerId, g);
+        });
+      });
+    });
+
+    const year = context.currentYear;
+    const week = context.currentWeek;
+    const fired = [];
+    context.kboTeams.forEach((team) => {
+      team.getAllPlayers().forEach((p) => {
+        const gain = gains.get(p.id);
+        if (!gain) return; // 이번 주 출전·기록 없음 → 돌파 불가
+        const tot = careerTotals(p, { includeCurrent: true });
+        const src = (p.type || "batter") === "pitcher" ? tot.pit : tot.bat;
+        MILESTONE_CATALOG.forEach((spec) => {
+          if (spec.type !== (p.type || "batter")) return;
+          const key = `${p.id}:${spec.key}`;
+          if (firedSet.has(key)) return;
+          const cur = Number(src[spec.stat]) || 0;
+          const g = Number(gain[spec.stat]) || 0;
+          if (cur >= spec.n && cur - g < spec.n) {
+            firedSet.add(key);
+            fired.push({
+              playerId: p.id, key: spec.key, stat: spec.stat, n: spec.n, label: spec.label,
+              name: p.name, pos: p.pos, teamId: team.id, teamName: team.name, year, week, total: cur
+            });
+          }
+        });
+      });
+    });
+    if (!fired.length) return { fired, notice: null };
+
+    fired.forEach((e) => context.milestoneHistory.push(e));
+    if (context.milestoneHistory.length > MILESTONE_HISTORY_CAP) {
+      context.milestoneHistory.splice(0, context.milestoneHistory.length - MILESTONE_HISTORY_CAP);
+    }
+
+    const userTeamId = context.userTeamId;
+    const headline = fired
+      .slice()
+      .sort((a, b) => (a.teamId === userTeamId ? -1 : 0) - (b.teamId === userTeamId ? -1 : 0) || b.n - a.n)[0];
+    const rest = fired.length > 1 ? ` 외 ${fired.length - 1}명` : "";
+    const head = headline.teamId === userTeamId ? "우리 구단 " : `${headline.teamName} `;
+    return { fired, notice: `[마일스톤] ${head}${headline.name}(${headline.pos}) — 통산 ${headline.n}${headline.label} 돌파${rest}` };
   }
 
   /**
@@ -433,6 +532,8 @@
     computeSeasonAwards,
     buildAwardsNotice,
     awardsSummaryOf,
-    AWARD_TITLES
+    AWARD_TITLES,
+    checkMilestones,
+    MILESTONE_CATALOG
   };
 });
