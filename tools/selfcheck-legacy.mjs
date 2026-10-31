@@ -957,6 +957,72 @@ let snap7 = null; // C7의 경계 전 스냅샷(rec clone) → C11(골든글러�
   }
 }
 
+/* C13: 배번 — 초기 부여(팀 내 유일·1~99)·해시 결정성·결번 제외·스윕(중도 합류)·rng 0 */
+{
+  console.log("■ C13 배번");
+  const ctxNum = await quiet(() => GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false }));
+  const fiveLists = (t) => [...t.roster1G, ...t.roster2G, ...t.rosterDev, ...(t.militaryList || []), ...(t.foreignRehabList || [])];
+  let numCount = 0;
+  let dupTeams = 0;
+  ctxNum.kboTeams.forEach((t) => {
+    const nums = fiveLists(t).map((p) => p.number);
+    const set = new Set(nums);
+    if (set.size !== nums.length) dupTeams += 1;
+    nums.forEach((n) => {
+      if (Number.isInteger(n) && n >= 1 && n <= 99) numCount += 1;
+    });
+    assert(nums.every((n) => Number.isInteger(n) && n >= 1 && n <= 99), `C13 ${t.name} 전원 1~99 정수`);
+    assert(set.size === nums.length, `C13 ${t.name} 팀 내 유일(${nums.length}명)`);
+  });
+  assert(numCount > 600, `C13 초기 부여 ${numCount}명 > 600`);
+  // 해시 결정성·멱등 — 재호출 시 불변
+  const sampleP = fiveLists(ctxNum.kboTeams[0])[0];
+  const n0 = sampleP.number;
+  const n1 = ctxNum.kboTeams[0].assignNumber(sampleP);
+  assert(n1 === n0, `C13 멱등(${n0}=${n1})`);
+  // 스크래치 — 결번 제외·선형 탐사·소진
+  const T = GM.Team;
+  const mkDummy = (i) => ({ id: "dummy" + i, number: i });
+  const scratch13 = (excludeSet) => ({
+    roster1G: Array.from({ length: 99 }, (_, i) => i + 1).filter((n) => !excludeSet.has(n)).map(mkDummy),
+    roster2G: [], rosterDev: [], militaryList: [], foreignRehabList: [], retiredNumbers: []
+  });
+  const p13 = { id: "newbie13", name: "신인13" };
+  const s13a = scratch13(new Set([42]));
+  const gotA = T.prototype.assignNumber.call(s13a, p13);
+  assert(gotA === 42, `C13 빈 번호 탐사 → 42 (${gotA})`);
+  const s13b = scratch13(new Set([42]));
+  s13b.retiredNumbers = [{ number: 42, name: "레전드", year: 2030 }];
+  const p13b = { id: "newbie13b", name: "신인13b" };
+  const gotB = T.prototype.assignNumber.call(s13b, p13b);
+  assert(gotB === null, `C13 전 번호 소진(결번 제외) → null (${gotB})`);
+  // rng 무접촉
+  let rngCalls13 = 0;
+  const origR13 = Math.random;
+  Math.random = () => { rngCalls13 += 1; return origR13(); };
+  let gotC;
+  try {
+    const s13c = scratch13(new Set([7]));
+    gotC = T.prototype.assignNumber.call(s13c, { id: "newbie13c" });
+  } finally {
+    Math.random = origR13;
+  }
+  assert(rngCalls13 === 0, `C13 rng 무접촉(${rngCalls13})`);
+  assert(gotC === 7, `C13 탐사 재확인 → 7 (${gotC})`);
+  // 스윕 — 번호 없는 중도 합류 선수가 다음 진행일(advanceDays 1일)에 지연 부여
+  const team13 = ctxNum.kboTeams[0];
+  const lateJoiner = { id: "late13", name: "중도합류", pos: "SS", type: "batter", age: 24, nationality: "KOR", teamId: team13.id, status: "YUKSEONG", salary: 3000, st: { contact: 50, power: 50, speed: 50, defense: 50, eye: 50 }, getTrueOvr: () => 55 };
+  team13.rosterDev.push(lateJoiner);
+  assert(lateJoiner.number == null, "C13 합류 직전 번호 없음");
+  await quiet(() => GM.Setup.advanceDays(ctxNum, 1));
+  assert(Number.isInteger(lateJoiner.number) && lateJoiner.number >= 1 && lateJoiner.number <= 99, `C13 스윕 부여 (${lateJoiner.number})`);
+  const nums13 = fiveLists(team13).map((p) => p.number);
+  assert(new Set(nums13).size === nums13.length, "C13 스윕 후에도 팀 내 유일");
+  // 정리 — 스크래치 선수 제거(뒤 검사 무영향)
+  team13.rosterDev = team13.rosterDev.filter((p) => p.id !== "late13");
+  console.log(`  C13 배번 — 초기 ${numCount}명 유일·1~99 · 멱등·결번 제외·소진 null·rng 0 · 스윕 부여 OK`);
+}
+
 if (fails === 0) {
   console.log(`✅ 셀프체크 PASS — 검사 ${checks}건 전부 통과`);
   process.exit(0);

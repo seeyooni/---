@@ -5190,6 +5190,7 @@
           <div><dt>종합 능력치 (OVR)</dt><dd class="${known ? "" : "est-val"}">${esc(ovrText)}</dd></div>
           <div><dt>잠재력</dt><dd class="${known ? "" : "est-val"}">${esc(potText)}</dd></div>
           <div><dt>소속 · 상태</dt><dd>${esc(report ? report.groupLabel : player.teamId || player.status)}</dd></div>
+          ${player.number != null ? `<div><dt>등번호</dt><dd>${player.number}</dd></div>` : ""}
         </dl>
         ${known ? "" : `<div class="tiny muted" style="margin-top:6px">범위로 표시된 값은 스카우트 추정치입니다. 조사도가 오르거나 단장이 직접 보면 범위가 좁아집니다.</div>`}
         ${player.renamedFrom ? `<div class="tiny muted" style="margin-top:6px">개명 전 이름: ${esc(player.renamedFrom)}</div>` : ""}

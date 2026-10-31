@@ -563,6 +563,13 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 4. Team 클래스 정의 (KBO 10개 구단)
    * ═══════════════════════════════════════════════════════════════════════ */
+  /** [T2 조각 4] 배번 배정용 결정적 해시(문자열 → 32bit) — 난수 대신 사용(초기 생성 난수열 무이동) */
+  const hashCode = (s) => {
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return h;
+  };
+
   class Team {
     /**
      * @param {Object} init
@@ -632,6 +639,30 @@
       // 시즌 팀 성적 (1군 및 2군 퓨처스리그)
       this.record = init.record || { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
       this.futuresRecord = init.futuresRecord || { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
+
+      // [T2 조각 4·5] 영구결번 — [{number, playerId, name, year}] (레전드 은퇴 시 등록 — 조각 5)
+      this.retiredNumbers = Array.isArray(init.retiredNumbers) ? init.retiredNumbers : [];
+    }
+
+    /**
+     * [T2 조각 4] 배번 부여 — 팀 내 유일 1~99. id 해시 기반(난수 0 — 초기 생성 난수열 무이동) + 선형 탐사.
+     * 영구결번(this.retiredNumbers)은 건너뛴다. 이미 유효한 번호가 있으면 그대로(멱등).
+     * 99석 소진 시 null(무번호 — 표시 생략, 결번 대상 아님).
+     */
+    assignNumber(player) {
+      if (!player) return null;
+      if (Number.isInteger(player.number) && player.number >= 1 && player.number <= 99) return player.number;
+      const used = new Set();
+      [...this.roster1G, ...this.roster2G, ...this.rosterDev, ...(this.militaryList || []), ...(this.foreignRehabList || [])].forEach((p) => {
+        if (p && p !== player && Number.isInteger(p.number)) used.add(p.number);
+      });
+      (this.retiredNumbers || []).forEach((r) => {
+        if (r && Number.isInteger(r.number)) used.add(r.number);
+      });
+      let n = (hashCode(String(player.id || player.name || "?")) % 99) + 1;
+      for (let i = 0; i < 99 && used.has(n); i++) n = (n % 99) + 1;
+      player.number = used.has(n) ? null : n;
+      return player.number;
     }
 
     /**

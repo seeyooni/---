@@ -4208,6 +4208,13 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 4. Team 클래스 정의 (KBO 10개 구단)
    * ═══════════════════════════════════════════════════════════════════════ */
+  /** [T2 조각 4] 배번 배정용 결정적 해시(문자열 → 32bit) — 난수 대신 사용(초기 생성 난수열 무이동) */
+  const hashCode = (s) => {
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return h;
+  };
+
   class Team {
     /**
      * @param {Object} init
@@ -4277,6 +4284,30 @@
       // 시즌 팀 성적 (1군 및 2군 퓨처스리그)
       this.record = init.record || { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
       this.futuresRecord = init.futuresRecord || { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
+
+      // [T2 조각 4·5] 영구결번 — [{number, playerId, name, year}] (레전드 은퇴 시 등록 — 조각 5)
+      this.retiredNumbers = Array.isArray(init.retiredNumbers) ? init.retiredNumbers : [];
+    }
+
+    /**
+     * [T2 조각 4] 배번 부여 — 팀 내 유일 1~99. id 해시 기반(난수 0 — 초기 생성 난수열 무이동) + 선형 탐사.
+     * 영구결번(this.retiredNumbers)은 건너뛴다. 이미 유효한 번호가 있으면 그대로(멱등).
+     * 99석 소진 시 null(무번호 — 표시 생략, 결번 대상 아님).
+     */
+    assignNumber(player) {
+      if (!player) return null;
+      if (Number.isInteger(player.number) && player.number >= 1 && player.number <= 99) return player.number;
+      const used = new Set();
+      [...this.roster1G, ...this.roster2G, ...this.rosterDev, ...(this.militaryList || []), ...(this.foreignRehabList || [])].forEach((p) => {
+        if (p && p !== player && Number.isInteger(p.number)) used.add(p.number);
+      });
+      (this.retiredNumbers || []).forEach((r) => {
+        if (r && Number.isInteger(r.number)) used.add(r.number);
+      });
+      let n = (hashCode(String(player.id || player.name || "?")) % 99) + 1;
+      for (let i = 0; i < 99 && used.has(n); i++) n = (n % 99) + 1;
+      player.number = used.has(n) ? null : n;
+      return player.number;
     }
 
     /**
@@ -20982,6 +21013,13 @@
       }
     }
 
+    // [T2 조각 4] 배번 안전망 — 번호 없는 선수(중도 합류·구세이브)에게 지연 부여 (해시·난수 0·표시 전용).
+    context.kboTeams.forEach((t) => {
+      [...t.roster1G, ...t.roster2G, ...t.rosterDev, ...(t.militaryList || []), ...(t.foreignRehabList || [])].forEach((p) => {
+        if (!Number.isInteger(p.number)) t.assignNumber(p);
+      });
+    });
+
     const todaysBriefing =
       gm && gm.Assistant && typeof gm.Assistant.generateDailyBriefing === "function"
         ? gm.Assistant.generateDailyBriefing(context)
@@ -21506,6 +21544,12 @@
         seen.set(p.name, n);
         if (n > 1) p.name = `${p.name}${i + 1}`;
       });
+    });
+
+    // [T2 조각 4] 배번 초기 부여 — 팀 내 유일 1~99 · id 해시 기반(난수 0 → 초기 생성 난수열 무이동).
+    // 중도 합류·구세이브는 advanceDays 안전망이 지연 부여.
+    kboTeams.forEach((t) => {
+      [...t.roster1G, ...t.roster2G, ...t.rosterDev, ...(t.militaryList || []), ...(t.foreignRehabList || [])].forEach((p) => t.assignNumber(p));
     });
 
     const context = new gm.GMGameContext({
@@ -31281,6 +31325,7 @@
           <div><dt>종합 능력치 (OVR)</dt><dd class="${known ? "" : "est-val"}">${esc(ovrText)}</dd></div>
           <div><dt>잠재력</dt><dd class="${known ? "" : "est-val"}">${esc(potText)}</dd></div>
           <div><dt>소속 · 상태</dt><dd>${esc(report ? report.groupLabel : player.teamId || player.status)}</dd></div>
+          ${player.number != null ? `<div><dt>등번호</dt><dd>${player.number}</dd></div>` : ""}
         </dl>
         ${known ? "" : `<div class="tiny muted" style="margin-top:6px">범위로 표시된 값은 스카우트 추정치입니다. 조사도가 오르거나 단장이 직접 보면 범위가 좁아집니다.</div>`}
         ${player.renamedFrom ? `<div class="tiny muted" style="margin-top:6px">개명 전 이름: ${esc(player.renamedFrom)}</div>` : ""}

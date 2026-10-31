@@ -2984,6 +2984,13 @@
       }
     }
 
+    // [T2 조각 4] 배번 안전망 — 번호 없는 선수(중도 합류·구세이브)에게 지연 부여 (해시·난수 0·표시 전용).
+    context.kboTeams.forEach((t) => {
+      [...t.roster1G, ...t.roster2G, ...t.rosterDev, ...(t.militaryList || []), ...(t.foreignRehabList || [])].forEach((p) => {
+        if (!Number.isInteger(p.number)) t.assignNumber(p);
+      });
+    });
+
     const todaysBriefing =
       gm && gm.Assistant && typeof gm.Assistant.generateDailyBriefing === "function"
         ? gm.Assistant.generateDailyBriefing(context)
@@ -3508,6 +3515,12 @@
         seen.set(p.name, n);
         if (n > 1) p.name = `${p.name}${i + 1}`;
       });
+    });
+
+    // [T2 조각 4] 배번 초기 부여 — 팀 내 유일 1~99 · id 해시 기반(난수 0 → 초기 생성 난수열 무이동).
+    // 중도 합류·구세이브는 advanceDays 안전망이 지연 부여.
+    kboTeams.forEach((t) => {
+      [...t.roster1G, ...t.roster2G, ...t.rosterDev, ...(t.militaryList || []), ...(t.foreignRehabList || [])].forEach((p) => t.assignNumber(p));
     });
 
     const context = new gm.GMGameContext({
