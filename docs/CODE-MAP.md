@@ -3,13 +3,13 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **17개 모듈 / 31,803줄 / 715개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **17개 모듈 / 31,820줄 / 715개 최상위 심볼**.
 
 ## 요약
 
 | # | 모듈 | 줄 수 | KBO_GM 네임스페이스 | 심볼 수 |
 |---|---|---|---|---|
-| 1 | `src/gm-schema.js` | 1,134 | `KBO_GM.*` | 47 |
+| 1 | `src/gm-schema.js` | 1,143 | `KBO_GM.*` | 47 |
 | 2 | `src/gm-match-sim.js` | 855 | `KBO_GM.*` | 14 |
 | 3 | `src/gm-weekly-sim.js` | 1,532 | `KBO_GM.* + KBO_GM.WeeklySim` | 21 |
 | 4 | `src/gm-storage.js` | 622 | `KBO_GM.Storage` | 29 |
@@ -17,7 +17,7 @@
 | 6 | `src/gm-offseason.js` | 3,044 | `KBO_GM.Offseason + KBO_GM.FA` | 43 |
 | 7 | `src/gm-spring-camp.js` | 960 | `KBO_GM.SpringCamp` | 17 |
 | 8 | `src/gm-extensions.js` | 5,347 | `KBO_GM.Extensions` | 111 |
-| 9 | `src/gm-setup.js` | 4,596 | `KBO_GM.Setup + KBO_GM.Rules` | 78 |
+| 9 | `src/gm-setup.js` | 4,604 | `KBO_GM.Setup + KBO_GM.Rules` | 78 |
 | 10 | `src/gm-economy.js` | 535 | `KBO_GM.Economy` | 47 |
 | 11 | `src/gm-nonfa.js` | 512 | `KBO_GM.NonFA` | 30 |
 | 12 | `src/gm-retro.js` | 388 | `KBO_GM.Retro` | 18 |
@@ -29,7 +29,7 @@
 
 ## 모듈별 심볼
 
-### `src/gm-schema.js`  (1,134줄 · `KBO_GM.*`)
+### `src/gm-schema.js`  (1,143줄 · `KBO_GM.*`)
 
 - **class**: `Player`, `Team`, `GMGameContext`
 - **function**: `getGrowthPreset`, `grade`, `kmh`, `costFor`, `ageCoef`, `decayAccel`, `decayAt`, `createEmptySeasonRecord`, `normalizeTeamId`, `pickWeightedRng`, `genKoreanName`, `randomName`, `generatePitches`, `generatePlayer`, `initGMGameContext`
@@ -71,7 +71,7 @@
 - **function**: `getGM`, `ensureAuditMetrics`, `preparePostseasonRotation`, `simulatePostseasonSeries`, `runPostseasonTournament`, `isBiennialDraftYear`, `buildTeam35ManProtection`, `getSecondaryDraftExposedCandidates`, `runBiennialSecondaryDraft`, `processSecondaryDraftObligations`, `assignInitialMilitaryStatus`, `ensurePlayerMilitaryStatus`, `getEligibleSangmuCandidates`, `enlistPlayerToSangmu`, `processDailyMilitaryService`, `autoManageDecemberSangmuEnlistment`, `ensureTeamFacilities`, `getTeamFacilityEffects`, `upgradeTeamFacility`, `getNonFAExtensionCandidates`, `offerNonFAMultiYearExtension`, `getTop40DomesticPayroll`, `cbtGrowFrom`, `getSalaryCapLimit`, `getSalaryCapFloor`, `countPriorOverCapStreak`, `evaluateLuxuryTaxAndPenalties`, `isPostingWindowOpen`, `getPostingQualification`, `getMLBPostingCandidates`, `runAIPostingDecisions`, `executeMLBPosting`, `remodelHomePark`, `setPlayerFuturesTraining`, `autoAssignFuturesTraining`, `ensurePlayerMorale`, `updateWeeklyTeamMorale`, `getMoraleIssuePlayers`, `resolvePlayerMoraleIssue`, `ensureCustomProtectionStore`, `autoFillProtectedPlayers`, `getTeamProtectionState`, `toggleProtectedPlayer`, `ensureManagerConflictState`, `applyTeamMoraleDelta`, `evaluateConflictCrisis`, `triggerProtectionMandate`, `resolveProtectionMandate`, `checkManagerTradeVeto`, `resolveTradeVeto`, `generateMidseasonTradeDirective`, `fulfillTradeDirective`, `resolveTradeDirectiveAction`, `resolveBoardHearing`, `fireManagerWithSeverance`, `ensureRealisticGMState`, `setManagerArchetype`, `checkPlayerUsageRefusal`, `resolveUsageRefusalDilemma`, `negotiateMultiIssueSalary`, `runSalaryArbitrationHearing`, `getPreemptiveFABumpCandidates`, `applyPreemptiveFASalaryBump`, `evaluateDeadlineMarketStances`, `generateDeadlineTradeProposals`, `executeDeadlineStanceDeal`, `evaluateSquadRebellion`, `handleRebellionMediaResponse`, `generateDailyBriefing`, `getTodayTasks`, `getTodaysTasks`, `checkMustDoBlocking`, `executeAssistantQuickAction`, `runWiringAudit1000`
 - **const**: `extModule`, `clamp`, `round100`, `randInt`, `pick`, `POSTSEASON_POOL_MANWON`, `psShare`, `POSTSEASON_REWARDS`, `SECONDARY_DRAFT_FEES`, `SANGMU_SERVICE_DAYS`, `SANGMU_MAX_PER_TEAM`, `FACILITY_SPECS`, `KBO_SALARY_CAP_LIMIT`, `CBT_CAP_BY_YEAR`, `SALARY_CAP_RATIO`, `LUXURY_TAX_TIERS`, `SALARY_CAP_FLOOR_LIMIT`, `CBT_FLOOR_BY_YEAR`, `MLB_DESTINATION_TEAMS`, `POSTING_MIN_OVR`, `POSTING_ELITE_STAT`, `POSTING_MAX_AGE`, `POSTING_MIN_SEASONS`, `POSTING_MAX_OFFERS`, `POSTING_WINDOW`, `STAT_LABEL_KO`, `PARK_REMODEL_PRESETS`, `FUTURES_TRAINING_PROGRAMS`, `PROTECTION_MODE_LIMITS`, `REPLACEMENT_MANAGER_CANDIDATES`, `MANAGER_ARCHETYPES`, `SALARY_AGENDA_OPTIONS`, `ManagerConflict`, `RealisticGM`, `Assistant`, `Auditor`, `Advanced`
 
-### `src/gm-setup.js`  (4,596줄 · `KBO_GM.Setup + KBO_GM.Rules`)
+### `src/gm-setup.js`  (4,604줄 · `KBO_GM.Setup + KBO_GM.Rules`)
 
 - **function**: `resolveTeamId`, `createGMProfile`, `createInitialGMContract`, `evaluateGMContractRenewal`, `parseDateISO`, `formatDateISO`, `formatKoreanDate`, `isSeptemberThirdWeekDraft`, `canPickRookieDraftNow`, `canPlayPostseasonNow`, `canPickSecondaryDraftNow`, `getSeasonPhaseByDate`, `getShortTeamMascot`, `formatHandedness`, `dispatchAmateurScouts`, `applyDailyScoutProgress`, `getPerceivedPotential`, `inspectProspectReport`, `daysBetweenISO`, `movePlayerEntryWithForeignRule`, `releaseForeignPlayer`, `getEligibleRehabForeignPlayers`, `signSixWeekReplacementForeigner`, `resolveReturnedForeignPlayer`, `executePlayerTrade`, `previewBudgetRequestOdds`, `requestBudgetIncrease`, `getRosterReleaseStatus`, `releaseDomesticPlayer`, `autoTrimRosterForDraftees`, `calcSinglePlayerTradeValue`, `checkKBOTradeDeadline`, `startSpringCampSchedule`, `evaluateTradePackage`, `autoBalanceTradePackage`, `executePackageTrade`, `getAsianQuarterCandidates`, `signAsianQuarterPlayer`, `runExhibitionWeekLocal`, `advanceDays`, `advanceOneDay`, `advanceSevenDays`, `apply2026RealRoster`, `generateName`, `buildPitchArsenal`, `createPlayerWithTier`, `createGameContextSync`, `initNewGameSession`, `getSlotMetadataList`, `getTeam2024SetupMeta`, `auditLeagueInvariants`, `runSelfDiagnosticTest`, `run5YearSimulation`, `initGame`
 - **const**: `setupModule`, `clamp`, `pick`, `randInt`, `round100`, `KBO_TEAM_2024_META`, `TEAM_ID_LOOKUP`, `GM_TRAITS`, `DRAFT_SCHEDULE_CONFIG`, `POSTSEASON_SCHEDULE_CONFIG`, `SECONDARY_DRAFT_SCHEDULE_CONFIG`, `KOREAN_INDEPENDENT_CLUBS`, `TEAM_MASCOT_MAP`, `AMATEUR_SCOUT_GROUPS`, `REREGISTER_LOCK_DAYS`, `BUDGET_REQUEST_TIERS`, `DRAFT_PICK_TRADE_VALUES`, `SECONDARY_PITCH_POOL`, `ROSTER_1G_TEMPLATE`, `ROSTER_2G_TEMPLATE`, `ROSTER_DEV_TEMPLATE`, `KBO_2026_REAL_ROSTER`, `STANDARD_SLOTS`, `TestRunner`

@@ -2984,9 +2984,17 @@
       }
     }
 
-    // [T2 조각 4] 배번 안전망 — 번호 없는 선수(중도 합류·구세이브)에게 지연 부여 (해시·난수 0·표시 전용).
+    // [T2 조각 4] 배번 안전망 — 번호 없는 선수에게 지연 부여 + 팀 내 중복 교정(이적 등), 해시·난수 0·표시 전용.
     context.kboTeams.forEach((t) => {
-      [...t.roster1G, ...t.roster2G, ...t.rosterDev, ...(t.militaryList || []), ...(t.foreignRehabList || [])].forEach((p) => {
+      const allN = [...t.roster1G, ...t.roster2G, ...t.rosterDev, ...(t.militaryList || []), ...(t.foreignRehabList || [])];
+      const seenN = new Set();
+      allN.forEach((p) => {
+        if (Number.isInteger(p.number)) {
+          if (seenN.has(p.number)) p.number = null; // 중복 — 뒤 순번부터 재배정
+          else seenN.add(p.number);
+        }
+      });
+      allN.forEach((p) => {
         if (!Number.isInteger(p.number)) t.assignNumber(p);
       });
     });

@@ -739,6 +739,15 @@
       if (this.roster1G.some((p) => p.id === player.id) || this.roster2G.some((p) => p.id === player.id) || this.rosterDev.some((p) => p.id === player.id)) {
         return { ok: true, level: player.status || null, already: true };
       }
+      // [T2 조각 4] 배번 — 미보유 시 부여 + 새 팀 내 중복이면 재배정(트레이드 등 이적은 번호가 따라온다)
+      this.assignNumber(player);
+      if (Number.isInteger(player.number)) {
+        const allN = [...this.roster1G, ...this.roster2G, ...this.rosterDev, ...(this.militaryList || []), ...(this.foreignRehabList || [])];
+        if (allN.some((p) => p !== player && p.number === player.number)) {
+          player.number = null;
+          this.assignNumber(player);
+        }
+      }
       if (preferred === "1GUN" && this.roster1G.length < 29) {
         player.status = "1GUN";
         this.roster1G.push(player);

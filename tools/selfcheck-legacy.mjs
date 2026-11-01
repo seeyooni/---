@@ -1018,9 +1018,33 @@ let snap7 = null; // C7의 경계 전 스냅샷(rec clone) → C11(골든글러�
   assert(Number.isInteger(lateJoiner.number) && lateJoiner.number >= 1 && lateJoiner.number <= 99, `C13 스윕 부여 (${lateJoiner.number})`);
   const nums13 = fiveLists(team13).map((p) => p.number);
   assert(new Set(nums13).size === nums13.length, "C13 스윕 후에도 팀 내 유일");
+  // C13b: 타구단 이적(enlistPlayer) — 새 팀 내 중복 번호면 재배정 (리뷰 I1 픽스)
+  {
+    const dest13 = Object.create(GM.Team.prototype);
+    Object.assign(dest13, {
+      id: "D13", name: "목적지 구단", retiredNumbers: [],
+      roster1G: [{ id: "destA", number: 7 }], roster2G: [], rosterDev: [], militaryList: [], foreignRehabList: []
+    });
+    const mover13 = { id: "moverA", number: 7, name: "이적생", nationality: "KOR", status: "1GUN" };
+    const r13 = dest13.enlistPlayer(mover13, "2GUN");
+    assert(r13 && r13.ok, "C13b 이적 수용");
+    const nums13b = [...dest13.roster1G, ...dest13.roster2G, ...dest13.rosterDev].map((p) => p.number);
+    assert(new Set(nums13b).size === nums13b.length, `C13b 이적 후 팀 내 유일 — ${JSON.stringify(nums13b)}`);
+  }
+  // C13c: 일일 스윕 중복 교정 — 같은 팀 중복 주입 후 advanceDays 1일 → 유일 회복 (리뷰 I1 안전망)
+  {
+    const t13 = ctxNum.kboTeams[1];
+    const list13 = [...t13.roster1G, ...t13.roster2G];
+    const a13 = list13[0];
+    const b13 = list13[1];
+    b13.number = a13.number; // 강제 중복
+    await quiet(() => GM.Setup.advanceDays(ctxNum, 1));
+    const nums13c = fiveLists(t13).map((p) => p.number);
+    assert(new Set(nums13c).size === nums13c.length, `C13c 스윕 중복 교정 — ${nums13c.length}명`);
+  }
   // 정리 — 스크래치 선수 제거(뒤 검사 무영향)
   team13.rosterDev = team13.rosterDev.filter((p) => p.id !== "late13");
-  console.log(`  C13 배번 — 초기 ${numCount}명 유일·1~99 · 멱등·결번 제외·소진 null·rng 0 · 스윕 부여 OK`);
+  console.log(`  C13 배번 — 초기 ${numCount}명 유일·1~99 · 멱등·결번 제외·소진 null·rng 0 · 스윕 부여·이적 재배정 OK`);
 }
 
 /* C14: 영구결번 — 레전드 은퇴 등록·비레전드/무번호 제외·중복 가드·배정 제외·문구 + 실경로(ctx2) 정합 */

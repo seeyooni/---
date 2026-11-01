@@ -440,7 +440,7 @@ FA 다년계약은 계약금을 저장하지 않아 안분이 불가했다.
 ※ 실측 변동: 라운드에 따라 UTIL 부문 수상자 없음(9/10)도 관측 — 자격(540+3×50) 자연 발생이 시즌마다 다름(설계 의도·assert는 ≥5 허용).
 
 **구현 41 — T2 조각 4: 배번** (11d8bd8, 2026-11-01) — `gm-schema.js › Team.assignNumber`: 팀 내 유일 1~99 · **id 해시 기반 + 선형 탐사(난수 0 — 초기 생성 난수열 무이동)** · 영구결번 제외 · 멱등 · 99석 소진 시 null(무번호 — 표시 생략·결번 대상 아님). `Team.retiredNumbers` 필드 신설.
-부여 지점 2곳: 초기 pass(createInitialContexts — 군보류·재활 포함) + **advanceDays 일일 안전망**(중도 합류 — draft·FA·외국인 교체 — 와 구세이브에 지연 부여 — 진행 1회면 전원 번호). 표시: 모달 "등번호" 행.
+부여 지점 2곳: 초기 pass(`gm-setup.js › createGameContextSync` 초기 세팅 — 군보류·재활 포함) + **advanceDays 일일 안전망**(중도 합류 — draft·FA·외국인 교체 — 와 구세이브에 지연 부여 + **팀 내 중복 교정** — 최종 리뷰 I1 픽스: 이적은 번호가 따라오므로 `enlistPlayer`에서도 새 팀 중복 시 재배정). 표시: 모달 "등번호" 행.
 검증: selfcheck C13(**40,950검사 PASS** — 초기 650명 유일·1~99·멱등·결번 제외·소진 null·rng 0·스윕 부여) · verify 3런 PASS(63.9/62.0%) · hunt 위반 0(85초) · uicheck 변화 0 · EGO round-17 PASS(650명·모달 등번호·주간 후 정합·console 0).
 
 **구현 42 — T2 조각 5: 영구결번** (53956b1, 2026-11-01) — `gm-legacy.js › archiveDepartures`: **레전드(통산 25WAR) 은퇴 시** 배번 영구결번 등록(`team.retiredNumbers` — 번호 보유 선수만·구단 내 번호 중복 가드·아카이브 `retiredNumber` 스냅샷). 배정 제외는 구현 41 assignNumber가 처리.
