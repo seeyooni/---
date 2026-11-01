@@ -3041,111 +3041,148 @@
     <div class="phase-strip" id="stovePhaseStrip" role="group" aria-label="스토브리그 단계" hidden></div>
 
     <!-- ═══════════════════════════════════════════════════════════════════════
-         [단장실] 결정 대기함 · 받은 보고 · 마감 타임라인 · 팀 현황 → 순위표 · 주간 경기 · 포스트시즌
+         [단장실] 5면 서브탭 — 홈(결정·비서) · 이번 주(경기·보고) · 일정·지표(마감·워치) · 현황(KPI) · 순위(+포스트시즌)
+         [T3 조각 1] 기존 블록 이동만(기능 불변) — 데이터 렌더는 종전 렌더러들이 그대로 담당
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="tab_pennant">
-      <div class="fo-grid">
-        <div>
-          <h2 class="fo-act-head">결정할 일 <span class="tiny muted">대기함 · 비서 추천</span></h2>
-          <section class="fo-card" aria-labelledby="foDecisionTitle">
-            <div class="fo-card-head">
-              <h2 class="fo-card-title" id="foDecisionTitle">결정 대기함 <span class="tiny muted">한 번 처리하면 끝나는 일</span></h2>
-              <span class="fo-card-note" id="foDecisionNote"></span>
-            </div>
-            <div id="todaysTodoPanel"></div>
-          </section>
-          <section class="fo-card" aria-labelledby="foAdviceTitle">
-            <div class="fo-card-head">
-              <h2 class="fo-card-title" id="foAdviceTitle">비서 추천 <span class="it it-opinion">의견</span></h2>
-              <span class="fo-card-note" id="foAdviceNote"></span>
-            </div>
-            <ul id="foAdvice" class="decision-list"></ul>
-          </section>
-          <h2 class="fo-act-head">이번 주 <span class="tiny muted">주간 결과 · 받은 보고</span></h2>
-          <section class="fo-card" aria-labelledby="foWeekMatchesTitle">
-            <div class="fo-card-head">
-              <h2 class="fo-card-title" id="foWeekMatchesTitle">이번 주 경기 결과</h2>
-              <span class="fo-card-note">카드를 누르면 박스스코어</span>
-            </div>
-            <div id="pennantWeeklyMatches"></div>
-          </section>
-          <section class="fo-card" aria-labelledby="foInboxTitle">
-            <div class="fo-card-head">
-              <h2 class="fo-card-title" id="foInboxTitle">받은 보고</h2>
-              <div class="legend" aria-label="정보 유형 범례">
-                <span><span class="it it-fact">확정</span> 기록·결과</span>
-                <span><span class="it it-est">추정</span> 오차 있음</span>
-                <span><span class="it it-opinion">의견</span> 이해관계 있음</span>
+      <div class="subtab-bar" role="group" aria-label="단장실 화면 전환">
+        <button type="button" class="subtab-btn active" data-pennant-sub="home">홈</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="week">이번 주</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="schedule">일정·지표</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="status">현황</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="rank">순위</button>
+      </div>
+
+      <div id="pennantPanel_home">
+        <div class="fo-grid">
+          <div>
+            <section class="fo-card" aria-labelledby="foDecisionTitle">
+              <div class="fo-card-head">
+                <h2 class="fo-card-title" id="foDecisionTitle">결정 대기함 <span class="tiny muted">한 번 처리하면 끝나는 일</span></h2>
+                <span class="fo-card-note" id="foDecisionNote"></span>
               </div>
-            </div>
-            <div id="foInboxFilter" class="inbox-tabs" role="group" aria-label="보고 출처"></div>
-            <ul id="pennantWeeklyNews" class="inbox-list"></ul>
-          </section>
-        </div>
-        <div>
-          <h2 class="fo-act-head">살펴볼 것 <span class="tiny muted">마감 · 상태 · 리그</span></h2>
-          <section class="fo-card" aria-labelledby="foTimelineTitle">
-            <div class="fo-card-head">
-              <h2 class="fo-card-title" id="foTimelineTitle">마감 · 일정</h2>
-              <span class="fo-card-note">앞으로 60일</span>
-            </div>
-            <ol id="foTimeline" class="timeline"></ol>
-          </section>
-          <section class="fo-card" aria-labelledby="foWatchTitle">
-            <div class="fo-card-head">
-              <h2 class="fo-card-title" id="foWatchTitle">계속 지켜볼 지표</h2>
-              <span class="fo-card-note">매일 바뀌는 상태</span>
-            </div>
-            <ul id="foWatch" class="watch-list"></ul>
-          </section>
-          <section class="fo-card" aria-labelledby="foStatusTitle">
-            <div class="fo-card-head">
-              <h2 class="fo-card-title" id="foStatusTitle">팀 현황</h2>
-              <span class="it it-fact">확정</span>
-            </div>
-            <dl id="pennantTeamStatSummary" class="kpi-grid"></dl>
-          </section>
-          <!-- [§3-13] 리그 건강도: 10개 구단 전체 상태 + 검증 스위트와 같은 목표 구간 대비 -->
-          <section class="fo-card" aria-labelledby="foLeagueHealthTitle">
-            <div class="fo-card-head">
-              <h2 class="fo-card-title" id="foLeagueHealthTitle">리그 건강도</h2>
-              <span class="fo-card-note">10개 구단 전체 · 괄호는 목표</span>
-            </div>
-            <dl id="leagueHealthBox" class="kpi-grid"></dl>
-          </section>
+              <div id="todaysTodoPanel"></div>
+            </section>
+          </div>
+          <div>
+            <section class="fo-card" aria-labelledby="foAdviceTitle">
+              <div class="fo-card-head">
+                <h2 class="fo-card-title" id="foAdviceTitle">비서 추천 <span class="it it-opinion">의견</span></h2>
+                <span class="fo-card-note" id="foAdviceNote"></span>
+              </div>
+              <ul id="foAdvice" class="decision-list"></ul>
+            </section>
+          </div>
         </div>
       </div>
 
-      <div class="panel">
-        <div class="panel-head">
-          <h2 class="panel-title">리그 순위</h2>
-          <span class="tiny">점선 위 5개 구단이 포스트시즌 진출</span>
-        </div>
-        <div class="table-wrap">
-          <table class="gm-table">
-            <thead>
-              <tr>
-                <th scope="col">순위</th>
-                <th scope="col">구단</th>
-                <th scope="col">경기</th>
-                <th scope="col">승</th>
-                <th scope="col">패</th>
-                <th scope="col">무</th>
-                <th scope="col">승률</th>
-                <th scope="col">게임차</th>
-                <th scope="col">득점</th>
-                <th scope="col">실점</th>
-                <th scope="col">득실차</th>
-                <th scope="col">신임도</th>
-                <th scope="col">팬심</th>
-              </tr>
-            </thead>
-            <tbody id="pennantStandingsBody"></tbody>
-          </table>
+      <div id="pennantPanel_week" hidden>
+        <div class="fo-grid">
+          <div>
+            <section class="fo-card" aria-labelledby="foWeekMatchesTitle">
+              <div class="fo-card-head">
+                <h2 class="fo-card-title" id="foWeekMatchesTitle">이번 주 경기 결과</h2>
+                <span class="fo-card-note">카드를 누르면 박스스코어</span>
+              </div>
+              <div id="pennantWeeklyMatches"></div>
+            </section>
+          </div>
+          <div>
+            <section class="fo-card" aria-labelledby="foInboxTitle">
+              <div class="fo-card-head">
+                <h2 class="fo-card-title" id="foInboxTitle">받은 보고</h2>
+                <div class="legend" aria-label="정보 유형 범례">
+                  <span><span class="it it-fact">확정</span> 기록·결과</span>
+                  <span><span class="it it-est">추정</span> 오차 있음</span>
+                  <span><span class="it it-opinion">의견</span> 이해관계 있음</span>
+                </div>
+              </div>
+              <div id="foInboxFilter" class="inbox-tabs" role="group" aria-label="보고 출처"></div>
+              <ul id="pennantWeeklyNews" class="inbox-list"></ul>
+            </section>
+          </div>
         </div>
       </div>
 
-      <div id="pennantPostseasonPanel" class="panel"></div>
+      <div id="pennantPanel_schedule" hidden>
+        <div class="fo-grid">
+          <div>
+            <section class="fo-card" aria-labelledby="foTimelineTitle">
+              <div class="fo-card-head">
+                <h2 class="fo-card-title" id="foTimelineTitle">마감 · 일정</h2>
+                <span class="fo-card-note">앞으로 60일</span>
+              </div>
+              <ol id="foTimeline" class="timeline"></ol>
+            </section>
+          </div>
+          <div>
+            <section class="fo-card" aria-labelledby="foWatchTitle">
+              <div class="fo-card-head">
+                <h2 class="fo-card-title" id="foWatchTitle">계속 지켜볼 지표</h2>
+                <span class="fo-card-note">매일 바뀌는 상태</span>
+              </div>
+              <ul id="foWatch" class="watch-list"></ul>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <div id="pennantPanel_status" hidden>
+        <div class="fo-grid">
+          <div>
+            <section class="fo-card" aria-labelledby="foStatusTitle">
+              <div class="fo-card-head">
+                <h2 class="fo-card-title" id="foStatusTitle">팀 현황</h2>
+                <span class="it it-fact">확정</span>
+              </div>
+              <dl id="pennantTeamStatSummary" class="kpi-grid"></dl>
+            </section>
+          </div>
+          <div>
+            <!-- [§3-13] 리그 건강도: 10개 구단 전체 상태 + 검증 스위트와 같은 목표 구간 대비 -->
+            <section class="fo-card" aria-labelledby="foLeagueHealthTitle">
+              <div class="fo-card-head">
+                <h2 class="fo-card-title" id="foLeagueHealthTitle">리그 건강도</h2>
+                <span class="fo-card-note">10개 구단 전체 · 괄호는 목표</span>
+              </div>
+              <dl id="leagueHealthBox" class="kpi-grid"></dl>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <div id="pennantPanel_rank" hidden>
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">리그 순위</h2>
+            <span class="tiny">점선 위 5개 구단이 포스트시즌 진출</span>
+          </div>
+          <div class="table-wrap">
+            <table class="gm-table">
+              <thead>
+                <tr>
+                  <th scope="col">순위</th>
+                  <th scope="col">구단</th>
+                  <th scope="col">경기</th>
+                  <th scope="col">승</th>
+                  <th scope="col">패</th>
+                  <th scope="col">무</th>
+                  <th scope="col">승률</th>
+                  <th scope="col">게임차</th>
+                  <th scope="col">득점</th>
+                  <th scope="col">실점</th>
+                  <th scope="col">득실차</th>
+                  <th scope="col">신임도</th>
+                  <th scope="col">팬심</th>
+                </tr>
+              </thead>
+              <tbody id="pennantStandingsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="pennantPostseasonPanel" class="panel"></div>
+      </div>
     </section>
 
     <!-- ═══════════════════════════════════════════════════════════════════════
@@ -25206,7 +25243,7 @@
       add(`${yr}-03-22`, "정규시즌 개막", "144경기 페넌트레이스 시작", "EVENT", "pennant");
       add(`${yr}-09-23`, "신인 드래프트 개막", "9/30까지 1~3R 직접 지명, 4R부터 스카우트팀 위임", "WINDOW", "offseason", "draft");
       add(`${yr}-09-30`, "신인 드래프트 마감", "지명하지 않으면 스카우트팀이 마무리", "DEADLINE", "offseason", "draft");
-      add(`${yr}-10-10`, "포스트시즌 개막", "와일드카드 → 준PO → PO → 한국시리즈", "EVENT", "pennant");
+      add(`${yr}-10-10`, "포스트시즌 개막", "와일드카드 → 준PO → PO → 한국시리즈", "EVENT", "pennant", "rank");
       add(`${yr}-11-04`, "시즌 회고 리포트 도착", "결정 순효과·운·트레이드 장부·드래프트 성과", "EVENT", "records");
       if (g.Extensions && g.Extensions.isBiennialDraftYear && g.Extensions.isBiennialDraftYear(yr)) {
         add(`${yr}-11-05`, "2차 드래프트", "35인 보호명단 외 지명 (11/14 마감)", "WINDOW", "offseason", "front5", [2]);
@@ -25506,7 +25543,7 @@
     if (m >= 4 && m <= 6) add("ADV_EARLY", "시즌 초 기록을 보고 2군 콜업 후보를 고르세요", "2군 성적이 좋은 유망주는 1군 경험으로 더 빨리 큽니다.", { tab: "roster", sub: "2GUN" });
     if (m === 7) add("ADV_TRADE_DEADLINE", "7월 말 트레이드 마감 전 보강을 검토하세요", "순위 경쟁 중이라면 부족한 포지션을, 처졌다면 유망주 확보를 노릴 때입니다.", { tab: "offseason", sub: "trade" });
     if (m === 8 || (m === 9 && day < 23)) add("ADV_DRAFT_PREP", "드래프트 방침과 스카우트 파견을 점검하세요", "청소년 대표 직관과 스카우트 조사도가 지명 정확도를 좌우합니다.", { tab: "offseason", sub: "draft" });
-    if (m === 10) add("ADV_POSTSEASON", "포스트시즌 결과에 따라 겨울 예산을 계획하세요", "배당금과 구단주 신임이 다음 시즌 예산에 반영됩니다.", { tab: "pennant" });
+    if (m === 10) add("ADV_POSTSEASON", "포스트시즌 결과에 따라 겨울 예산을 계획하세요", "배당금과 구단주 신임이 다음 시즌 예산에 반영됩니다.", { tab: "pennant", sub: "rank" });
     if (m === 11) add("ADV_NONFA", "FA 직전 핵심 선수와 비FA 다년계약을 검토하세요", "12월 1일 공시 전에 묶지 않으면 다른 구단과 경쟁해야 합니다.", { tab: "offseason", sub: "front5", f5: [5] });
     if (m === 12) add("ADV_CAP", "12월 10일 경쟁균형세 심사 전에 상한을 확인하세요", "상한을 넘으면 제재금, 연속 초과면 1라운드 지명권이 밀립니다.", { tab: "offseason", sub: "front5", f5: [5] });
     return out;
@@ -26250,6 +26287,7 @@
   const STATE = {
     ctx: null,
     activeTab: "pennant",       // 'pennant' | 'roster' | 'offseason' | 'records' | 'storage'
+    pennantSubTab: "home",      // [T3 조각 1] 단장실 5면: 'home' | 'week' | 'schedule' | 'status' | 'rank'
     rosterSubTab: "1GUN",       // '1GUN' | '2GUN' | 'YUKSEONG'
     rosterPosFilter: "ALL",     // 'ALL' | 'pitcher' | 'C' | 'IF' | 'OF'
     rosterViewTeamId: null,     // null 이면 내 구단
@@ -26418,6 +26456,7 @@
     if (tab === "roster") return { tab: "roster", rosterSub: sub || null };
     if (tab === "records") return { tab: "records", recSub: sub || null };
     if (tab === "offseason") return { tab: "offseason", off: sub || "draft" };
+    if (tab === "pennant") return { tab: "pennant", pennantSub: sub || null }; // [T3 조각 1] 단장실 5면 딥링크
     return { tab: tab || "pennant" };
   }
 
@@ -26431,6 +26470,7 @@
       document.querySelectorAll("[data-roster-sub]").forEach((b) => b.classList.toggle("active", b.dataset.rosterSub === target.rosterSub));
     }
     if (target.recSub) STATE.recordsSubTab = target.recSub;
+    if (target.pennantSub) STATE.pennantSubTab = target.pennantSub; // [T3 조각 1] 명시된 면으로 이동(미지정이면 현재 면 유지)
     renderAll();
     if (opts.focus !== false) {
       const head = $("mainContent");
@@ -27197,9 +27237,27 @@
     `;
   }
 
+  // [T3 조각 1] 단장실 5면 서브탭 — 패널 표시·버튼 활성만 담당(블록 이동만, 데이터 렌더는 기존 렌더러)
+  const PENNANT_SUBS = ["home", "week", "schedule", "status", "rank"];
+  function applyPennantSub() {
+    const sub = PENNANT_SUBS.includes(STATE.pennantSubTab) ? STATE.pennantSubTab : "home";
+    STATE.pennantSubTab = sub;
+    PENNANT_SUBS.forEach((k) => {
+      const panel = $(`pennantPanel_${k}`);
+      if (panel) panel.hidden = k !== sub;
+    });
+    document.querySelectorAll("[data-pennant-sub]").forEach((b) => {
+      const on = b.dataset.pennantSub === sub;
+      b.classList.toggle("active", on);
+      if (on) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
+    });
+  }
+
   function renderPennantTab() {
     const ctx = STATE.ctx;
     if (!ctx) return;
+    applyPennantSub();
     renderOfficeTimeline();
     renderLeagueHealth();
     const userTeam = ctx.getUserTeam();
@@ -32328,10 +32386,10 @@
     ROOKIE_DRAFT: { tab: "offseason", sub: "draft" },
     ROOKIE_DRAFT_CLOSED: { tab: "offseason", sub: "draft" },
     YOUTH_VIEWING_OPEN: { tab: "offseason", sub: "draft" },
-    EXHIBITION: { tab: "pennant" },
-    OFFSEASON_TRANSITION: { tab: "pennant" },
-    POSTSEASON_OPENED: { tab: "pennant" },
-    POSTSEASON_COMPLETED: { tab: "pennant" },
+    EXHIBITION: { tab: "pennant", sub: "week" },
+    OFFSEASON_TRANSITION: { tab: "pennant", sub: "rank" },
+    POSTSEASON_OPENED: { tab: "pennant", sub: "rank" },
+    POSTSEASON_COMPLETED: { tab: "pennant", sub: "rank" },
     SECONDARY_DRAFT_OPENED: { tab: "offseason", sub: "front5", f5: [2] },
     BIENNIAL_SECONDARY_DRAFT: { tab: "offseason", sub: "front5", f5: [2] },
     AI_MLB_POSTING: { tab: "news" },
@@ -33671,6 +33729,13 @@
         const until = GM.FrontOffice.snooze(STATE.ctx, snoozeBtn.dataset.foSnooze);
         showToast(`이 추천을 ${until}까지 숨깁니다. 그동안 다른 추천이 올라옵니다.`, "info");
         renderTodaysTodoPanel();
+        return;
+      }
+      // 단장실 5면 서브탭 [T3 조각 1]
+      const pennantSubBtn = e.target.closest("[data-pennant-sub]");
+      if (pennantSubBtn) {
+        STATE.pennantSubTab = pennantSubBtn.dataset.pennantSub;
+        applyPennantSub();
         return;
       }
       // 받은 보고 출처 필터

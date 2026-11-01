@@ -87,6 +87,7 @@
   const STATE = {
     ctx: null,
     activeTab: "pennant",       // 'pennant' | 'roster' | 'offseason' | 'records' | 'storage'
+    pennantSubTab: "home",      // [T3 조각 1] 단장실 5면: 'home' | 'week' | 'schedule' | 'status' | 'rank'
     rosterSubTab: "1GUN",       // '1GUN' | '2GUN' | 'YUKSEONG'
     rosterPosFilter: "ALL",     // 'ALL' | 'pitcher' | 'C' | 'IF' | 'OF'
     rosterViewTeamId: null,     // null 이면 내 구단
@@ -255,6 +256,7 @@
     if (tab === "roster") return { tab: "roster", rosterSub: sub || null };
     if (tab === "records") return { tab: "records", recSub: sub || null };
     if (tab === "offseason") return { tab: "offseason", off: sub || "draft" };
+    if (tab === "pennant") return { tab: "pennant", pennantSub: sub || null }; // [T3 조각 1] 단장실 5면 딥링크
     return { tab: tab || "pennant" };
   }
 
@@ -268,6 +270,7 @@
       document.querySelectorAll("[data-roster-sub]").forEach((b) => b.classList.toggle("active", b.dataset.rosterSub === target.rosterSub));
     }
     if (target.recSub) STATE.recordsSubTab = target.recSub;
+    if (target.pennantSub) STATE.pennantSubTab = target.pennantSub; // [T3 조각 1] 명시된 면으로 이동(미지정이면 현재 면 유지)
     renderAll();
     if (opts.focus !== false) {
       const head = $("mainContent");
@@ -1034,9 +1037,27 @@
     `;
   }
 
+  // [T3 조각 1] 단장실 5면 서브탭 — 패널 표시·버튼 활성만 담당(블록 이동만, 데이터 렌더는 기존 렌더러)
+  const PENNANT_SUBS = ["home", "week", "schedule", "status", "rank"];
+  function applyPennantSub() {
+    const sub = PENNANT_SUBS.includes(STATE.pennantSubTab) ? STATE.pennantSubTab : "home";
+    STATE.pennantSubTab = sub;
+    PENNANT_SUBS.forEach((k) => {
+      const panel = $(`pennantPanel_${k}`);
+      if (panel) panel.hidden = k !== sub;
+    });
+    document.querySelectorAll("[data-pennant-sub]").forEach((b) => {
+      const on = b.dataset.pennantSub === sub;
+      b.classList.toggle("active", on);
+      if (on) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
+    });
+  }
+
   function renderPennantTab() {
     const ctx = STATE.ctx;
     if (!ctx) return;
+    applyPennantSub();
     renderOfficeTimeline();
     renderLeagueHealth();
     const userTeam = ctx.getUserTeam();
@@ -6165,10 +6186,10 @@
     ROOKIE_DRAFT: { tab: "offseason", sub: "draft" },
     ROOKIE_DRAFT_CLOSED: { tab: "offseason", sub: "draft" },
     YOUTH_VIEWING_OPEN: { tab: "offseason", sub: "draft" },
-    EXHIBITION: { tab: "pennant" },
-    OFFSEASON_TRANSITION: { tab: "pennant" },
-    POSTSEASON_OPENED: { tab: "pennant" },
-    POSTSEASON_COMPLETED: { tab: "pennant" },
+    EXHIBITION: { tab: "pennant", sub: "week" },
+    OFFSEASON_TRANSITION: { tab: "pennant", sub: "rank" },
+    POSTSEASON_OPENED: { tab: "pennant", sub: "rank" },
+    POSTSEASON_COMPLETED: { tab: "pennant", sub: "rank" },
     SECONDARY_DRAFT_OPENED: { tab: "offseason", sub: "front5", f5: [2] },
     BIENNIAL_SECONDARY_DRAFT: { tab: "offseason", sub: "front5", f5: [2] },
     AI_MLB_POSTING: { tab: "news" },
@@ -7508,6 +7529,13 @@
         const until = GM.FrontOffice.snooze(STATE.ctx, snoozeBtn.dataset.foSnooze);
         showToast(`이 추천을 ${until}까지 숨깁니다. 그동안 다른 추천이 올라옵니다.`, "info");
         renderTodaysTodoPanel();
+        return;
+      }
+      // 단장실 5면 서브탭 [T3 조각 1]
+      const pennantSubBtn = e.target.closest("[data-pennant-sub]");
+      if (pennantSubBtn) {
+        STATE.pennantSubTab = pennantSubBtn.dataset.pennantSub;
+        applyPennantSub();
         return;
       }
       // 받은 보고 출처 필터
