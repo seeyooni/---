@@ -598,6 +598,15 @@
           : null,
         awards: awardsSummaryOf(context, p.id) // 수상 스냅샷 (awardsHistory 스캔 — 조각 4)
       };
+      // [T2 조각 5] 레전드 은퇴 = 배번 영구결번 등록 (번호 보유 선수만 · 구단 내 번호 중복 가드)
+      entry.retiredNumber = null;
+      if (entry.legend && Number.isInteger(p.number) && team) {
+        if (!Array.isArray(team.retiredNumbers)) team.retiredNumbers = [];
+        if (!team.retiredNumbers.some((r) => r && r.number === p.number)) {
+          team.retiredNumbers.push({ number: p.number, playerId: p.id, name: p.name, year: entry.retiredYear });
+          entry.retiredNumber = p.number;
+        }
+      }
       context.retiredArchive.push(entry);
       context.retireHistory.push({
         year: entry.retiredYear,
@@ -656,7 +665,8 @@
     if (headline.reason !== "RETIRE") {
       return `[방출] ${isOwn ? "우리 구단 " : ""}${desc} — ${headline.seasons}시즌${rest}`;
     }
-    return `[은퇴] ${isOwn ? "우리 구단 " : ""}${headline.legend ? "레전드 " : ""}${desc} — ${headline.seasons}시즌 통산 ${headline.war.toFixed(1)}WAR${rest}`;
+    const retiredNum = headline.retiredNumber ? ` · 영구결번 ${headline.retiredNumber}번` : "";
+    return `[은퇴] ${isOwn ? "우리 구단 " : ""}${headline.legend ? "레전드 " : ""}${desc} — ${headline.seasons}시즌 통산 ${headline.war.toFixed(1)}WAR${retiredNum}${rest}`;
   }
 
   /**
@@ -696,6 +706,7 @@
       retired.push({
         name: e.name, pos: e.pos, teamName: e.teamName, firstYear: e.firstYear, lastYear: e.lastYear,
         seasons: e.seasons, war: e.war, legend: e.legend, retiredYear: e.retiredYear, reason: e.reason,
+        retiredNumber: e.retiredNumber || null,
         awards: Array.isArray(e.awards) ? e.awards.length : 0
       });
       if (e.type === "pitcher") {

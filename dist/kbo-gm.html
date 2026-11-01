@@ -24662,6 +24662,15 @@
           : null,
         awards: awardsSummaryOf(context, p.id) // 수상 스냅샷 (awardsHistory 스캔 — 조각 4)
       };
+      // [T2 조각 5] 레전드 은퇴 = 배번 영구결번 등록 (번호 보유 선수만 · 구단 내 번호 중복 가드)
+      entry.retiredNumber = null;
+      if (entry.legend && Number.isInteger(p.number) && team) {
+        if (!Array.isArray(team.retiredNumbers)) team.retiredNumbers = [];
+        if (!team.retiredNumbers.some((r) => r && r.number === p.number)) {
+          team.retiredNumbers.push({ number: p.number, playerId: p.id, name: p.name, year: entry.retiredYear });
+          entry.retiredNumber = p.number;
+        }
+      }
       context.retiredArchive.push(entry);
       context.retireHistory.push({
         year: entry.retiredYear,
@@ -24720,7 +24729,8 @@
     if (headline.reason !== "RETIRE") {
       return `[방출] ${isOwn ? "우리 구단 " : ""}${desc} — ${headline.seasons}시즌${rest}`;
     }
-    return `[은퇴] ${isOwn ? "우리 구단 " : ""}${headline.legend ? "레전드 " : ""}${desc} — ${headline.seasons}시즌 통산 ${headline.war.toFixed(1)}WAR${rest}`;
+    const retiredNum = headline.retiredNumber ? ` · 영구결번 ${headline.retiredNumber}번` : "";
+    return `[은퇴] ${isOwn ? "우리 구단 " : ""}${headline.legend ? "레전드 " : ""}${desc} — ${headline.seasons}시즌 통산 ${headline.war.toFixed(1)}WAR${retiredNum}${rest}`;
   }
 
   /**
@@ -24760,6 +24770,7 @@
       retired.push({
         name: e.name, pos: e.pos, teamName: e.teamName, firstYear: e.firstYear, lastYear: e.lastYear,
         seasons: e.seasons, war: e.war, legend: e.legend, retiredYear: e.retiredYear, reason: e.reason,
+        retiredNumber: e.retiredNumber || null,
         awards: Array.isArray(e.awards) ? e.awards.length : 0
       });
       if (e.type === "pitcher") {
@@ -30663,6 +30674,23 @@
       });
     });
 
+    // [T2 조각 5] 영구결번 소식 — 레전드 은퇴 시 구단 헌사 (구단 필드 스캔 — 없으면 자동 생략)
+    (ctx.kboTeams || []).forEach((t) => {
+      (t.retiredNumbers || []).forEach((r) => {
+        if (!r || !Number.isInteger(r.number)) return;
+        items.push({
+          kind: "etc",
+          date: null,
+          year: r.year || null,
+          badge: "영구결번",
+          sub: "retirednum",
+          teamIds: [t.id],
+          text: `${r.name}의 ${r.number}번 — ${t.name} 영구 결번`,
+          tone: "good"
+        });
+      });
+    });
+
     // [T1 조각 2] 은퇴/방출 소식 — 리그를 떠난 선수 이력 (필드 없으면 자동 생략)
     (ctx.retireHistory || []).forEach((r) => {
       if (!r || !r.name) return;
@@ -30746,8 +30774,8 @@
     const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
 
     // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
-    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브", defenseaward: "KBO 수비상" };
-    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award", "milestone", "rename", "goldglove", "defenseaward"]
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브", defenseaward: "KBO 수비상", retirednum: "영구결번" };
+    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award", "milestone", "rename", "goldglove", "defenseaward", "retirednum"]
       .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
       .filter((x) => x.n > 0)
       .map((x) => `${label[x.k]} ${x.n}`)
@@ -30996,7 +31024,7 @@
                 .map(
                   (e, i) => `<tr>
                     <td class="tnum">${i + 1}</td>
-                    <td><strong>${esc(e.name)}</strong>${e.legend ? ` <span class="text-good tiny">레전드</span>` : ""}${e.awards ? ` <span class="tiny muted">수상 ${e.awards}</span>` : ""}</td>
+                    <td><strong>${esc(e.name)}</strong>${e.legend ? ` <span class="text-good tiny">레전드</span>` : ""}${e.retiredNumber ? ` <span class="tiny">영구결번 ${e.retiredNumber}</span>` : ""}${e.awards ? ` <span class="tiny muted">수상 ${e.awards}</span>` : ""}</td>
                     <td>${esc(e.pos || "-")}</td>
                     <td>${esc(e.teamName || "-")}</td>
                     <td class="tnum">${e.firstYear || "-"}~${e.lastYear || "-"}</td>

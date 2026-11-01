@@ -1023,6 +1023,96 @@ let snap7 = null; // C7의 경계 전 스냅샷(rec clone) → C11(골든글러�
   console.log(`  C13 배번 — 초기 ${numCount}명 유일·1~99 · 멱등·결번 제외·소진 null·rng 0 · 스윕 부여 OK`);
 }
 
+/* C14: 영구결번 — 레전드 은퇴 등록·비레전드/무번호 제외·중복 가드·배정 제외·문구 + 실경로(ctx2) 정합 */
+{
+  console.log("■ C14 영구결번");
+  const L = GM.Legacy;
+  const sample14 = allPlayers(ctx2).find((p) => p.career.length >= 2 && (p.rec.pa || 0) === 0 && (p.rec.ip || 0) === 0);
+  if (typeof L.archiveDepartures !== "function" || !sample14) {
+    assert(false, "C14 archiveDepartures 미배선·표본 선수 없음");
+  } else {
+    const mkClone14 = (warPerSeason, number) => {
+      const c = JSON.parse(JSON.stringify(sample14));
+      c.getWar = sample14.getWar.bind(sample14);
+      c.getWoba = sample14.getWoba.bind(sample14);
+      c.id = `C14_${warPerSeason}_${number}`;
+      c.number = number;
+      c.career = (c.career || []).slice(0, 2).map((x, i) => ({ ...x, year: 2020 + i, war: warPerSeason }));
+      return c;
+    };
+    const team14 = {
+      id: "TT", name: "테스트 구단", retiredNumbers: [],
+      roster1G: [], roster2G: [], rosterDev: [], militaryList: [], foreignRehabList: [],
+      getAllPlayers: () => []
+    };
+    const scratchCtx14 = { userTeamId: "KIA", currentYear: 2026, getTeam: (id) => (id === "TT" ? team14 : null) };
+    const legendP = mkClone14(13, 33); // 26WAR → 레전드
+    const normalP = mkClone14(2, 44);  // 4WAR → 비레전드
+    const noNumP = mkClone14(13, null); // 레전드·번호 없음
+    noNumP.id = "C14_nonum";
+    L.archiveDepartures(scratchCtx14, [
+      { player: legendP, teamId: "TT", reason: "RETIRE" },
+      { player: normalP, teamId: "TT", reason: "RETIRE" },
+      { player: noNumP, teamId: "TT", reason: "RETIRE" }
+    ]);
+    assert(team14.retiredNumbers.length === 1 && team14.retiredNumbers[0].number === 33, `C14 레전드만 결번 — ${JSON.stringify(team14.retiredNumbers)}`);
+    assert(team14.retiredNumbers[0].playerId === legendP.id && team14.retiredNumbers[0].year === 2026, "C14 결번 등록 내용");
+    const arch14 = scratchCtx14.retiredArchive || [];
+    const eLegend = arch14.find((e) => e.id === legendP.id);
+    const eNormal = arch14.find((e) => e.id === normalP.id);
+    assert(!!eLegend && eLegend.retiredNumber === 33, "C14 아카이브 retiredNumber(레전드)");
+    assert(!!eNormal && eNormal.retiredNumber == null, "C14 아카이브 비레전드 무기록");
+    // 중복 가드 — 같은 번호 재등록 금지
+    const dupP = mkClone14(13, 33);
+    dupP.id = "C14_dup";
+    L.archiveDepartures(scratchCtx14, [{ player: dupP, teamId: "TT", reason: "RETIRE" }]);
+    assert(team14.retiredNumbers.length === 1, `C14 중복 가드 — ${team14.retiredNumbers.length}`);
+    // 배정 제외 — 해시가 결번 번호로 떨어지는 id를 찾아 부여 → 다른 번호
+    let probeId14 = null;
+    for (let i = 0; i < 500 && !probeId14; i++) {
+      const cand = "C14probe" + i;
+      let h = 5381;
+      for (let j = 0; j < cand.length; j++) h = ((h * 33) ^ cand.charCodeAt(j)) >>> 0;
+      if ((h % 99) + 1 === 33) probeId14 = cand;
+    }
+    assert(!!probeId14, "C14 해시 충돌 id 탐색");
+    if (probeId14) {
+      const exP = { id: probeId14, name: "배정제외" };
+      const asg = GM.Team.prototype.assignNumber.call(team14, exP);
+      assert(Number.isInteger(asg) && asg !== 33, `C14 결번 제외 배정 — ${asg}`);
+    }
+    // 문구 — buildRetirementNotice가 영구결번 병기
+    const mkE14 = (over) => ({ name: "강레전", teamId: "TT", war: 30, pos: "C", age: 40, seasons: 12, reason: "RETIRE", legend: true, ...over });
+    const n14 = L.buildRetirementNotice({ userTeamId: "KIA" }, { archived: 1, entries: [mkE14({ retiredNumber: 33 })] });
+    assert(typeof n14 === "string" && n14.includes("영구결번 33"), `C14 문구 — ${n14}`);
+    const n14b = L.buildRetirementNotice({ userTeamId: "KIA" }, { archived: 1, entries: [mkE14({})] });
+    assert(typeof n14b === "string" && !n14b.includes("영구결번"), "C14 결번 없으면 미병기");
+    // 실경로(다중 시즌) — ctx2 양방향 정합: ①아카이브 retiredNumber ↔ 구단 등록 ②구단 등록 → 아카이브 실존
+    // (ctx2 4시즌 내 25WAR 자연 은퇴가 0명일 수 있어 — 긍정 등록 케이스는 위 단위가 실함수·실선수로 담당)
+    let legBad = 0;
+    let legReg = 0;
+    (ctx2.retiredArchive || []).forEach((e) => {
+      const team = typeof ctx2.getTeam === "function" ? ctx2.getTeam(e.teamId) : null;
+      const inReg = !!team && (team.retiredNumbers || []).some((r) => r.playerId === e.id);
+      if (e.retiredNumber != null) {
+        if (inReg) legReg += 1;
+        else legBad += 1;
+      } else if (inReg) {
+        legBad += 1; // 번호 없는데 등록 = 모순
+      }
+    });
+    ctx2.kboTeams.forEach((t) => {
+      (t.retiredNumbers || []).forEach((r) => {
+        const ok = (ctx2.retiredArchive || []).some((e) => e && e.id === r.playerId && e.retiredNumber === r.number);
+        if (!ok) legBad += 1;
+      });
+    });
+    const legCount = ctx2.kboTeams.reduce((s, t) => s + (t.retiredNumbers || []).length, 0);
+    assert(legBad === 0, `C14 ctx2 결번 정합 불일치 ${legBad} (등록 ${legCount})`);
+    console.log(`  C14 결번 — 레전드 33번 등록·비레전드/무번호 제외·중복 가드·배정 제외·문구 · ctx2 양방향 정합(등록 ${legCount}건/${legReg}번) OK`);
+  }
+}
+
 if (fails === 0) {
   console.log(`✅ 셀프체크 PASS — 검사 ${checks}건 전부 통과`);
   process.exit(0);
