@@ -588,7 +588,8 @@
       this.ownerTrust = clamp(init.ownerTrust ?? 60, 0, 100); // 구단주 신임도 (0~100)
       this.fanRatio = clamp(init.fanRatio ?? 55, 0, 100);     // 팬 민심 (0~100)
 
-      // 코칭스태프 (감독, 투수코치, 타격코치 — 저작권 보호 100% 가상 이름)
+      // 코칭스태프 (감독 + coaches[] 평면 배열 + 투수·타격 파생 슬롯) — 2026-11-02 사용자 지시로 2026 실명 시드 적용,
+      // 기존 가상 기본값은 시드 미적용 구단·후보 풀용 폴백
       this.coachingStaff = init.coachingStaff || {
         manager: {
           name: "한도훈",
@@ -683,7 +684,10 @@
       const staffPay =
         ((staff.manager && staff.manager.salary) || 0) +
         ((staff.pitchingCoach && staff.pitchingCoach.salary) || 0) +
-        ((staff.hittingCoach && staff.hittingCoach.salary) || 0);
+        ((staff.hittingCoach && staff.hittingCoach.salary) || 0) +
+        (Array.isArray(staff.coaches)
+          ? staff.coaches.reduce((s, c) => s + (c.salary || 0), 0)
+          : 0);
       return playerPay + staffPay;
     }
 

@@ -108,7 +108,8 @@
     }
   };
 
-  // [저작권 보호] 실제 감독·코치 이름과 완전히 다른 100% 가상 코칭스태프 인재 풀
+  // 가상 코칭스태프 인재 풀 — 2026-11-02부터 초기 스태프는 2026 실명 시드(gm-setup › COACHING_STAFF_SEED)가 담당하며,
+  // 이 풀은 캠프 화면에서 감독·코치를 교체할 때 쓰는 (가상) 후보 풀로 유지한다.
   // [조사 반영] 실제 KBO 지도자 연봉(2024~2026): 감독 연봉 5~7억(계약금 포함 연평균 7~10억) · 수석코치 1.5~2.5억 · 코치 1~2억 · 초임 5,000만~7,000만
   const MANAGER_CANDIDATES = [
     { name: "한도훈", style: "데이터", salary: 60000 },
@@ -452,6 +453,7 @@
       }
 
       team.coachingStaff = {
+        ...(team.coachingStaff || {}), // [C-2] 실명 시드 coaches[] 등 기존 직책 보존 — 감독·투수·타격 슬롯만 교체
         manager: nextManager,
         pitchingCoach: nextPitCoach,
         hittingCoach: nextHitCoach

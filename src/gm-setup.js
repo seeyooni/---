@@ -3166,6 +3166,318 @@
            asia: { name: "가나쿠보 유토", pos: "SP", usd: 130000, nat: "JPN" } }
   };
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [C-1] 2026 시즌 실명 코칭스태프 시드 — 사용자 지시(2026-11-02)로 실명 반영.
+   *  원천: docs/research/extracted/kbo_coaches_2026.md (제미나이 딥리서치, 구단 공시 기반) + 기아 이미지 명단.
+   *  기존 "100% 가상 이름" 원칙은 본 시드로 대체 — 스프링캠프 가상 후보 풀은 교체 가능 인재 풀로 유지.
+   *  항목: [그룹, 직책(공시 명칭), 이름, role] — role: bench/pitching/bullpen/hitting/base/battery/qc/
+   *        analysis/rehab/futures/futuresMgr/dev/staff (staff = 표시 전용).
+   *  "미확인" 직책은 공석(미배치) — 기본 보너스 적용.
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const COACHING_STAFF_SEED = {
+    KIA: {
+      manager: { name: "이범호", style: "육성", annualSalaryManwon: 55000 },
+      coaches: [
+        ["1군", "수석코치", "손승락", "bench"],
+        ["1군", "투수코치", "이동걸", "pitching"],
+        ["1군", "불펜코치", "김지용", "bullpen"],
+        ["1군", "타격코치", "김주찬", "hitting"],
+        ["1군", "타격보조코치", "조승범", "staff"],
+        ["1군", "수비코치", "박기남", "staff"],
+        ["1군", "작전·주루코치", "고영민", "base"],
+        ["1군", "외야수비·주루코치", "김연훈", "base"],
+        ["1군", "배터리코치", "이해창", "battery"],
+        ["2군", "퓨처스 감독", "진갑용", "futuresMgr"],
+        ["2군", "투수코치", "타카하시 켄", "futures"],
+        ["2군", "투수코치", "박정배", "futures"],
+        ["2군", "타격코치", "홍세완", "futures"],
+        ["2군", "수비코치", "김민우", "futures"],
+        ["2군", "작전·주루코치", "박호일", "futures"],
+        ["2군", "배터리코치", "정범모", "futures"],
+        ["육성/재활", "전력군분석", "김석연", "analysis"],
+        ["육성/재활", "전력군타격", "최희섭", "dev"],
+        ["육성/재활", "전력군투수", "이상화", "dev"],
+        ["육성/재활", "재활군코치", "서덕원", "rehab"]
+      ]
+    },
+    SAM: {
+      manager: { name: "박진만", style: "균형", annualSalaryManwon: 50000 },
+      coaches: [
+        ["1군", "수석코치 겸 메인 투수코치", "최일언", "bench"],
+        ["1군", "불펜코치", "박석진", "bullpen"],
+        ["1군", "메인 타격코치", "무라카미 타카유키", "hitting"],
+        ["1군", "타격보조코치", "박한이", "staff"],
+        ["1군", "야수총괄코치", "채상병", "staff"],
+        ["1군", "수비코치", "손주인", "staff"],
+        ["1군", "외야·작전코치", "이종욱", "base"],
+        ["1군", "주루코치", "정병곤", "base"],
+        ["1군", "배터리코치", "이흥련", "battery"],
+        ["2군", "퓨처스 감독", "모리야마 료지", "futuresMgr"],
+        ["2군", "투수코치", "박희수", "futures"],
+        ["2군", "타격코치", "박석민", "futures"],
+        ["2군", "수비코치", "남원호", "futures"],
+        ["2군", "배터리코치", "김응민", "futures"],
+        ["2군", "외야·작전코치", "박찬도", "futures"],
+        ["육성/재활", "3군 총괄 겸 수비코치", "이윤효", "dev"],
+        ["육성/재활", "3군 투수코치", "김동호", "dev"],
+        ["육성/재활", "3군 타격코치", "배영섭", "dev"],
+        ["육성/재활", "3군 타격분석코치", "최영진", "analysis"],
+        ["육성/재활", "3군 주루코치", "강명구", "dev"]
+      ]
+    },
+    LG: {
+      manager: { name: "염경엽", style: "데이터", annualSalaryManwon: 70000 },
+      coaches: [
+        ["1군", "수석코치", "김정준", "bench"],
+        ["1군", "수석 트레이닝코치", "김용일", "staff"],
+        ["1군", "투수코치", "김광삼", "pitching"],
+        ["1군", "투수코치", "장진용", "pitching"],
+        ["1군", "타격코치", "모창민", "hitting"],
+        ["1군", "타격코치", "송지만", "hitting"],
+        ["1군", "QC 겸 수비코치", "김일경", "qc"],
+        ["1군", "수비코치", "윤진호", "staff"],
+        ["1군", "작전코치", "정수성", "base"],
+        ["1군", "주루·외야수비코치", "김용의", "base"],
+        ["1군", "배터리코치", "최경철", "battery"],
+        ["1군", "컨디셔닝코치", "박종곤", "staff"],
+        ["1군", "컨디셔닝코치", "안영태", "staff"],
+        ["1군", "컨디셔닝코치", "배요한", "staff"],
+        ["2군", "퓨처스 감독", "이병규", "futuresMgr"],
+        ["2군", "QC코치", "황현철", "futures"],
+        ["2군", "투수총괄코치", "최상덕", "futures"],
+        ["2군", "투수코치", "신재웅", "futures"],
+        ["2군", "타격코치", "강동우", "futures"],
+        ["2군", "작전 겸 수비코치", "정주현", "futures"],
+        ["2군", "주루·외야수비코치", "양영동", "futures"],
+        ["2군", "배터리코치", "스즈키 후미히로", "futures"],
+        ["2군", "스트렝스코치", "유재민", "staff"],
+        ["2군", "총괄 컨디셔닝코치", "이권엽", "staff"],
+        ["육성/재활", "잔류군 책임코치", "이종운", "rehab"],
+        ["육성/재활", "잔류군 투수코치", "이동현", "rehab"],
+        ["육성/재활", "잔류군 타격코치", "김재율", "rehab"],
+        ["육성/재활", "잔류군 수비·작전코치", "양원혁", "rehab"],
+        ["육성/재활", "잔류군 주루·외야수비코치", "안익훈", "rehab"],
+        ["육성/재활", "잔류군 배터리코치", "허일상", "rehab"],
+        ["육성/재활", "잔류군 재활코치", "여건욱", "rehab"]
+      ]
+    },
+    DOO: {
+      manager: { name: "김원형", style: "윈나우", annualSalaryManwon: 60000 },
+      coaches: [
+        ["1군", "수석코치", "홍원기", "bench"],
+        ["1군", "QC코치", "손시헌", "qc"],
+        ["1군", "투수코치", "정재훈", "pitching"],
+        ["1군", "투수코치", "가득염", "pitching"],
+        ["1군", "타격총괄코치", "이진영", "hitting"],
+        ["1군", "타격코치", "조중근", "hitting"],
+        ["1군", "수비코치", "손지환", "staff"],
+        ["1군", "작전·주루코치", "고토 코지", "base"],
+        ["1군", "작전·주루코치", "임재현", "base"],
+        ["1군", "배터리코치", "조인성", "battery"],
+        ["1군", "트레이닝코치", "천종민", "staff"],
+        ["1군", "트레이닝코치", "조광희", "staff"],
+        ["2군", "타격코치", "이도형", "futures"],
+        ["2군", "불펜코치", "조웅천", "futures"],
+        ["2군", "작전·주루코치", "서예일", "futures"],
+        ["육성/재활", "재활·잔류군 코치", "조경택", "rehab"],
+        ["육성/재활", "재활·잔류군 트레이닝코치", "이광우", "staff"],
+        ["육성/재활", "재활·잔류군 트레이닝코치", "이덕현", "staff"]
+      ]
+    },
+    KT: {
+      manager: { name: "이강철", style: "윈나우", annualSalaryManwon: 70000 },
+      coaches: [
+        ["1군", "수석코치", "김태한", "bench"],
+        ["1군", "투수코치", "제춘모", "pitching"],
+        ["1군", "불펜코치", "전병두", "bullpen"],
+        ["1군", "타격코치", "유한준", "hitting"],
+        ["1군", "타격코치", "김강", "hitting"],
+        ["1군", "수비코치", "박기혁", "staff"],
+        ["1군", "3루·작전코치", "최만호", "base"],
+        ["1군", "1루·주루코치", "박경수", "base"],
+        ["1군", "배터리코치", "장재중", "battery"],
+        ["1군", "QC코치", "김호", "qc"],
+        ["2군", "퓨처스 감독", "김태균", "futuresMgr"],
+        ["2군", "투수코치", "홍성용", "futures"],
+        ["2군", "타격코치", "이성열", "futures"],
+        ["2군", "수비코치", "박정환", "futures"],
+        ["2군", "주루코치", "백진우", "futures"],
+        ["2군", "배터리코치", "이준수", "futures"],
+        ["육성/재활", "육성군 투수코치", "배우열", "dev"],
+        ["육성/재활", "육성군 배터리코치", "최용제", "dev"],
+        ["육성/재활", "육성군 타격코치", "이영수", "dev"],
+        ["육성/재활", "육성군 수비코치", "백승룡", "dev"],
+        ["육성/재활", "재활군 코치", "주형광", "rehab"]
+      ]
+    },
+    SSG: {
+      manager: { name: "이숭용", style: "균형", annualSalaryManwon: 50000 },
+      coaches: [
+        ["1군", "수석코치", "송신영", "bench"],
+        ["1군", "투수 총괄코치", "경헌호", "pitching"],
+        ["1군", "투수코치", "배영수", "pitching"],
+        ["1군", "투수코치", "이승호", "pitching"],
+        ["1군", "타격코치", "임훈", "hitting"],
+        ["1군", "타격보조코치", "오준혁", "staff"],
+        ["1군", "수비코치", "조동찬", "staff"],
+        ["1군", "수비보조코치", "김성현", "staff"],
+        ["1군", "작전·주루코치 (3루)", "조동화", "base"],
+        ["1군", "작전·주루코치", "윤재국", "base"],
+        ["1군", "배터리코치", "세리자와 유지", "battery"],
+        ["1군", "컨디셔닝코치", "박재영", "staff"],
+        ["1군", "컨디셔닝코치", "김대권", "staff"],
+        ["1군", "순회 수석 스트렝스코치", "스티브 홍", "staff"],
+        ["2군", "투수코치", "류택현", "futures"],
+        ["2군", "투수코치", "봉중근", "futures"],
+        ["2군", "타격코치", "이명기", "futures"],
+        ["2군", "수비코치", "손용석", "futures"],
+        ["2군", "작전·주루코치", "나경민", "futures"],
+        ["2군", "불펜코치", "이영욱", "futures"],
+        ["육성/재활", "육성군 총괄코치", "박재상", "dev"],
+        ["육성/재활", "육성군 투수코치", "이지태", "dev"],
+        ["육성/재활", "육성군 타격코치", "류효용", "dev"],
+        ["육성/재활", "육성군 재활코치", "배영수", "rehab"]
+      ]
+    },
+    LOT: {
+      manager: { name: "김태형", style: "데이터", annualSalaryManwon: 60000 },
+      coaches: [
+        ["1군", "수석코치", "강석천", "bench"],
+        ["1군", "투수 총괄 코디네이터", "카네무라 사토루", "pitching"],
+        ["1군", "수비코치", "이현곤", "staff"],
+        ["1군", "작전·주루코치", "조재영", "base"],
+        ["1군", "전력분석코치", "박세훈", "analysis"],
+        ["1군", "스트렝스코치", "히사무라 히로시", "staff"],
+        ["2군", "퓨처스 감독", "박승민", "futuresMgr"],
+        ["2군", "수석코치", "조원우", "futures"],
+        ["2군", "투수코치", "김현욱", "futures"],
+        ["2군", "불펜코치", "진해수", "futures"],
+        ["2군", "타격코치", "정경배", "futures"],
+        ["2군", "작전·주루코치", "황진수", "futures"],
+        ["2군", "배터리코치", "용덕한", "futures"],
+        ["육성/재활", "구단 육성부문 야수담당 코치", "이수범", "dev"],
+        ["육성/재활", "잔류군 총괄 겸 투수코치", "문동환", "rehab"],
+        ["육성/재활", "잔류군 수비코치", "박정현", "rehab"],
+        ["육성/재활", "잔류군 수석코치", "김민재", "rehab"]
+      ]
+    },
+    HAN: {
+      manager: { name: "김경문", style: "균형", annualSalaryManwon: 70000 },
+      coaches: [
+        ["1군", "수석코치", "양승관", "bench"],
+        ["1군", "투수코치", "양상문", "pitching"],
+        ["1군", "불펜코치", "윤규진", "bullpen"],
+        ["1군", "타격 총괄코치", "김기태", "hitting"],
+        ["1군", "수비코치", "최윤석", "staff"],
+        ["1군", "1루·외야수비코치", "전상렬", "base"],
+        ["1군", "3루·작전주루코치", "이대수", "base"],
+        ["1군", "배터리코치", "쓰루오카 카즈나리", "battery"],
+        ["1군", "QC코치", "강인권", "qc"],
+        ["1군", "전력분석 코치", "장민재", "analysis"],
+        ["1군", "트레이닝 수석코치", "이지풍", "staff"],
+        ["1군", "트레이닝코치", "김형욱", "staff"],
+        ["2군", "투수코치", "정우람", "futures"],
+        ["2군", "불펜코치", "곽정철", "futures"],
+        ["육성/재활", "잔류군 총괄코치", "김성갑", "rehab"],
+        ["육성/재활", "잔류군 투수 코디네이터", "박승민", "rehab"],
+        ["육성/재활", "잔류군 타격코치", "김정혁", "rehab"],
+        ["육성/재활", "잔류군 배터리코치", "이재원", "rehab"]
+      ]
+    },
+    NC: {
+      manager: { name: "이호준", style: "육성", annualSalaryManwon: 50000 },
+      coaches: [
+        ["1군", "수석코치", "서재응", "bench"],
+        ["1군", "투수코치", "김경태", "pitching"],
+        ["1군", "불펜코치", "이승호", "bullpen"],
+        ["1군", "QC코치", "이용훈", "qc"],
+        ["1군", "배터리코치", "김상훈", "battery"],
+        ["1군", "수비코치", "진종길", "staff"],
+        ["1군", "타격코치", "조영훈", "hitting"],
+        ["1군", "작전·주루·외야코치", "박용근", "base"],
+        ["1군", "작전·주루·외야코치", "김종호", "base"],
+        ["1군", "데이터/컨디셔닝", "최건용", "analysis"],
+        ["2군", "퓨처스(C팀) 감독", "공필성", "futuresMgr"],
+        ["2군", "투수코치", "김현종", "futures"],
+        ["2군", "투수코치", "손정욱", "futures"],
+        ["2군", "타격코치", "김남형", "futures"],
+        ["2군", "배터리코치", "윤수강", "futures"],
+        ["2군", "수비·작전코치", "지석훈", "futures"],
+        ["2군", "수비·작전코치", "윤병호", "futures"],
+        ["육성/재활", "잔류군(D팀) 코치", "구강현", "rehab"],
+        ["육성/재활", "잔류군(D팀) 코치", "윤형준", "rehab"]
+      ]
+    },
+    KIW: {
+      manager: { name: "설종진", style: "육성", annualSalaryManwon: 50000 },
+      coaches: [
+        ["1군", "수석코치", "강병식", "bench"],
+        ["1군", "1군·퓨처스 투수 총괄코치", "김수경", "pitching"],
+        ["1군", "투수코치", "노병오", "pitching"],
+        ["1군", "불펜코치", "박승주", "bullpen"],
+        ["1군", "타격코치", "김태완", "hitting"],
+        ["1군", "수비코치", "문찬종", "staff"],
+        ["1군", "배터리코치", "박도현", "battery"],
+        ["1군", "작전·주루코치", "박정음", "base"],
+        ["1군", "1루·외야수비코치", "김준완", "base"],
+        ["1군", "플레잉코치", "이용규", "staff"],
+        ["2군", "퓨처스(고양) 감독", "오윤", "futuresMgr"],
+        ["2군", "투수코치", "정찬헌", "futures"],
+        ["2군", "타격코치", "장영석", "futures"],
+        ["2군", "배터리코치", "김동우", "futures"],
+        ["2군", "수비코치", "유재신", "futures"],
+        ["2군", "내야수비코치", "이수범", "futures"],
+        ["2군", "작전·주루코치", "이병규", "futures"],
+        ["육성/재활", "재활·잔류군 선임코치", "박병호", "rehab"],
+        ["육성/재활", "재활·잔류군 투수코치", "임규빈", "rehab"],
+        ["육성/재활", "재활·잔류군 야수코치", "강병운", "rehab"]
+      ]
+    }
+  };
+
+  /** 직책·그룹 기반 코치 연봉 등급 추정 (실제 연봉 비공개 — 기존 조사치: 수석 1.5~2.5억 · 코치 1~2억 · 초임 0.5~0.7억) */
+  function coachSalaryOf(title, group) {
+    const t = String(title || "");
+    if (t.includes("수석") && !t.includes("트레이닝")) return 20000;
+    if (t.includes("총괄") || t.includes("코디네이터")) return 18000;
+    if (t.includes("감독")) return 15000;
+    if (t.includes("보조") || t.includes("플레잉") || t.includes("분석")) return 10000;
+    if (t.includes("컨디셔닝") || t.includes("스트렝스") || t.includes("트레이닝")) return 6000;
+    if (group === "2군" || group === "육성/재활") return 8000;
+    return 12000;
+  }
+
+  /** [C-1/C-2] 구단에 2026 실명 코칭스태프 시드를 배치 — 기존 pitching/hittingCoach 슬롯은 coaches[]에서 파생(호환) */
+  function applyCoachingStaffSeed(team, teamId) {
+    const seed = COACHING_STAFF_SEED[teamId];
+    if (!seed || !team) return false;
+    const coaches = seed.coaches.map(([group, title, name, role]) => ({
+      group,
+      title,
+      name,
+      role,
+      salary: coachSalaryOf(title, group)
+    }));
+    const derive = (role, defaults) => {
+      const found = coaches.find((c) => c.role === role);
+      return found ? { name: found.name, salary: found.salary, fromSeed: true, ...defaults } : null;
+    };
+    team.coachingStaff = {
+      manager: { ...seed.manager, remainingContractYears: 2 },
+      coaches,
+      pitchingCoach:
+        derive("pitching", { trainBonus: 1.06, tacticsBonus: 1.0, injuryPrevBonus: 1.0 }) ||
+        (team.coachingStaff && team.coachingStaff.pitchingCoach) ||
+        null,
+      hittingCoach:
+        derive("hitting", { trainBonus: 1.06, clutchBonus: 1.0 }) ||
+        (team.coachingStaff && team.coachingStaff.hittingCoach) ||
+        null
+    };
+    return true;
+  }
+
+
   /**
    * 2026 실제 초기 로스터 반영: 외국인 3인(이름·포지션·연봉), 대표 국내 선수 1인(이름·연봉·나이),
    * 아시아쿼터 선수 1인 신설(1군 29명). 생성된 능력치는 유지하고 이름·연봉만 실제 데이터로 교체한다.
@@ -3482,6 +3794,9 @@
         rosterDev,
         foreignRehabList: []
       });
+
+      // [C-1] 2026 실명 코칭스태프 시드 — COACHING_STAFF_SEED[teamId] 배치(감독·코치진·파생 슬롯)
+      applyCoachingStaffSeed(teamInstance, meta.id);
 
       teamInstance.kboName = meta.kboName;
       teamInstance.rank2024 = meta.rank2024;
@@ -4007,12 +4322,16 @@
 
       for (let dayIdx = 1; dayIdx <= 365; dayIdx++) {
         // 2월 1일 시점에 코칭스태프 선임 및 스프링캠프 실행
+        // [C-1] 실명 시드가 있으면 자동 교체하지 않는다(감독 교체는 성적 부진 시 임명 시스템 담당) — 스태프 공석일 때만 기본 채움
         if (ctx.currentDate === "2025-02-01" && !campExecuted) {
-          gm.SpringCamp.manageCoachingStaff(ctx, {
-            manager: "한도훈",
-            pitchingCoach: "차명석",
-            hittingCoach: "신태호"
-          });
+          const ut = ctx.getUserTeam();
+          if (!ut.coachingStaff || !ut.coachingStaff.manager) {
+            gm.SpringCamp.manageCoachingStaff(ctx, {
+              manager: "한도훈",
+              pitchingCoach: "차명석",
+              hittingCoach: "신태호"
+            });
+          }
           const campRes = gm.SpringCamp.runSpringCamp(ctx, {
             userCampLocation: "USA",
             trainingFocus: "BALANCED"
@@ -4240,13 +4559,17 @@
         }
 
         // [시즌 일정 1] 매년 2월 1일: 코칭스태프 재계약, 스프링캠프 및 [PART 4] 인프라 R&D 투자 & 비FA 다년 연장 계약 실행
+        // [C-1] 실명 시드가 있으면 자동 교체하지 않는다 — 스태프 공석일 때만 기본 채움
         if (mm === 2 && dd === 1 && !campDoneYears.has(yr)) {
           campDoneYears.add(yr);
-          gm.SpringCamp.manageCoachingStaff(ctx, {
-            manager: "한도훈",
-            pitchingCoach: "차명석",
-            hittingCoach: "신태호"
-          });
+          const campUser = ctx.getUserTeam();
+          if (!campUser.coachingStaff || !campUser.coachingStaff.manager) {
+            gm.SpringCamp.manageCoachingStaff(ctx, {
+              manager: "한도훈",
+              pitchingCoach: "차명석",
+              hittingCoach: "신태호"
+            });
+          }
           gm.SpringCamp.runSpringCamp(ctx, {
             userCampLocation: yr % 2 === 1 ? "USA" : "OKINAWA",
             trainingFocus: "BALANCED"
