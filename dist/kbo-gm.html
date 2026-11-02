@@ -3312,6 +3312,13 @@
               <tbody id="draftPoolTableBody"></tbody>
             </table>
           </div>
+
+          <!-- [T3 조각 10] 기록실에서 스카우팅 › 유망주 보드로 승격 — 아마추어 랭킹 · 해외 스카우트 풀 (이동만) -->
+          <h3 style="font-size:14px;margin:14px 0 8px">고교/대학 유망주 랭킹 (200명)</h3>
+          <div id="boardAmateurBox"></div>
+
+          <h3 style="font-size:14px;margin:14px 0 8px">NPB / 해외 스카우트 풀 (300명)</h3>
+          <div id="boardNpbBox"></div>
         </div>
 
         <div id="draftFace_ops" hidden>
@@ -3637,8 +3644,6 @@
             <button type="button" class="subtab-btn active" data-rec-sub="kboBat">KBO 타자 WAR 순위</button>
             <button type="button" class="subtab-btn" data-rec-sub="kboPit">KBO 투수 WAR 순위</button>
             <button type="button" class="subtab-btn" data-rec-sub="career">통산 기록</button>
-            <button type="button" class="subtab-btn" data-rec-sub="npb">NPB / 해외 스카우트 풀 (300명)</button>
-            <button type="button" class="subtab-btn" data-rec-sub="amateur">고교/대학 유망주 랭킹 (200명)</button>
             <button type="button" class="subtab-btn" data-rec-sub="history">역대 시즌 결산</button>
             <button type="button" class="subtab-btn" data-rec-sub="retro">시즌 회고 리포트</button>
           </div>
@@ -26380,6 +26385,7 @@
     foreignFace: "contract",    // [T3 조각 7] 외국인 2면: 'contract'(계약) | 'pool'(스카우트 풀)
     facilitiesFace: "stadium",  // [T3 조각 8] 시설 2면: 'stadium'(구장 운영) | 'rnd'(R&D 시설)
     managerFace: "style",       // [T3 조각 8] 감독 3면: 'style'(성향·갈등) | 'morale'(사기·면담) | 'tower'(외압·파국)
+    careerFace: "bat",          // [T3 조각 10] 통산 기록 3면: 'bat'(타자) | 'pit'(투수) | 'retired'(은퇴·레전드)
     rosterSubTab: "1GUN",       // '1GUN' | '2GUN' | 'YUKSEONG'
     rosterPosFilter: "ALL",     // 'ALL' | 'pitcher' | 'C' | 'IF' | 'OF'
     rosterViewTeamId: null,     // null 이면 내 구단
@@ -26388,7 +26394,7 @@
     recordsSortKey: "war",      // 기록실 정렬 기준 ('war' | 'avg' | 'hr' | 'rbi' | 'ops' | 'sb' | 'era' | 'whip' | 'k' | 'ovr')
     recordsSortAsc: false,      // false: 내림차순, true: 오름차순
     offseasonSubTab: "draft",   // 'draft' | 'salary' | 'fa' | 'foreign' | 'camp' | 'trade'
-    recordsSubTab: "kboBat",    // 'kboBat' | 'kboPit' | 'npb' | 'amateur' | 'history' | 'retro'
+    recordsSubTab: "kboBat",    // 'kboBat' | 'kboPit' | 'career' | 'history' | 'retro' ([T3 조각 10] npb·amateur는 스카우팅 보드로 승격)
     lastWeeklyReport: null,
     echo: null,                 // 주간 메아리 — 진행 결과 스트립 (다음 진행까지 잔류, 저장 대상 아님)
     quickDoneIds: new Set(),    // 비서로 즉시 처리한 항목 id — 이 세션 동안 대기함·배지에서 제외 (회신 1줄 뒤 되살아나지 않게)
@@ -28173,6 +28179,9 @@
   const MANAGER_FACES = ["style", "morale", "tower"];
   function applyFacilitiesFace() { STATE.facilitiesFace = applyPanelFace("facilities", FACILITIES_FACES, STATE.facilitiesFace); }
   function applyManagerFace() { STATE.managerFace = applyPanelFace("manager", MANAGER_FACES, STATE.managerFace); }
+  // [T3 조각 10] 기록실 통산 3면(통산 기록 서브 안 — 컨테이너는 렌더 시 생성)
+  const CAREER_FACES = ["bat", "pit", "retired"];
+  function applyCareerFace() { STATE.careerFace = applyPanelFace("career", CAREER_FACES, STATE.careerFace); }
 
   // [T3 조각 6] 샐러리캡(경쟁균형세)·비FA 다년계약 — front5 섹션 5에서 계약·이적으로 이관(이동만)
   function renderNonFaSubPanel() {
@@ -28950,6 +28959,12 @@
         })
         .join("");
     }
+
+    // [T3 조각 10] 유망주 보드 — 기록실에서 승격된 아마추어 랭킹·해외 풀 (공용 빌더 재사용 — 마크업 중복 0)
+    const boardAmEl = $("boardAmateurBox");
+    if (boardAmEl) boardAmEl.innerHTML = buildAmateurRankingHtml();
+    const boardNpbEl = $("boardNpbBox");
+    if (boardNpbEl) boardNpbEl.innerHTML = buildNpbPoolHtml();
 
     // 내 구단 지명 결과 로그 + [요청 2] 신인 입단 인원수만큼 기존 선수 방출 정리 바로가기
     const myPicks = (state.allPicks || []).filter((pk) => pk.teamId === userTeam.id);
@@ -30769,6 +30784,114 @@
     `;
   }
 
+  // [T3 조각 10] 스카우팅 › 유망주 보드 승격 표(해외 풀·아마추어 랭킹) — 기록실 npb/amateur 분기에서 이동한 공용 빌더
+  // (보드 렌더러가 그대로 재사용 — 마크업 중복 0. 정렬은 기록실과 같은 상태(recordsSortKey/Asc)를 공유한다)
+  function recordSortHeadHtml(key, label) {
+    const rKey = STATE.recordsSortKey || "war";
+    return `<th data-rec-sort="${key}" style="cursor:pointer" title="클릭하여 ${label} 기준 정렬">${label} ${rKey === key ? (STATE.recordsSortAsc ? "▲" : "▼") : "↕"}</th>`;
+  }
+
+  function buildNpbPoolHtml() {
+    const ctx = STATE.ctx;
+    if (!ctx) return "";
+    const rDir = STATE.recordsSortAsc ? 1 : -1;
+    const rKey = STATE.recordsSortKey || "war";
+    const topNPB = ctx.npbPool
+      .slice()
+      .map((p) => {
+        GM.updatePlayerMetrics(p);
+        return p;
+      })
+      .slice()
+      .sort((a, b) => {
+        const g = rKey === "ovr" ? (x) => (x.scoutError ? x.scoutError.ovrMin : 0) : (x) => (x.metrics ? x.metrics.war || 0 : 0);
+        return (g(a) - g(b)) * rDir;
+      })
+      .slice(0, 30);
+
+    return `
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead>
+              <tr>
+                <th>순위</th><th>선수명</th><th>리그/국적</th><th>포지션</th><th>나이</th>${recordSortHeadHtml("ovr", "스카우트 OVR")}<th>주요 시즌 기록</th>${recordSortHeadHtml("war", "WAR")}<th>희망연봉</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${topNPB
+                .map((p, i) => {
+                  const m = p.metrics || {};
+                  const stat =
+                    p.type === "pitcher"
+                      ? `${m.ip || 0}이닝 · ERA ${(m.era || 0).toFixed(2)} · ${m.w || 0}승 · ${m.k || 0}K`
+                      : `타율 ${(m.avg || 0).toFixed(3)} · ${m.hr || 0}홈런 · ${m.rbi || 0}타점 · OPS ${(m.ops || 0).toFixed(3)}`;
+                  return `
+                    <tr>
+                      <td class="tnum">${i + 1}</td>
+                      <td><strong>${esc(p.name)}</strong></td>
+                      <td>${p.origin} / ${p.nationality}</td>
+                      <td>${p.pos}</td>
+                      <td class="tnum">${p.age}세</td>
+                      <td class="tnum font-bold est-val">${p.scoutError.ovrMin}~${p.scoutError.ovrMax}</td>
+                      <td class="tnum">${stat}</td>
+                      <td class="tnum font-bold text-good">${(m.war || 0).toFixed(2)}</td>
+                      <td class="tnum">${fmtMoney(p.salary)}</td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+  }
+
+  function buildAmateurRankingHtml() {
+    const ctx = STATE.ctx;
+    if (!ctx) return "";
+    const rDir = STATE.recordsSortAsc ? 1 : -1;
+    const amGet = (x) => (x.scoutError ? x.scoutError.ovrMin : 0) * 1000 + (x.potential || 0);
+    const topAmateur = ctx.draftPool.slice().sort((a, b) => (amGet(a) - amGet(b)) * rDir).slice(0, 30);
+    return `
+        <div class="weekly-summary-banner" style="margin-bottom:12px">
+          <strong>전국대회 일정:</strong> 4주차(이마트배) · 8주차(황금사자기) · 12주차(청룡기) · 16주차(대통령배) · 20주차(봉황대기) · 22주차(드래프트 트라이아웃)
+        </div>
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead>
+              <tr>
+                <th>예상순위</th><th>유망주명</th><th>구분</th><th>포지션</th>${recordSortHeadHtml("ovr", "스카우트 OVR")}<th>대회/스카우팅 노트</th><th>지명 예상 라운드</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${topAmateur
+                .map((p, i) => {
+                  const proj = p.draftProjection || { rank: i + 1, tierLabel: "상위 라운드 후보", rankDelta: 0 };
+                  const deltaStr =
+                    proj.rankDelta > 0
+                      ? `<span class="text-good">▲${proj.rankDelta}</span>`
+                      : proj.rankDelta < 0
+                        ? `<span class="text-bad">▼${Math.abs(proj.rankDelta)}</span>`
+                        : "-";
+                  return `
+                    <tr class="player-row" data-player-modal="${p.id}" data-pool="draft">
+                      <td class="tnum font-bold">#${proj.rank || i + 1} (${deltaStr})</td>
+                      <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
+                      <td>${p.origin === "IND" ? `독립(${esc(p.indClubName || "연천 미라클")})` : p.origin === "HS" ? "고졸 예정(고3)" : (p.gradeYear || 4) === 2 ? "얼리(대2)" : "대졸 예정(대4)"} (${p.age}세)</td>
+                      <td>${p.pos}</td>
+                      <td class="tnum est-val">${p.scoutError.ovrMin}~${p.scoutError.ovrMax}</td>
+                      <td class="tiny">${esc(proj.tournamentNote || "정규 주말리그 순항 중")}</td>
+                      <td><strong>${esc(proj.tierLabel)}</strong></td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+  }
+
   function renderRecordsTab() {
     const ctx = STATE.ctx;
     if (!ctx) return;
@@ -30892,6 +31015,7 @@
       `;
     } else if (sub === "career") {
       // [T1 조각 3] 통산 기록 — 현역(careerTotals 실시간)+은퇴 아카이브 통합 (데이터 출처: gm-legacy.js › collectCareerRows)
+      // [T3 조각 10] 3면 분할 — 통산 타자 / 통산 투수 / 은퇴·레전드 (블록 이동만)
       const board =
         GM.Legacy && typeof GM.Legacy.collectCareerRows === "function"
           ? GM.Legacy.collectCareerRows(ctx)
@@ -30916,6 +31040,12 @@
       const retireMark = (x) => (x.live ? "" : ` <span class="tiny muted">은퇴</span>`);
       container.innerHTML = `
         <div class="tiny muted" style="margin-bottom:8px">통산 = 게임 개시(2025) 이후 기록 합산 · 현역+은퇴 통합. 현역 행을 누르면 선수 상세가 열립니다.</div>
+        <div class="subtab-bar" role="group" aria-label="통산 기록 화면 전환" style="margin-bottom:12px">
+          <button type="button" class="subtab-btn" data-career-face="bat">통산 타자</button>
+          <button type="button" class="subtab-btn" data-career-face="pit">통산 투수</button>
+          <button type="button" class="subtab-btn" data-career-face="retired">은퇴 · 레전드</button>
+        </div>
+        <div id="careerFace_bat">
         <div style="margin:10px 0 6px"><strong>통산 타자 TOP 25</strong> <span class="tiny muted">(${board.bat.length}명 중)</span></div>
         <div class="table-wrap">
           <table class="gm-table">
@@ -30945,6 +31075,9 @@
             </tbody>
           </table>
         </div>
+        </div>
+
+        <div id="careerFace_pit" hidden>
         <div style="margin:14px 0 6px"><strong>통산 투수 TOP 25</strong> <span class="tiny muted">(${board.pit.length}명 중)</span></div>
         <div class="table-wrap">
           <table class="gm-table">
@@ -30974,6 +31107,9 @@
             </tbody>
           </table>
         </div>
+        </div>
+
+        <div id="careerFace_retired" hidden>
         <div style="margin:14px 0 6px"><strong>은퇴·레전드</strong> <span class="tiny muted">(아카이브 ${board.retired.length}명${board.retired.length > 60 ? ` · 상위 ${retiredList.length}명 표시` : ""} · 레전드 우선)</span></div>
         ${
           retiredList.length
@@ -31000,99 +31136,11 @@
         </div>`
             : `<div class="empty-box">아직 리그를 떠난 선수가 없습니다 — 시즌이 넘어가며 은퇴가 쌓이면 여기에 남습니다.</div>`
         }
-      `;
-    } else if (sub === "npb") {
-      const topNPB = ctx.npbPool
-        .slice()
-        .map((p) => {
-          GM.updatePlayerMetrics(p);
-          return p;
-        })
-        .slice()
-        .sort((a, b) => {
-          const g = rKey === "ovr" ? (x) => (x.scoutError ? x.scoutError.ovrMin : 0) : (x) => (x.metrics ? x.metrics.war || 0 : 0);
-          return (g(a) - g(b)) * rDir;
-        })
-        .slice(0, 30);
-
-      container.innerHTML = `
-        <div class="table-wrap">
-          <table class="gm-table">
-            <thead>
-              <tr>
-                <th>순위</th><th>선수명</th><th>리그/국적</th><th>포지션</th><th>나이</th>${rHead("ovr", "스카우트 OVR")}<th>주요 시즌 기록</th>${rHead("war", "WAR")}<th>희망연봉</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${topNPB
-                .map((p, i) => {
-                  const m = p.metrics || {};
-                  const stat =
-                    p.type === "pitcher"
-                      ? `${m.ip || 0}이닝 · ERA ${(m.era || 0).toFixed(2)} · ${m.w || 0}승 · ${m.k || 0}K`
-                      : `타율 ${(m.avg || 0).toFixed(3)} · ${m.hr || 0}홈런 · ${m.rbi || 0}타점 · OPS ${(m.ops || 0).toFixed(3)}`;
-                  return `
-                    <tr>
-                      <td class="tnum">${i + 1}</td>
-                      <td><strong>${esc(p.name)}</strong></td>
-                      <td>${p.origin} / ${p.nationality}</td>
-                      <td>${p.pos}</td>
-                      <td class="tnum">${p.age}세</td>
-                      <td class="tnum font-bold est-val">${p.scoutError.ovrMin}~${p.scoutError.ovrMax}</td>
-                      <td class="tnum">${stat}</td>
-                      <td class="tnum font-bold text-good">${(m.war || 0).toFixed(2)}</td>
-                      <td class="tnum">${fmtMoney(p.salary)}</td>
-                    </tr>
-                  `;
-                })
-                .join("")}
-            </tbody>
-          </table>
         </div>
       `;
+      applyCareerFace();
     } else if (sub === "retro") {
       container.innerHTML = renderSeasonRetroHtml(ctx);
-    } else if (sub === "amateur") {
-      const amGet = (x) => (x.scoutError ? x.scoutError.ovrMin : 0) * 1000 + (x.potential || 0);
-      const topAmateur = ctx.draftPool.slice().sort((a, b) => (amGet(a) - amGet(b)) * rDir).slice(0, 30);
-      container.innerHTML = `
-        <div class="weekly-summary-banner" style="margin-bottom:12px">
-          <strong>전국대회 일정:</strong> 4주차(이마트배) · 8주차(황금사자기) · 12주차(청룡기) · 16주차(대통령배) · 20주차(봉황대기) · 22주차(드래프트 트라이아웃)
-        </div>
-        <div class="table-wrap">
-          <table class="gm-table">
-            <thead>
-              <tr>
-                <th>예상순위</th><th>유망주명</th><th>구분</th><th>포지션</th>${rHead("ovr", "스카우트 OVR")}<th>대회/스카우팅 노트</th><th>지명 예상 라운드</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${topAmateur
-                .map((p, i) => {
-                  const proj = p.draftProjection || { rank: i + 1, tierLabel: "상위 라운드 후보", rankDelta: 0 };
-                  const deltaStr =
-                    proj.rankDelta > 0
-                      ? `<span class="text-good">▲${proj.rankDelta}</span>`
-                      : proj.rankDelta < 0
-                        ? `<span class="text-bad">▼${Math.abs(proj.rankDelta)}</span>`
-                        : "-";
-                  return `
-                    <tr class="player-row" data-player-modal="${p.id}" data-pool="draft">
-                      <td class="tnum font-bold">#${proj.rank || i + 1} (${deltaStr})</td>
-                      <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
-                      <td>${p.origin === "IND" ? `독립(${esc(p.indClubName || "연천 미라클")})` : p.origin === "HS" ? "고졸 예정(고3)" : (p.gradeYear || 4) === 2 ? "얼리(대2)" : "대졸 예정(대4)"} (${p.age}세)</td>
-                      <td>${p.pos}</td>
-                      <td class="tnum est-val">${p.scoutError.ovrMin}~${p.scoutError.ovrMax}</td>
-                      <td class="tiny">${esc(proj.tournamentNote || "정규 주말리그 순항 중")}</td>
-                      <td><strong>${esc(proj.tierLabel)}</strong></td>
-                    </tr>
-                  `;
-                })
-                .join("")}
-            </tbody>
-          </table>
-        </div>
-      `;
     } else {
       const hist = ctx.seasonHistory || [];
       // [T1 조각 4] 연도별 수상 블록 — KBO 표창규정 14부문 (없는 해는 자동 생략)
@@ -33603,20 +33651,31 @@
       });
     }
 
-    // [요청 24] 기록실 표 헤더 클릭 정렬
+    // [요청 24] 기록실 표 헤더 클릭 정렬 (+ [T3 조각 10] 유망주 보드로 승격된 표도 같은 정렬 상태 공유)
+    const toggleRecordSort = (key) => {
+      if (STATE.recordsSortKey === key) {
+        STATE.recordsSortAsc = !STATE.recordsSortAsc;
+      } else {
+        STATE.recordsSortKey = key;
+        STATE.recordsSortAsc = false; // 기본은 내림차순(ERA·WHIP은 지표 부호로 처리)
+      }
+    };
     const recBox = $("recordsContentBox");
     if (recBox) {
       recBox.addEventListener("click", (e) => {
         const th = e.target.closest("[data-rec-sort]");
         if (!th) return;
-        const key = th.dataset.recSort;
-        if (STATE.recordsSortKey === key) {
-          STATE.recordsSortAsc = !STATE.recordsSortAsc;
-        } else {
-          STATE.recordsSortKey = key;
-          STATE.recordsSortAsc = false; // 기본은 내림차순(ERA·WHIP은 지표 부호로 처리)
-        }
+        toggleRecordSort(th.dataset.recSort);
         renderRecordsTab();
+      });
+    }
+    const boardSortBox = $("draftFace_board");
+    if (boardSortBox) {
+      boardSortBox.addEventListener("click", (e) => {
+        const th = e.target.closest("[data-rec-sort]");
+        if (!th) return;
+        toggleRecordSort(th.dataset.recSort);
+        renderDraftSubPanel();
       });
     }
 
@@ -33729,6 +33788,13 @@
       if (mgrFaceBtn) {
         STATE.managerFace = mgrFaceBtn.dataset.managerFace;
         applyManagerFace();
+        return;
+      }
+      // 통산 기록 3면 서브탭 [T3 조각 10] (컨테이너는 기록실 통산 렌더 시 생성)
+      const careerFaceBtn = e.target.closest("[data-career-face]");
+      if (careerFaceBtn) {
+        STATE.careerFace = careerFaceBtn.dataset.careerFace;
+        applyCareerFace();
         return;
       }
       // 받은 보고 출처 필터
