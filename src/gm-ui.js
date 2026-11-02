@@ -92,6 +92,8 @@
     salaryFace: "summary",      // [T3 조각 7] 연봉 2면: 'summary'(재계약 요약) | 'policy'(정책·일괄)
     faFace: "market",           // [T3 조각 7] FA 3면: 'market'(시장) | 'negotiation'(협상함) | 'result'(결과)
     foreignFace: "contract",    // [T3 조각 7] 외국인 2면: 'contract'(계약) | 'pool'(스카우트 풀)
+    facilitiesFace: "stadium",  // [T3 조각 8] 시설 2면: 'stadium'(구장 운영) | 'rnd'(R&D 시설)
+    managerFace: "style",       // [T3 조각 8] 감독 3면: 'style'(성향·갈등) | 'morale'(사기·면담) | 'tower'(외압·파국)
     rosterSubTab: "1GUN",       // '1GUN' | '2GUN' | 'YUKSEONG'
     rosterPosFilter: "ALL",     // 'ALL' | 'pitcher' | 'C' | 'IF' | 'OF'
     rosterViewTeamId: null,     // null 이면 내 구단
@@ -251,8 +253,8 @@
     const byId = {
       PROTECTION_LIST_SUBMIT: { tab: "offseason", off: "protect" }, // [T3 조각 6] 보호명단 전용 패널
       FUTURES_DEV_ASSIGN: { tab: "roster", rosterSub: "2GUN" }, // [T3 조각 4] 2군 육성은 선수단으로
-      FACILITY_INVEST_REC: { tab: "facilities" },
-      MORALE_TRADE_DEMAND: { tab: "manager" }
+      FACILITY_INVEST_REC: { tab: "facilities", facFace: "rnd" }, // [T3 조각 8] 시설 투자 추천 → R&D 면
+      MORALE_TRADE_DEMAND: { tab: "manager", managerFace: "morale" } // [T3 조각 8] 사기 면담 → 사기 면
     };
     if (taskId && byId[taskId]) return byId[taskId];
     if (tab === "roster") return { tab: "roster", rosterSub: sub || null };
@@ -274,6 +276,8 @@
     if (target.pennantSub) STATE.pennantSubTab = target.pennantSub; // [T3 조각 1] 명시된 면으로 이동(미지정이면 현재 면 유지)
     if (target.draftFace) STATE.draftFace = target.draftFace; // [T3 조각 2] 드래프트 3면
     if (target.faFace) STATE.faFace = target.faFace; // [T3 조각 7] FA 3면 (메아리 딥링크)
+    if (target.facFace) STATE.facilitiesFace = target.facFace; // [T3 조각 8] 시설 2면 (태스크 딥링크)
+    if (target.managerFace) STATE.managerFace = target.managerFace; // [T3 조각 8] 감독 3면 (태스크 딥링크)
     renderAll();
     if (opts.focus !== false) {
       const head = $("mainContent");
@@ -1878,6 +1882,11 @@
   function applySalaryFace() { STATE.salaryFace = applyPanelFace("salary", SALARY_FACES, STATE.salaryFace); }
   function applyFaFace() { STATE.faFace = applyPanelFace("fa", FA_FACES, STATE.faFace); }
   function applyForeignFace() { STATE.foreignFace = applyPanelFace("foreign", FOREIGN_FACES, STATE.foreignFace); }
+  // [T3 조각 8] 구단 운영 2탭(시설/감독) 면 서브탭
+  const FACILITIES_FACES = ["stadium", "rnd"];
+  const MANAGER_FACES = ["style", "morale", "tower"];
+  function applyFacilitiesFace() { STATE.facilitiesFace = applyPanelFace("facilities", FACILITIES_FACES, STATE.facilitiesFace); }
+  function applyManagerFace() { STATE.managerFace = applyPanelFace("manager", MANAGER_FACES, STATE.managerFace); }
 
   // [T3 조각 6] 샐러리캡(경쟁균형세)·비FA 다년계약 — front5 섹션 5에서 계약·이적으로 이관(이동만)
   function renderNonFaSubPanel() {
@@ -5275,6 +5284,7 @@
   }
 
   function renderFacilitiesTab() {
+    applyFacilitiesFace();
     const ctx = STATE.ctx;
     const container = $("facilitiesTabContainer");
     if (!ctx || !container || !GM.Extensions) return;
@@ -5331,7 +5341,13 @@
         <div class="grid-3col">
           ${facCardsHtml}
         </div>
+      </div>
+    `;
 
+    // [T3 조각 8] 펜스 리모델링은 구장 운영 면으로 분리(이동만) — 시설(R&D) 면은 배너+시설 카드만
+    const parkBox = $("parkRemodelBox");
+    if (parkBox) {
+      parkBox.innerHTML = `
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
@@ -5357,8 +5373,8 @@
               .join("")}
           </div>
         </div>
-      </div>
-    `;
+      `;
+    }
 
     // [§3-14] 구장 운영 정책 — 상태줄 갱신 + 셀렉트 현재값 동기화 (패널 본체는 index.html 정적 마크업)
     const opsStatus = $("stadiumOpsStatus");
@@ -5545,6 +5561,7 @@
   }
 
   function renderManagerTab() {
+    applyManagerFace();
     const ctx = STATE.ctx;
     const container = $("managerTabContainer");
     if (!ctx || !container || !GM.Extensions) return;
@@ -5557,6 +5574,11 @@
     const curArch = archMap[rgm.managerArchetype] || { label: "베테랑 선호형", desc: "검증된 베테랑과 주전 기용 선호" };
     const moraleIssues = ext.getMoraleIssuePlayers(userTeam);
     const topStarForSal = userTeam.roster1G.slice().sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
+
+    // [T3 조각 8] 감독 탭 3면 분리 — 사기 면·외압·파국 타워 면 컨테이너 (이동만)
+    const moraleBox = $("managerMoraleBox");
+    const towerBox = $("managerTowerBox");
+    const towerHtml = buildManagerConflictTowerHtml(userTeam);
 
     container.innerHTML = `
       <div style="display:grid;gap:16px">
@@ -5616,7 +5638,11 @@
             </div>
           </div>
         </div>
+      </div>
+    `;
 
+    if (moraleBox) moraleBox.innerHTML = `
+      <div style="display:grid;gap:16px">
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
@@ -5648,10 +5674,12 @@
             }
           </div>
         </div>
-
-        ${buildManagerConflictTowerHtml(userTeam)}
       </div>
     `;
+
+    if (towerBox) towerBox.innerHTML = towerHtml ? `
+      <div style="display:grid;gap:16px">${towerHtml}</div>
+    ` : "";
   }
 
   /**
@@ -7402,6 +7430,19 @@
       if (foreignFaceBtn) {
         STATE.foreignFace = foreignFaceBtn.dataset.foreignFace;
         applyForeignFace();
+        return;
+      }
+      // 구단 운영 2탭 면 서브탭 [T3 조각 8]
+      const facFaceBtn = e.target.closest("[data-facilities-face]");
+      if (facFaceBtn) {
+        STATE.facilitiesFace = facFaceBtn.dataset.facilitiesFace;
+        applyFacilitiesFace();
+        return;
+      }
+      const mgrFaceBtn = e.target.closest("[data-manager-face]");
+      if (mgrFaceBtn) {
+        STATE.managerFace = mgrFaceBtn.dataset.managerFace;
+        applyManagerFace();
         return;
       }
       // 받은 보고 출처 필터
