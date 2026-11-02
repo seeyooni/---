@@ -1,4 +1,4 @@
-/**
+﻿/**
  * KBO 단장 모드 (v1.0) — Step 3-1: 고교/대학 아마추어 신인 드래프트 시뮬레이션 모듈 (KBO_GM.Draft)
  * 의존 모듈:
  *   - Step 1-1: /public/gm-schema.js (Player, Team, GMGameContext)
@@ -383,7 +383,7 @@
     prospect.teamId = team.id;
     prospect.acquiredVia = { type: "DRAFT", date: context.currentDate || null, fromTeamId: prospect.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
     prospect.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    prospect.salary = 3000; // 신인 최저연봉 3,000만원
+    prospect.salary = (globalThis.KBO_GM && globalThis.KBO_GM.getMinSalary ? globalThis.KBO_GM.getMinSalary(context.currentYear) : 3000); // [PDF 9~13] 최저연봉(2027~ 3,300만)
     prospect.contractYears = 1;
     prospect.faYears = 0;
     prospect.signingBonus = signingBonus;

@@ -178,6 +178,13 @@
     return 800;
   }
 
+  /**
+   * [PDF 9~13 · 이식계획서 P-1] KBO 최저연봉 — 2026 시즌까지 3,000만 원, 2027 시즌부터 3,300만 원
+   */
+  function getMinSalary(year) {
+    return Number(year) >= 2027 ? 3300 : 3000;
+  }
+
   // v16.8 연령 성장 계수
   function ageCoef(age) {
     if (age <= 25) return +(1.60 - (age - 16) * 0.0667).toFixed(3);
@@ -1155,6 +1162,7 @@
     DECAYP,
     KBO_TEAM_META,
     grade,
+    getMinSalary,
     kmh,
     costFor,
     ageCoef,

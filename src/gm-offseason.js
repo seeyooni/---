@@ -1,4 +1,4 @@
-/**
+﻿/**
  * KBO 단장 모드 (v1.0) — Step 3-2: FA 시장, 연봉 재계약, 외국인 선수 계약 모듈 (KBO_GM.Offseason)
  * 의존 모듈:
  *   - Step 1-1: /public/gm-schema.js (Player, Team, GMGameContext)
@@ -22,7 +22,12 @@
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const round100 = (v) => Math.round(v / 100) * 100;
-  const MIN_SALARY = 3000; // KBO 최저연봉 3,000만원
+  const MIN_SALARY = 3000; // KBO 최저연봉 3,000만원 — [PDF 9~13] 2027 시즌부터 3,300만 원(KBO_GM.getMinSalary)
+  // 연도 인식 최저연봉 폴백 — 계약 체결 지점에서 사용(평가용 상수는 MIN_SALARY 유지)
+  const minSalaryOf = (context) =>
+    (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.getMinSalary
+      ? globalThis.KBO_GM.getMinSalary(context && context.currentYear)
+      : MIN_SALARY);
   const CAREER_SALARY_UNIT = 150; // [논문 반영 2026-10-29] 경력(서비스 타임) 1년당 연봉 프리미엄(만원) — docs/리서치요약_연봉결정요인.md
 
   // KBO FA 등급별 보상 규정 테이블
@@ -272,18 +277,18 @@
             ? context.negotiationDiscount || 0.05
             : 0;
         const fairSalary =
-          negDiscount > 0 ? Math.max(MIN_SALARY, round100(rawFairSalary * (1 - negDiscount))) : rawFairSalary;
+          negDiscount > 0 ? Math.max(minSalaryOf(context), round100(rawFairSalary * (1 - negDiscount))) : rawFairSalary;
 
         let clubOffer = fairSalary;
         if (isUserTeam && userOffers[p.id] != null) {
-          clubOffer = Math.max(MIN_SALARY, round100(Number(userOffers[p.id])));
+          clubOffer = Math.max(minSalaryOf(context), round100(Number(userOffers[p.id])));
         } else if (isUserTeam) {
           if (userPolicy === "GENEROUS") clubOffer = round100(fairSalary * 1.06);
-          else if (userPolicy === "AUSTERITY") clubOffer = Math.max(MIN_SALARY, round100(fairSalary * 0.80));
+          else if (userPolicy === "AUSTERITY") clubOffer = Math.max(minSalaryOf(context), round100(fairSalary * 0.80));
         } else {
           // AI 구단은 예산 여유에 따라 적정가의 94% ~ 103% 제시
           const budgetRatio = team.budget > 3500000 ? 1.01 : 0.96; // [스케일업 x2.5]
-          clubOffer = Math.max(MIN_SALARY, round100(fairSalary * budgetRatio));
+          clubOffer = Math.max(minSalaryOf(context), round100(fairSalary * budgetRatio));
         }
 
         const offerRatio = clubOffer / Math.max(1, fairSalary);
@@ -345,7 +350,7 @@
           }
         }
 
-        p.salary = Math.max(MIN_SALARY, finalSalary);
+        p.salary = Math.max(minSalaryOf(context), finalSalary);
         p.contractYears = 1;
         renewedCount += 1;
         newTotalPayroll += p.salary;
@@ -853,7 +858,7 @@
       ? String(resolvedGrade).toUpperCase()
       : "C";
     years = Math.max(1, Math.round(years));
-    total = Math.max(MIN_SALARY * years, Math.round(total));
+    total = Math.max(minSalaryOf(null) * years, Math.round(total)); // breakdownContract는 컨텍스트 미보유 — 세션 연도 폴백
 
     let guaranteeRatio = 0.90; // 순수 보장 비율
     let dpRatioOfGuarantee = 0.45; // 보장액 중 계약금 비율
@@ -1650,7 +1655,7 @@
     let offerY = clamp(Math.round(Number(offerSpec.Y || offerSpec.years || prof.demandYears || 4)), 1, 6);
     let offerDP = Math.max(0, round100(Number(offerSpec.DP != null ? offerSpec.DP : offerSpec.signingBonus || 0)));
     let offerBS = Math.max(
-      MIN_SALARY * offerY,
+      minSalaryOf(context) * offerY,
       round100(
         Number(
           offerSpec.BS != null
@@ -1671,7 +1676,7 @@
       offerOpt = co.Opt;
     }
 
-    const annualSalary = Math.max(MIN_SALARY, round100(offerBS / offerY));
+    const annualSalary = Math.max(minSalaryOf(context), round100(offerBS / offerY));
     const totalOfferManwon = offerDP + offerBS + offerOpt;
 
     // 예산 확인 (계약금 + 첫해 연봉 + 외부 영입 시 예상 현금보상금 지불 가능 여부)
@@ -2121,7 +2126,7 @@
         if (uBid.DP != null || uBid.downPaymentManwon != null) {
           signingBonus = Math.max(0, round100(Number(uBid.DP != null ? uBid.DP : uBid.downPaymentManwon)));
           baseSalaryTotal = Math.max(
-            MIN_SALARY * years,
+            minSalaryOf(context) * years,
             round100(Number(uBid.BS != null ? uBid.BS : uBid.baseSalaryTotalManwon || profile.demandBaseSalaryTotal))
           );
           incentives = Math.max(0, round100(Number(uBid.Opt != null ? uBid.Opt : uBid.incentivesManwon || 0)));
@@ -2137,7 +2142,7 @@
           incentives = split.Opt;
         }
 
-        const annualSalary = Math.max(MIN_SALARY, round100(baseSalaryTotal / years));
+        const annualSalary = Math.max(minSalaryOf(context), round100(baseSalaryTotal / years));
         const evalAccept = evaluateOfferAcceptance(
           faPlayer,
           { Y: years, DP: signingBonus, BS: baseSalaryTotal, Opt: incentives },
@@ -2212,7 +2217,7 @@
               : 0;
           const overpayMul = reactOv > 0 && teamRoom >= minBudgetRequired * (1 + reactOv) ? 1 + reactOv : 1;
           const aggression = (0.88 + rng() * 0.22 + (posNeed >= 6 ? 0.06 : 0)) * overpayMul;
-          const totalAmount = Math.max(MIN_SALARY * years, round100(profile.demandTotal * aggression));
+          const totalAmount = Math.max(minSalaryOf(context) * years, round100(profile.demandTotal * aggression));
           const aiSplit = breakdownContract(totalAmount, profile.faGrade, years, {
             competitionLevel: clamp(posNeed / 8, 0.2, 0.9)
           });
@@ -2356,7 +2361,7 @@
           faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
           faPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
           faPlayer.wantsMarketTest = false; // 새 계약 체결로 시장 평가 욕구 해소
-          faPlayer.salary = Math.max(MIN_SALARY, round100(profile.prevSalary * 0.75));
+          faPlayer.salary = Math.max(minSalaryOf(context), round100(profile.prevSalary * 0.75));
           faPlayer.contractYears = 1;
           faPlayer.faYears = 0;
           if (fallbackTeam.roster1G.length < entryRegLimit(fallbackTeam)) {
