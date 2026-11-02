@@ -3074,6 +3074,8 @@
             </section>
           </div>
         </div>
+        <!-- [T3 조각 6] GM 직무 보고서 5대 메카닉 — front5 섹션 12에서 이관(이동만) -->
+        <div id="gmReportBox" style="margin-top:var(--sp-4);overflow-x:auto"></div>
       </div>
 
       <div id="pennantPanel_week" hidden>
@@ -3266,7 +3268,9 @@
           <button type="button" class="subtab-btn" data-off-sub="foreign">04. 외국인 · 아시아 쿼터 영입</button>
           <button type="button" class="subtab-btn" data-off-sub="camp">05. 코치진 인선 · 스프링캠프</button>
           <button type="button" class="subtab-btn" data-off-sub="trade">06. 단장 간 트레이드 협상실 (지명권·현금)</button>
-          <button type="button" class="subtab-btn" data-off-sub="front5">07. 프런트 핵심 &amp; 5대 심화 (포스트시즌·2차드래프트·상무·R&amp;D·샐러리캡·포스팅·구장개조·2군육성·사기·보호명단)</button>
+          <button type="button" class="subtab-btn" data-off-sub="nonfa">07. 샐러리캡 · 비FA 다년계약</button>
+          <button type="button" class="subtab-btn" data-off-sub="posting">08. MLB 포스팅</button>
+          <button type="button" class="subtab-btn" data-off-sub="protect">09. 보호명단 (FA 20/25 · 2차 35)</button>
         </div>
       </div>
 
@@ -3513,9 +3517,15 @@
         <div id="tradeHistoryLogBox" style="margin-top:14px"></div>
       </div>
 
-      <!-- (3-5) [PART 4] KBO 5대 프런트 핵심 시스템 통합 컨트롤 타워 -->
-      <div id="offPanel_front5" hidden="">
-        <div id="front5DashboardContainer"></div>
+      <!-- (3-5) [T3 조각 6] 프런트 심화 패널 해체 — 섹션별 각 영역으로 이관: 샐러리캡·비FA/포스팅(계약·이적)·보호명단(선수단) -->
+      <div id="offPanel_nonfa" class="panel" hidden="">
+        <div id="nonfaContainer"></div>
+      </div>
+      <div id="offPanel_posting" class="panel" hidden="">
+        <div id="postingContainer"></div>
+      </div>
+      <div id="offPanel_protect" class="panel" hidden="">
+        <div id="protectContainer"></div>
       </div>
     </section>
 

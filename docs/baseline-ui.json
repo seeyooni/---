@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-01T23:53:20.371Z",
+  "generatedAt": "2026-11-02T04:48:40.571Z",
   "boot": {
     "ok": true,
     "teamId": "KIA",
@@ -387,7 +387,7 @@
           {
             "el": "span#hdrBudget.sb-val",
             "key": "#억",
-            "text": "313.65억",
+            "text": "316.47억",
             "ratio": 17.3,
             "px": 16,
             "bold": true,
@@ -397,7 +397,7 @@
           {
             "el": "span#hdrPayrollSub.sb-sub",
             "key": "연봉 #억 · 여유 #억",
-            "text": "연봉 209억 · 여유 1",
+            "text": "연봉 210.81억 · 여",
             "ratio": 8.41,
             "px": 12,
             "bold": false,
@@ -407,7 +407,7 @@
           {
             "el": "span#hdrPayrollRefText.ref-text",
             "key": "리그 평균 #% · #위",
-            "text": "리그 평균 125% · 2",
+            "text": "리그 평균 128% · 2",
             "ratio": 8.41,
             "px": 12,
             "bold": false,
@@ -935,7 +935,7 @@
           {
             "el": "span#hdrBudget.sb-val",
             "key": "#억",
-            "text": "313.65억",
+            "text": "316.47억",
             "ratio": 14.32,
             "px": 16,
             "bold": true,
@@ -945,7 +945,7 @@
           {
             "el": "span#hdrPayrollSub.sb-sub",
             "key": "연봉 #억 · 여유 #억",
-            "text": "연봉 209억 · 여유 1",
+            "text": "연봉 210.81억 · 여",
             "ratio": 8.45,
             "px": 12,
             "bold": false,
@@ -955,7 +955,7 @@
           {
             "el": "span#hdrPayrollRefText.ref-text",
             "key": "리그 평균 #% · #위",
-            "text": "리그 평균 125% · 2",
+            "text": "리그 평균 128% · 2",
             "ratio": 8.45,
             "px": 12,
             "bold": false,
@@ -1487,7 +1487,7 @@
           {
             "el": "span#hdrBudget.sb-val",
             "key": "#억",
-            "text": "313.65억",
+            "text": "316.47억",
             "ratio": 17.3,
             "px": 16,
             "bold": true,
@@ -1497,7 +1497,7 @@
           {
             "el": "span#hdrPayrollSub.sb-sub",
             "key": "연봉 #억 · 여유 #억",
-            "text": "연봉 209억 · 여유 1",
+            "text": "연봉 210.81억 · 여",
             "ratio": 8.41,
             "px": 12,
             "bold": false,
@@ -1507,7 +1507,7 @@
           {
             "el": "span#hdrPayrollRefText.ref-text",
             "key": "리그 평균 #% · #위",
-            "text": "리그 평균 125% · 2",
+            "text": "리그 평균 128% · 2",
             "ratio": 8.41,
             "px": 12,
             "bold": false,
@@ -2039,7 +2039,7 @@
           {
             "el": "span#hdrBudget.sb-val",
             "key": "#억",
-            "text": "313.65억",
+            "text": "316.47억",
             "ratio": 14.32,
             "px": 16,
             "bold": true,
@@ -2049,7 +2049,7 @@
           {
             "el": "span#hdrPayrollSub.sb-sub",
             "key": "연봉 #억 · 여유 #억",
-            "text": "연봉 209억 · 여유 1",
+            "text": "연봉 210.81억 · 여",
             "ratio": 8.45,
             "px": 12,
             "bold": false,
@@ -2059,7 +2059,7 @@
           {
             "el": "span#hdrPayrollRefText.ref-text",
             "key": "리그 평균 #% · #위",
-            "text": "리그 평균 125% · 2",
+            "text": "리그 평균 128% · 2",
             "ratio": 8.45,
             "px": 12,
             "bold": false,
@@ -2591,7 +2591,7 @@
           {
             "el": "span#hdrBudget.sb-val",
             "key": "#억",
-            "text": "313.65억",
+            "text": "316.47억",
             "ratio": 17.3,
             "px": 16,
             "bold": true,
@@ -2601,7 +2601,7 @@
           {
             "el": "span#hdrPayrollSub.sb-sub",
             "key": "연봉 #억 · 여유 #억",
-            "text": "연봉 209억 · 여유 1",
+            "text": "연봉 210.81억 · 여",
             "ratio": 8.41,
             "px": 12,
             "bold": false,
@@ -2611,7 +2611,7 @@
           {
             "el": "span#hdrPayrollRefText.ref-text",
             "key": "리그 평균 #% · #위",
-            "text": "리그 평균 125% · 2",
+            "text": "리그 평균 128% · 2",
             "ratio": 8.41,
             "px": 12,
             "bold": false,
@@ -3143,7 +3143,7 @@
           {
             "el": "span#hdrBudget.sb-val",
             "key": "#억",
-            "text": "313.65억",
+            "text": "316.47억",
             "ratio": 14.32,
             "px": 16,
             "bold": true,
@@ -3153,7 +3153,7 @@
           {
             "el": "span#hdrPayrollSub.sb-sub",
             "key": "연봉 #억 · 여유 #억",
-            "text": "연봉 209억 · 여유 1",
+            "text": "연봉 210.81억 · 여",
             "ratio": 8.45,
             "px": 12,
             "bold": false,
@@ -3163,7 +3163,7 @@
           {
             "el": "span#hdrPayrollRefText.ref-text",
             "key": "리그 평균 #% · #위",
-            "text": "리그 평균 125% · 2",
+            "text": "리그 평균 128% · 2",
             "ratio": 8.45,
             "px": 12,
             "bold": false,

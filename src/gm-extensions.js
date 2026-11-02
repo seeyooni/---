@@ -4562,7 +4562,7 @@
         title: `FA 20인/25인 보호명단 및 2차 드래프트 35인 보호명단 확정`,
         desc: `외부 FA 영입 보상선수 유출 및 격년 2차 드래프트에 대비해 핵심 유망주를 보호명단에 묶으세요.`,
         targetTab: "offseason",
-        targetSubTab: "front5",
+        targetSubTab: "protect", // [T3 조각 6] 보호명단 전용 패널
         quickActionLabel: "보호명단 자동 최적 구성"
       });
     }
@@ -4600,8 +4600,8 @@
         badge: "🟡 추천",
         title: `2군·육성군 유망주 맞춤형 훈련 미지정자 ${unassignedFutures.length}명 과제 부여`,
         desc: `선수별 [구속/제구/신구종/선구안/파워] 맞춤 과제를 지정하면 2군 성장 속도가 +25% 가속됩니다.`,
-        targetTab: "offseason",
-        targetSubTab: "front5",
+        targetTab: "roster",
+        targetSubTab: "2GUN", // [T3 조각 4] 2군 육성은 선수단으로
         quickActionLabel: "미지정 유망주 맞춤훈련 일괄 설정"
       });
     }
@@ -4634,8 +4634,8 @@
         badge: "🟡 추천",
         title: `여유 예산(${(userTeam.getAvailableBudget() / 10000).toFixed(1)}억) 기반 구단 R&D 인프라 증축 추천`,
         desc: `재활센터(Lv.${fac.rehabCenter}) · 바이오메카닉스 랩(Lv.${fac.biomechLab}) · 스카우트 본부(Lv.${fac.scoutHq}) 투자가 가능합니다.`,
-        targetTab: "offseason",
-        targetSubTab: "front5",
+        targetTab: "facilities",
+        targetSubTab: "", // [T3 조각 4] R&D 시설은 구단 운영이 단일 창구
         quickActionLabel: "최우선 R&D 시설 1단계 증축"
       });
     }
@@ -4650,8 +4650,8 @@
         badge: "🟡 추천",
         title: `사기 저하 / 트레이드 요구 선수 ${moraleIssues.length}명 관리 (${topIssue.name} 사기 ${topIssue.morale})`,
         desc: `${topIssue.name}(${topIssue.pos}, OVR ${topIssue.getTrueOvr()}) — ${topIssue.moraleReason}`,
-        targetTab: "offseason",
-        targetSubTab: "front5",
+        targetTab: "manager",
+        targetSubTab: "", // [T3 조각 5] 사기·외압은 감독 탭으로 통합
         quickActionLabel: "단장 면담 & 사기 즉시 회복"
       });
     }

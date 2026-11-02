@@ -137,7 +137,7 @@
     faAffiliationFilter: "ALL", // 'ALL' | 'HOME' | 'EXTERNAL'
     faSortBy: "DEMAND",         // 'DEMAND' | 'OVR' | 'WAR' | 'AGE'
     // 프런트 오피스 화면 구조: 프런트 심화 패널 중 지금 보여줄 섹션 번호 (null = 남은 섹션 전체)
-    front5Focus: null,
+
     inboxFilter: "ALL",         // 받은 보고 출처 필터: 'ALL' | 'MINE' | 'SCOUT' | 'LEAGUE'
     notifLog: [],               // 알림함 (최근 알림 40건)
     notifUnread: 0,
@@ -163,7 +163,7 @@
       desc: "1군·2군·육성군 엔트리와 보호명단",
       subs: [
         { key: "roster", label: "로스터", tab: "roster" },
-        { key: "protect", label: "보호명단", tab: "offseason", off: "front5", f5: [10] }
+        { key: "protect", label: "보호명단", tab: "offseason", off: "protect" } // [T3 조각 6] 전용 패널
       ]
     },
     {
@@ -186,16 +186,15 @@
       subs: [
         { key: "salary", label: "연봉 재계약", tab: "offseason", off: "salary" },
         { key: "fa", label: "FA 시장", tab: "offseason", off: "fa" },
-        { key: "nonfa", label: "비FA 다년계약 · 경쟁균형세", tab: "offseason", off: "front5", f5: [5] },
+        { key: "nonfa", label: "비FA 다년계약 · 경쟁균형세", tab: "offseason", off: "nonfa" }, // [T3 조각 6] 전용 패널
         { key: "trade", label: "트레이드", tab: "offseason", off: "trade" },
-        { key: "posting", label: "MLB 포스팅", tab: "offseason", off: "front5", f5: [6] },
-        { key: "dispute", label: "협상 · 분쟁", tab: "offseason", off: "front5", f5: [12] }
+        { key: "posting", label: "MLB 포스팅", tab: "offseason", off: "posting" } // [T3 조각 6] 전용 패널
       ]
     },
     {
       key: "ops",
       label: "구단 운영",
-      desc: "시설 투자 · 2군 육성 · 상무 · 감독과의 관계",
+      desc: "시설 투자 · 구장 · 감독과의 관계 (2군 육성·상무는 선수단)",
       subs: [
         { key: "facilities", label: "시설 · 2군 · 상무", tab: "facilities" },
         { key: "manager", label: "감독 · 선수단 사기", tab: "manager" },
@@ -222,13 +221,11 @@
       subs: [{ key: "storage", label: "저장 · 불러오기", tab: "storage" }]
     }
   ];
-  const FRONT5_KEPT = [5, 6, 10, 12];
-
   function sameList(a, b) {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
   }
 
-  // 지금 화면 상태(activeTab · offseasonSubTab · front5Focus)에 맞는 영역/하위 메뉴
+  // 지금 화면 상태(activeTab · offseasonSubTab · draftFace)에 맞는 영역/하위 메뉴
   function findAreaSub(tab, off, f5, draftFace) {
     for (const area of AREAS) {
       for (const sub of area.subs) {
@@ -239,21 +236,18 @@
         return { area, sub };
       }
     }
-    if (tab === "offseason" && off === "front5") {
-      return { area: AREAS.find((a) => a.key === "contracts"), sub: null };
-    }
     return { area: AREAS[0], sub: AREAS[0].subs[0] };
   }
 
   function currentAreaSub() {
-    return findAreaSub(STATE.activeTab, STATE.offseasonSubTab, STATE.front5Focus, STATE.draftFace);
+    return findAreaSub(STATE.activeTab, STATE.offseasonSubTab, null, STATE.draftFace);
   }
 
   // 업무 지시(assistant task)·일정 항목이 가리키는 화면
   function resolveTaskTarget(taskId, tab, sub) {
     const byId = {
-      PROTECTION_LIST_SUBMIT: { tab: "offseason", off: "front5", f5: [10] },
-      FUTURES_DEV_ASSIGN: { tab: "facilities" },
+      PROTECTION_LIST_SUBMIT: { tab: "offseason", off: "protect" }, // [T3 조각 6] 보호명단 전용 패널
+      FUTURES_DEV_ASSIGN: { tab: "roster", rosterSub: "2GUN" }, // [T3 조각 4] 2군 육성은 선수단으로
       FACILITY_INVEST_REC: { tab: "facilities" },
       MORALE_TRADE_DEMAND: { tab: "manager" }
     };
@@ -269,7 +263,6 @@
     if (!target) return;
     STATE.activeTab = target.tab || "pennant";
     if (target.off) STATE.offseasonSubTab = target.off;
-    STATE.front5Focus = target.tab === "offseason" && target.off === "front5" ? target.f5 || null : null;
     if (target.rosterSub) {
       STATE.rosterSubTab = target.rosterSub;
       document.querySelectorAll("[data-roster-sub]").forEach((b) => b.classList.toggle("active", b.dataset.rosterSub === target.rosterSub));
@@ -360,16 +353,7 @@
       .join("");
   }
 
-  // 프런트 심화 패널: 영역별로 필요한 섹션만 보이고, 다른 화면과 겹치는 섹션은 숨긴다
-  // (T3: 1·2·3·4·7·8·9·11 이관 완료 — 잔여 5·6·10·12는 조각 6에서 각 영역으로 흡수 예정)
-  function applyFront5Focus() {
-    const container = $("front5DashboardContainer");
-    if (!container) return;
-    const show = STATE.front5Focus || FRONT5_KEPT;
-    container.querySelectorAll("[data-f5]").forEach((el) => {
-      el.hidden = !show.includes(Number(el.dataset.f5));
-    });
-  }
+  // [T3 조각 6] 프런트 심화 패널은 해체 완료 — applyFront5Focus/FRONT5_KEPT 제거
 
   // 표의 숫자 열 자동 우측 정렬: 본문 칸의 70% 이상이 숫자(금액·비율·나이 등)인 열은 머리글과 칸을 함께 우측 정렬
   const NUMERIC_CELL = /^[+\-−]?\.?\d[\d.,]*\s*(억|만|만원|세|%|명|개|일|주|승|패|G|K)?(\s*\([A-Z+\-]{1,2}\))?$/;
@@ -1067,6 +1051,7 @@
     applyPennantSub();
     renderOfficeTimeline();
     renderLeagueHealth();
+    renderGmReportBox(); // [T3 조각 6] GM 직무 보고서 5대 메카닉 (front5 섹션 12 이관)
     const userTeam = ctx.getUserTeam();
     const standings = ctx.standings && ctx.standings.length ? ctx.standings : GM.calculateKBOStandings(ctx);
 
@@ -1806,8 +1791,8 @@
     const ctx = STATE.ctx;
     if (!ctx) return;
 
-    // 서브탭 표시 제어 ('trade', 'front5', 'draft2' 포함)
-    ["draft", "draft2", "salary", "fa", "foreign", "camp", "trade", "front5"].forEach((k) => {
+    // 서브탭 표시 제어 ('trade', 'draft2', T3 조각 6 이후 'nonfa'·'posting'·'protect' 포함)
+    ["draft", "draft2", "salary", "fa", "foreign", "camp", "trade", "nonfa", "posting", "protect"].forEach((k) => {
       const panel = $(`offPanel_${k}`);
       const btn = document.querySelector(`[data-off-sub="${k}"]`);
       if (panel) panel.hidden = STATE.offseasonSubTab !== k;
@@ -1821,7 +1806,9 @@
     else if (STATE.offseasonSubTab === "foreign") renderForeignSubPanel();
     else if (STATE.offseasonSubTab === "camp") renderCampSubPanel();
     else if (STATE.offseasonSubTab === "trade") renderTradeSubPanel();
-    else if (STATE.offseasonSubTab === "front5") renderFront5SubPanel();
+    else if (STATE.offseasonSubTab === "nonfa") renderNonFaSubPanel();
+    else if (STATE.offseasonSubTab === "posting") renderPostingSubPanel();
+    else if (STATE.offseasonSubTab === "protect") renderProtectSubPanel();
 
     renderStoveDynamics(); // §3-16 C: 스토브 동향 패널 (시즌 밖 11~1월 전용 — 그 외엔 자동 숨김)
   }
@@ -1864,6 +1851,352 @@
       if (on) b.setAttribute("aria-current", "true");
       else b.removeAttribute("aria-current");
     });
+  }
+
+  // [T3 조각 6] 샐러리캡(경쟁균형세)·비FA 다년계약 — front5 섹션 5에서 계약·이적으로 이관(이동만)
+  function renderNonFaSubPanel() {
+    const container = $("nonfaContainer");
+    const ctx = STATE.ctx;
+    if (!container || !ctx || !GM.Extensions) return;
+    const userTeam = ctx.getUserTeam();
+    const ext = GM.Extensions;
+    const top40Payroll = ext.getTop40DomesticPayroll(userTeam, ctx);
+    const capLimit = typeof ext.getSalaryCapLimit === "function" ? ext.getSalaryCapLimit(ctx) : ext.KBO_SALARY_CAP_LIMIT || 1371200;
+    const capFloorVal = typeof ext.getSalaryCapFloor === "function" ? ext.getSalaryCapFloor(ctx) : ext.SALARY_CAP_FLOOR_LIMIT || 606538;
+    const lastTax = (userTeam.luxuryTaxHistory || []).slice(-1)[0] || null;
+    const capDiff = capLimit - top40Payroll;
+    const nonFaCands = GM.NonFA ? GM.NonFA.getCandidates(ctx, userTeam.id) : ext.getNonFAExtensionCandidates(userTeam);
+    container.innerHTML = `
+
+        <div class="panel" style="margin-bottom:0">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-title" style="font-size:15px">5. KBO 샐러리캡(경쟁균형세 · 올해 상한 ${fmtMoney(capLimit)}) &amp; 비FA 다년 연장 계약</h3>
+              <div class="tiny">상한 = 실제 KBO 고정액(2026년 143.97억, 연 5% 상향). 초과 시 1회 30% · 2회 연속 100% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락 (매년 12월 10일 심사, 2025년 이사회 개정 반영)${lastTax && lastTax.isOverCap ? ` — 우리 구단 ${lastTax.year}년 ${lastTax.overCapStreak || 1}회 연속 초과` : ""}</div>
+            </div>
+            <button type="button" class="btn-sm" data-eval-luxury-tax="1">10개 구단 경쟁균형세 즉시 심사</button>
+          </div>
+          <div class="weekly-summary-banner" style="margin-bottom:10px">
+            <strong>우리 구단 상위 40인 국내 연봉 총액:</strong>
+            <span class="tnum font-bold ${capDiff >= 0 ? "text-good" : "text-bad"}">${fmtMoney(top40Payroll)}</span> / 상한선 ${fmtMoney(capLimit)} · 하한선 ${fmtMoney(capFloorVal)}
+            (${capDiff >= 0 ? `여유액 ${fmtMoney(capDiff)}` : `상한 초과 ${fmtMoney(Math.abs(capDiff))} · 예상 제재금 ${fmtMoney(Math.round(Math.abs(capDiff) * 0.3))}`})
+          </div>
+          ${renderNonFAContractSectionHtml(ctx, userTeam, nonFaCands)}
+        </div>
+
+
+    `;
+  }
+
+  // [T3 조각 6] MLB 포스팅 — front5 섹션 6에서 계약·이적으로 이관(이동만)
+  function renderPostingSubPanel() {
+    const container = $("postingContainer");
+    const ctx = STATE.ctx;
+    if (!container || !ctx || !GM.Extensions) return;
+    const userTeam = ctx.getUserTeam();
+    const ext = GM.Extensions;
+    container.innerHTML = `
+
+        <div class="panel" style="margin-bottom:0">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-title" style="font-size:15px">6. KBO-MLB 포스팅 시스템 (리그 최정상급 스타 해외 진출 &amp; +100억~300억 이적료 유입)</h3>
+              <div class="tiny">포스팅 기간(11월 1일~12월 15일)에 KBO ${ext.POSTING_MIN_SEASONS || 7}시즌 이상 뛴 만 31세 이하 국내 선수 중 종합 OVR ${ext.POSTING_MIN_OVR || 90} 이상 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95} 이상인 1명에게만 MLB 구단의 제안이 들어옵니다. 승인 시 이적료(+100억~300억 원)와 구단주 신임도(+12)가 유입되고, 불허하면 그해에는 다시 제안이 오지 않습니다(사기 -18).</div>
+            </div>
+          </div>
+          <div class="scout-grid">
+            ${
+              ext.getMLBPostingCandidates(ctx, userTeam.id).map(
+                (pc) => `
+                <div class="scout-card">
+                  <div class="scout-card-head">
+                    <span class="pos-code">${esc(pc.pos)}</span>
+                    <strong>${esc(pc.name)}</strong>
+                    <span class="muted">(${pc.age}세 · OVR ${pc.trueOvr} · WAR ${pc.war.toFixed(2)})</span>
+                  </div>
+                  <div class="scout-metrics tnum">
+                    <span>MLB 관심 구단: <strong>${esc(pc.mlbSuitor)}</strong></span>
+                    <span class="sep">·</span>
+                    <span>예상 포스팅 이적료: <strong class="text-good">+${pc.postingFeeEok}억 원</strong></span>
+                  </div>
+                  <div class="tiny muted" style="margin:4px 0">제안 사유: ${esc(pc.offerReason || "-")}</div>
+                  <div class="scout-actions" style="display:flex;gap:6px">
+                    <button type="button" class="btn-xs primary" data-exec-mlb-posting="${pc.playerId}" data-posting-decision="APPROVE">
+                      MLB 포스팅 승인 (+${pc.postingFeeEok}억 유입)
+                    </button>
+                    <button type="button" class="btn-xs ghost" data-exec-mlb-posting="${pc.playerId}" data-posting-decision="REJECT">
+                      잔류 설득(불허)
+                    </button>
+                  </div>
+                </div>
+              `
+              ).join("") ||
+              `<div class="empty-box">${
+                ext.isPostingWindowOpen && !ext.isPostingWindowOpen(ctx)
+                  ? "MLB 포스팅 제안은 11월 1일~12월 15일에만 들어옵니다."
+                  : `현재 MLB 구단의 포스팅 제안을 받은 선수가 없습니다. (KBO ${ext.POSTING_MIN_SEASONS || 7}시즌+ · OVR ${ext.POSTING_MIN_OVR || 90}+ 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95}+ 필요)`
+              }</div>`
+            }
+          </div>
+          ${
+            Array.isArray(ctx.postingHistory) && ctx.postingHistory.length
+              ? `<div class="tiny text-good" style="margin-top:8px"><strong>역대 MLB 포스팅 진출 기록:</strong> ${ctx.postingHistory.map((h) => `${h.year}년 ${esc(h.playerName)}(${esc(h.mlbTeam)}, 이적료 +${h.postingFeeEok}억)`).join(" · ")}</div>`
+              : ""
+          }
+        </div>
+
+        <!-- [7] 홈구장 리모델링은 구단 운영 › 시설(펜스 리모델링)이 단일 창구 — T3 조각 4에서 중복 제거 -->
+        <!-- [8] 2군 맞춤형 육성은 T3 조각 4에서 선수단 › (2군/육성 서브탭)으로 이관 -->
+
+
+    `;
+  }
+
+  // [T3 조각 6] FA/2차 보호명단 — front5 섹션 10에서 선수단으로 이관(이동만)
+  function renderProtectSubPanel() {
+    const container = $("protectContainer");
+    const ctx = STATE.ctx;
+    if (!container || !ctx || !GM.Extensions) return;
+    const userTeam = ctx.getUserTeam();
+    const ext = GM.Extensions;
+    container.innerHTML = (() => {
+
+          const pMode = STATE.protectionMode || "FA_20";
+          const pState = ext.getTeamProtectionState(ctx, userTeam.id, pMode);
+          if (!pState) return "";
+          return `
+            <div data-f5="10" class="panel" style="margin-bottom:0">
+              <div class="panel-head">
+                <div>
+                  <h3 class="panel-title" style="font-size:15px">10. FA 20인/25인 &amp; 2차 드래프트 35인 보호명단 수동 작성 및 AI 심리전</h3>
+                  <div class="tiny">보호명단에서 제외된 선수 중 AI가 가장 노리는 1순위 유출 위험 타겟을 실시간 시뮬레이션합니다.</div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn-xs ${pMode === "FA_20" ? "primary" : ""}" data-prot-mode="FA_20">FA A등급 (20인)</button>
+                  <button type="button" class="btn-xs ${pMode === "FA_25" ? "primary" : ""}" data-prot-mode="FA_25">FA B등급 (25인)</button>
+                  <button type="button" class="btn-xs ${pMode === "DRAFT_35" ? "primary" : ""}" data-prot-mode="DRAFT_35">2차 드래프트 (35인)</button>
+                  <button type="button" class="btn-xs ghost" data-prot-autofill="${pMode}">자동 최적 구성</button>
+                  <button type="button" class="btn-xs primary" data-open-protection-mandate="${pMode}">감독 보호명단 외압 이벤트(PROTECTION_MANDATE)</button>
+                </div>
+              </div>
+              <div class="weekly-summary-banner" style="margin-bottom:10px">
+                <strong>[${esc(pState.label)}]</strong> 현재 보호 지정: <strong class="tnum">${pState.currentCount} / ${pState.limit}명</strong>
+                (자동보호 ${pState.autoExemptPlayers.length}명 별도)
+                ${
+                  pState.aiDangerTarget
+                    ? ` · <strong class="text-bad">AI 보상/지명 1순위 타겟: ${esc(pState.aiDangerTarget.name)}(${pState.aiDangerTarget.pos}, ${pState.aiDangerTarget.age}세, OVR ${pState.aiDangerTarget.getTrueOvr()})</strong>`
+                    : ""
+                }
+              </div>
+              <div class="grid-2col">
+                <div>
+                  <h4 style="font-size:13px;margin:0 0 6px">현재 보호명단 등록 선수 (${pState.protectedPlayers.length}/${pState.limit}명 · 클릭 시 해제)</h4>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px">
+                    ${pState.protectedPlayers
+                      .map((pp) => {
+                        const isLockedVet = (pState.lockedMandateIds || []).includes(pp.id);
+                        return `
+                        <button type="button" class="btn-xs primary" data-toggle-protect="${pp.id}" data-prot-target-mode="${pMode}">
+                          ${isLockedVet ? "[감독고정]" : ""} ${esc(pp.name)} (${pp.pos}/${pp.age}세·OVR ${pp.getTrueOvr()}) ${isLockedVet ? "고정됨" : "✕"}
+                        </button>
+                      `;
+                      })
+                      .join("")}
+                  </div>
+                </div>
+                <div>
+                  <h4 style="font-size:13px;margin:0 0 6px">보호 제외(노출) 선수 상위 15명 (클릭 시 보호명단 편입)</h4>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px">
+                    ${pState.exposedPlayers
+                      .slice(0, 15)
+                      .map(
+                        (ep, idx) => `
+                        <button type="button" class="btn-xs ${idx === 0 ? "text-bad" : "ghost"}" data-toggle-protect="${ep.id}" data-prot-target-mode="${pMode}">
+                          ${esc(ep.name)} (${ep.pos}/${ep.age}세·OVR ${ep.getTrueOvr()}) +보호
+                        </button>
+                      `
+                      )
+                      .join("")}
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        
+    })();
+  }
+
+  // [T3 조각 6] GM 직무 보고서 5대 메카닉 — front5 섹션 12에서 단장실 홈으로 이관(이동만)
+  function renderGmReportBox() {
+    const container = $("gmReportBox");
+    const ctx = STATE.ctx;
+    if (!container || !ctx) return;
+    const userTeam = ctx.getUserTeam();
+    const ext = GM.Extensions;
+    container.innerHTML = (() => {
+
+          const rgmMod = GM.RealisticGM || ext;
+          if (!rgmMod || typeof rgmMod.ensureRealisticGMState !== "function") return "";
+          const rgm = rgmMod.ensureRealisticGMState(userTeam);
+          const archMap = rgmMod.MANAGER_ARCHETYPES || {};
+          const curArch = archMap[rgm.managerArchetype] || { label: "현장 고집형", refusalProb: 0.7 };
+          const preFaList = rgmMod.getPreemptiveFABumpCandidates(ctx, userTeam.id) || [];
+          const deadlineInfo = rgmMod.evaluateDeadlineMarketStances(ctx);
+          const myDeadlineRow =
+            (deadlineInfo.teamStances || []).find((x) => x.teamId === userTeam.id) || {
+              rank: 5,
+              effectiveStance: "BUYER",
+              stanceLabel: "BUYER"
+            };
+          const deadlineDeals = rgm.deadlineProposals || [];
+          const topStarForSal =
+            userTeam.roster1G.slice().sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0] ||
+            userTeam.roster1G[0];
+
+          return `
+            <div data-f5="12" class="panel" style="margin-bottom:0;border:1px solid var(--est)">
+              <div class="panel-head">
+                <div>
+                  <h3 class="panel-title" style="font-size:15px">12. 단장(GM) 직무 보고서 기반 5대 리얼리즘 메카닉 (KBO_GM.RealisticGM)</h3>
+                  <div class="tiny">① '지시완/허문회' 기용 거부 딜레마 · ② BATNA 다안건 협상 &amp; 연봉조정위(-50 락바텀) · ③ 예비 FA(faYears=7) 보상금 뻥튀기 방어 · ④ 7/31 Buyer/Seller 마감일 스탠스 · ⑤ 감봉 집단 항명 &amp; 미디어 여론전</div>
+                </div>
+              </div>
+
+              <div class="weekly-summary-banner" style="margin-bottom:12px">
+                <span>감독 아키타입: <strong>${esc(curArch.label)}</strong> (유망주 기용 거부율 ${Math.round((curArch.refusalProb || 0.5) * 100)}%)</span>
+                <span class="sep">·</span>
+                <span>미래 팜 시스템 건전성: <strong class="tnum ${rgm.farmSystemHealth < 65 ? "text-bad" : "text-good"}">${rgm.farmSystemHealth} / 100</strong></span>
+                <span class="sep">·</span>
+                <span>구단 프런트 신뢰도: <strong class="tnum ${rgm.clubTrustScore <= 30 ? "text-bad" : "text-good"}">${rgm.clubTrustScore} / 100</strong></span>
+                <span class="sep">·</span>
+                <span>언론 여론 지수: <strong class="tnum ${rgm.mediaSentiment < 45 ? "text-bad" : "text-good"}">${rgm.mediaSentiment} / 100</strong></span>
+              </div>
+
+              <div style="display:grid;gap:12px">
+                <!-- (1) 단장 vs 감독 권력 갈등 & '지시완/허문회' 기용 거부 시스템 -->
+                <div class="report-box" style="border-left:4px solid var(--warn)">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+                    <div>
+                      <strong>① [GM_MANAGER_CONFLICT] 감독 아키타입 &amp; '지시완/허문회' 기용 거부(벤치 방치) 딜레마</strong>
+                      <div class="tiny muted" style="margin-top:2px">단장이 올린 2군 유망주/트레이드 영입 선수를 감독이 벤치에 방치할 때 [기용권 경고(감독 사퇴·사기 급락)] vs [감독 수용(미래 팜 파괴)] 딜레마 결단</div>
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                      <select id="rgmArchetypeSelect" class="gm-select" style="font-size:12px">
+                        ${Object.values(archMap)
+                          .map(
+                            (a) =>
+                              `<option value="${esc(a.key)}" ${rgm.managerArchetype === a.key ? "selected" : ""}>${esc(a.label)}</option>`
+                          )
+                          .join("")}
+                      </select>
+                      <button type="button" class="btn-xs ghost" data-rgm-set-archetype="1">아키타입 적용</button>
+                      <button type="button" class="btn-xs primary" data-rgm-open-usage-refusal="1">기용 거부(벤치 방치) 면담 모달 열기</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- (2) BATNA 다안건 연봉 협상 & 1월 말 연봉조정위원회 -->
+                <div class="report-box" style="border-left:4px solid var(--est)">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+                    <div>
+                      <strong>② [SALARY_ARBITRATION] BATNA 다안건 연봉 협상 &amp; 1월 말 연봉조정위원회 판결</strong>
+                      <div class="tiny muted" style="margin-top:2px">[보장 출전 타석/이닝] + [성과 옵션] + [비FA 다년 전환] 다안건 교환 협상. 결렬 시 연봉조정위 회부 (구단 승소 시 연봉 절감 ↔ 선수 사기 및 구단 신뢰도 -50 락바텀 추락!)</div>
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                      <button type="button" class="btn-xs primary" data-rgm-multi-issue-neg="${topStarForSal ? topStarForSal.id : ""}">
+                        다안건(출전보장+옵션+다년) 패키지 협상 타결
+                      </button>
+                      <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${topStarForSal ? topStarForSal.id : ""}">
+                        1월 말 연봉조정위원회 판결 실행 (구단 승소 시 신뢰도 -50)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- (3) 예비 FA(faYears === 7) 보상금 뻥튀기 사전 방어 전략 -->
+                <div class="report-box" style="border-left:4px solid var(--good)">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+                    <div>
+                      <strong>③ [FA_PREEMPTIVE_BUMP] 예비 FA(faYears=7) 보상금 뻥튀기 사전 방어 전략 (150~200% 인상)</strong>
+                      <div class="tiny muted" style="margin-top:2px">FA 1년 전 핵심 선수의 연봉을 고의로 150~200% 대폭 인상해 타 구단 AI의 보상금(200~300%) 부담을 폭증시켜 FA 입찰 확률을 축소합니다.</div>
+                    </div>
+                  </div>
+                  <div class="scout-grid">
+                    ${preFaList
+                      .slice(0, 3)
+                      .map(
+                        (c) => `
+                        <div class="scout-card">
+                          <div class="scout-card-head">
+                            <strong>${esc(c.name)} (${esc(c.pos)} · ${c.age}세 · OVR ${c.trueOvr})</strong>
+                            <span class="scout-rank-tag tnum">FA년차 ${c.faYears}</span>
+                          </div>
+                          <div class="tiny" style="margin:4px 0">
+                            현 연봉: <strong>${fmtMoney(c.currentSalaryManwon)}</strong> → 180% 인상 시 보상금(200~300%): <strong class="text-bad">${fmtMoney(Math.round(c.currentSalaryManwon * 1.8 * 2))} ~ ${fmtMoney(Math.round(c.currentSalaryManwon * 1.8 * 3))}</strong>
+                          </div>
+                          <div class="scout-actions">
+                            <button type="button" class="btn-xs primary" data-rgm-fa-bump="${c.playerId}" ${c.alreadyBumped ? "disabled" : ""}>
+                              ${c.alreadyBumped ? "보상금 방어막 가동 완료" : "연봉 180% 전략적 인상 (AI 입찰 -72% 차단)"}
+                            </button>
+                          </div>
+                        </div>
+                      `
+                      )
+                      .join("")}
+                  </div>
+                </div>
+
+                <!-- (4) 7월 31일 트레이드 마감일 Buyer / Seller 스탠스 엔진 -->
+                <div class="report-box" style="border-left:4px solid var(--opinion)">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+                    <div>
+                      <strong>④ [DEADLINE_STANCE] 7월 31일 트레이드 마감일 Buyer / Seller 스탠스 엔진 (현 순위 ${myDeadlineRow.rank}위 · ${esc(myDeadlineRow.stanceLabel)})</strong>
+                      <div class="tiny muted" style="margin-top:2px">Buyer(유망주 지불 &amp; 렌탈 베테랑 영입) vs Seller(베테랑 양도 &amp; 특급 유망주·2R 지명권 수급) AI 자동 스탠스 전환 및 마감일 블록버스터 딜</div>
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                      <button type="button" class="btn-xs primary" data-rgm-deadline-stance="BUYER">BUYER(윈나우 매수) 오퍼 생성</button>
+                      <button type="button" class="btn-xs" data-rgm-deadline-stance="SELLER">SELLER(리빌딩 매각) 오퍼 생성</button>
+                    </div>
+                  </div>
+                  ${
+                    deadlineDeals.length
+                      ? `<div style="display:grid;gap:6px;margin-top:6px">
+                          ${deadlineDeals
+                            .slice(0, 3)
+                            .map(
+                              (dl) => `
+                              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;background:var(--surface-subtle);border-radius:6px">
+                                <span class="tiny"><strong>${esc(dl.headline)}</strong></span>
+                                <button type="button" class="btn-xs primary" data-rgm-exec-deadline-deal="${esc(dl.id)}">즉시 마감일 딜 체결</button>
+                              </div>
+                            `
+                            )
+                            .join("")}
+                        </div>`
+                      : `<div class="tiny muted">우측 상단 [BUYER 오퍼 생성] 또는 [SELLER 오퍼 생성] 버튼을 눌러 7/31 마감일 맞춤 트레이드 제안을 수신하세요.</div>`
+                  }
+                </div>
+
+                <!-- (5) 과도한 감봉 시 선수단 집단 항명 & 미디어 여론전 -->
+                <div class="report-box" style="border-left:4px solid var(--bad)">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+                    <div>
+                      <strong>⑤ [SQUAD_REBELLION] 과도한 감봉 시 선수단 집단 항명 &amp; 미디어 인터뷰 여론전</strong>
+                      <div class="tiny muted" style="margin-top:2px">고강도 연봉 삭감 시 선수단 집단 항명(팀 컨디션 -0.12 · 팬 민심 -15) 발동! 미디어 인터뷰 대처에 따라 구단주 신임도 및 언론 여론이 변동됩니다.</div>
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                      <button type="button" class="btn-xs text-bad" data-rgm-trigger-rebellion="1">감봉 집단 항명 발동 테스트</button>
+                      <button type="button" class="btn-xs ghost" data-rgm-media-response="HARDLINE_PRINCIPLE">강경 원칙론 (구단주+10 / 여론-18)</button>
+                      <button type="button" class="btn-xs primary" data-rgm-media-response="CONCILIATORY_BONUS">유화책·보너스 신설 (여론+22 / 사기+20)</button>
+                      <button type="button" class="btn-xs" data-rgm-media-response="TRANSPARENT_REBUILD_PR">리빌딩 재투자 브리핑 (구단주+6 / 여론+16)</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        
+    })();
   }
 
   // [T3 조각 3] KBO 2차 드래프트 — front5 섹션 2에서 승격(이동만 — 문구·버튼·표 동일)
@@ -3648,341 +3981,7 @@
     }
   }
 
-  /* ═══════════════════════════════════════════════════════════════════════
-   * 5-C. [PART 4] KBO 5대 프런트 핵심 시스템 통합 컨트롤 타워 렌더링
-   *      (1) 포스트시즌 토너먼트  (2) 격년 2차 드래프트(35인 보호)  (3) 상무 피닉스 병역
-   *      (4) 구단 인프라 3대 R&D 시설 (Lv.1~5)  (5) 샐러리캡(137.12억) & 비FA 다년 연장 계약
-   * ═══════════════════════════════════════════════════════════════════════ */
-  function renderFront5SubPanel() {
-    const ctx = STATE.ctx;
-    const container = $("front5DashboardContainer");
-    if (!ctx || !container || !GM.Extensions) return;
-
-    const userTeam = ctx.getUserTeam();
-    const ext = GM.Extensions;
-
-    // 2) 35인 보호명단 데이터 (섹션 10 — 포스트시즌·2차 드래프트는 T3에서 각각 순위 면·스카우팅으로 이관)
-    const protInfo = ext.buildTeam35ManProtection(ctx, userTeam);
-
-    // 3) 상무(섹션 3)·R&D 시설(섹션 4)·2군 육성(섹션 8)은 T3 조각 4에서 선수단/시설로 이관·중복 통합
-
-    // 5) 샐러리캡(경쟁균형세: 실제 KBO 고정액(연 5% 상향)) 및 비FA 다년 연장 계약 대상자
-    const top40Payroll = ext.getTop40DomesticPayroll(userTeam, ctx);
-    const capLimit = typeof ext.getSalaryCapLimit === "function" ? ext.getSalaryCapLimit(ctx) : ext.KBO_SALARY_CAP_LIMIT || 1371200;
-    const capFloorVal = typeof ext.getSalaryCapFloor === "function" ? ext.getSalaryCapFloor(ctx) : ext.SALARY_CAP_FLOOR_LIMIT || 606538;
-    const lastTax = (userTeam.luxuryTaxHistory || []).slice(-1)[0] || null;
-    const capDiff = capLimit - top40Payroll;
-    const nonFaCands = GM.NonFA ? GM.NonFA.getCandidates(ctx, userTeam.id) : ext.getNonFAExtensionCandidates(userTeam);
-    const signedExts = userTeam.nonFAExtensions || [];
-
-    container.innerHTML = `
-      <div style="display:grid;gap:16px">
-        <!-- [2] KBO 2차 드래프트는 T3 조각 3에서 스카우팅 › 2차 드래프트로 승격(renderDraft2SubPanel) -->
-
-        <!-- [3] 상무(선수단 › 군 서브탭)·[4] R&D 시설(구단 운영 — 중복 통합)·[8] 2군 육성(선수단)은 T3 조각 4에서 이관 -->
-
-        <!-- [5] 샐러리캡(경쟁균형세) & 비FA 다년 연장 계약 -->
-        <div data-f5="5" class="panel" style="margin-bottom:0">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title" style="font-size:15px">5. KBO 샐러리캡(경쟁균형세 · 올해 상한 ${fmtMoney(capLimit)}) &amp; 비FA 다년 연장 계약</h3>
-              <div class="tiny">상한 = 실제 KBO 고정액(2026년 143.97억, 연 5% 상향). 초과 시 1회 30% · 2회 연속 100% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락 (매년 12월 10일 심사, 2025년 이사회 개정 반영)${lastTax && lastTax.isOverCap ? ` — 우리 구단 ${lastTax.year}년 ${lastTax.overCapStreak || 1}회 연속 초과` : ""}</div>
-            </div>
-            <button type="button" class="btn-sm" data-eval-luxury-tax="1">10개 구단 경쟁균형세 즉시 심사</button>
-          </div>
-          <div class="weekly-summary-banner" style="margin-bottom:10px">
-            <strong>우리 구단 상위 40인 국내 연봉 총액:</strong>
-            <span class="tnum font-bold ${capDiff >= 0 ? "text-good" : "text-bad"}">${fmtMoney(top40Payroll)}</span> / 상한선 ${fmtMoney(capLimit)} · 하한선 ${fmtMoney(capFloorVal)}
-            (${capDiff >= 0 ? `여유액 ${fmtMoney(capDiff)}` : `상한 초과 ${fmtMoney(Math.abs(capDiff))} · 예상 제재금 ${fmtMoney(Math.round(Math.abs(capDiff) * 0.3))}`})
-          </div>
-          ${renderNonFAContractSectionHtml(ctx, userTeam, nonFaCands)}
-        </div>
-
-        <!-- [6] [PART 5-1] KBO-MLB 포스팅 시스템 (간판 스타 해외 진출 & +100억~300억 이적료 유입) -->
-        <div data-f5="6" class="panel" style="margin-bottom:0">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title" style="font-size:15px">6. KBO-MLB 포스팅 시스템 (리그 최정상급 스타 해외 진출 &amp; +100억~300억 이적료 유입)</h3>
-              <div class="tiny">포스팅 기간(11월 1일~12월 15일)에 KBO ${ext.POSTING_MIN_SEASONS || 7}시즌 이상 뛴 만 31세 이하 국내 선수 중 종합 OVR ${ext.POSTING_MIN_OVR || 90} 이상 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95} 이상인 1명에게만 MLB 구단의 제안이 들어옵니다. 승인 시 이적료(+100억~300억 원)와 구단주 신임도(+12)가 유입되고, 불허하면 그해에는 다시 제안이 오지 않습니다(사기 -18).</div>
-            </div>
-          </div>
-          <div class="scout-grid">
-            ${
-              ext.getMLBPostingCandidates(ctx, userTeam.id).map(
-                (pc) => `
-                <div class="scout-card">
-                  <div class="scout-card-head">
-                    <span class="pos-code">${esc(pc.pos)}</span>
-                    <strong>${esc(pc.name)}</strong>
-                    <span class="muted">(${pc.age}세 · OVR ${pc.trueOvr} · WAR ${pc.war.toFixed(2)})</span>
-                  </div>
-                  <div class="scout-metrics tnum">
-                    <span>MLB 관심 구단: <strong>${esc(pc.mlbSuitor)}</strong></span>
-                    <span class="sep">·</span>
-                    <span>예상 포스팅 이적료: <strong class="text-good">+${pc.postingFeeEok}억 원</strong></span>
-                  </div>
-                  <div class="tiny muted" style="margin:4px 0">제안 사유: ${esc(pc.offerReason || "-")}</div>
-                  <div class="scout-actions" style="display:flex;gap:6px">
-                    <button type="button" class="btn-xs primary" data-exec-mlb-posting="${pc.playerId}" data-posting-decision="APPROVE">
-                      MLB 포스팅 승인 (+${pc.postingFeeEok}억 유입)
-                    </button>
-                    <button type="button" class="btn-xs ghost" data-exec-mlb-posting="${pc.playerId}" data-posting-decision="REJECT">
-                      잔류 설득(불허)
-                    </button>
-                  </div>
-                </div>
-              `
-              ).join("") ||
-              `<div class="empty-box">${
-                ext.isPostingWindowOpen && !ext.isPostingWindowOpen(ctx)
-                  ? "MLB 포스팅 제안은 11월 1일~12월 15일에만 들어옵니다."
-                  : `현재 MLB 구단의 포스팅 제안을 받은 선수가 없습니다. (KBO ${ext.POSTING_MIN_SEASONS || 7}시즌+ · OVR ${ext.POSTING_MIN_OVR || 90}+ 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95}+ 필요)`
-              }</div>`
-            }
-          </div>
-          ${
-            Array.isArray(ctx.postingHistory) && ctx.postingHistory.length
-              ? `<div class="tiny text-good" style="margin-top:8px"><strong>역대 MLB 포스팅 진출 기록:</strong> ${ctx.postingHistory.map((h) => `${h.year}년 ${esc(h.playerName)}(${esc(h.mlbTeam)}, 이적료 +${h.postingFeeEok}억)`).join(" · ")}</div>`
-              : ""
-          }
-        </div>
-
-        <!-- [7] 홈구장 리모델링은 구단 운영 › 시설(펜스 리모델링)이 단일 창구 — T3 조각 4에서 중복 제거 -->
-        <!-- [8] 2군 맞춤형 육성은 T3 조각 4에서 선수단 › (2군/육성 서브탭)으로 이관 -->
-
-        <!-- [10] [PART 5-5] FA 20인/25인 & 2차 드래프트 35인 수동 보호명단 작성 UI -->
-        ${(() => {
-          const pMode = STATE.protectionMode || "FA_20";
-          const pState = ext.getTeamProtectionState(ctx, userTeam.id, pMode);
-          if (!pState) return "";
-          return `
-            <div data-f5="10" class="panel" style="margin-bottom:0">
-              <div class="panel-head">
-                <div>
-                  <h3 class="panel-title" style="font-size:15px">10. FA 20인/25인 &amp; 2차 드래프트 35인 보호명단 수동 작성 및 AI 심리전</h3>
-                  <div class="tiny">보호명단에서 제외된 선수 중 AI가 가장 노리는 1순위 유출 위험 타겟을 실시간 시뮬레이션합니다.</div>
-                </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap">
-                  <button type="button" class="btn-xs ${pMode === "FA_20" ? "primary" : ""}" data-prot-mode="FA_20">FA A등급 (20인)</button>
-                  <button type="button" class="btn-xs ${pMode === "FA_25" ? "primary" : ""}" data-prot-mode="FA_25">FA B등급 (25인)</button>
-                  <button type="button" class="btn-xs ${pMode === "DRAFT_35" ? "primary" : ""}" data-prot-mode="DRAFT_35">2차 드래프트 (35인)</button>
-                  <button type="button" class="btn-xs ghost" data-prot-autofill="${pMode}">자동 최적 구성</button>
-                  <button type="button" class="btn-xs primary" data-open-protection-mandate="${pMode}">감독 보호명단 외압 이벤트(PROTECTION_MANDATE)</button>
-                </div>
-              </div>
-              <div class="weekly-summary-banner" style="margin-bottom:10px">
-                <strong>[${esc(pState.label)}]</strong> 현재 보호 지정: <strong class="tnum">${pState.currentCount} / ${pState.limit}명</strong>
-                (자동보호 ${pState.autoExemptPlayers.length}명 별도)
-                ${
-                  pState.aiDangerTarget
-                    ? ` · <strong class="text-bad">AI 보상/지명 1순위 타겟: ${esc(pState.aiDangerTarget.name)}(${pState.aiDangerTarget.pos}, ${pState.aiDangerTarget.age}세, OVR ${pState.aiDangerTarget.getTrueOvr()})</strong>`
-                    : ""
-                }
-              </div>
-              <div class="grid-2col">
-                <div>
-                  <h4 style="font-size:13px;margin:0 0 6px">현재 보호명단 등록 선수 (${pState.protectedPlayers.length}/${pState.limit}명 · 클릭 시 해제)</h4>
-                  <div style="display:flex;flex-wrap:wrap;gap:6px">
-                    ${pState.protectedPlayers
-                      .map((pp) => {
-                        const isLockedVet = (pState.lockedMandateIds || []).includes(pp.id);
-                        return `
-                        <button type="button" class="btn-xs primary" data-toggle-protect="${pp.id}" data-prot-target-mode="${pMode}">
-                          ${isLockedVet ? "[감독고정]" : ""} ${esc(pp.name)} (${pp.pos}/${pp.age}세·OVR ${pp.getTrueOvr()}) ${isLockedVet ? "고정됨" : "✕"}
-                        </button>
-                      `;
-                      })
-                      .join("")}
-                  </div>
-                </div>
-                <div>
-                  <h4 style="font-size:13px;margin:0 0 6px">보호 제외(노출) 선수 상위 15명 (클릭 시 보호명단 편입)</h4>
-                  <div style="display:flex;flex-wrap:wrap;gap:6px">
-                    ${pState.exposedPlayers
-                      .slice(0, 15)
-                      .map(
-                        (ep, idx) => `
-                        <button type="button" class="btn-xs ${idx === 0 ? "text-bad" : "ghost"}" data-toggle-protect="${ep.id}" data-prot-target-mode="${pMode}">
-                          ${esc(ep.name)} (${ep.pos}/${ep.age}세·OVR ${ep.getTrueOvr()}) +보호
-                        </button>
-                      `
-                      )
-                      .join("")}
-                  </div>
-                </div>
-              </div>
-            </div>
-          `;
-        })()}
-
-        <!-- [12] [KBO_GM.RealisticGM] '야구 구단 단장(GM) 직무 보고서' 기반 5대 리얼리즘 메카닉 통합 컨트롤 타워 -->
-        ${(() => {
-          const rgmMod = GM.RealisticGM || ext;
-          if (!rgmMod || typeof rgmMod.ensureRealisticGMState !== "function") return "";
-          const rgm = rgmMod.ensureRealisticGMState(userTeam);
-          const archMap = rgmMod.MANAGER_ARCHETYPES || {};
-          const curArch = archMap[rgm.managerArchetype] || { label: "현장 고집형", refusalProb: 0.7 };
-          const preFaList = rgmMod.getPreemptiveFABumpCandidates(ctx, userTeam.id) || [];
-          const deadlineInfo = rgmMod.evaluateDeadlineMarketStances(ctx);
-          const myDeadlineRow =
-            (deadlineInfo.teamStances || []).find((x) => x.teamId === userTeam.id) || {
-              rank: 5,
-              effectiveStance: "BUYER",
-              stanceLabel: "BUYER"
-            };
-          const deadlineDeals = rgm.deadlineProposals || [];
-          const topStarForSal =
-            userTeam.roster1G.slice().sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0] ||
-            userTeam.roster1G[0];
-
-          return `
-            <div data-f5="12" class="panel" style="margin-bottom:0;border:1px solid var(--est)">
-              <div class="panel-head">
-                <div>
-                  <h3 class="panel-title" style="font-size:15px">12. 단장(GM) 직무 보고서 기반 5대 리얼리즘 메카닉 (KBO_GM.RealisticGM)</h3>
-                  <div class="tiny">① '지시완/허문회' 기용 거부 딜레마 · ② BATNA 다안건 협상 &amp; 연봉조정위(-50 락바텀) · ③ 예비 FA(faYears=7) 보상금 뻥튀기 방어 · ④ 7/31 Buyer/Seller 마감일 스탠스 · ⑤ 감봉 집단 항명 &amp; 미디어 여론전</div>
-                </div>
-              </div>
-
-              <div class="weekly-summary-banner" style="margin-bottom:12px">
-                <span>감독 아키타입: <strong>${esc(curArch.label)}</strong> (유망주 기용 거부율 ${Math.round((curArch.refusalProb || 0.5) * 100)}%)</span>
-                <span class="sep">·</span>
-                <span>미래 팜 시스템 건전성: <strong class="tnum ${rgm.farmSystemHealth < 65 ? "text-bad" : "text-good"}">${rgm.farmSystemHealth} / 100</strong></span>
-                <span class="sep">·</span>
-                <span>구단 프런트 신뢰도: <strong class="tnum ${rgm.clubTrustScore <= 30 ? "text-bad" : "text-good"}">${rgm.clubTrustScore} / 100</strong></span>
-                <span class="sep">·</span>
-                <span>언론 여론 지수: <strong class="tnum ${rgm.mediaSentiment < 45 ? "text-bad" : "text-good"}">${rgm.mediaSentiment} / 100</strong></span>
-              </div>
-
-              <div style="display:grid;gap:12px">
-                <!-- (1) 단장 vs 감독 권력 갈등 & '지시완/허문회' 기용 거부 시스템 -->
-                <div class="report-box" style="border-left:4px solid var(--warn)">
-                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
-                    <div>
-                      <strong>① [GM_MANAGER_CONFLICT] 감독 아키타입 &amp; '지시완/허문회' 기용 거부(벤치 방치) 딜레마</strong>
-                      <div class="tiny muted" style="margin-top:2px">단장이 올린 2군 유망주/트레이드 영입 선수를 감독이 벤치에 방치할 때 [기용권 경고(감독 사퇴·사기 급락)] vs [감독 수용(미래 팜 파괴)] 딜레마 결단</div>
-                    </div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                      <select id="rgmArchetypeSelect" class="gm-select" style="font-size:12px">
-                        ${Object.values(archMap)
-                          .map(
-                            (a) =>
-                              `<option value="${esc(a.key)}" ${rgm.managerArchetype === a.key ? "selected" : ""}>${esc(a.label)}</option>`
-                          )
-                          .join("")}
-                      </select>
-                      <button type="button" class="btn-xs ghost" data-rgm-set-archetype="1">아키타입 적용</button>
-                      <button type="button" class="btn-xs primary" data-rgm-open-usage-refusal="1">기용 거부(벤치 방치) 면담 모달 열기</button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- (2) BATNA 다안건 연봉 협상 & 1월 말 연봉조정위원회 -->
-                <div class="report-box" style="border-left:4px solid var(--est)">
-                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
-                    <div>
-                      <strong>② [SALARY_ARBITRATION] BATNA 다안건 연봉 협상 &amp; 1월 말 연봉조정위원회 판결</strong>
-                      <div class="tiny muted" style="margin-top:2px">[보장 출전 타석/이닝] + [성과 옵션] + [비FA 다년 전환] 다안건 교환 협상. 결렬 시 연봉조정위 회부 (구단 승소 시 연봉 절감 ↔ 선수 사기 및 구단 신뢰도 -50 락바텀 추락!)</div>
-                    </div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="btn-xs primary" data-rgm-multi-issue-neg="${topStarForSal ? topStarForSal.id : ""}">
-                        다안건(출전보장+옵션+다년) 패키지 협상 타결
-                      </button>
-                      <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${topStarForSal ? topStarForSal.id : ""}">
-                        1월 말 연봉조정위원회 판결 실행 (구단 승소 시 신뢰도 -50)
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- (3) 예비 FA(faYears === 7) 보상금 뻥튀기 사전 방어 전략 -->
-                <div class="report-box" style="border-left:4px solid var(--good)">
-                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-                    <div>
-                      <strong>③ [FA_PREEMPTIVE_BUMP] 예비 FA(faYears=7) 보상금 뻥튀기 사전 방어 전략 (150~200% 인상)</strong>
-                      <div class="tiny muted" style="margin-top:2px">FA 1년 전 핵심 선수의 연봉을 고의로 150~200% 대폭 인상해 타 구단 AI의 보상금(200~300%) 부담을 폭증시켜 FA 입찰 확률을 축소합니다.</div>
-                    </div>
-                  </div>
-                  <div class="scout-grid">
-                    ${preFaList
-                      .slice(0, 3)
-                      .map(
-                        (c) => `
-                        <div class="scout-card">
-                          <div class="scout-card-head">
-                            <strong>${esc(c.name)} (${esc(c.pos)} · ${c.age}세 · OVR ${c.trueOvr})</strong>
-                            <span class="scout-rank-tag tnum">FA년차 ${c.faYears}</span>
-                          </div>
-                          <div class="tiny" style="margin:4px 0">
-                            현 연봉: <strong>${fmtMoney(c.currentSalaryManwon)}</strong> → 180% 인상 시 보상금(200~300%): <strong class="text-bad">${fmtMoney(Math.round(c.currentSalaryManwon * 1.8 * 2))} ~ ${fmtMoney(Math.round(c.currentSalaryManwon * 1.8 * 3))}</strong>
-                          </div>
-                          <div class="scout-actions">
-                            <button type="button" class="btn-xs primary" data-rgm-fa-bump="${c.playerId}" ${c.alreadyBumped ? "disabled" : ""}>
-                              ${c.alreadyBumped ? "보상금 방어막 가동 완료" : "연봉 180% 전략적 인상 (AI 입찰 -72% 차단)"}
-                            </button>
-                          </div>
-                        </div>
-                      `
-                      )
-                      .join("")}
-                  </div>
-                </div>
-
-                <!-- (4) 7월 31일 트레이드 마감일 Buyer / Seller 스탠스 엔진 -->
-                <div class="report-box" style="border-left:4px solid var(--opinion)">
-                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-                    <div>
-                      <strong>④ [DEADLINE_STANCE] 7월 31일 트레이드 마감일 Buyer / Seller 스탠스 엔진 (현 순위 ${myDeadlineRow.rank}위 · ${esc(myDeadlineRow.stanceLabel)})</strong>
-                      <div class="tiny muted" style="margin-top:2px">Buyer(유망주 지불 &amp; 렌탈 베테랑 영입) vs Seller(베테랑 양도 &amp; 특급 유망주·2R 지명권 수급) AI 자동 스탠스 전환 및 마감일 블록버스터 딜</div>
-                    </div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="btn-xs primary" data-rgm-deadline-stance="BUYER">BUYER(윈나우 매수) 오퍼 생성</button>
-                      <button type="button" class="btn-xs" data-rgm-deadline-stance="SELLER">SELLER(리빌딩 매각) 오퍼 생성</button>
-                    </div>
-                  </div>
-                  ${
-                    deadlineDeals.length
-                      ? `<div style="display:grid;gap:6px;margin-top:6px">
-                          ${deadlineDeals
-                            .slice(0, 3)
-                            .map(
-                              (dl) => `
-                              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;background:var(--surface-subtle);border-radius:6px">
-                                <span class="tiny"><strong>${esc(dl.headline)}</strong></span>
-                                <button type="button" class="btn-xs primary" data-rgm-exec-deadline-deal="${esc(dl.id)}">즉시 마감일 딜 체결</button>
-                              </div>
-                            `
-                            )
-                            .join("")}
-                        </div>`
-                      : `<div class="tiny muted">우측 상단 [BUYER 오퍼 생성] 또는 [SELLER 오퍼 생성] 버튼을 눌러 7/31 마감일 맞춤 트레이드 제안을 수신하세요.</div>`
-                  }
-                </div>
-
-                <!-- (5) 과도한 감봉 시 선수단 집단 항명 & 미디어 여론전 -->
-                <div class="report-box" style="border-left:4px solid var(--bad)">
-                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
-                    <div>
-                      <strong>⑤ [SQUAD_REBELLION] 과도한 감봉 시 선수단 집단 항명 &amp; 미디어 인터뷰 여론전</strong>
-                      <div class="tiny muted" style="margin-top:2px">고강도 연봉 삭감 시 선수단 집단 항명(팀 컨디션 -0.12 · 팬 민심 -15) 발동! 미디어 인터뷰 대처에 따라 구단주 신임도 및 언론 여론이 변동됩니다.</div>
-                    </div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="btn-xs text-bad" data-rgm-trigger-rebellion="1">감봉 집단 항명 발동 테스트</button>
-                      <button type="button" class="btn-xs ghost" data-rgm-media-response="HARDLINE_PRINCIPLE">강경 원칙론 (구단주+10 / 여론-18)</button>
-                      <button type="button" class="btn-xs primary" data-rgm-media-response="CONCILIATORY_BONUS">유화책·보너스 신설 (여론+22 / 사기+20)</button>
-                      <button type="button" class="btn-xs" data-rgm-media-response="TRANSPARENT_REBUILD_PR">리빌딩 재투자 브리핑 (구단주+6 / 여론+16)</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          `;
-        })()}
-      </div>
-    `;
-  }
-
-  /* ═══════════════════════════════════════════════════════════════════════
+    /* ═══════════════════════════════════════════════════════════════════════
    * 6. 탭 [4] 데이터 / 기록실 (KBO 타이틀 · NPB 라이브 · 아마추어 전국대회 랭킹 · 역대 시즌)
    * ═══════════════════════════════════════════════════════════════════════ */
   /**
@@ -5234,7 +5233,7 @@
    *      [탭 4-B] 감독 & 미디어 인터뷰 전용 탭 렌더링
    * ═══════════════════════════════════════════════════════════════════════ */
   /* [§design 6개월 ED 델타 뷰] 시설 레벨 밴드 + 현재→다음 효과 — 투자 결정의 감각(밴드는 보조, 텍스트가 본체).
-     front5 패널과 시설 탭 두 곳이 공유한다. */
+     계약·이적 › 샐러리캡·비FA 패널이 단일 사용처다(T3 조각 6 이전: front5·시설 탭 공유). */
   function facilityLevelBandHtml(fKey, curLv) {
     const spec = GM.Extensions && GM.Extensions.FACILITY_SPECS ? GM.Extensions.FACILITY_SPECS[fKey] : null;
     if (!spec) return "";
@@ -5973,8 +5972,6 @@
       if (btn) btn.classList.toggle("active", STATE.activeTab === t);
     });
 
-    if (!(STATE.activeTab === "offseason" && STATE.offseasonSubTab === "front5")) STATE.front5Focus = null;
-
     if (STATE.activeTab === "pennant") renderPennantTab();
     else if (STATE.activeTab === "roster") renderRosterTab();
     else if (STATE.activeTab === "offseason") renderOffseasonTab();
@@ -5984,7 +5981,6 @@
     else if (STATE.activeTab === "news") renderLeagueNews();
     else if (STATE.activeTab === "storage") renderStorageTab();
 
-    if (STATE.activeTab === "offseason" && STATE.offseasonSubTab === "front5") applyFront5Focus();
     renderAreaNav();
     renderEchoStrip();
     renderSimHints();
@@ -6221,8 +6217,7 @@
         showToast(`[10월 10일 가을야구 개막] ${ctx.currentYear} KBO 포스트시즌(WC → 준PO → PO → KS)이 개막했습니다!`, "good");
       } else if (res.secondaryDraftTriggered) {
         STATE.activeTab = "offseason";
-        STATE.offseasonSubTab = "front5";
-        STATE.front5Focus = [2];
+        STATE.offseasonSubTab = "draft2"; // [T3 조각 3] 2차 드래프트 전용 패널
         showToast(`[11월 5일 2차 드래프트 개막] ${ctx.currentYear} KBO 2차 드래프트(35인 보호 외 지명) 기간이 개막했습니다!`, "good");
       }
       // 그 밖의 일반 진행은 토스트 없이 조용히 — 회신은 주간 메아리 스트립이 맡는다 (2026-10-23 디자인 개편)
