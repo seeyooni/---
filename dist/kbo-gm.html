@@ -3319,6 +3319,11 @@
         </div>
       </div>
 
+      <!-- (3-1B) KBO 2차 드래프트 패널 [T3 조각 3] — front5 섹션 2에서 승격(이동만) -->
+      <div id="offPanel_draft2" class="panel" hidden="">
+        <div id="draft2Container"></div>
+      </div>
+
       <!-- (3-2A) 연봉 재계약 패널 -->
       <div id="offPanel_salary" class="panel" hidden="">
         <div class="panel-head">
@@ -25251,7 +25256,7 @@
       add(`${yr}-10-10`, "포스트시즌 개막", "와일드카드 → 준PO → PO → 한국시리즈", "EVENT", "pennant", "rank");
       add(`${yr}-11-04`, "시즌 회고 리포트 도착", "결정 순효과·운·트레이드 장부·드래프트 성과", "EVENT", "records");
       if (g.Extensions && g.Extensions.isBiennialDraftYear && g.Extensions.isBiennialDraftYear(yr)) {
-        add(`${yr}-11-05`, "2차 드래프트", "35인 보호명단 외 지명 (11/14 마감)", "WINDOW", "offseason", "front5", [2]);
+        add(`${yr}-11-05`, "2차 드래프트", "35인 보호명단 외 지명 (11/14 마감)", "WINDOW", "offseason", "draft2");
       }
       add(`${yr}-11-01`, "MLB 포스팅 기간 시작", "12/15까지 · OVR 90+ 또는 능력치 95+ · 7시즌+", "WINDOW", "offseason", "front5", [6]);
       if (!(off && off.isStoveStepDone && off.isStoveStepDone(context, "salary", yr + 1))) {
@@ -26381,7 +26386,7 @@
         { key: "board", label: "유망주 보드", tab: "offseason", off: "draft", draftFace: "board" },
         { key: "draftops", label: "드래프트 운영", tab: "offseason", off: "draft", draftFace: "ops" },
         { key: "foreign", label: "외국인 · 아시아쿼터", tab: "offseason", off: "foreign" },
-        { key: "draft2", label: "2차 드래프트", tab: "offseason", off: "front5", f5: [2] }
+        { key: "draft2", label: "2차 드래프트", tab: "offseason", off: "draft2" }
       ]
     },
     {
@@ -26427,7 +26432,7 @@
       subs: [{ key: "storage", label: "저장 · 불러오기", tab: "storage" }]
     }
   ];
-  const FRONT5_KEPT = [2, 5, 6, 10, 12];
+  const FRONT5_KEPT = [5, 6, 10, 12];
 
   function sameList(a, b) {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
@@ -27890,8 +27895,8 @@
     const ctx = STATE.ctx;
     if (!ctx) return;
 
-    // 서브탭 표시 제어 ('trade', 'front5' 포함)
-    ["draft", "salary", "fa", "foreign", "camp", "trade", "front5"].forEach((k) => {
+    // 서브탭 표시 제어 ('trade', 'front5', 'draft2' 포함)
+    ["draft", "draft2", "salary", "fa", "foreign", "camp", "trade", "front5"].forEach((k) => {
       const panel = $(`offPanel_${k}`);
       const btn = document.querySelector(`[data-off-sub="${k}"]`);
       if (panel) panel.hidden = STATE.offseasonSubTab !== k;
@@ -27899,6 +27904,7 @@
     });
 
     if (STATE.offseasonSubTab === "draft") renderDraftSubPanel();
+    else if (STATE.offseasonSubTab === "draft2") renderDraft2SubPanel();
     else if (STATE.offseasonSubTab === "salary") renderSalarySubPanel();
     else if (STATE.offseasonSubTab === "fa") renderFASubPanel();
     else if (STATE.offseasonSubTab === "foreign") renderForeignSubPanel();
@@ -27947,6 +27953,146 @@
       if (on) b.setAttribute("aria-current", "true");
       else b.removeAttribute("aria-current");
     });
+  }
+
+  // [T3 조각 3] KBO 2차 드래프트 — front5 섹션 2에서 승격(이동만 — 문구·버튼·표 동일)
+  function renderDraft2SubPanel() {
+    const ctx = STATE.ctx;
+    const container = $("draft2Container");
+    if (!ctx || !container || !GM.Extensions) return;
+    const ext = GM.Extensions;
+    const userTeam = ctx.getUserTeam();
+    const protInfo = ext.buildTeam35ManProtection(ctx, userTeam);
+    const bdHist = Array.isArray(ctx.biennialDraftHistory) ? ctx.biennialDraftHistory : [];
+    const thisYearBd = bdHist.find((h) => Number(h.year) === Number(ctx.currentYear)) || null;
+    const latestBd = thisYearBd || bdHist[bdHist.length - 1] || null;
+    const isBiennialYr = ext.isBiennialDraftYear(ctx.currentYear);
+    const bdGate =
+      GM.Setup && typeof GM.Setup.canPickSecondaryDraftNow === "function"
+        ? GM.Setup.canPickSecondaryDraftNow(ctx.currentDate, ctx)
+        : {
+            allowed: false,
+            isBiennialYear: isBiennialYr,
+            daysRemaining: 0,
+            alreadyCompleted: Boolean(thisYearBd),
+            officialDateStr: `${ctx.currentYear}-11-05`,
+            reason: ""
+          };
+    const secExposedCands =
+      typeof ext.getSecondaryDraftExposedCandidates === "function"
+        ? ext.getSecondaryDraftExposedCandidates(ctx).slice(0, 12)
+        : [];
+
+    container.innerHTML = `
+      <div class="panel" style="margin-bottom:0">
+        <div class="panel-head">
+          <div>
+            <h3 class="panel-title" style="font-size:15px">KBO 2차 드래프트 (격년 11월 5일 개막 · 35인 보호선수 외 1~3R 양도금 지명)</h3>
+            <div class="tiny">1R 양도금 4억 · 2R 3억 · 3R 2억 원 · 자동 보호(외국인 · FA 자격 · 입단 1~3년차 · 군보류 이력 4년차) 외 35인 보호. 비FA 다년계약 선수와 상무 복무 중인 선수도 명단에 넣어야 보호됩니다 (${ctx.currentYear}년: ${isBiennialYr ? "공식 개최 연도 · 11월 5일 개막" : `격년 휴식기 · ${Number(ctx.currentYear) + 1}년 11월 5일 개최`})</div>
+          </div>
+          <button type="button" class="btn-sm primary" data-run-biennial-draft="1" ${bdGate.allowed && !thisYearBd ? "" : "disabled"}>
+            ${
+              thisYearBd
+                ? `${ctx.currentYear} 2차 드래프트 완료`
+                : !bdGate.isBiennialYear
+                ? `격년 휴식기 (${Number(ctx.currentYear) + 1}년 11/5 개최)`
+                : bdGate.allowed
+                ? `${ctx.currentYear} 2차 드래프트 1~3R 지명 진행`
+                : `11/5 지명 오픈 대기 (D-${bdGate.daysRemaining}일)`
+            }
+          </button>
+        </div>
+        ${
+          thisYearBd
+            ? `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--good)">
+                 <strong>[${ctx.currentYear} KBO 2차 드래프트 완료]</strong> 35인 보호명단 외 총 <strong>${thisYearBd.totalSelected}명</strong> 구단 간 지명 및 양도금 이적이 완료되었습니다.
+               </div>`
+            : !bdGate.isBiennialYear
+            ? `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--text-faint)">
+                 <strong>[${ctx.currentYear}년 2차 드래프트 격년 휴식기]</strong> KBO 2차 드래프트는 격년(홀수 해: 2025·2027·2029년) <strong>11월 5일</strong>에 개최됩니다.
+               </div>`
+            : bdGate.allowed
+            ? `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--good);background:var(--good-soft)">
+                 <strong>[${ctx.currentYear} KBO 2차 드래프트 지명 기간 개막!]</strong> 11월 5일 공식 지명일이 도래했습니다! 아래 <strong>[타 9개 구단 35인 보호 제외(비보호 노출) 후보 명단]</strong>에서 원하는 선수를 직접 지명하거나 우측 상단 <strong>'${ctx.currentYear} 2차 드래프트 1~3R 지명 진행'</strong> 버튼을 누르세요. (11월 14일 마감 시 자동 진행)
+               </div>`
+            : `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--warn);background:var(--warn-soft)">
+                 <strong>[2차 드래프트 지명 잠금 · D-${bdGate.daysRemaining}일]</strong> ${ctx.currentYear} KBO 2차 드래프트는 포스트시즌 종료 후 <strong>${ctx.currentYear}년 11월 5일</strong>에 공식 개막합니다. 개막 전까지 하단 <strong>[35인 보호선수 명단]</strong>을 정비하고 타 구단 비보호 예상 후보를 확인하세요.
+               </div>`
+        }
+        <div class="weekly-summary-banner" style="margin-bottom:8px">
+          <strong>우리 구단(${esc(userTeam.name)}) 35인 보호 현황:</strong>
+          자동보호 <strong>${protInfo.autoProtectedPlayers.length}명</strong> ·
+          35인 보호명단 <strong>${protInfo.protectedIds.size}명</strong> ·
+          2차 드래프트 노출(비보호 유망주/베테랑) <strong>${protInfo.exposedPool.length}명</strong>
+        </div>
+        ${
+          isBiennialYr && !thisYearBd && secExposedCands.length
+            ? `
+              <div class="table-wrap" style="margin-bottom:10px;max-height:260px;overflow-y:auto">
+                <table class="gm-table compact">
+                  <thead>
+                    <tr>
+                      <th>원소속</th>
+                      <th>포지션</th>
+                      <th>선수명</th>
+                      <th>나이</th>
+                      <th>현재 OVR</th>
+                      <th>잠재력</th>
+                      <th>1R 양도금</th>
+                      <th>직접 지명</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${secExposedCands
+                      .map((item) => {
+                        const p = item.player;
+                        const rep = p.scoutingReport || p.updateScoutingReport(ctx.scoutLevel || 1, false);
+                        return `
+                          <tr>
+                            <td><strong>${esc(item.formerTeamName)}</strong></td>
+                            <td><span class="pos-code">${esc(p.pos)}</span></td>
+                            <td><button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${item.formerTeamId}">${esc(p.name)}</button></td>
+                            <td class="tnum">${p.age}세</td>
+                            <td class="tnum"><strong>${esc(rep.ovrDisplay)}</strong></td>
+                            <td class="tnum">${esc(rep.potentialDisplay)}</td>
+                            <td class="tnum">4억 원</td>
+                            <td>
+                              <button
+                                type="button"
+                                class="btn-xs ${bdGate.allowed ? "primary" : "ghost"}"
+                                data-sec-draft-pick="${p.id}"
+                                ${bdGate.allowed ? "" : "disabled"}
+                              >
+                                ${bdGate.allowed ? "1R 지명 영입" : "11/5 오픈"}
+                              </button>
+                            </td>
+                          </tr>
+                        `;
+                      })
+                      .join("")}
+                  </tbody>
+                </table>
+              </div>
+            `
+            : ""
+        }
+        ${
+          latestBd
+            ? `
+              <div class="report-box">
+                <div><strong>[${latestBd.year} KBO 2차 드래프트 결과]</strong> 총 ${latestBd.totalSelected}명 구단 간 이적 완료</div>
+                <div class="tiny" style="margin-top:4px">
+                  ${latestBd.picks
+                    .slice(0, 8)
+                    .map((pk) => `<div>· ${esc(pk.summary)}</div>`)
+                    .join("")}
+                </div>
+              </div>
+            `
+            : `<div class="empty-box">홀수 해(2025·2027·2029년) <strong>11월 5일 2차 드래프트 기간</strong>이 도래하면 신인 드래프트처럼 비보호 선수를 지명할 수 있습니다.</div>`
+        }
+      </div>
+    `;
   }
 
   function renderDraftSubPanel() {
@@ -29604,42 +29750,8 @@
     const userTeam = ctx.getUserTeam();
     const ext = GM.Extensions;
 
-    // 1) 포스트시즌 히스토리 및 일정 검증 (10월 10일 가을야구 개막)
-    const psHist = Array.isArray(ctx.postseasonHistory) ? ctx.postseasonHistory : [];
-    const thisYearPs = psHist.find((h) => Number(h.year) === Number(ctx.currentYear)) || null;
-    const latestPs = thisYearPs || psHist[psHist.length - 1] || null;
-    const psGate =
-      GM.Setup && typeof GM.Setup.canPlayPostseasonNow === "function"
-        ? GM.Setup.canPlayPostseasonNow(ctx.currentDate, ctx)
-        : {
-            allowed: false,
-            daysRemaining: 0,
-            alreadyCompleted: Boolean(thisYearPs),
-            officialDateStr: `${ctx.currentYear}-10-10`,
-            reason: ""
-          };
-
-    // 2) 격년 2차 드래프트 (35인 보호선수 명단, 일정 검증 및 비보호 후보 풀)
+    // 2) 35인 보호명단 데이터 (섹션 10 — 포스트시즌·2차 드래프트는 T3에서 각각 순위 면·스카우팅으로 이관)
     const protInfo = ext.buildTeam35ManProtection(ctx, userTeam);
-    const bdHist = Array.isArray(ctx.biennialDraftHistory) ? ctx.biennialDraftHistory : [];
-    const thisYearBd = bdHist.find((h) => Number(h.year) === Number(ctx.currentYear)) || null;
-    const latestBd = thisYearBd || bdHist[bdHist.length - 1] || null;
-    const isBiennialYr = ext.isBiennialDraftYear(ctx.currentYear);
-    const bdGate =
-      GM.Setup && typeof GM.Setup.canPickSecondaryDraftNow === "function"
-        ? GM.Setup.canPickSecondaryDraftNow(ctx.currentDate, ctx)
-        : {
-            allowed: false,
-            isBiennialYear: isBiennialYr,
-            daysRemaining: 0,
-            alreadyCompleted: Boolean(thisYearBd),
-            officialDateStr: `${ctx.currentYear}-11-05`,
-            reason: ""
-          };
-    const secExposedCands =
-      typeof ext.getSecondaryDraftExposedCandidates === "function"
-        ? ext.getSecondaryDraftExposedCandidates(ctx).slice(0, 12)
-        : [];
 
     // 3) 상무 피닉스 병역 관리
     const sangmuCands = ext.getEligibleSangmuCandidates(userTeam);
@@ -29683,162 +29795,7 @@
 
     container.innerHTML = `
       <div style="display:grid;gap:16px">
-        <!-- [1] 가을야구 포스트시즌 계단식 토너먼트 (10월 10일 가을야구 개막 시 발동) -->
-        <div data-f5="1" class="panel" style="margin-bottom:0">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title" style="font-size:15px">1. KBO 포스트시즌 계단식 토너먼트 (와일드카드 → 준PO → PO → 한국시리즈)</h3>
-              <div class="tiny">정규시즌 1~5위 진출 · 4위 와일드카드 1승 어드밴티지 · 단기전 4선발 압축 로테이션 · 우승 배당금 +50억 &amp; 신임도 +25</div>
-            </div>
-            <button type="button" class="btn-sm primary" data-run-postseason="1" ${psGate.allowed && !thisYearPs ? "" : "disabled"}>
-              ${
-                thisYearPs
-                  ? `${ctx.currentYear} 포스트시즌 종료`
-                  : psGate.allowed
-                  ? `${ctx.currentYear} 포스트시즌 토너먼트 진행`
-                  : `10/10 가을야구 개막 대기 (D-${psGate.daysRemaining}일)`
-              }
-            </button>
-          </div>
-          ${
-            thisYearPs
-              ? `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--good)">
-                   <strong>[${ctx.currentYear} KBO 포스트시즌 완료]</strong> 한국시리즈 챔피언: <strong>${esc(thisYearPs.championTeamName)}</strong> (준우승: ${esc(thisYearPs.runnerUpTeamName)})
-                 </div>`
-              : psGate.allowed
-              ? `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--good);background:var(--good-soft)">
-                   <strong>[${ctx.currentYear} KBO 가을야구 개막!]</strong> 정규시즌 일정이 마무리되어 포스트시즌 토너먼트를 진행할 수 있습니다. 우측 상단 버튼을 눌러 가을야구를 진행하세요!
-                 </div>`
-              : `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--warn);background:var(--warn-soft)">
-                   <strong>[가을야구 개막 대기 · D-${psGate.daysRemaining}일]</strong> 포스트시즌은 페넌트레이스 종료 후 <strong>${ctx.currentYear}년 10월 10일</strong>에 개막합니다. (현재 날짜: ${esc(ctx.currentDate)})
-                 </div>`
-          }
-          ${
-            latestPs
-              ? `
-                <div class="report-box">
-                  <div><strong class="text-good">[${latestPs.year} 한국시리즈 챔피언: ${esc(latestPs.championTeamName)}]</strong> · 준우승: ${esc(latestPs.runnerUpTeamName)}</div>
-                  <div class="tiny" style="margin-top:4px">
-                    · 와일드카드: ${esc(latestPs.series.wildCard.summaryText)}<br/>
-                    · 준플레이오프: ${esc(latestPs.series.semiPlayoff.summaryText)}<br/>
-                    · 플레이오프: ${esc(latestPs.series.playoff.summaryText)}<br/>
-                    · 한국시리즈: ${esc(latestPs.series.koreanSeries.summaryText)}
-                  </div>
-                </div>
-              `
-              : `<div class="empty-box">페넌트레이스 종료 후 <strong>10월 10일 가을야구 기간</strong>이 도래하면 포스트시즌 토너먼트를 진행할 수 있습니다.</div>`
-          }
-        </div>
-
-        <!-- [2] KBO 2차 드래프트 (격년 11월 5일 개막 · 신인드래프트처럼 기간 도래 시 지명) -->
-        <div data-f5="2" class="panel" style="margin-bottom:0">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title" style="font-size:15px">2. KBO 2차 드래프트 (격년 11월 5일 개막 · 35인 보호선수 외 1~3R 양도금 지명)</h3>
-              <div class="tiny">1R 양도금 4억 · 2R 3억 · 3R 2억 원 · 자동 보호(외국인 · FA 자격 · 입단 1~3년차 · 군보류 이력 4년차) 외 35인 보호. 비FA 다년계약 선수와 상무 복무 중인 선수도 명단에 넣어야 보호됩니다 (${ctx.currentYear}년: ${isBiennialYr ? "공식 개최 연도 · 11월 5일 개막" : `격년 휴식기 · ${Number(ctx.currentYear) + 1}년 11월 5일 개최`})</div>
-            </div>
-            <button type="button" class="btn-sm primary" data-run-biennial-draft="1" ${bdGate.allowed && !thisYearBd ? "" : "disabled"}>
-              ${
-                thisYearBd
-                  ? `${ctx.currentYear} 2차 드래프트 완료`
-                  : !bdGate.isBiennialYear
-                  ? `격년 휴식기 (${Number(ctx.currentYear) + 1}년 11/5 개최)`
-                  : bdGate.allowed
-                  ? `${ctx.currentYear} 2차 드래프트 1~3R 지명 진행`
-                  : `11/5 지명 오픈 대기 (D-${bdGate.daysRemaining}일)`
-              }
-            </button>
-          </div>
-          ${
-            thisYearBd
-              ? `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--good)">
-                   <strong>[${ctx.currentYear} KBO 2차 드래프트 완료]</strong> 35인 보호명단 외 총 <strong>${thisYearBd.totalSelected}명</strong> 구단 간 지명 및 양도금 이적이 완료되었습니다.
-                 </div>`
-              : !bdGate.isBiennialYear
-              ? `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--text-faint)">
-                   <strong>[${ctx.currentYear}년 2차 드래프트 격년 휴식기]</strong> KBO 2차 드래프트는 격년(홀수 해: 2025·2027·2029년) <strong>11월 5일</strong>에 개최됩니다.
-                 </div>`
-              : bdGate.allowed
-              ? `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--good);background:var(--good-soft)">
-                   <strong>[${ctx.currentYear} KBO 2차 드래프트 지명 기간 개막!]</strong> 11월 5일 공식 지명일이 도래했습니다! 아래 <strong>[타 9개 구단 35인 보호 제외(비보호 노출) 후보 명단]</strong>에서 원하는 선수를 직접 지명하거나 우측 상단 <strong>'${ctx.currentYear} 2차 드래프트 1~3R 지명 진행'</strong> 버튼을 누르세요. (11월 14일 마감 시 자동 진행)
-                 </div>`
-              : `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--warn);background:var(--warn-soft)">
-                   <strong>[2차 드래프트 지명 잠금 · D-${bdGate.daysRemaining}일]</strong> ${ctx.currentYear} KBO 2차 드래프트는 포스트시즌 종료 후 <strong>${ctx.currentYear}년 11월 5일</strong>에 공식 개막합니다. 개막 전까지 하단 <strong>[35인 보호선수 명단]</strong>을 정비하고 타 구단 비보호 예상 후보를 확인하세요.
-                 </div>`
-          }
-          <div class="weekly-summary-banner" style="margin-bottom:8px">
-            <strong>우리 구단(${esc(userTeam.name)}) 35인 보호 현황:</strong>
-            자동보호 <strong>${protInfo.autoProtectedPlayers.length}명</strong> ·
-            35인 보호명단 <strong>${protInfo.protectedIds.size}명</strong> ·
-            2차 드래프트 노출(비보호 유망주/베테랑) <strong>${protInfo.exposedPool.length}명</strong>
-          </div>
-          ${
-            isBiennialYr && !thisYearBd && secExposedCands.length
-              ? `
-                <div class="table-wrap" style="margin-bottom:10px;max-height:260px;overflow-y:auto">
-                  <table class="gm-table compact">
-                    <thead>
-                      <tr>
-                        <th>원소속</th>
-                        <th>포지션</th>
-                        <th>선수명</th>
-                        <th>나이</th>
-                        <th>현재 OVR</th>
-                        <th>잠재력</th>
-                        <th>1R 양도금</th>
-                        <th>직접 지명</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      ${secExposedCands
-                        .map((item) => {
-                          const p = item.player;
-                          const rep = p.scoutingReport || p.updateScoutingReport(ctx.scoutLevel || 1, false);
-                          return `
-                            <tr>
-                              <td><strong>${esc(item.formerTeamName)}</strong></td>
-                              <td><span class="pos-code">${esc(p.pos)}</span></td>
-                              <td><button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${item.formerTeamId}">${esc(p.name)}</button></td>
-                              <td class="tnum">${p.age}세</td>
-                              <td class="tnum"><strong>${esc(rep.ovrDisplay)}</strong></td>
-                              <td class="tnum">${esc(rep.potentialDisplay)}</td>
-                              <td class="tnum">4억 원</td>
-                              <td>
-                                <button
-                                  type="button"
-                                  class="btn-xs ${bdGate.allowed ? "primary" : "ghost"}"
-                                  data-sec-draft-pick="${p.id}"
-                                  ${bdGate.allowed ? "" : "disabled"}
-                                >
-                                  ${bdGate.allowed ? "1R 지명 영입" : "11/5 오픈"}
-                                </button>
-                              </td>
-                            </tr>
-                          `;
-                        })
-                        .join("")}
-                    </tbody>
-                  </table>
-                </div>
-              `
-              : ""
-          }
-          ${
-            latestBd
-              ? `
-                <div class="report-box">
-                  <div><strong>[${latestBd.year} KBO 2차 드래프트 결과]</strong> 총 ${latestBd.totalSelected}명 구단 간 이적 완료</div>
-                  <div class="tiny" style="margin-top:4px">
-                    ${latestBd.picks
-                      .slice(0, 8)
-                      .map((pk) => `<div>· ${esc(pk.summary)}</div>`)
-                      .join("")}
-                  </div>
-                </div>
-              `
-              : `<div class="empty-box">홀수 해(2025·2027·2029년) <strong>11월 5일 2차 드래프트 기간</strong>이 도래하면 신인 드래프트처럼 비보호 선수를 지명할 수 있습니다.</div>`
-          }
-        </div>
+        <!-- [2] KBO 2차 드래프트는 T3 조각 3에서 스카우팅 › 2차 드래프트로 승격(renderDraft2SubPanel) -->
 
         <!-- [3] 상무 피닉스 병역 관리 시스템 -->
         <div data-f5="3" class="panel" style="margin-bottom:0">
@@ -32419,8 +32376,8 @@
     OFFSEASON_TRANSITION: { tab: "pennant", sub: "rank" },
     POSTSEASON_OPENED: { tab: "pennant", sub: "rank" },
     POSTSEASON_COMPLETED: { tab: "pennant", sub: "rank" },
-    SECONDARY_DRAFT_OPENED: { tab: "offseason", sub: "front5", f5: [2] },
-    BIENNIAL_SECONDARY_DRAFT: { tab: "offseason", sub: "front5", f5: [2] },
+    SECONDARY_DRAFT_OPENED: { tab: "offseason", sub: "draft2" },
+    BIENNIAL_SECONDARY_DRAFT: { tab: "offseason", sub: "draft2" },
     AI_MLB_POSTING: { tab: "news" },
     SEASON_RETRO: { tab: "records", sub: "retro" },
     AI_NONFA_EXTENSION: { tab: "offseason", sub: "salary" },
