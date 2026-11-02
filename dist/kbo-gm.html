@@ -29444,6 +29444,18 @@
     }
   }
 
+  // 시뮬은 userTeamReport(reSigned/newlySigned/departedUpperLeague)를 반환 — 결과 문서가 쓰는 이름으로 맞춘다
+  function foreignReportSummary(rep) {
+    const us = rep && (rep.userTeamSummary || rep.userTeamReport);
+    if (!us) return null;
+    return {
+      kept: us.kept || us.reSigned || [],
+      released: us.released || [],
+      departed: us.departedToUpperLeague || us.departedUpperLeague || [],
+      signed: us.signed || us.newlySigned || []
+    };
+  }
+
   function renderForeignSubPanel() {
     applyForeignFace();
     const ctx = STATE.ctx;
@@ -29470,28 +29482,28 @@
     const repEl = $("foreignResultReport");
     if (repEl) {
       const rep = STATE.lastForeignReport;
-      if (rep && rep.userTeamSummary) {
-        const us = rep.userTeamSummary;
+      const us = foreignReportSummary(rep);
+      if (us) {
         repEl.innerHTML = `
           <div class="report-box">
             <div>
               <strong>외국인 재계약 및 영입 결과:</strong>
-              유지 <strong>${(us.kept || []).length}명</strong> ·
-              방출/이적 <strong>${(us.released || []).length + (us.departedToUpperLeague || []).length}명</strong> ·
-              신규 영입 <strong>${(us.signed || []).length}명</strong>
+              유지 <strong>${us.kept.length}명</strong> ·
+              방출/이적 <strong>${us.released.length + us.departed.length}명</strong> ·
+              신규 영입 <strong>${us.signed.length}명</strong>
             </div>
             ${
-              us.departedToUpperLeague && us.departedToUpperLeague.length
-                ? us.departedToUpperLeague
+              us.departed.length
+                ? us.departed
                     .map(
                       (d) =>
-                        `<div class="tiny text-bad" style="margin-top:4px">· <strong>${esc(d.name)}</strong>(${d.pos}): 우리 구단 제시액(${fmtMoney(d.offeredSalary)})이 최소 요구액(${fmtMoney(d.minAcceptSalary)})에 미달하여 <strong>${esc(d.suitorLeague)} ${esc(d.suitorClub)}</strong>(으)로 이적했습니다!</div>`
+                        `<div class="tiny text-bad" style="margin-top:4px">· <strong>${esc(d.name)}</strong>(${d.pos}): 우리 구단 제시액(${fmtMoney(d.offeredByUser)})이 상위리그 경쟁 오퍼(${fmtMoney(d.competingOffer)})에 밀려 <strong>${esc(d.suitorLeague)} ${esc(d.suitorClub)}</strong>(으)로 이적했습니다!</div>`
                     )
                     .join("")
                 : ""
             }
             ${
-              us.signed && us.signed.length
+              us.signed.length
                 ? `<div class="tiny text-good" style="margin-top:4px">· 신규 외국인 합류: ${us.signed
                     .map((s) => {
                       const pl = userTeam.getAllPlayers().find((x) => x.id === s.playerId || x.name === s.name);
@@ -33512,12 +33524,7 @@
           .filter((p) => p.nationality !== "KOR" && !p.isAsianQuarter)
           .forEach((fp) => STATE.userForeignKeepIds.add(fp.id));
 
-        const depCnt =
-          STATE.lastForeignReport &&
-          STATE.lastForeignReport.userTeamSummary &&
-          STATE.lastForeignReport.userTeamSummary.departedToUpperLeague
-            ? STATE.lastForeignReport.userTeamSummary.departedToUpperLeague.length
-            : 0;
+        const depCnt = (foreignReportSummary(STATE.lastForeignReport) || { departed: [] }).departed.length;
         showToast(
           depCnt > 0
             ? `외국인 계약 완료 (상위리그 오퍼로 ${depCnt}명 이적 발생 → 대체 외국인 자동 보강 완료!)`
