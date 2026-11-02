@@ -478,6 +478,22 @@ FA 다년계약은 계약금을 저장하지 않아 안분이 불가했다.
 
 **T3 마감 리뷰 픽스** (078bf48) — 최종 리뷰(f3aed87..HEAD)에서 A 1·B 3·C 1: ①보호명단 모드 전환의 삭제 함수 호출 → `renderProtectSubPanel` ②튜토리얼 #fo 5단계에 `pennantSub` 지정 + 매 단계 해당 면 이동 ③드래프트 딥링크 면 지정(DRAFT_WEEK→ops·SCOUT_DISPATCH_CHECK→dispatch·메아리 3종) ④면 미지정 pennant→home / draft→dispatch 기본값 ⑤외국인 방출/이적은 playerId 합집합. round-43 PASS · round-44 uicheck 변화 0 · verify PASS · DOC-AUDIT PASS.
 
+**구현 55 — KBO 규약 정합 1/4: 경쟁균형세·외국인** (03162d6·d6334b5) — [사용자 분석 보고서 + 웹 검증] ①CBT 제재율 2025-09 개정 반영: 1회 30% / 2회 연속 50%(지명권 하락 폐지) / 3회 연속 100% + 1R 9단계 하락(구 30/100/100·2회부터 하락은 오류 — 실오류 수정) ②외국인 비용 규약: 3인 합산 $4M에 계약금·이적료 포함(`foreignAcquiredFee` 신설)·신규 1년차 총액 $1M·재계약 연차당 +$10만(`getForeignCapLimit`)·재계약은 잔여 한도 내 인상만(감봉 없음)·6주 대체 월 $10만 주석 확정. 근거: 조선일보 2025-09-24·나무위키·구단 공시. round-45·47 EGO RED→GREEN · verify PASS · uicheck 변화 0.
+
+**구현 56 — KBO 규약 정합 2/4: 엔트리·FA 자격** (88cf06b·28ed50f) — ①1군 엔트리 시기별 정원 29/27 → 30/28(브레이크 후 7/20 근사) → 34/32(8/25) — `getEntryLimits`+advanceDays 탑재+시즌 후 자동 축소, 전 소비처(스키마·드래프트·FA·외국인·캠프·시뮬 불펜 풀) 교체 ②FA 자격 1군 등록일수 145일 + IL 30일 소급(`accumulateFAServiceDays` 주간 누적 → `processSalaryRenewals` 게이트; 구 "1군 소속/20경기" 무조건 +1 제거). round-48·49 EGO RED→GREEN · 자가진단 무결성 errors 92→0 · verify PASS · uicheck 변화 0.
+
+**구현 57 — KBO 규약 정합 3/4: 지명권·2차 드래프트 갈등** (cf4fc42·ae0214f) — ①신인 지명권 트레이드 3년 이내 제한(당해~+2년 — `myPickYears`·소유권 검증·협상실 연도 버튼) ②2차 드래프트 의무등록 미이행 시 윈나우 성향 감독 갈등(신임 -8·언론 +10%p, 유저 구단 한정). round-50·51 EGO RED→GREEN · verify PASS · uicheck 변화 0.
+
+**구현 58 — 2026 실명 코칭스태프(10개 구단) + 효과** (13b49d7·41362a4·12d9a37) — [사용자 지시 + 제미나이 딥리서치 `docs/research/extracted/kbo_coaches_2026.md`] ①`COACHING_STAFF_SEED` 전수 배치(감독 10·코치 ~190명 — 평면 `coaches[]` group·title·name·role·salary, 기존 pitching/hittingCoach 파생)·페이롤 합산·캠프 교체 시 보존·2/1 자동선임 공석 한정 ②직책 효과 `getCoachEffect`: 수석 전체 +2%·작전주루 주루사 -3%·배터리 도루저지 +3%·재활 복귀 가속 10%p·전력분석 스카우팅 오차 -5%·퓨처스/전력군 2군 성장 +2% ③감독 면 명단 표(그룹별 21행). "100% 가상 이름" 원칙은 사용자 지시로 실명 전환. round-52~54 EGO RED→GREEN · verify PASS · uicheck 변화 0.
+
+**구현 59 — 규약 정합 최종 리뷰 픽스** (503c216) — 리뷰(87a95d6..HEAD) Critical 3건: ①`getTotalPayroll` 감독 연봉 폴백(salary??annualSalaryManwon) + coaches 파생 role 이중계산 제거(시드 구단 페이롤 왜곡 2~5억) ②FA 등록일수 누적을 정규시즌(3/22~9/30) 한정 — 스토브·PS 등록이 145일 크레딧에 포함(최대 +42일) ③지명권 재양도 차단(소유권 검증 + UI 연도별 양도됨 표시). round-56 RED→GREEN · verify PASS · uicheck 변화 0. Minor 7건 defer(인수인계 15 §4).
+
+**구현 60 — 이식계획서 반영 1: 2차 드래프트 정밀 + PS 배당금** (69a3c10) — [`docs/이식계획서_야구규정.pdf기반.md` · KBO 규정 PDF 27권] ①2차 드래프트: 3R 이하 의무등록 제거(구 20일 추정 삭제)·미충족 양도금 50% 반환(구 100%)·3R 후 하위 3개 구단 2명 추가 지명(4R 이하 1억 — 노출 풀 고갈 시 0건) ②PS 배당금 총 80억을 50/24/14/9/3%로 분배(구 20%+40/19.2/11.2/7.2/2.4% — 제47조 배분금은 별도 제도로 구분). round-57 EGO RED→GREEN · verify PASS · uicheck 변화 0.
+
+**구현 61 — 이식계획서 반영 2: FA·포스팅·최저연봉** (e70af44·79da06e) — ①포스팅 기간 12/15 → 12/5(PDF 22 — 윈도우·캘린더·도움말 4곳) ②FA 획득 구단 제한 1~4명(리그 FA 선수 수 단계 추정 — 한도 초과 입찰 미영입 처리) ③외국인 재계약 의사 통보 마감 11/25 캘린더 행 ④최저연봉 3,300만원 2027 시즌부터(`getMinSalary` — 계약 체결 13지점 연도 인식). round-58·59 EGO RED→GREEN · verify PASS(FA 잔류율 65.4%) · uicheck 변화 0.
+
+**구현 62 — 이식계획서 반영 3: PS 엔트리** (4a5d3bf) — 포스트시즌(10월) 엔트리 등록 30/출장 28(확대 34 → PS 30 → 스토브 29). round-60 EGO 실측 · verify PASS · uicheck 변화 0. 남은 규정 항목(부상자 명단 유형·연봉 중재 절차·품위손상·국가대표 등) → `docs/인수인계_다음세션_15.md` §3.
+
 **관찰 — R1/R2 실플레이 발화 경로** (2026-10-29, 코드 변경 0 · EGO round-07~09 · 스크립트 실플레이: 1/1부터 연속 진행 + 7월 대형 영입 + 스타 방출 + 겨울) — "언제 무엇이 발화하는가" 실측:
 - **등록·루머 = 정상**: 트레이드 즉시 등록(이번 런: 비대칭 2팀 DH/origin BP 0.19·0.175) · 스토브 패널 DOM에 "자기 {니즈} 보강" 줄 노출(round-07).
 - **2번째 큰 움직임 = 신규 반응 0**(round-07 M2·M3 — 자격 팀이 이미 잠금 + 후보 희소) — 캡-쿨다운 현행 유지 판정과 정합.
