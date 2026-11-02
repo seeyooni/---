@@ -44,11 +44,11 @@
     const today = context.currentDate;
     const y = context.currentYear;
     const items = [];
-    // f5: 프런트 심화 패널 안의 섹션 번호 (2 = 2차 드래프트, 5 = 경쟁균형세·비FA, 6 = 포스팅)
-    const add = (date, title, detail, kind, tab, subTab, f5) => {
+    // [T3 조각 11] f5(프런트 심화 섹션 번호) 파라미터 제거 — 프런트 심화 패널 해체(조각 6)로 미사용
+    const add = (date, title, detail, kind, tab, subTab) => {
       const d = dayDiff(date, today);
       if (d < 0 || d > horizonDays) return;
-      items.push({ date, dDay: d, title, detail, kind, tab, subTab, f5: f5 || null, urgent: d <= 7 });
+      items.push({ date, dDay: d, title, detail, kind, tab, subTab, urgent: d <= 7 });
     };
     // 올해와 내년 날짜 모두 검사 (연말 → 연초 마감)
     [y, y + 1].forEach((yr) => {

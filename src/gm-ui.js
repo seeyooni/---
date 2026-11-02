@@ -154,7 +154,7 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 0. 프런트 오피스 정보 구조 (6개 업무 영역 → 기존 화면 매핑)
    *    단장실 · 선수단 · 스카우팅 · 계약·이적 · 구단 운영 · 기록실 (+ 설정 메뉴의 저장·불러오기)
-   *    sub.tab = 기존 메인 탭, sub.off = 스토브리그 하위 패널, sub.f5 = 프런트 심화 패널 섹션 번호
+   *    sub.tab = 기존 메인 탭, sub.off = 스토브리그 하위 패널 (f5 = 프런트 심화 유물 — 조각 11에서 소비 경로 제거, findAreaSub 방어 체크만 유지)
    * ═══════════════════════════════════════════════════════════════════════ */
   const AREAS = [
     {
@@ -834,7 +834,6 @@
         dlVal.innerHTML = `${ddayBadge(next.dDay)}<span>${esc(next.title)}</span>`;
         dlBtn.dataset.gotoTab = next.tab || "pennant";
         dlBtn.dataset.gotoSub = next.subTab || "";
-        dlBtn.dataset.gotoF5 = next.f5 ? next.f5.join(",") : "";
         dlBtn.disabled = false;
         dlBtn.title = `${next.title} — ${next.detail}`;
       } else {
@@ -874,10 +873,7 @@
     const targetAttrs = (t) => {
       const tab = (t.target && t.target.tab) || t.targetTab || t.tab || "pennant";
       const sub = (t.target && t.target.sub) || t.targetSubTab || t.sub || "";
-      const f5 = (t.target && t.target.f5) || t.f5 || null;
-      return f5
-        ? `data-goto-tab="${esc(tab)}" data-goto-sub="${esc(sub)}" data-goto-f5="${f5.join(",")}"`
-        : `data-assistant-goto-tab="${esc(tab)}" data-assistant-goto-sub="${esc(sub)}" data-assistant-task-id="${esc(t.id)}"`;
+      return `data-assistant-goto-tab="${esc(tab)}" data-assistant-goto-sub="${esc(sub)}" data-assistant-task-id="${esc(t.id)}"`;
     };
 
     // 1) 한 번 처리하면 끝나는 일
@@ -939,7 +935,7 @@
           (w) => `
         <li class="watch-item is-${w.status}">
           <span class="watch-dot" aria-hidden="true"></span>
-          <button type="button" class="w-link" data-goto-tab="${esc(w.target.tab)}" data-goto-sub="${esc(w.target.sub || "")}" data-goto-f5="${w.target.f5 ? w.target.f5.join(",") : ""}">
+          <button type="button" class="w-link" data-goto-tab="${esc(w.target.tab)}" data-goto-sub="${esc(w.target.sub || "")}">
             <span class="w-label">${esc(w.label)}</span>
             <span class="sr-only">${w.status === "bad" ? "경고" : w.status === "warn" ? "주의" : "정상"}</span>
             <div class="w-note">${esc(w.note)}</div>
@@ -968,7 +964,7 @@
         <li>
           ${ddayBadge(c.dDay)}
           <div>
-            <div class="tl-title"><button type="button" data-goto-tab="${esc(c.tab || "pennant")}" data-goto-sub="${esc(c.subTab || "")}" data-goto-f5="${c.f5 ? c.f5.join(",") : ""}">${esc(c.title)}</button></div>
+            <div class="tl-title"><button type="button" data-goto-tab="${esc(c.tab || "pennant")}" data-goto-sub="${esc(c.subTab || "")}">${esc(c.title)}</button></div>
             <div class="tl-meta">${esc(kindLabel[c.kind] || "")} · ${esc(c.date.slice(5).replace("-", "/"))} · ${esc(c.detail)}</div>
           </div>
         </li>`
@@ -2004,7 +2000,7 @@
           const pState = ext.getTeamProtectionState(ctx, userTeam.id, pMode);
           if (!pState) return "";
           return `
-            <div data-f5="10" class="panel" style="margin-bottom:0">
+            <div class="panel" style="margin-bottom:0">
               <div class="panel-head">
                 <div>
                   <h3 class="panel-title" style="font-size:15px">10. FA 20인/25인 &amp; 2차 드래프트 35인 보호명단 수동 작성 및 AI 심리전</h3>
@@ -2093,7 +2089,7 @@
             userTeam.roster1G[0];
 
           return `
-            <div data-f5="12" class="panel" style="margin-bottom:0;border:1px solid var(--est)">
+            <div class="panel" style="margin-bottom:0;border:1px solid var(--est)">
               <div class="panel-head">
                 <div>
                   <h3 class="panel-title" style="font-size:15px">12. 단장(GM) 직무 보고서 기반 5대 리얼리즘 메카닉 (KBO_GM.RealisticGM)</h3>
@@ -6194,7 +6190,7 @@
       return;
     }
     const item = (l) =>
-      `<button type="button" class="echo-item k-${esc(l.kind || "event")}" data-goto-tab="${esc(l.tab || "pennant")}" data-goto-sub="${esc(l.sub || "")}"${l.f5 ? ` data-goto-f5="${esc(l.f5.join(","))}"` : ""}${l.faFace ? ` data-goto-faface="${esc(l.faFace)}"` : ""} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(l.text)}</span></button>`;
+      `<button type="button" class="echo-item k-${esc(l.kind || "event")}" data-goto-tab="${esc(l.tab || "pennant")}" data-goto-sub="${esc(l.sub || "")}"${l.faFace ? ` data-goto-faface="${esc(l.faFace)}"` : ""} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(l.text)}</span></button>`;
     el.innerHTML =
       (echo.restored ? `<span class="echo-restored">지난 진행</span>` : "") +
       echo.lines.map(item).join("") +
@@ -6217,7 +6213,7 @@
           .map((t) => {
             const tg = resolveTaskTarget(t.id, t.targetTab, t.targetSubTab);
             const sub = tg.off || tg.rosterSub || tg.recSub || "";
-            const attrs = `data-goto-tab="${esc(tg.tab || "pennant")}" data-goto-sub="${esc(sub)}"${tg.f5 ? ` data-goto-f5="${esc(tg.f5.join(","))}"` : ""} data-sheet-goto="1"`;
+            const attrs = `data-goto-tab="${esc(tg.tab || "pennant")}" data-goto-sub="${esc(sub)}" data-sheet-goto="1"`;
             return `
         <li class="decision is-must">
           <span class="it it-action">결정 · 필수</span>
@@ -6594,7 +6590,7 @@
         const cur = currentAreaSub();
         // 같은 영역을 다시 누르면 그대로, 다른 영역이면 첫 하위 메뉴로
         const sub = cur.area.key === area.key && cur.sub ? cur.sub : area.subs[0];
-        navigateTo({ tab: sub.tab, off: sub.off, f5: sub.f5, draftFace: sub.draftFace });
+        navigateTo({ tab: sub.tab, off: sub.off, draftFace: sub.draftFace });
       });
     });
 
@@ -7416,7 +7412,7 @@
         const [ak, sk] = subLink.dataset.areaSub.split(":");
         const area = AREAS.find((a) => a.key === ak);
         const sub = area && area.subs.find((x) => x.key === sk);
-        if (sub) navigateTo({ tab: sub.tab, off: sub.off, f5: sub.f5, draftFace: sub.draftFace }, { focus: false });
+        if (sub) navigateTo({ tab: sub.tab, off: sub.off, draftFace: sub.draftFace }, { focus: false });
         return;
       }
       // 조건부 메아리 시트: 닫기(시트만) / 처리하러 가기(시트 닫고 이동 — 아래 data-goto-tab 처리가 이어받는다)
@@ -7438,9 +7434,7 @@
       // 일정·마감 항목 → 해당 화면
       const gotoEl = e.target.closest("[data-goto-tab]");
       if (gotoEl) {
-        const f5 = gotoEl.dataset.gotoF5 ? gotoEl.dataset.gotoF5.split(",").map(Number) : null;
         const tg = resolveTaskTarget(null, gotoEl.dataset.gotoTab, gotoEl.dataset.gotoSub);
-        if (f5) tg.f5 = f5;
         if (gotoEl.dataset.gotoFaface) tg.faFace = gotoEl.dataset.gotoFaface; // [T3 조각 7] FA 면 딥링크
         navigateTo(tg);
         return;
