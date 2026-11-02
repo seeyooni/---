@@ -88,6 +88,7 @@
     ctx: null,
     activeTab: "pennant",       // 'pennant' | 'roster' | 'offseason' | 'records' | 'storage'
     pennantSubTab: "home",      // [T3 조각 1] 단장실 5면: 'home' | 'week' | 'schedule' | 'status' | 'rank'
+    draftFace: "dispatch",      // [T3 조각 2] 신인 드래프트 3면: 'dispatch' | 'board' | 'ops'
     rosterSubTab: "1GUN",       // '1GUN' | '2GUN' | 'YUKSEONG'
     rosterPosFilter: "ALL",     // 'ALL' | 'pitcher' | 'C' | 'IF' | 'OF'
     rosterViewTeamId: null,     // null 이면 내 구단
@@ -170,9 +171,12 @@
       label: "스카우팅",
       desc: "아마추어·해외 선수 능력은 모두 추정치입니다. 스카우트 수준과 조사도에 따라 오차가 줄어듭니다.",
       subs: [
-        { key: "draft", label: "신인 드래프트", tab: "offseason", off: "draft" },
-        { key: "draft2", label: "2차 드래프트", tab: "offseason", off: "front5", f5: [2] },
-        { key: "foreign", label: "외국인 · 아시아쿼터", tab: "offseason", off: "foreign" }
+        // [T3 조각 2] 신인 드래프트 3면 분리 — 같은 탭·패널을 draftFace로 구분
+        { key: "dispatch", label: "파견 · 조사", tab: "offseason", off: "draft", draftFace: "dispatch" },
+        { key: "board", label: "유망주 보드", tab: "offseason", off: "draft", draftFace: "board" },
+        { key: "draftops", label: "드래프트 운영", tab: "offseason", off: "draft", draftFace: "ops" },
+        { key: "foreign", label: "외국인 · 아시아쿼터", tab: "offseason", off: "foreign" },
+        { key: "draft2", label: "2차 드래프트", tab: "offseason", off: "front5", f5: [2] }
       ]
     },
     {
@@ -225,12 +229,13 @@
   }
 
   // 지금 화면 상태(activeTab · offseasonSubTab · front5Focus)에 맞는 영역/하위 메뉴
-  function findAreaSub(tab, off, f5) {
+  function findAreaSub(tab, off, f5, draftFace) {
     for (const area of AREAS) {
       for (const sub of area.subs) {
         if (sub.tab !== tab) continue;
         if (sub.off && sub.off !== off) continue;
         if (sub.f5 && !sameList(sub.f5, f5)) continue;
+        if (sub.draftFace && sub.draftFace !== draftFace) continue; // [T3 조각 2] 같은 탭·패널을 면으로 구분
         return { area, sub };
       }
     }
@@ -241,7 +246,7 @@
   }
 
   function currentAreaSub() {
-    return findAreaSub(STATE.activeTab, STATE.offseasonSubTab, STATE.front5Focus);
+    return findAreaSub(STATE.activeTab, STATE.offseasonSubTab, STATE.front5Focus, STATE.draftFace);
   }
 
   // 업무 지시(assistant task)·일정 항목이 가리키는 화면
@@ -271,6 +276,7 @@
     }
     if (target.recSub) STATE.recordsSubTab = target.recSub;
     if (target.pennantSub) STATE.pennantSubTab = target.pennantSub; // [T3 조각 1] 명시된 면으로 이동(미지정이면 현재 면 유지)
+    if (target.draftFace) STATE.draftFace = target.draftFace; // [T3 조각 2] 드래프트 3면
     renderAll();
     if (opts.focus !== false) {
       const head = $("mainContent");
@@ -293,7 +299,7 @@
     if (briefing) {
       (briefing.mustDo || []).filter((t) => !navDoneIds.has(t.id)).forEach((t) => {
         const tg = resolveTaskTarget(t.id, t.targetTab, t.targetSubTab);
-        const hit = findAreaSub(tg.tab, tg.off || STATE.offseasonSubTab, tg.f5 || null);
+        const hit = findAreaSub(tg.tab, tg.off || STATE.offseasonSubTab, tg.f5 || null, tg.draftFace || STATE.draftFace);
         mustByArea[hit.area.key] = (mustByArea[hit.area.key] || 0) + 1;
       });
     }
@@ -1721,9 +1727,27 @@
     el.hidden = false;
   }
 
+  // [T3 조각 2] 신인 드래프트 3면 서브탭 — 파견·조사 / 유망주 보드 / 드래프트 운영 (블록 이동만)
+  const DRAFT_FACES = ["dispatch", "board", "ops"];
+  function applyDraftFace() {
+    const f = DRAFT_FACES.includes(STATE.draftFace) ? STATE.draftFace : "dispatch";
+    STATE.draftFace = f;
+    DRAFT_FACES.forEach((k) => {
+      const panel = $(`draftFace_${k}`);
+      if (panel) panel.hidden = k !== f;
+    });
+    document.querySelectorAll("[data-draft-face]").forEach((b) => {
+      const on = b.dataset.draftFace === f;
+      b.classList.toggle("active", on);
+      if (on) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
+    });
+  }
+
   function renderDraftSubPanel() {
     const ctx = STATE.ctx;
     const userTeam = ctx.getUserTeam();
+    applyDraftFace();
     if (!ctx.draftState) {
       GM.Draft.initDraftSession(ctx);
     }
@@ -6684,7 +6708,7 @@
         const cur = currentAreaSub();
         // 같은 영역을 다시 누르면 그대로, 다른 영역이면 첫 하위 메뉴로
         const sub = cur.area.key === area.key && cur.sub ? cur.sub : area.subs[0];
-        navigateTo({ tab: sub.tab, off: sub.off, f5: sub.f5 });
+        navigateTo({ tab: sub.tab, off: sub.off, f5: sub.f5, draftFace: sub.draftFace });
       });
     });
 
@@ -7495,7 +7519,7 @@
         const [ak, sk] = subLink.dataset.areaSub.split(":");
         const area = AREAS.find((a) => a.key === ak);
         const sub = area && area.subs.find((x) => x.key === sk);
-        if (sub) navigateTo({ tab: sub.tab, off: sub.off, f5: sub.f5 }, { focus: false });
+        if (sub) navigateTo({ tab: sub.tab, off: sub.off, f5: sub.f5, draftFace: sub.draftFace }, { focus: false });
         return;
       }
       // 조건부 메아리 시트: 닫기(시트만) / 처리하러 가기(시트 닫고 이동 — 아래 data-goto-tab 처리가 이어받는다)
@@ -7536,6 +7560,13 @@
       if (pennantSubBtn) {
         STATE.pennantSubTab = pennantSubBtn.dataset.pennantSub;
         applyPennantSub();
+        return;
+      }
+      // 신인 드래프트 3면 서브탭 [T3 조각 2]
+      const draftFaceBtn = e.target.closest("[data-draft-face]");
+      if (draftFaceBtn) {
+        STATE.draftFace = draftFaceBtn.dataset.draftFace;
+        applyDraftFace();
         return;
       }
       // 받은 보고 출처 필터

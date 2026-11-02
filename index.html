@@ -3267,50 +3267,55 @@
         </div>
       </div>
 
-      <!-- (3-1) 신인 드래프트 패널 -->
+      <!-- (3-1) 신인 드래프트 패널 — 3면 서브탭 [T3 조각 2] 파견·조사 / 유망주 보드 / 드래프트 운영 (블록 이동만) -->
       <div id="offPanel_draft" class="panel">
         <div class="panel-head">
           <h2 class="panel-title">신인 드래프트 <span class="tiny">1~3라운드 직접 지명 · 4라운드부터 스카우트팀 위임</span></h2>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <div class="subtab-bar" role="group" aria-label="드래프트 화면 전환">
+            <button type="button" class="subtab-btn active" data-draft-face="dispatch">파견·조사</button>
+            <button type="button" class="subtab-btn" data-draft-face="board">유망주 보드</button>
+            <button type="button" class="subtab-btn" data-draft-face="ops">드래프트 운영</button>
+          </div>
+        </div>
+
+        <div id="draftFace_dispatch">
+          <div id="amateurScoutDispatchBox"></div>
+          <div id="youthViewingBox"></div>
+        </div>
+
+        <div id="draftFace_board" hidden>
+          <h3 style="font-size:14px;margin:14px 0 8px">스카우트 팀 추천 지명 후보 (출신 구분 없이 통합 추천 · BPA + 포지션 보강 · 최신 조사도 반영)</h3>
+          <div id="draftRecGrid" class="scout-grid"></div>
+
+          <h3 style="font-size:14px;margin:14px 0 8px">드래프트 참가 유망주 풀 (상위 40명)</h3>
+          <div class="table-wrap">
+            <table class="gm-table compact">
+              <thead>
+                <tr>
+                  <th>순위</th>
+                  <th>포지션</th>
+                  <th>이름</th>
+                  <th>소속</th>
+                  <th>추정 OVR</th>
+                  <th>예상 라운드</th>
+                  <th class="num">동작</th>
+                </tr>
+              </thead>
+              <tbody id="draftPoolTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="draftFace_ops" hidden>
+          <div id="draftStatusBanner" class="weekly-summary-banner"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
             <button type="button" class="btn-primary" id="btnDraftAutoRound">현재 라운드 스카우트 추천 지명</button>
             <button type="button" class="btn-secondary" id="btnDraftPassRound">지명권 포기 (PASS)</button>
             <button type="button" class="btn-secondary" id="btnDraftRunAll">1~11R 전 구단 자동 완료</button>
           </div>
-        </div>
-
-        <div id="draftStatusBanner" class="weekly-summary-banner"></div>
-        <div id="amateurScoutDispatchBox"></div>
-        <div id="draftPolicyBox"></div>
-        <div id="youthViewingBox"></div>
-
-        <h3 style="font-size:14px;margin:14px 0 8px">스카우트 팀 추천 지명 후보 (출신 구분 없이 통합 추천 · BPA + 포지션 보강 · 최신 조사도 반영)</h3>
-        <div id="draftRecGrid" class="scout-grid"></div>
-
-        <div class="grid-2col">
-          <div>
-            <h3 style="font-size:14px;margin:8px 0">드래프트 참가 유망주 풀 (상위 40명)</h3>
-            <div class="table-wrap">
-              <table class="gm-table compact">
-                <thead>
-                  <tr>
-                    <th>순위</th>
-                    <th>포지션</th>
-                    <th>이름</th>
-                    <th>소속</th>
-                    <th>추정 OVR</th>
-                    <th>예상 라운드</th>
-                    <th class="num">동작</th>
-                  </tr>
-                </thead>
-                <tbody id="draftPoolTableBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div>
-            <h3 style="font-size:14px;margin:8px 0">우리 구단 지명 결과 리포트</h3>
-            <div id="draftMyPicksLog"></div>
-          </div>
+          <div id="draftPolicyBox"></div>
+          <h3 style="font-size:14px;margin:14px 0 8px">우리 구단 지명 결과 리포트</h3>
+          <div id="draftMyPicksLog"></div>
         </div>
       </div>
 
