@@ -108,6 +108,49 @@
 - 종합 검증: 기존 `npm run verify`(365일 자가진단·배선 1,000회·밸런스 8시즌×3)로 대체 — 보고서의 "10시즌 오토런"은 별도 신설하지 않음.
 - 완료 후 `docs/STATE.md` 구현 55~·인수인계 15 작성.
 
+## 4-A. 코칭스태프 확장 (별도 트랙 — 사용자 추가 요청 2026-11-02)
+
+**요청**: "코치도 여러 종류로" + 2026 KBO 실제 코칭스태프 명단 반영.
+사용자 결정: ①**전 구단 실명**(제미나이 딥리서치로 9구단 조사 — 기아는 이미지 명단 이미 확보)
+②**효과 확장**(기존 투수·타격코치 보너스 유지 + 신규 직책 소보너스).
+기존 "저작권 보호 100% 가상 이름" 원칙(`gm-schema.js`·`gm-spring-camp.js` 주석)은 사용자 지시로 실명 교체 — 주석 갱신.
+
+**C-1 데이터 시드**
+- `docs/research/extracted/kbo_coaches_2026.md`(제미나이 결과 — 대기 중) + 기아 이미지 명단을
+  `gm-setup.js` 구단별 시드 테이블로 변환: `teamId → { manager, 1군 코치진, 퓨처스, 전력군, 재활군 }`.
+  직책 명칭은 구단 공시 명칭 그대로(`label`) 보관(불펜코치·QC 등 구단별 상이).
+- 확보된 2026 기아 시드:
+  - 1군: 감독 이범호 · 수석 손승락 · 투수 이동걸·김지용 · 타격 김주찬·조승범 · 수비 박기남 ·
+    작전주루 고영민 · 외야수비·주루 김연훈 · 배터리 이해창
+  - 퓨처스: 감독 진갑용 · 투수 타카하시 켄·박정배 · 타격 홍세완 · 수비 김민우 · 작전주루 박호일 ·
+    배터리 추후 영입 · 전력군분석 김석연 · 전력군타격 최희섭 · 전력군투수 이상화 · 재활군 서덕원
+- 연봉: 기존 조사치(감독 5~7억·수석 1.5~2.5억·코치 1~2억) 기반 등급 산정 — 실제 연봉 비공개라 추정 유지.
+
+**C-2 스키마·페이롤** — `gm-schema.js`
+- `coachingStaff` 확장: 기존 `manager·pitchingCoach·hittingCoach` 유지 + 신규
+  `benchCoach(수석)·defenseCoach(수비)·baseCoach(작전주루)·outfieldCoach(외야수비·주루)·batteryCoach(배터리)·
+  bullpenCoach(불펜·구단별 존재 시)·futuresStaff{manager, coaches}·analysisCoach(전력분석)·rehabCoach(재활)`.
+  코치 공통 형태: `{ name, title, label, salary, specialty?, bonus? }` (기존 pitching/hitting 필드 존중).
+- `Team › getPayroll` 코칭스태프 합산에 신규 직책 연봉 포함.
+- `gm-spring-camp.js › manageCoachingStaff`·후보 풀을 확장 직책 체계로(교체·재계약 UI 동일 패턴).
+
+**C-3 효과 확장** (보너스 폭 ±1~3%로 캘리브레이션 — verify 밸런스 런 확인)
+- 수석코치: 전 코치 보너스에 소폭 곱(×1.01~1.03).
+- 작전주루코치: 주루사 확률 감소(`gm-match-sim.js` 주루 판정).
+- 배터리코치: 포수 도루저지율·폭투 감소(match-sim).
+- 재활군코치: 부상 복귀 주차 단축 확률(`gm-weekly-sim.js` 복귀 처리).
+- 전력군분석코치: 스카우팅 오차(`scoutError`) 축소.
+- 전력군타격·투수·퓨처스 코치: 2군·육성 성장 보정(`gm-spring-camp.js`·주간 육성).
+- AI 구단도 시드로 전원 채움(효과 동일 적용). AI 코치 교체 로직은 신설하지 않음(기존 감독 교체만 존재).
+
+**C-4 UI**
+- 감독 면(T3 3면) 중 "영향" 면 또는 신규 코칭스태프 블록에 명단 표: 직책·이름·연봉·효과 요약.
+  유저 구단은 스프링캠프 패널에서 기존 인선 흐름으로 교체.
+
+**C-5 데이터 의존성**
+- 기아 시드는 즉시 반영 가능. 나머지 9구단은 제미나이 결과 수령 후 데이터 조각으로 별도 커밋.
+  조사 전까지 9구단은 기존 가상 스태프 유지(기능은 공통 적용).
+
 ## 5. 데이터·스키마 변경 (최소)
 
 | 필드 | 위치 | 용도 |
@@ -115,8 +158,10 @@
 | `foreignAcquiredFee` | Player | 외국인 계약 시 지급 이적료·계약금(합산 캡 산입) |
 | `ilDaysThisSeason` | Player | FA 자격 IL 소급(스프링캠프 리셋 지점 동일) |
 | `tradedPicks[].draftYear` | Context | 지명권 3년 제한 |
+| `coachingStaff` 신규 직책들 | Team | C-2 (bench/defense/base/outfield/battery/bullpen/futures/analysis/rehab) |
+| `foreignAcquiredFee` 외 실명 시드 테이블 | gm-setup | C-1 |
 
-기존 `serviceDaysThisYear`·`teamSinceYear`·`luxuryTaxHistory` 재사용. 다른 신규 필드 없음.
+기존 `serviceDaysThisYear`·`teamSinceYear`·`luxuryTaxHistory` 재사용. 코칭스태프 외 다른 신규 필드 없음.
 
 ## 6. 범위 밖 (이번 스펙에서 안 함)
 
@@ -124,3 +169,6 @@
 - 상무 입대 절차·퓨처스리그 외인 6명 등 2026 신규 운영규정 (보고서 외·별도 요청)
 - 10시즌 자동 오토런 신규 모드(기존 verify/밸런스 스위트로 대체)
 - 포수 9초 전 위치 등 피치클락 세부 시간 상수 시뮬(확률 모델로만 반영)
+- AI 구단 코치 교체·시장 로직(시드 배치만, 기존 감독 교체는 유지)
+- 코치 실제 연봉 반영(비공개 정보 — 기존 조사치 기반 등급 추정 유지)
+- 감독 성향×코치 조합 시너지(효과 확장 1차에서 제외 — 필요 시 별도 요청)
