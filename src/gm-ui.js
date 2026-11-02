@@ -5645,6 +5645,66 @@
         
   }
 
+  /**
+   * [C-4] 감독 면 코칭스태프 명단 표 — coaches[]를 1군/2군·퓨처스/육성·재활 그룹별로 (직책·이름·연봉·역할)
+   */
+  function buildCoachStaffTableHtml(team) {
+    const staff = (team && team.coachingStaff) || {};
+    const coaches = Array.isArray(staff.coaches) ? staff.coaches : [];
+    const ROLE_LABELS = {
+      bench: "수석 · 전체 보정 +2%",
+      pitching: "투수 코치",
+      bullpen: "불펜 코치",
+      hitting: "타격 코치",
+      base: "작전·주루 · 주루사 -3%",
+      battery: "배터리 · 도루저지 +3%",
+      qc: "QC · 데이터",
+      analysis: "전력분석 · 스카우팅 오차 -5%",
+      rehab: "재활 · 복귀 가속 +10%p",
+      futures: "2군 육성 · 성장 +2%",
+      futuresMgr: "퓨처스 감독",
+      dev: "전력군 육성 · 성장 +2%",
+      staff: "지원 스태프"
+    };
+    const GROUPS = [
+      { key: "1군", label: "1군 코치진" },
+      { key: "2군", label: "2군 · 퓨처스" },
+      { key: "육성/재활", label: "육성 · 재활군" }
+    ];
+    const mgr = staff.manager || {};
+    const mgrRow = mgr.name
+      ? `<tr><td>감독</td><td><strong>${esc(mgr.name)}</strong></td><td class="num tnum">${fmtMoney(mgr.annualSalaryManwon || mgr.salary)}</td><td class="tiny muted">사령탑 (${esc(mgr.style || "균형")})</td></tr>`
+      : `<tr><td>감독</td><td class="tiny muted">미정</td><td class="num tnum">-</td><td class="tiny muted">성적 부진 시 신임 감독 임명</td></tr>`;
+    const body = GROUPS.map((g) => {
+      const list = coaches.filter((c) => c.group === g.key);
+      if (!list.length) return "";
+      return `
+            <tr><td colspan="4" class="tiny muted" style="background:var(--surface-subtle);font-weight:700">${esc(g.label)} (${list.length}명)</td></tr>
+            ${list
+              .map(
+                (c) =>
+                  `<tr><td>${esc(c.title)}</td><td><strong>${esc(c.name)}</strong></td><td class="num tnum">${fmtMoney(c.salary)}</td><td class="tiny muted">${esc(ROLE_LABELS[c.role] || "지원 스태프")}</td></tr>`
+              )
+              .join("")}`;
+    }).join("");
+    const rows = `${mgrRow}${body}` || `<tr><td colspan="4" class="tiny muted">등록된 코칭스태프가 없습니다. (스프링캠프 패널에서 선임 가능)</td></tr>`;
+    return `
+        <div class="panel" style="margin-bottom:0">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">2026 코칭스태프 명단 (감독 ${esc(mgr.name || "미정")} · 총 ${coaches.length + (mgr.name ? 1 : 0)}명)</h2>
+              <div class="tiny">직책별 효과는 ±3% 내 보정입니다. 교체·재계약은 스프링캠프 패널(코치진 인선)에서 진행하세요.</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="gm-table compact">
+              <thead><tr><th>직책</th><th>이름</th><th class="num">연봉(추정)</th><th>역할</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </div>`;
+  }
+
   function renderManagerTab() {
     applyManagerFace();
     const ctx = STATE.ctx;
@@ -5667,6 +5727,7 @@
 
     container.innerHTML = `
       <div style="display:grid;gap:16px">
+        ${buildCoachStaffTableHtml(userTeam)}
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
