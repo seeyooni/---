@@ -3219,6 +3219,9 @@
         <div id="rosterReleaseBanner" class="weekly-summary-banner" style="margin-bottom:10px"></div>
         <div id="futuresTeamSummaryBanner" style="margin-bottom:10px"></div>
         <div id="rosterInjuryBox" style="margin-bottom:10px"></div>
+        <!-- [T3 조각 4] 병역·2군 육성 — front5 섹션 3·8에서 선수단으로 이관(이동만 — 해당 서브탭에서만 표시) -->
+        <div id="militaryServiceBox" style="margin-bottom:10px" hidden></div>
+        <div id="futuresTrainingBox" style="margin-bottom:10px" hidden></div>
 
         <div class="table-wrap">
           <table class="gm-table">
@@ -27572,6 +27575,114 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 4. 탭 [2] 선수단 관리 (Roster & Fog of War & 정렬 & 2군 경기/성장 & 신인 입단분 방출 정리)
    * ═══════════════════════════════════════════════════════════════════════ */
+  // [T3 조각 4] 상무 피닉스 병역 관리 — front5 섹션 3에서 선수단 › (군 서브탭)으로 이관(이동만)
+  function renderMilitaryServiceBox() {
+    const box = $("militaryServiceBox");
+    const ctx = STATE.ctx;
+    if (!box || !ctx || !GM.Extensions) return;
+    const userTeam = ctx.getUserTeam();
+    const ext = GM.Extensions;
+    const sangmuCands = ext.getEligibleSangmuCandidates(userTeam);
+    const servingList = userTeam.militaryList || [];
+    box.innerHTML = `
+      <div class="panel" style="margin-bottom:0">
+        <div class="panel-head">
+          <div>
+            <h3 class="panel-title" style="font-size:15px">상무 피닉스 야구단 병역 보류 시스템 (18개월 복무 · 실전 성장 · 정원/페이롤 제외)</h3>
+            <div class="tiny">만 19~26세 미필 선수 입대 가능 (구단당 최대 4명 복무) · 만 27세까지 미필 시 강제 일반 입대로 노쇠화 리스크 발생</div>
+          </div>
+        </div>
+        <div class="weekly-summary-banner" style="margin-bottom:10px">
+          <strong>현재 상무 복무 중인 우리 선수 (${servingList.length} / 4명):</strong>
+          ${
+            servingList.length
+              ? servingList
+                  .map(
+                    (sp) =>
+                      `<strong>${esc(sp.name)}</strong>(${sp.pos}, ${sp.age}세, 전역 D-${(sp.military && sp.military.daysRemaining) || 0}일, 복무성장 +${(sp.military && sp.military.statGains) || 0})`
+                  )
+                  .join(" · ")
+              : "현재 복무 중인 선수가 없습니다."
+          }
+        </div>
+        <div class="scout-grid">
+          ${
+            sangmuCands.slice(0, 6).map(
+              (p) => `
+              <div class="scout-card">
+                <div class="scout-card-head">
+                  <span class="pos-code">${esc(p.pos)}</span>
+                  <strong>${esc(p.name)}</strong>
+                  <span class="muted">(${p.age}세 · ${esc(statusLabel(p.status))} · 미필)</span>
+                  ${p.age >= 26 ? `<span class="scout-rank-tag text-bad">입대 시급!</span>` : ""}
+                </div>
+                <div class="scout-metrics tnum">
+                  <span>실제 OVR: <strong>${p.getTrueOvr()}</strong></span>
+                  <span class="sep">·</span>
+                  <span>포텐셜: <strong>${p.potential}</strong></span>
+                </div>
+                <div class="scout-actions">
+                  <button type="button" class="btn-xs primary" data-enlist-sangmu="${p.id}" ${servingList.length >= 4 ? "disabled" : ""}>
+                    상무 피닉스 입대 신청 (18개월)
+                  </button>
+                </div>
+              </div>
+            `
+            ).join("") || `<div class="empty-box">입대 대상 미필 선수가 없습니다.</div>`
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  // [T3 조각 4] 2군 맞춤형 육성 — front5 섹션 8에서 선수단 › (2군/육성 서브탭)으로 이관(이동만)
+  function renderFuturesTrainingBox() {
+    const box = $("futuresTrainingBox");
+    const ctx = STATE.ctx;
+    if (!box || !ctx || !GM.Extensions) return;
+    const userTeam = ctx.getUserTeam();
+    const ext = GM.Extensions;
+    box.innerHTML = `
+      <div class="panel" style="margin-bottom:0">
+        <div class="panel-head">
+          <div>
+            <h3 class="panel-title" style="font-size:15px">2군 맞춤형 육성 가이드라인 (구속 · 제구 · 신구종 · 선구안 · 파워 집중 과제)</h3>
+            <div class="tiny">2군·육성군 유망주에게 맞춤형 집중 과제를 지정하면 주간 퓨처스리그 성장 확률이 +25% 가속되고 해당 능력치가 집중 상승합니다.</div>
+          </div>
+          <button type="button" class="btn-sm primary" data-auto-futures-train="1">미지정 유망주 일괄 최적 과제 부여</button>
+        </div>
+        <div class="scout-grid">
+          ${[...(userTeam.roster2G || []), ...(userTeam.rosterDev || [])]
+            .slice(0, 9)
+            .map((fp) => {
+              const progs = Object.values(ext.FUTURES_TRAINING_PROGRAMS).filter((pg) => pg.role === fp.type);
+              return `
+                <div class="scout-card">
+                  <div class="scout-card-head">
+                    <span class="pos-code">${esc(fp.pos)}</span>
+                    <strong>${esc(fp.name)}</strong>
+                    <span class="muted">(${fp.age}세 · OVR ${fp.getTrueOvr()} / 포텐 ${fp.potential})</span>
+                  </div>
+                  <div style="margin-top:6px">
+                    <select class="gm-select" style="width:100%;font-size:12px" data-futures-training-select="${fp.id}">
+                      <option value="">-- 집중 육성 과제 선택 --</option>
+                      ${progs
+                        .map(
+                          (pg) =>
+                            `<option value="${pg.key}" ${fp.trainingFocus === pg.key ? "selected" : ""}>${esc(pg.label)}</option>`
+                        )
+                        .join("")}
+                    </select>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      </div>
+    `;
+  }
+
   function renderRosterTab() {
     const ctx = STATE.ctx;
     if (!ctx) return;
@@ -27604,6 +27715,18 @@
     }
     if ($("cntRosterMil")) {
       $("cntRosterMil").textContent = `${(viewTeam.militaryList || []).length} / 4명`;
+    }
+
+    // [T3 조각 4] 병역·2군 육성 카드 — 해당 서브탭에서만 표시(밀도 관리), 내 구단 전용. front5 섹션 3·8 이관(이동만)
+    const milBox4 = $("militaryServiceBox");
+    if (milBox4) {
+      milBox4.hidden = STATE.rosterSubTab !== "MILITARY" || !isOwnTeam;
+      if (!milBox4.hidden) renderMilitaryServiceBox();
+    }
+    const devBox4 = $("futuresTrainingBox");
+    if (devBox4) {
+      devBox4.hidden = !(STATE.rosterSubTab === "2GUN" || STATE.rosterSubTab === "YUKSEONG") || !isOwnTeam;
+      if (!devBox4.hidden) renderFuturesTrainingBox();
     }
 
     // [요청 1 & 요청 2] 선수단 방출 정리 배너 (2군 및 육성선수 상시 방출 + 예산 절감 안내)
@@ -29753,36 +29876,7 @@
     // 2) 35인 보호명단 데이터 (섹션 10 — 포스트시즌·2차 드래프트는 T3에서 각각 순위 면·스카우팅으로 이관)
     const protInfo = ext.buildTeam35ManProtection(ctx, userTeam);
 
-    // 3) 상무 피닉스 병역 관리
-    const sangmuCands = ext.getEligibleSangmuCandidates(userTeam);
-    const servingList = userTeam.militaryList || [];
-
-    // 4) 구단 인프라 R&D 4대 시설
-    const fac = ext.ensureTeamFacilities(userTeam);
-    const facEff = ext.getTeamFacilityEffects(userTeam);
-    const facCardsHtml = ["rehabCenter", "biomechLab", "scoutHq", "stadium"]
-      .map((fKey) => {
-        const spec = ext.FACILITY_SPECS[fKey];
-        const curLv = fac[fKey] || 1;
-        const nextLv = curLv + 1;
-        const nextCost = spec.costsByNextLevel[nextLv] || 0;
-        const isMax = curLv >= 5;
-        return `
-          <div class="scout-card">
-            <div class="scout-card-head">
-              <strong>${esc(spec.name)}</strong>
-            </div>
-            ${facilityLevelBandHtml(fKey, curLv)}
-            <div class="tiny" style="margin:6px 0">${esc(spec.desc)}</div>
-            <div class="scout-actions">
-              <button type="button" class="btn-xs primary" data-upgrade-facility="${fKey}" ${isMax ? "disabled" : ""}>
-                ${isMax ? "최고 단계 (Lv.5 완료)" : `Lv.${nextLv} 증축 투자 (${fmtMoney(nextCost)})`}
-              </button>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
+    // 3) 상무(섹션 3)·R&D 시설(섹션 4)·2군 육성(섹션 8)은 T3 조각 4에서 선수단/시설로 이관·중복 통합
 
     // 5) 샐러리캡(경쟁균형세: 실제 KBO 고정액(연 5% 상향)) 및 비FA 다년 연장 계약 대상자
     const top40Payroll = ext.getTop40DomesticPayroll(userTeam, ctx);
@@ -29797,65 +29891,7 @@
       <div style="display:grid;gap:16px">
         <!-- [2] KBO 2차 드래프트는 T3 조각 3에서 스카우팅 › 2차 드래프트로 승격(renderDraft2SubPanel) -->
 
-        <!-- [3] 상무 피닉스 병역 관리 시스템 -->
-        <div data-f5="3" class="panel" style="margin-bottom:0">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title" style="font-size:15px">3. 상무 피닉스 야구단 병역 보류 시스템 (18개월 복무 · 실전 성장 · 정원/페이롤 제외)</h3>
-              <div class="tiny">만 19~26세 미필 선수 입대 가능 (구단당 최대 4명 복무) · 만 27세까지 미필 시 강제 일반 입대로 노쇠화 리스크 발생</div>
-            </div>
-          </div>
-          <div class="weekly-summary-banner" style="margin-bottom:10px">
-            <strong>현재 상무 복무 중인 우리 선수 (${servingList.length} / 4명):</strong>
-            ${
-              servingList.length
-                ? servingList
-                    .map(
-                      (sp) =>
-                        `<strong>${esc(sp.name)}</strong>(${sp.pos}, ${sp.age}세, 전역 D-${(sp.military && sp.military.daysRemaining) || 0}일, 복무성장 +${(sp.military && sp.military.statGains) || 0})`
-                    )
-                    .join(" · ")
-                : "현재 복무 중인 선수가 없습니다."
-            }
-          </div>
-          <div class="scout-grid">
-            ${
-              sangmuCands.slice(0, 6).map(
-                (p) => `
-                <div class="scout-card">
-                  <div class="scout-card-head">
-                    <span class="pos-code">${esc(p.pos)}</span>
-                    <strong>${esc(p.name)}</strong>
-                    <span class="muted">(${p.age}세 · ${esc(statusLabel(p.status))} · 미필)</span>
-                    ${p.age >= 26 ? `<span class="scout-rank-tag text-bad">입대 시급!</span>` : ""}
-                  </div>
-                  <div class="scout-metrics tnum">
-                    <span>실제 OVR: <strong>${p.getTrueOvr()}</strong></span>
-                    <span class="sep">·</span>
-                    <span>포텐셜: <strong>${p.potential}</strong></span>
-                  </div>
-                  <div class="scout-actions">
-                    <button type="button" class="btn-xs primary" data-enlist-sangmu="${p.id}" ${servingList.length >= 4 ? "disabled" : ""}>
-                      상무 피닉스 입대 신청 (18개월)
-                    </button>
-                  </div>
-                </div>
-              `
-              ).join("") || `<div class="empty-box">입대 대상 미필 선수가 없습니다.</div>`
-            }
-          </div>
-        </div>
-
-        <!-- [4] 구단 인프라 & R&D 3대 시설 투자 (Lv.1~5) -->
-        <div data-f5="4" class="panel" style="margin-bottom:0">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title" style="font-size:15px">4. 구단 인프라 &amp; R&amp;D 3대 시설 투자 (Lv.1 ~ Lv.5 영구 버프)</h3>
-              <div class="tiny">현재 효과: 부상 위험 <strong>${Math.round((1 - facEff.injuryRiskMul) * 100)}% 감소</strong> · 2군 TP 획득 <strong>+${Math.round((facEff.tpGainMul - 1) * 100)}% 가속</strong> · 최대 파견 스카우트 <strong>${facEff.maxScouts}명</strong></div>
-            </div>
-          </div>
-          <div class="scout-grid">${facCardsHtml}</div>
-        </div>
+        <!-- [3] 상무(선수단 › 군 서브탭)·[4] R&D 시설(구단 운영 — 중복 통합)·[8] 2군 육성(선수단)은 T3 조각 4에서 이관 -->
 
         <!-- [5] 샐러리캡(경쟁균형세) & 비FA 다년 연장 계약 -->
         <div data-f5="5" class="panel" style="margin-bottom:0">
@@ -29923,74 +29959,8 @@
           }
         </div>
 
-        <!-- [7] [PART 5-2] 홈구장 리모델링 및 파크 팩터 개조 -->
-        <div data-f5="7" class="panel" style="margin-bottom:0">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title" style="font-size:15px">7. 홈구장 리모델링 및 파크 팩터 개조 (펜스 거리 · 담장 높이 설계)</h3>
-              <div class="tiny">현재 홈구장: <strong>${esc(userTeam.park ? userTeam.park.name : "")}</strong> · 홈런 팩터 <strong>${userTeam.park ? userTeam.park.hr : 1.0}</strong> · 장타 팩터 <strong>${userTeam.park ? userTeam.park.xbh : 1.0}</strong> · 안타 팩터 <strong>${userTeam.park ? userTeam.park.hit : 1.0}</strong></div>
-            </div>
-          </div>
-          <div class="scout-grid">
-            ${Object.values(ext.PARK_REMODEL_PRESETS)
-              .map(
-                (pr) => `
-                <div class="scout-card">
-                  <div class="scout-card-head">
-                    <strong>${esc(pr.label)}</strong>
-                    <span class="scout-rank-tag tnum">${fmtMoney(pr.costManwon)}</span>
-                  </div>
-                  <div class="tiny" style="margin:6px 0">${esc(pr.desc)} (HR ${pr.hr} / XBH ${pr.xbh} / HIT ${pr.hit})</div>
-                  <div class="scout-actions">
-                    <button type="button" class="btn-xs primary" data-remodel-park="${pr.key}">
-                      구장 리모델링 시공 (${fmtMoney(pr.costManwon)})
-                    </button>
-                  </div>
-                </div>
-              `
-              )
-              .join("")}
-          </div>
-        </div>
-
-        <!-- [8] [PART 5-3] 2군 맞춤형 육성 가이드라인 (선수별 집중 과제 지정) -->
-        <div data-f5="8" class="panel" style="margin-bottom:0">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title" style="font-size:15px">8. 2군 맞춤형 육성 가이드라인 (구속 · 제구 · 신구종 · 선구안 · 파워 집중 과제)</h3>
-              <div class="tiny">2군·육성군 유망주에게 맞춤형 집중 과제를 지정하면 주간 퓨처스리그 성장 확률이 +25% 가속되고 해당 능력치가 집중 상승합니다.</div>
-            </div>
-            <button type="button" class="btn-sm primary" data-auto-futures-train="1">미지정 유망주 일괄 최적 과제 부여</button>
-          </div>
-          <div class="scout-grid">
-            ${[...(userTeam.roster2G || []), ...(userTeam.rosterDev || [])]
-              .slice(0, 9)
-              .map((fp) => {
-                const progs = Object.values(ext.FUTURES_TRAINING_PROGRAMS).filter((pg) => pg.role === fp.type);
-                return `
-                  <div class="scout-card">
-                    <div class="scout-card-head">
-                      <span class="pos-code">${esc(fp.pos)}</span>
-                      <strong>${esc(fp.name)}</strong>
-                      <span class="muted">(${fp.age}세 · OVR ${fp.getTrueOvr()} / 포텐 ${fp.potential})</span>
-                    </div>
-                    <div style="margin-top:6px">
-                      <select class="gm-select" style="width:100%;font-size:12px" data-futures-training-select="${fp.id}">
-                        <option value="">-- 집중 육성 과제 선택 --</option>
-                        ${progs
-                          .map(
-                            (pg) =>
-                              `<option value="${pg.key}" ${fp.trainingFocus === pg.key ? "selected" : ""}>${esc(pg.label)}</option>`
-                          )
-                          .join("")}
-                      </select>
-                    </div>
-                  </div>
-                `;
-              })
-              .join("")}
-          </div>
-        </div>
+        <!-- [7] 홈구장 리모델링은 구단 운영 › 시설(펜스 리모델링)이 단일 창구 — T3 조각 4에서 중복 제거 -->
+        <!-- [8] 2군 맞춤형 육성은 T3 조각 4에서 선수단 › (2군/육성 서브탭)으로 이관 -->
 
         <!-- [9] [PART 5-4] 선수 사기(Morale) & 트레이드 공식 요구 관리 -->
         <div data-f5="9" class="panel" style="margin-bottom:0">
@@ -31678,10 +31648,7 @@
     const ext = GM.Extensions;
     const fac = ext.ensureTeamFacilities(userTeam);
     const facEff = ext.getTeamFacilityEffects(userTeam);
-    const sangmuCands = ext.getEligibleSangmuCandidates(userTeam);
-    const servingList = userTeam.militaryList || [];
-    const futuresPlayers = [...(userTeam.roster2G || []), ...(userTeam.rosterDev || [])];
-    const trainProgs = ext.FUTURES_TRAINING_PROGRAMS || {};
+    // [T3 조각 4] 상무·2군 육성·훈련 표는 선수단으로 일원화(중복 제거) — 시설 탭은 시설·구장만 담당
     const parkPresets = ext.PARK_REMODEL_PRESETS || {};
     const curParkPreset = userTeam.parkPresetKey || "NEUTRAL";
 
@@ -31733,113 +31700,26 @@
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">2군 퓨처스 &amp; 육성군 유망주 맞춤형 집중 훈련 배정 (${futuresPlayers.length}명)</h3>
-              <div class="tiny">2군 바이오메카닉스 랩과 연동되어 매주 퓨처스리그 경기 후 지정된 능력치가 가속 성장합니다.</div>
-            </div>
-            <button type="button" class="btn-sm primary" data-auto-futures-train="1">취약 능력치 자동 일괄 배정</button>
-          </div>
-          <div class="table-wrap" style="max-height:300px;overflow-y:auto">
-            <table class="gm-table compact">
-              <thead>
-                <tr>
-                  <th>군</th>
-                  <th>포지션</th>
-                  <th>선수명</th>
-                  <th>나이</th>
-                  <th>현재 OVR</th>
-                  <th>잠재력</th>
-                  <th>집중 육성 과제 선택</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${futuresPlayers
-                  .slice(0, 25)
-                  .map(
-                    (p) => `
-                    <tr>
-                      <td><span class="inline-tag">${esc(statusLabel(p.status))}</span></td>
-                      <td><span class="pos-code">${esc(p.pos)}</span></td>
-                      <td><button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${userTeam.id}">${esc(p.name)}</button></td>
-                      <td class="tnum">${p.age}세</td>
-                      <td class="tnum"><strong>${p.getTrueOvr()}</strong></td>
-                      <td class="tnum">${p.potential}</td>
-                      <td>
-                        <select class="gm-select" style="font-size:12px;padding:3px 8px" data-futures-training-select="${p.id}">
-                          <option value="">-- 과제 선택 --</option>
-                          ${Object.values(trainProgs)
-                            .filter((pr) => !pr.role || pr.role === (p.type === "pitcher" ? "pitcher" : "batter"))
-                            .map(
-                              (pr) =>
-                                `<option value="${esc(pr.key)}" ${p.trainingFocus === pr.key ? "selected" : ""}>${esc(pr.label)}</option>`
-                            )
-                            .join("")}
-                        </select>
-                      </td>
-                    </tr>
-                  `
-                  )
-                  .join("")}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="grid-2col">
-          <div class="panel" style="margin-bottom:0">
-            <div class="panel-head">
-              <div>
-                <h3 class="panel-title" style="font-size:15px">상무 피닉스 야구단 병역 보류 시스템 (${servingList.length} / 4명 복무 중)</h3>
-                <div class="tiny">만 19~26세 미필 선수 18개월 복무 성장 · 정원/페이롤 제외</div>
-              </div>
-            </div>
-            <div class="scout-grid">
-              ${
-                sangmuCands
-                  .slice(0, 4)
-                  .map(
-                    (p) => `
-                    <div class="scout-card">
-                      <div class="scout-card-head">
-                        <strong>${esc(p.name)} (${esc(p.pos)} · ${p.age}세)</strong>
-                        <span class="scout-rank-tag tnum">OVR ${p.getTrueOvr()} / 포텐 ${p.potential}</span>
-                      </div>
-                      <div class="scout-actions" style="margin-top:6px">
-                        <button type="button" class="btn-xs primary" data-enlist-sangmu="${p.id}" ${servingList.length >= 4 ? "disabled" : ""}>
-                          상무 피닉스 입대 신청 (18개월)
-                        </button>
-                      </div>
-                    </div>
-                  `
-                  )
-                  .join("") || `<div class="empty-box">현재 입대 대상 미필 선수가 없습니다.</div>`
-              }
+              <h3 class="panel-title" style="font-size:15px">홈구장 외야 펜스 리모델링 (파크팩터 전략 조정)</h3>
+              <div class="tiny">우리 구단 팀 컬러(거포 군단 vs 마운드/수비 중심)에 맞춰 외야 펜스 거리와 높이를 개조합니다.</div>
             </div>
           </div>
-
-          <div class="panel" style="margin-bottom:0">
-            <div class="panel-head">
-              <div>
-                <h3 class="panel-title" style="font-size:15px">홈구장 외야 펜스 리모델링 (파크팩터 전략 조정)</h3>
-                <div class="tiny">우리 구단 팀 컬러(거포 군단 vs 마운드/수비 중심)에 맞춰 외야 펜스 거리와 높이를 개조합니다.</div>
-              </div>
-            </div>
-            <div style="display:grid;gap:8px">
-              ${Object.values(parkPresets)
-                .map(
-                  (pk) => `
-                  <div class="scout-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                    <div>
-                      <strong>${esc(pk.label)}</strong>
-                      <div class="tiny muted">${esc(pk.desc)}</div>
-                    </div>
-                    <button type="button" class="btn-xs ${curParkPreset === pk.key ? "ghost" : "primary"}" data-remodel-park="${esc(pk.key)}" ${curParkPreset === pk.key ? "disabled" : ""}>
-                      ${curParkPreset === pk.key ? "현재 적용 중" : `개조 (${fmtMoney(pk.costManwon)})`}
-                    </button>
+          <div style="display:grid;gap:8px">
+            ${Object.values(parkPresets)
+              .map(
+                (pk) => `
+                <div class="scout-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                  <div>
+                    <strong>${esc(pk.label)}</strong>
+                    <div class="tiny muted">${esc(pk.desc)}</div>
                   </div>
-                `
-                )
-                .join("")}
-            </div>
+                  <button type="button" class="btn-xs ${curParkPreset === pk.key ? "ghost" : "primary"}" data-remodel-park="${esc(pk.key)}" ${curParkPreset === pk.key ? "disabled" : ""}>
+                    ${curParkPreset === pk.key ? "현재 적용 중" : `개조 (${fmtMoney(pk.costManwon)})`}
+                  </button>
+                </div>
+              `
+              )
+              .join("")}
           </div>
         </div>
       </div>
