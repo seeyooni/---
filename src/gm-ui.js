@@ -3534,12 +3534,12 @@
     const renderPickCheckboxes = (teamId, selectedRounds, attrName, yearsMap) =>
       [1, 2, 3, 4, 5]
         .map((r) => {
+          const pickYear = Number((yearsMap || {})[r] || ctx.currentYear);
           const alreadyTraded = (ctx.tradedPicks || []).some(
-            (tp) => Number(tp.year) === Number(ctx.currentYear) && Number(tp.round) === r && tp.fromTeamId === teamId
+            (tp) => Number(tp.year) === pickYear && Number(tp.round) === r && tp.originalTeamId === teamId && tp.currentOwnerTeamId !== teamId
           );
           const checked = selectedRounds.includes(r);
-          const pickYear = (yearsMap || {})[r] || ctx.currentYear;
-          const yearTag = Number(pickYear) !== Number(ctx.currentYear) ? ` (${pickYear}년)` : "";
+          const yearTag = pickYear !== Number(ctx.currentYear) ? ` (${pickYear}년)` : "";
           return `
             <label class="btn-xs ${checked ? "primary" : "ghost"}" style="cursor:${alreadyTraded ? "not-allowed" : "pointer"};opacity:${alreadyTraded ? "0.4" : "1"}">
               <input type="checkbox" ${attrName}="${r}" ${checked ? "checked" : ""} ${alreadyTraded ? "disabled" : ""} style="margin-right:4px">

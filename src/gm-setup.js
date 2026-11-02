@@ -1937,6 +1937,18 @@
     if (!pickYearsInRule) {
       return { ok: false, reason: "[KBO 규약] 양도 가능한 신인 드래프트 지명권은 최대 3년 이내(당해 연도~2년 후)입니다." };
     }
+    // [규약] 이미 양도된 지명권의 재양도 차단 — 현재 소유 구단만 다시 양도할 수 있다 (수령 구단 보호)
+    const pickOwnedBy = (rounds, yearsMap, teamId) =>
+      (rounds || []).every((r) => {
+        const y = Number((yearsMap || {})[Number(r)] || curYear0);
+        const rec = (Array.isArray(context.tradedPicks) ? context.tradedPicks : []).find(
+          (tp) => Number(tp.year) === y && Number(tp.round) === Number(r) && tp.originalTeamId === teamId
+        );
+        return !rec || rec.currentOwnerTeamId === teamId;
+      });
+    if (!pickOwnedBy(myPicks, myPickYears, userTeam.id) || !pickOwnedBy(targetPicks, targetPickYears, targetTeam.id)) {
+      return { ok: false, reason: "[KBO 규약] 이미 양도된 신인 지명권은 다시 양도할 수 없습니다. (현재 소유 구단만 가능)" };
+    }
     const cash =
       spec.cashOfferManwon != null
         ? Number(spec.cashOfferManwon) || 0

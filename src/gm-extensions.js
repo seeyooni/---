@@ -768,6 +768,9 @@
   // [규약] FA 자격 1군 등록일수 주간 누적 — 1군 무부상 +7 · IL/재활 등재 +7(IL 소급 최대 30일, 시즌 말 processSalaryRenewals에서 145일 게이트)
   function accumulateFAServiceDays(context) {
     if (!context || !Array.isArray(context.kboTeams)) return;
+    // [규약] 정규시즌(3/22~9/30) 등록일수만 인정 — 포스트시즌·스토브리그 등록은 FA 자격 소급 대상이 아니다
+    const md = String(context.currentDate || "").slice(5, 10);
+    if (!(md >= "03-22" && md <= "09-30")) return;
     context.kboTeams.forEach((team) => {
       team.getAllPlayers().forEach((p) => {
         const injured = p.injury && p.injury.active;

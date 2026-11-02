@@ -701,13 +701,20 @@
     getTotalPayroll() {
       const playerPay = this.getAllPlayers().reduce((sum, p) => sum + (p.salary || 0), 0);
       const staff = this.coachingStaff || {};
+      // [C-2] 감독 연봉은 salary(캠프 교체) 또는 annualSalaryManwon(실명 시드) 폴백.
+      //      coaches[]의 pitching/hitting role은 파생 슬롯이 이미 대변하므로 이중 계산에서 제외.
+      const hasSlots = Boolean(staff.pitchingCoach || staff.hittingCoach);
+      const managerPay = staff.manager
+        ? (staff.manager.salary != null ? staff.manager.salary : staff.manager.annualSalaryManwon) || 0
+        : 0;
+      const coachPay = (Array.isArray(staff.coaches) ? staff.coaches : [])
+        .filter((c) => !(hasSlots && (c.role === "pitching" || c.role === "hitting")))
+        .reduce((s, c) => s + (c.salary || 0), 0);
       const staffPay =
-        ((staff.manager && staff.manager.salary) || 0) +
+        managerPay +
         ((staff.pitchingCoach && staff.pitchingCoach.salary) || 0) +
         ((staff.hittingCoach && staff.hittingCoach.salary) || 0) +
-        (Array.isArray(staff.coaches)
-          ? staff.coaches.reduce((s, c) => s + (c.salary || 0), 0)
-          : 0);
+        coachPay;
       return playerPay + staffPay;
     }
 

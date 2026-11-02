@@ -4474,13 +4474,20 @@
     getTotalPayroll() {
       const playerPay = this.getAllPlayers().reduce((sum, p) => sum + (p.salary || 0), 0);
       const staff = this.coachingStaff || {};
+      // [C-2] 감독 연봉은 salary(캠프 교체) 또는 annualSalaryManwon(실명 시드) 폴백.
+      //      coaches[]의 pitching/hitting role은 파생 슬롯이 이미 대변하므로 이중 계산에서 제외.
+      const hasSlots = Boolean(staff.pitchingCoach || staff.hittingCoach);
+      const managerPay = staff.manager
+        ? (staff.manager.salary != null ? staff.manager.salary : staff.manager.annualSalaryManwon) || 0
+        : 0;
+      const coachPay = (Array.isArray(staff.coaches) ? staff.coaches : [])
+        .filter((c) => !(hasSlots && (c.role === "pitching" || c.role === "hitting")))
+        .reduce((s, c) => s + (c.salary || 0), 0);
       const staffPay =
-        ((staff.manager && staff.manager.salary) || 0) +
+        managerPay +
         ((staff.pitchingCoach && staff.pitchingCoach.salary) || 0) +
         ((staff.hittingCoach && staff.hittingCoach.salary) || 0) +
-        (Array.isArray(staff.coaches)
-          ? staff.coaches.reduce((s, c) => s + (c.salary || 0), 0)
-          : 0);
+        coachPay;
       return playerPay + staffPay;
     }
 
@@ -13678,6 +13685,9 @@
   // [규약] FA 자격 1군 등록일수 주간 누적 — 1군 무부상 +7 · IL/재활 등재 +7(IL 소급 최대 30일, 시즌 말 processSalaryRenewals에서 145일 게이트)
   function accumulateFAServiceDays(context) {
     if (!context || !Array.isArray(context.kboTeams)) return;
+    // [규약] 정규시즌(3/22~9/30) 등록일수만 인정 — 포스트시즌·스토브리그 등록은 FA 자격 소급 대상이 아니다
+    const md = String(context.currentDate || "").slice(5, 10);
+    if (!(md >= "03-22" && md <= "09-30")) return;
     context.kboTeams.forEach((team) => {
       team.getAllPlayers().forEach((p) => {
         const injured = p.injury && p.injury.active;
@@ -20244,6 +20254,18 @@
     );
     if (!pickYearsInRule) {
       return { ok: false, reason: "[KBO 규약] 양도 가능한 신인 드래프트 지명권은 최대 3년 이내(당해 연도~2년 후)입니다." };
+    }
+    // [규약] 이미 양도된 지명권의 재양도 차단 — 현재 소유 구단만 다시 양도할 수 있다 (수령 구단 보호)
+    const pickOwnedBy = (rounds, yearsMap, teamId) =>
+      (rounds || []).every((r) => {
+        const y = Number((yearsMap || {})[Number(r)] || curYear0);
+        const rec = (Array.isArray(context.tradedPicks) ? context.tradedPicks : []).find(
+          (tp) => Number(tp.year) === y && Number(tp.round) === Number(r) && tp.originalTeamId === teamId
+        );
+        return !rec || rec.currentOwnerTeamId === teamId;
+      });
+    if (!pickOwnedBy(myPicks, myPickYears, userTeam.id) || !pickOwnedBy(targetPicks, targetPickYears, targetTeam.id)) {
+      return { ok: false, reason: "[KBO 규약] 이미 양도된 신인 지명권은 다시 양도할 수 없습니다. (현재 소유 구단만 가능)" };
     }
     const cash =
       spec.cashOfferManwon != null
@@ -30367,12 +30389,12 @@
     const renderPickCheckboxes = (teamId, selectedRounds, attrName, yearsMap) =>
       [1, 2, 3, 4, 5]
         .map((r) => {
+          const pickYear = Number((yearsMap || {})[r] || ctx.currentYear);
           const alreadyTraded = (ctx.tradedPicks || []).some(
-            (tp) => Number(tp.year) === Number(ctx.currentYear) && Number(tp.round) === r && tp.fromTeamId === teamId
+            (tp) => Number(tp.year) === pickYear && Number(tp.round) === r && tp.originalTeamId === teamId && tp.currentOwnerTeamId !== teamId
           );
           const checked = selectedRounds.includes(r);
-          const pickYear = (yearsMap || {})[r] || ctx.currentYear;
-          const yearTag = Number(pickYear) !== Number(ctx.currentYear) ? ` (${pickYear}년)` : "";
+          const yearTag = pickYear !== Number(ctx.currentYear) ? ` (${pickYear}년)` : "";
           return `
             <label class="btn-xs ${checked ? "primary" : "ghost"}" style="cursor:${alreadyTraded ? "not-allowed" : "pointer"};opacity:${alreadyTraded ? "0.4" : "1"}">
               <input type="checkbox" ${attrName}="${r}" ${checked ? "checked" : ""} ${alreadyTraded ? "disabled" : ""} style="margin-right:4px">
