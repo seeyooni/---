@@ -307,7 +307,9 @@
         if (p.injury && p.injury.active) {
           const extraHeal = rehabLv >= 2 && rng() < recoverySpeedBonus ? 1 : 0;
           const rehabFocusHeal = p.inRehab ? 1 : 0; // [요청 18] 재활군 전념 시 회복 가속
-          p.injury.weeksLeft = Math.max(0, (p.injury.weeksLeft || 1) - 1 - extraHeal - rehabFocusHeal);
+          // [C-3] 재활군코치 있으면 주간 10% 확률로 추가 1일 회복
+          const coachHeal = team.getCoachEffect && team.getCoachEffect("rehabSpeed") > 0 && rng() < team.getCoachEffect("rehabSpeed") ? 1 : 0;
+          p.injury.weeksLeft = Math.max(0, (p.injury.weeksLeft || 1) - 1 - extraHeal - rehabFocusHeal - coachHeal);
           if (p.injury.daysLeft != null) {
             p.injury.daysLeft = Math.max(0, p.injury.weeksLeft * 7);
           }

@@ -262,7 +262,9 @@
           if (isUserTeam && trainingFocus === "ROOKIE_DEV" && p.age <= 23) specMul *= 1.22;
 
           // 훈련 포인트(TP) 획득 및 능력치(st) 반영
-          const rawTpGain = (18 + Math.min(14, potHeadroom * 0.7)) * camp.statGainMul * ageFactor * coachMul * specMul * (0.65 + rng() * 0.7);
+          // [C-3] 퓨처스·전력군코치 — 1군 외(2군·육성) 선수 성장 +2%
+          const devMul = p.status !== "1GUN" && team.getCoachEffect ? team.getCoachEffect("devGrowthMul") : 1.0;
+          const rawTpGain = (18 + Math.min(14, potHeadroom * 0.7)) * camp.statGainMul * ageFactor * coachMul * specMul * devMul * (0.65 + rng() * 0.7);
           p.tp = p.tp || {};
           p.tp[k] = (p.tp[k] || 0) + Math.round(rawTpGain);
 

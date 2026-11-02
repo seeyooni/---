@@ -417,8 +417,12 @@
         usedPitcherIds: new Set([plan.starter.id]),
         holdCandidates: [],
         staffBonus: {
-          hitBonus: ((staff.hittingCoach && staff.hittingCoach.clutchBonus) || 1.0) * mgrBuff,
-          pitBonus: ((staff.pitchingCoach && staff.pitchingCoach.tacticsBonus) || 1.0) * mgrBuff
+          hitBonus:
+            ((staff.hittingCoach && staff.hittingCoach.clutchBonus) || 1.0) * mgrBuff *
+            (team.getCoachEffect ? team.getCoachEffect("benchMul") : 1.0), // [C-3] 수석코치 전체 보너스 곱
+          pitBonus:
+            ((staff.pitchingCoach && staff.pitchingCoach.tacticsBonus) || 1.0) * mgrBuff *
+            (team.getCoachEffect ? team.getCoachEffect("benchMul") : 1.0) // [C-3] 수석코치 전체 보너스 곱
         },
         score: 0,
         inningScores: []
@@ -497,9 +501,14 @@
           const rSpd = (runnerPlayer.st && runnerPlayer.st.speed) || 50;
           if (rSpd >= 62 && rng() < clamp(0.08 + (rSpd - 60) * 0.007, 0.05, 0.28)) {
             // v16.8 2루 도루 성공률: 주력 50 -> 40%, 70 -> 65%, 90 -> 90%, 포수 어깨 보정 ±6%p
+            // [C-3] 작전·주루코치(주루사 -3%)·배터리코치(도루저지 +3%) 반영 — 수비 측 효과만 곱한다
             const catAdj = (defState.catcherDef - 70) * 0.003;
             const leftyAdj = curPitcherBox.playerRef.throws === "L" ? -0.05 : 0;
-            const sbSuccessProb = clamp(0.40 + (rSpd - 50) * 0.0125 - catAdj + leftyAdj, 0.25, 0.93);
+            const coachStealMul =
+              (defState.team && defState.team.getCoachEffect
+                ? defState.team.getCoachEffect("stealErrorMul") / defState.team.getCoachEffect("csBoost")
+                : 1.0);
+            const sbSuccessProb = clamp(0.40 + (rSpd - 50) * 0.0125 - catAdj + leftyAdj, 0.25, 0.93) * coachStealMul;
 
             if (rng() < sbSuccessProb) {
               bases[0].batterBox.sb += 1;

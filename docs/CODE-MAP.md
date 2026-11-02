@@ -3,19 +3,19 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **17개 모듈 / 32,388줄 / 753개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **17개 모듈 / 32,422줄 / 753개 최상위 심볼**.
 
 ## 요약
 
 | # | 모듈 | 줄 수 | KBO_GM 네임스페이스 | 심볼 수 |
 |---|---|---|---|---|
-| 1 | `src/gm-schema.js` | 1,151 | `KBO_GM.*` | 47 |
-| 2 | `src/gm-match-sim.js` | 858 | `KBO_GM.*` | 14 |
-| 3 | `src/gm-weekly-sim.js` | 1,537 | `KBO_GM.* + KBO_GM.WeeklySim` | 21 |
+| 1 | `src/gm-schema.js` | 1,172 | `KBO_GM.*` | 47 |
+| 2 | `src/gm-match-sim.js` | 867 | `KBO_GM.*` | 14 |
+| 3 | `src/gm-weekly-sim.js` | 1,539 | `KBO_GM.* + KBO_GM.WeeklySim` | 21 |
 | 4 | `src/gm-storage.js` | 622 | `KBO_GM.Storage` | 29 |
 | 5 | `src/gm-draft.js` | 882 | `KBO_GM.Draft` | 34 |
 | 6 | `src/gm-offseason.js` | 3,082 | `KBO_GM.Offseason + KBO_GM.FA` | 45 |
-| 7 | `src/gm-spring-camp.js` | 964 | `KBO_GM.SpringCamp` | 17 |
+| 7 | `src/gm-spring-camp.js` | 966 | `KBO_GM.SpringCamp` | 17 |
 | 8 | `src/gm-extensions.js` | 5,397 | `KBO_GM.Extensions` | 113 |
 | 9 | `src/gm-setup.js` | 5,003 | `KBO_GM.Setup + KBO_GM.Rules` | 86 |
 | 10 | `src/gm-economy.js` | 535 | `KBO_GM.Economy` | 47 |
@@ -29,18 +29,18 @@
 
 ## 모듈별 심볼
 
-### `src/gm-schema.js`  (1,151줄 · `KBO_GM.*`)
+### `src/gm-schema.js`  (1,172줄 · `KBO_GM.*`)
 
 - **class**: `Player`, `Team`, `GMGameContext`
 - **function**: `getGrowthPreset`, `grade`, `kmh`, `costFor`, `ageCoef`, `decayAccel`, `decayAt`, `createEmptySeasonRecord`, `normalizeTeamId`, `pickWeightedRng`, `genKoreanName`, `randomName`, `generatePitches`, `generatePlayer`, `initGMGameContext`
 - **const**: `api`, `SALARY_SCALE`, `BUDGET_SCALE`, `GROWTH_BY_DIFFICULTY`, `GROWTH`, `P_KEYS`, `B_KEYS`, `LABEL`, `PITCHES`, `POSITIONS`, `DECAY`, `DECAYP`, `KBO_TEAM_META`, `clamp`, `pick`, `randInt`, `hashCode`, `TEAM_ID_ALIASES`, `KOR_SUR_W`, `KOR_SUR_RARE`, `KOR_GIV`, `EXCLUDED_NAMES`, `JPN_SUR`, `JPN_GIV`, `TWN_SUR`, `TWN_GIV`, `WEST_FIRST`, `WEST_LAST`, `SECONDARY_PITCH_POOL`
 
-### `src/gm-match-sim.js`  (858줄 · `KBO_GM.*`)
+### `src/gm-match-sim.js`  (867줄 · `KBO_GM.*`)
 
 - **function**: `buildMatchLineup`, `lgAdaptMul`, `createBatterBox`, `createPitcherBox`, `isSaveSituation`, `maybeChangePitcher`, `resolvePlateAppearance`, `simulateMatch`
 - **const**: `simApi`, `clamp`, `kmh`, `fmtIP`, `WEATHER_PRESETS`, `FIELD_POSITIONS`
 
-### `src/gm-weekly-sim.js`  (1,537줄 · `KBO_GM.* + KBO_GM.WeeklySim`)
+### `src/gm-weekly-sim.js`  (1,539줄 · `KBO_GM.* + KBO_GM.WeeklySim`)
 
 - **function**: `ensureAuditMetrics`, `updatePlayerMetrics`, `getRoundPairings`, `generateWeeklyKBOSchedule`, `calculateKBOStandings`, `processWeeklyInjuriesAndFatigue`, `simulateQuickMatchForAudit`, `runKBOWeeklySim`, `runNPBWeeklySim`, `formatDraftProjectionLabel`, `runAmateurWeeklySim`, `runFuturesWeeklySim`, `advanceOneWeek`
 - **const**: `weeklyApi`, `clamp`, `randInt`, `pick`, `INJURY_CATALOG`, `MAJOR_INJURY_CATALOG`, `ensureAuditState`, `AMATEUR_TOURNAMENTS`
@@ -61,7 +61,7 @@
 - **function**: `calculateFairSalary`, `getStoveSeasonKey`, `nextDecrementingRenewalKey`, `contractYearsFor`, `markStoveStep`, `isStoveStepDone`, `processSalaryRenewals`, `get3YearAverageSalaryManwon`, `convertProspectToManwonValue`, `calculateCompensationPenalty`, `hasActiveNonFA`, `determineGrade`, `calculateTargetValuation`, `breakdownContract`, `evaluateOfferAcceptance`, `evaluateFAPlayerMarketProfile`, `addDaysToDate`, `declareEligibleFAPlayers`, `getFAMarketPhaseStatus`, `autoOpenFAMarketIfDue`, `applyVeteranFADemandDecay`, `advanceToOpenFAMarket`, `filterAndGroupFAPlayers`, `negotiateFAPlayerDirect`, `executeFACompensation`, `runFAMarketSession`, `getRecommendedForeignCandidates`, `evaluateForeignPlayerRenewalMarket`, `negotiateSingleForeignPlayer`, `getNpbCandidateReport`, `signNpbFreeAgent`, `entryRegLimit`, `getForeignCapLimit`, `processForeignPlayerContracts`
 - **const**: `offseasonModule`, `clamp`, `round100`, `MIN_SALARY`, `CAREER_SALARY_UNIT`, `FA_GRADE_RULES`, `WAR_UNIT_VALUE_MANWON`, `GRADE_PREMIUM_FACTORS`, `FA_MODULE`, `FA_PRIORITY_DAYS`, `UPPER_LEAGUE_SUITORS`
 
-### `src/gm-spring-camp.js`  (964줄 · `KBO_GM.SpringCamp`)
+### `src/gm-spring-camp.js`  (966줄 · `KBO_GM.SpringCamp`)
 
 - **function**: `runSpringCamp`, `getCoachingCandidates`, `manageCoachingStaff`, `setupOwnerExpectations`, `finalizeOffseasonAndStartSeason`
 - **const**: `springModule`, `clamp`, `randInt`, `pick`, `round100`, `CAMP_LOCATIONS`, `MANAGER_STYLES`, `MANAGER_CANDIDATES`, `PITCHING_COACH_CANDIDATES`, `HITTING_COACH_CANDIDATES`, `TEAM_OWNER_ARCHETYPE`, `LEARNABLE_PITCHES`

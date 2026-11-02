@@ -359,10 +359,10 @@
      * 스카우트 레벨(1~5)에 따른 Fog of War(스카우팅 오차 범위) 갱신
      * - 자구단 소속('1GUN'|'2GUN'|'YUKSEONG')이고 isOwnTeam=true 이면 오차 대폭 축소
      */
-    updateScoutingReport(scoutLevel = 1, isOwnTeam = false, rng = Math.random) {
+    updateScoutingReport(scoutLevel = 1, isOwnTeam = false, rng = Math.random, errorMul = 1) {
       const trueOvr = this.getTrueOvr();
-      // 레벨 1: ±10, 레벨 2: ±8, 레벨 3: ±6, 레벨 4: ±4, 레벨 5: ±2 (자구단은 ±1)
-      const baseSpread = isOwnTeam ? 1 : Math.max(2, 12 - scoutLevel * 2);
+      // 레벨 1: ±10, 레벨 2: ±8, 레벨 3: ±6, 레벨 4: ±4, 레벨 5: ±2 (자구단은 ±1) — [C-3] 전력분석코치 있으면 폭 축소
+      const baseSpread = Math.max(1, Math.round((isOwnTeam ? 1 : Math.max(2, 12 - scoutLevel * 2)) * (errorMul || 1)));
       const bias = Math.round((rng() * 2 - 1) * (baseSpread * 0.6));
       const perceivedCenter = clamp(trueOvr + bias, 20, 110);
 
@@ -676,6 +676,26 @@
     }
 
     /**
+     * [C-3] 코치 직책별 효과 배수 — coaches[] role 기반(±3% 내 보정, 재활만 가산 확률). 효과 없으면 기본값.
+     *  benchMul(수석·전체 보너스 곱) / stealErrorMul(작전·주루코치 주루사 감소) / csBoost(배터리코치 도루저지 강화) /
+     *  rehabSpeed(재활코치 복귀 가속 확률) / scoutErrorMul(전력분석코치 스카우팅 오차 축소) /
+     *  devGrowthMul(퓨처스·전력군코치 2군·육성 성장)
+     */
+    getCoachEffect(key) {
+      const coaches = (this.coachingStaff && Array.isArray(this.coachingStaff.coaches)) ? this.coachingStaff.coaches : [];
+      const has = (r) => coaches.some((c) => c.role === r);
+      const table = {
+        benchMul: has("bench") ? 1.02 : 1.0,
+        stealErrorMul: has("base") ? 0.97 : 1.0,
+        csBoost: has("battery") ? 1.03 : 1.0,
+        rehabSpeed: has("rehab") ? 0.1 : 0.0,
+        scoutErrorMul: has("analysis") ? 0.95 : 1.0,
+        devGrowthMul: coaches.some((c) => c.role === "futures" || c.role === "dev" || c.role === "futuresMgr") ? 1.02 : 1.0
+      };
+      return table[key] != null ? table[key] : 1.0;
+    }
+
+    /**
      * 구단 선수단 + 코칭스태프 총 연봉(Payroll, 만원 단위) 계산
      */
     getTotalPayroll() {
@@ -907,7 +927,8 @@
     refreshAllScoutingReports(rng = Math.random) {
       this.kboTeams.forEach((team) => {
         const isOwn = team.id === this.userTeamId;
-        team.getAllPlayers().forEach((p) => p.updateScoutingReport(this.scoutLevel, isOwn, rng));
+        const errMul = team.getCoachEffect ? team.getCoachEffect("scoutErrorMul") : 1; // [C-3] 전력분석코치
+        team.getAllPlayers().forEach((p) => p.updateScoutingReport(this.scoutLevel, isOwn, rng, errMul));
       });
       this.npbPool.forEach((p) => p.updateScoutingReport(this.scoutLevel, false, rng));
       this.draftPool.forEach((p) => p.updateScoutingReport(this.scoutLevel, false, rng));
