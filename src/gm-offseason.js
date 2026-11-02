@@ -232,10 +232,10 @@
           return;
         }
 
-        // 1) FA 연차(faYears) 누적 (1군 20경기 이상 또는 1군 소속 시 +1시즌)
+        // 1) FA 연차(faYears) 누적 — [규약] 1시즌 인정 = 1군 등록일수 145일 이상(IL 등재 최대 30일 소급 합산)
         if (advanceServiceTime) {
-          const gPlayed = (p.rec && p.rec.g) || 0;
-          if (p.status === "1GUN" || gPlayed >= 20) {
+          const serviceCredit = (p.serviceDaysThisYear || 0) + Math.min(30, p.ilDaysThisSeason || 0);
+          if (serviceCredit >= 145) {
             p.faYears = (p.faYears || 0) + 1;
           }
         }

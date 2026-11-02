@@ -1366,6 +1366,11 @@
       gmRoot.Extensions.processSecondaryDraftObligations(context);
     }
 
+    // [규약] FA 자격 1군 등록일수 주간 누적(1군 무부상 +7 · IL/재활 +7, IL 소급 최대 30일) — 시즌 말 145일 게이트용
+    if (gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.accumulateFAServiceDays === "function") {
+      gmRoot.Extensions.accumulateFAServiceDays(context);
+    }
+
     // [강제 연동 3·5·6] 52주 풀-사이클 캘린더 이벤트 연동 (정규시즌 1~24주 + 포스트시즌/스토브리그/캠프 25~52주)
     const calendarLifecycleEvents = [];
     const isRegularSeasonEnd = weekPlayed === 24;

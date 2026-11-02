@@ -690,6 +690,7 @@
       player.futuresRec = createEmptyRec(player.type);
       player.metrics = null;
       player.serviceDaysThisYear = 0;
+      player.ilDaysThisSeason = 0; // [규약] IL 등재일수도 시즌 초 리셋
 
       // 나이 +1 증가 및 에이징 커브(applyAgingDecay) 적용
       player.age = (player.age || 20) + 1;

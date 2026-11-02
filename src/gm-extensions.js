@@ -765,6 +765,21 @@
    * - 미이행 시 원소속구단 복귀(정원 여유 없으면 FA 공시) · 다른 구단으로 이적했다면 현재 소속 구단이 의무를 승계한다
    * - [규약 개정 2025.03] 최종 미이행 시 양도금 반환: 원소속 구단 → 최초 지명 구단 (지명 당시 이체의 역방향)
    */
+  // [규약] FA 자격 1군 등록일수 주간 누적 — 1군 무부상 +7 · IL/재활 등재 +7(IL 소급 최대 30일, 시즌 말 processSalaryRenewals에서 145일 게이트)
+  function accumulateFAServiceDays(context) {
+    if (!context || !Array.isArray(context.kboTeams)) return;
+    context.kboTeams.forEach((team) => {
+      team.getAllPlayers().forEach((p) => {
+        const injured = p.injury && p.injury.active;
+        if (p.status === "1GUN" && !injured) {
+          p.serviceDaysThisYear = (p.serviceDaysThisYear || 0) + 7;
+        } else if (injured || p.status === "REHAB") {
+          p.ilDaysThisSeason = (p.ilDaysThisSeason || 0) + 7;
+        }
+      });
+    });
+  }
+
   function processSecondaryDraftObligations(context) {
     if (!context || !Array.isArray(context.kboTeams)) return { accrued: 0, returned: 0 };
     const year = context.currentYear || 2025;
@@ -5303,6 +5318,7 @@
     getSecondaryDraftExposedCandidates,
     runBiennialSecondaryDraft,
     processSecondaryDraftObligations,
+    accumulateFAServiceDays,
     ensurePlayerMilitaryStatus,
     getEligibleSangmuCandidates,
     enlistPlayerToSangmu,
