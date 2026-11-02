@@ -116,21 +116,24 @@
 기존 "저작권 보호 100% 가상 이름" 원칙(`gm-schema.js`·`gm-spring-camp.js` 주석)은 사용자 지시로 실명 교체 — 주석 갱신.
 
 **C-1 데이터 시드**
-- `docs/research/extracted/kbo_coaches_2026.md`(제미나이 결과 — 대기 중) + 기아 이미지 명단을
-  `gm-setup.js` 구단별 시드 테이블로 변환: `teamId → { manager, 1군 코치진, 퓨처스, 전력군, 재활군 }`.
-  직책 명칭은 구단 공시 명칭 그대로(`label`) 보관(불펜코치·QC 등 구단별 상이).
-- 확보된 2026 기아 시드:
-  - 1군: 감독 이범호 · 수석 손승락 · 투수 이동걸·김지용 · 타격 김주찬·조승범 · 수비 박기남 ·
-    작전주루 고영민 · 외야수비·주루 김연훈 · 배터리 이해창
-  - 퓨처스: 감독 진갑용 · 투수 타카하시 켄·박정배 · 타격 홍세완 · 수비 김민우 · 작전주루 박호일 ·
-    배터리 추후 영입 · 전력군분석 김석연 · 전력군타격 최희섭 · 전력군투수 이상화 · 재활군 서덕원
+- 데이터 수령 완료: `docs/research/extracted/kbo_coaches_2026.md` (제미나이 딥리서치 — 10개 구단 1군·2군·육성/재활 전 직책, 2026-11-02).
+- `gm-setup.js` 구단별 시드 테이블로 변환: `teamId → { manager, coaches[] }`.
+  코치 항목: `{ group: "1군"|"2군"|"육성/재활", title: 공시 직책, name, role: 효과 키 }` —
+  **고정 필드 9개 대신 평면 배열 채택**(구단별 직책 명칭·개수 상이: 플레잉코치·야수총괄·코디네이터 등).
+  기존 `pitchingCoach`·`hittingCoach` 슬롯은 호환을 위해 coaches[]에서 파생해 유지.
+- 기아 시드(사용자 이미지 + 조사 병합): 감독 이범호 · 수석 손승락 · 투수 이동걸 · **불펜 김지용** ·
+  타격 김주찬·조승범(보조) · 수비 박기남 · 작전주루 고영민 · 외야수비·주루 김연훈 · 배터리 이해창 ·
+  퓨처스 감독 진갑용 · 퓨처스 투수 타카하시 켄·박정배 · 퓨처스 타격 홍세완 · 퓨처스 수비 김민우 ·
+  퓨처스 작전주루 박호일 · **퓨처스 배터리 정범모** · 전력군분석 김석연 · 전력군타격 최희섭 ·
+  전력군투수 이상화 · 재활군 서덕원.
+- "미확인" 직책(기아 1군 QC·2군 감독, 두산·SSG 2군 감독, 롯데 1군 타격 등)은 공석 처리 —
+  기본 보너스(defaults) 적용, UI에는 "미확인" 표기.
+- 컨디셔닝·스트렝스·트레이닝코치는 효과 없이 명단 표시만(재활 보정은 rehabCoach에 귀속).
 - 연봉: 기존 조사치(감독 5~7억·수석 1.5~2.5억·코치 1~2억) 기반 등급 산정 — 실제 연봉 비공개라 추정 유지.
 
 **C-2 스키마·페이롤** — `gm-schema.js`
-- `coachingStaff` 확장: 기존 `manager·pitchingCoach·hittingCoach` 유지 + 신규
-  `benchCoach(수석)·defenseCoach(수비)·baseCoach(작전주루)·outfieldCoach(외야수비·주루)·batteryCoach(배터리)·
-  bullpenCoach(불펜·구단별 존재 시)·futuresStaff{manager, coaches}·analysisCoach(전력분석)·rehabCoach(재활)`.
-  코치 공통 형태: `{ name, title, label, salary, specialty?, bonus? }` (기존 pitching/hitting 필드 존중).
+- `coachingStaff` 확장: 기존 `manager` 유지 + 신규 **평면 배열 `coaches[]`**(group·title·name·role·salary).
+  기존 `pitchingCoach`·`hittingCoach`는 coaches[]의 role 매핑에서 파생(호환 — match-sim·spring-camp 기존 보너스 소비처 보존).
 - `Team › getPayroll` 코칭스태프 합산에 신규 직책 연봉 포함.
 - `gm-spring-camp.js › manageCoachingStaff`·후보 풀을 확장 직책 체계로(교체·재계약 UI 동일 패턴).
 
