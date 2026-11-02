@@ -124,7 +124,7 @@
 
     const orderIds = teamsWithStats.map((x) => x.teamId);
 
-    // [PART 4-5] 경쟁균형세 2회 이상 연속 초과 구단: 1라운드 지명 순위 9단계 하락 (options.round === 1 일 때만)
+    // [PART 4-5] 경쟁균형세 3회 이상 연속 초과 구단: 1라운드 지명 순위 9단계 하락 (options.round === 1 일 때만)
     const pickDrops = (context.luxuryTaxPenalties && context.luxuryTaxPenalties.pickDropByTeam) || {};
     if (options.round === 1 && Object.keys(pickDrops).length > 0) {
       Object.keys(pickDrops).forEach((penTeamId) => {

@@ -8053,7 +8053,7 @@
 
     const orderIds = teamsWithStats.map((x) => x.teamId);
 
-    // [PART 4-5] 경쟁균형세 2회 이상 연속 초과 구단: 1라운드 지명 순위 9단계 하락 (options.round === 1 일 때만)
+    // [PART 4-5] 경쟁균형세 3회 이상 연속 초과 구단: 1라운드 지명 순위 9단계 하락 (options.round === 1 일 때만)
     const pickDrops = (context.luxuryTaxPenalties && context.luxuryTaxPenalties.pickDropByTeam) || {};
     if (options.round === 1 && Object.keys(pickDrops).length > 0) {
       Object.keys(pickDrops).forEach((penTeamId) => {
@@ -12823,7 +12823,7 @@
  *   2. KBO 2차 드래프트 (격년 11월 개최 · 35인 보호선수 명단 · 1~3R 양도금 4억/3억/2억 이적) (BIENNIAL_DRAFT)
  *   3. 상무 피닉스 야구단 병역 보류 시스템 (19~26세 12월 입대 · 18개월 복무 성장 · 정원/페이롤 제외 · 27세 미필 리스크) (MILITARY_SERVICE)
  *   4. 구단 인프라 & R&D 4대 시설 투자 (재활센터 · 2군 바이오메카닉스 랩 · 데이터/스카우트 본부 · 구장 증설 Lv.1~5) (FACILITY_INVEST)
- *   5. 샐러리캡(경쟁균형세: 실제 KBO 고정액(연 5% 상향) 상한 · 연속 초과 시 30/100/100% 제재금 & 1R 9단계 하락) 및 비FA 다년 연장 계약 (SALARY_CAP_EXT)
+ *   5. 샐러리캡(경쟁균형세: 실제 KBO 고정액(연 5% 상향) 상한 · 연속 초과 시 30/50/100% 제재금 & 3회 연속 시 1R 9단계 하락) 및 비FA 다년 연장 계약 (SALARY_CAP_EXT)
  */
 
 (function (root, factory) {
@@ -14084,17 +14084,17 @@
    * 5. [SALARY_CAP_EXT] 샐러리캡(경쟁균형세) & 비FA 다년 연장 계약
    *    - 비FA 다년 계약: FA 자격 취득 1~2년 전(faYears === 6~7) 자구단 핵심 선수와 4~6년 선제 계약
    *    - 경쟁균형세(Luxury Tax): 상위 40인 국내 선수 연봉 총액이 실제 고정 상한(2025년 137.12억 → 연 5% 상향) 초과 시
-   *      연속 초과 횟수별 제재금(30/100/100%) 부과 + 차년도 신인 드래프트 1R 지명권 9단계 하락
+   *      연속 초과 횟수별 제재금(30/50/100%) 부과 + 3회 연속 시 차년도 신인 드래프트 1R 지명권 9단계 하락
    * ═══════════════════════════════════════════════════════════════════════ */
   // [권고안2] 경쟁균형세 상한 = 실제 KBO 고정액 (2025년 137.12억 → 2026년부터 연 5% 상향)
   const KBO_SALARY_CAP_LIMIT = 1371200; // 상한 산출 불가 시 기본값 (137.12억 원)
   const CBT_CAP_BY_YEAR = { 2025: 1371200, 2026: 1439700, 2027: 1511700, 2028: 1587300 };
   // [권고안2] 경쟁균형세 상한은 실제 KBO 고정액(CBT_CAP_BY_YEAR). 아래 SALARY_CAP_RATIO는 레거시·미사용.
   const SALARY_CAP_RATIO = 1.2;
-  // 연속 초과 횟수별 제재(2025년 제2차 이사회 개정 반영): 1회 30% / 2회 연속 100% + 1R 9단계 하락(유지) / 3회 이상 연속 100% + 1R 9단계 하락
+  // 연속 초과 횟수별 제재(2025-09-24 제2차 이사회 개정 — 조선일보): 1회 30% / 2회 연속 50%(지명권 하락 폐지) / 3회 이상 연속 100% + 1R 9단계 하락(유지)
   const LUXURY_TAX_TIERS = [
     { streak: 1, rate: 0.3, pickDrop: 0, label: "1회 초과: 초과분 30% 제재금" },
-    { streak: 2, rate: 1.0, pickDrop: 9, label: "2회 연속: 초과분 100% + 다음 1R 지명권 9단계 하락" },
+    { streak: 2, rate: 0.5, pickDrop: 0, label: "2회 연속: 초과분 50% 제재금" },
     { streak: 3, rate: 1.0, pickDrop: 9, label: "3회 이상 연속: 초과분 100% + 다음 1R 지명권 9단계 하락" }
   ];
 
@@ -14304,7 +14304,7 @@
 
   /**
    * 10개 구단 경쟁균형세(Luxury Tax) 심사: 상한(실제 KBO 고정액(연 5% 상향)) 초과 시
-   * 연속 초과 횟수에 따라 제재금(30% / 100% / 100%) 및 다음 신인 드래프트 1R 지명권 9단계 하락
+   * 연속 초과 횟수에 따라 제재금(30% / 50% / 100%) 및 3회 연속 시 다음 신인 드래프트 1R 지명권 9단계 하락
    */
   function evaluateLuxuryTaxAndPenalties(context, options = {}) {
     if (!context || !Array.isArray(context.kboTeams)) return { ok: false, reports: [] };
@@ -17839,29 +17839,41 @@
     );
     assert(budgetIntegrityVerified, `assert(budgetIntegrityVerified) 실패: 예산이 NaN이거나 재정 안전 범위를 벗어난 구단이 있습니다.`);
 
-    // (9) 경쟁균형세 2회 연속 초과 → 초과분 100% 제재금 + 다음 1R 지명권 9단계 하락
+    // (9) 경쟁균형세 제재 단계(2025-09 개정): 2회 연속 초과 → 초과분 50%·지명권 하락 없음 / 3회 연속 → 100% + 다음 1R 9단계 하락
     const taxProbeYear = context.currentYear;
     const taxProbeTeam = context.kboTeams[0];
-    taxProbeTeam.luxuryTaxHistory = [{ year: taxProbeYear - 1, teamId: taxProbeTeam.id, isOverCap: true }];
-    taxProbeTeam
-      .getAllPlayers()
-      .filter((p) => !p.nationality || p.nationality === "KOR")
-      .slice(0, 5)
-      .forEach((p) => {
-        p.salary = 500000;
-      });
-    // 감사 루프의 연봉 보정으로 리그 평균이 부풀어 있으므로, 프로브 구단 기준 10억 초과가 되도록 상한을 명시한다
-    const taxProbeCap = getTop40DomesticPayroll(taxProbeTeam, context) - 100000;
-    const taxProbe = evaluateLuxuryTaxAndPenalties(context, { capLimit: taxProbeCap });
-    const taxProbeReport = (taxProbe.reports || []).find((r) => r.teamId === taxProbeTeam.id) || {};
+    const taxProbeOverage = 100000;
+    const taxProbeRound100 = (v) => Math.round(v / 100) * 100;
+    const taxProbeRun = (priorOverYears) => {
+      taxProbeTeam.luxuryTaxHistory = priorOverYears.map(
+        (d) => ({ year: taxProbeYear - d, teamId: taxProbeTeam.id, isOverCap: true })
+      );
+      taxProbeTeam
+        .getAllPlayers()
+        .filter((p) => !p.nationality || p.nationality === "KOR")
+        .slice(0, 5)
+        .forEach((p) => {
+          p.salary = 500000;
+        });
+      // 감사 루프의 연봉 보정으로 리그 평균이 부풀어 있으므로, 프로브 구단 기준 10억 초과가 되도록 상한을 명시한다
+      const cap = getTop40DomesticPayroll(taxProbeTeam, context) - taxProbeOverage;
+      const res = evaluateLuxuryTaxAndPenalties(context, { capLimit: cap });
+      return (res.reports || []).find((r) => r.teamId === taxProbeTeam.id) || {};
+    };
+    const taxProbe2 = taxProbeRun([1]);
+    const taxProbe3 = taxProbeRun([2, 1]);
     const luxuryTaxEscalationVerified =
-      taxProbeReport.isOverCap === true &&
-      taxProbeReport.overCapStreak === 2 &&
-      taxProbeReport.draftPickDrop === 9 &&
-      taxProbeReport.luxuryTaxFineManwon === Math.round(taxProbeReport.overageManwon / 100) * 100;
+      taxProbe2.isOverCap === true &&
+      taxProbe2.overCapStreak === 2 &&
+      taxProbe2.draftPickDrop === 0 &&
+      taxProbe2.luxuryTaxFineManwon === taxProbeRound100(taxProbe2.overageManwon * 0.5) &&
+      taxProbe3.isOverCap === true &&
+      taxProbe3.overCapStreak === 3 &&
+      taxProbe3.draftPickDrop === 9 &&
+      taxProbe3.luxuryTaxFineManwon === taxProbeRound100(taxProbe3.overageManwon * 1.0);
     assert(
       luxuryTaxEscalationVerified,
-      `assert(luxuryTaxEscalationVerified) 실패: 2회 연속 초과 구단 제재(100% · 1R 9단계 하락)가 적용되지 않았습니다. (${JSON.stringify({ streak: taxProbeReport.overCapStreak, drop: taxProbeReport.draftPickDrop, fine: taxProbeReport.luxuryTaxFineManwon, overage: taxProbeReport.overageManwon, over: taxProbeReport.isOverCap })})`
+      `assert(luxuryTaxEscalationVerified) 실패: 경쟁균형세 제재 단계(2회 50%·하락 없음 / 3회 100%·1R 9단계 하락)가 적용되지 않았습니다. (${JSON.stringify({ s2: { streak: taxProbe2.overCapStreak, drop: taxProbe2.draftPickDrop, fine: taxProbe2.luxuryTaxFineManwon, overage: taxProbe2.overageManwon }, s3: { streak: taxProbe3.overCapStreak, drop: taxProbe3.draftPickDrop, fine: taxProbe3.luxuryTaxFineManwon, overage: taxProbe3.overageManwon } })})`
     );
     let round1PickDropVerified = true;
     if (gm.Draft && typeof gm.Draft.getDraftOrder === "function") {
@@ -25343,7 +25355,7 @@
       if (!(off && off.isStoveStepDone && off.isStoveStepDone(context, "salary", yr + 1))) {
         add(`${yr}-12-01`, "연봉 재계약 · FA 공시 마감", "직접 처리하지 않으면 '적정 협상'으로 자동 체결", "DEADLINE", "offseason", "salary");
       }
-      add(`${yr}-12-10`, "경쟁균형세 심사 · 상무 정기 입대", "상한 초과 시 제재금 · 연속 초과 시 1R 지명권 하락", "DEADLINE", "offseason", "nonfa");
+      add(`${yr}-12-10`, "경쟁균형세 심사 · 상무 정기 입대", "상한 초과 시 제재금 · 3회 연속 초과 시 1R 지명권 하락", "DEADLINE", "offseason", "nonfa");
       add(`${yr}-01-15`, "FA 시장 마감", "미계약 FA는 AI 구단 입찰로 정리", "DEADLINE", "offseason", "fa");
       if (!(off && off.isStoveStepDone && off.isStoveStepDone(context, "salary", yr))) {
         add(`${yr}-01-31`, "연봉 재계약 마감", "직접 처리하지 않으면 '적정 협상'으로 자동 체결", "DEADLINE", "offseason", "salary");
@@ -25636,7 +25648,7 @@
     if (m === 8 || (m === 9 && day < 23)) add("ADV_DRAFT_PREP", "드래프트 방침과 스카우트 파견을 점검하세요", "청소년 대표 직관과 스카우트 조사도가 지명 정확도를 좌우합니다.", { tab: "offseason", sub: "draft" });
     if (m === 10) add("ADV_POSTSEASON", "포스트시즌 결과에 따라 겨울 예산을 계획하세요", "배당금과 구단주 신임이 다음 시즌 예산에 반영됩니다.", { tab: "pennant", sub: "rank" });
     if (m === 11) add("ADV_NONFA", "FA 직전 핵심 선수와 비FA 다년계약을 검토하세요", "12월 1일 공시 전에 묶지 않으면 다른 구단과 경쟁해야 합니다.", { tab: "offseason", sub: "nonfa" });
-    if (m === 12) add("ADV_CAP", "12월 10일 경쟁균형세 심사 전에 상한을 확인하세요", "상한을 넘으면 제재금, 연속 초과면 1라운드 지명권이 밀립니다.", { tab: "offseason", sub: "nonfa" });
+    if (m === 12) add("ADV_CAP", "12월 10일 경쟁균형세 심사 전에 상한을 확인하세요", "상한을 넘으면 제재금, 3회 연속 초과면 1라운드 지명권이 밀립니다.", { tab: "offseason", sub: "nonfa" });
     return out;
   }
 
@@ -28203,7 +28215,7 @@
           <div class="panel-head">
             <div>
               <h3 class="panel-title" style="font-size:15px">5. KBO 샐러리캡(경쟁균형세 · 올해 상한 ${fmtMoney(capLimit)}) &amp; 비FA 다년 연장 계약</h3>
-              <div class="tiny">상한 = 실제 KBO 고정액(2026년 143.97억, 연 5% 상향). 초과 시 1회 30% · 2회 연속 100% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락 (매년 12월 10일 심사, 2025년 이사회 개정 반영)${lastTax && lastTax.isOverCap ? ` — 우리 구단 ${lastTax.year}년 ${lastTax.overCapStreak || 1}회 연속 초과` : ""}</div>
+              <div class="tiny">상한 = 실제 KBO 고정액(2026년 143.97억, 연 5% 상향). 초과 시 1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락 (매년 12월 10일 심사, 2025-09 이사회 개정)${lastTax && lastTax.isOverCap ? ` — 우리 구단 ${lastTax.year}년 ${lastTax.overCapStreak || 1}회 연속 초과` : ""}</div>
             </div>
             <button type="button" class="btn-sm" data-eval-luxury-tax="1">10개 구단 경쟁균형세 즉시 심사</button>
           </div>
@@ -33004,7 +33016,7 @@
             <div><strong>2. 2025년 1월 1일 개막 &amp; 일자 진행:</strong> 2025년 1월 1일부터 FA·연봉·외국인·코치·트레이드가 즉시 활성화되며, <strong>+1일 진행</strong> 및 <strong>+7일 스킵</strong>을 지원합니다.</div>
             <div><strong>3. 2024 순위 기반 체급 &amp; 역순 예산:</strong> 1위 KIA(전력 78 / 예산 300억)부터 10위 키움(전력 67 / 예산 437.5억)까지 역순 예산이 배정됩니다. <span class="tiny">※ 실제 KBO와 달리 하위권 구단에 더 많은 예산을 주어 전력 균형(리빌딩 자금)을 만드는 게임적 장치입니다.</span></div>
             <div><strong>3-1. 구단 재정 (난이도: 쉬움·보통·어려움):</strong> 예산은 한 해 운영 봉투이고 <strong>여유 예산 = 예산 − 연봉총액</strong>입니다. FA 계약금·첫해 연봉·시설 투자·현금 트레이드는 여유 예산 안에서만 가능합니다. 매 시즌 예산은 <strong>모기업 지원금(리그 평균 연봉 × 직전 순위 역순 배율: 1위 1.67배 ~ 10위 2.29배) + 이월금</strong>으로 정해지고, 정규시즌에는 매주 자체 수입과 운영비가 정산됩니다. 적자(여유 예산 마이너스)로 주간 정산을 맞으면 구단주 신임도가 깎이며, 상위권을 지키려면 구단주 증액 요청이 필요할 수 있습니다.</div>
-            <div><strong>3-2. 전력 평준화 제도:</strong> 신인 드래프트·2차 드래프트·외국인 선수 영입은 순위 역순으로 진행됩니다. 경쟁균형세 상한은 실제 KBO 고정액(2025년 137.12억, 연 5% 상향)이며, 초과 시 <strong>1회 30% · 2회 연속 100% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락</strong>(2025년 이사회 개정)입니다. <span class="tiny">※ 상한액도 실제 KBO와 동일하게 이사회 고정액(2026년 143.97억, 연 5% 상향)을 사용합니다.</span> 스토브리그 업무를 직접 처리하지 않으면 마감일(12/1 연봉·FA 공시, 1/15 FA 시장, 1/31 외국인)에 자동 처리됩니다. FA 공시 후 7일은 원소속구단 우선협상 기간으로, 타 구단 FA는 기간이 끝나야 공개됩니다.</div>
+            <div><strong>3-2. 전력 평준화 제도:</strong> 신인 드래프트·2차 드래프트·외국인 선수 영입은 순위 역순으로 진행됩니다. 경쟁균형세 상한은 실제 KBO 고정액(2025년 137.12억, 연 5% 상향)이며, 초과 시 <strong>1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락</strong>(2025-09 이사회 개정)입니다. <span class="tiny">※ 상한액도 실제 KBO와 동일하게 이사회 고정액(2026년 143.97억, 연 5% 상향)을 사용합니다.</span> 스토브리그 업무를 직접 처리하지 않으면 마감일(12/1 연봉·FA 공시, 1/15 FA 시장, 1/31 외국인)에 자동 처리됩니다. FA 공시 후 7일은 원소속구단 우선협상 기간으로, 타 구단 FA는 기간이 끝나야 공개됩니다.</div>
             <div><strong>3-3. 상무 · MLB 포스팅:</strong> 시작 시 만 25세 이상은 군필, 21~24세는 군필·미필이 섞여 있습니다. 상무는 구단당 4명까지이며 우리 구단 입대는 단장이 직접 결정합니다. MLB 포스팅 제안은 11월 1일~12월 15일에 KBO 7시즌 이상 · 만 31세 이하 · OVR 90+ 또는 단일 능력치 95+ 선수 중 구단당 1명에게만 들어옵니다. 선수는 매 시즌 나이·잠재력·출전 시간에 따라 성장하며, 가끔 각성 시즌이 찾아옵니다.</div>
             <div><strong>3-4. 신인 드래프트:</strong> 9월 23일~30일. 1~3라운드는 앞 순번 구단 지명 후 단장 차례에서 직접 고르고, 4~10라운드는 스카우트팀이 스카우트 추정치로 지명합니다(번복 불가). 유망주 잠재력은 스카우트 레벨·조사도·단장 직관에 따라 정확도가 달라지며, 청소년 국가대표 경기(대학 대표 선발전·U-18 평가전·U-18 아시아 선수권·U-16 대회)를 연 3회까지 직관할 수 있습니다.</div>
             <div><strong>3-5. 비FA 다년계약:</strong> 계약금 없이 보장 연봉 + 성과 옵션(시즌 WAR 2.0 이상 지급), 2~11년, 균등·앞쪽·뒤쪽 몰아주기. 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 여유 예산. 포스팅 허용 조항이 없으면 계약 중 포스팅 불가. 7시즌 이상 프랜차이즈 선수 1명은 경쟁균형세 산정 시 연봉 50% 제외. 32세 이상 5년+ 계약은 에이징 커브 파동 위험.</div>
@@ -34918,7 +34930,7 @@
           const cnt = res.penalizedTeamIds.length;
           showToast(
             cnt > 0
-              ? `[경쟁균형세 심사 완료] 상한(${fmtMoney(res.capLimitManwon)}) 초과 ${cnt}개 구단에 연속 초과 횟수별 제재금(30~100%)·1R 지명권 하락 부과!`
+              ? `[경쟁균형세 심사 완료] 상한(${fmtMoney(res.capLimitManwon)}) 초과 ${cnt}개 구단에 연속 초과 횟수별 제재금(30~100%)·3회 연속 시 1R 지명권 하락 부과!`
               : `[경쟁균형세 심사 완료] 10개 구단 모두 상한(${fmtMoney(res.capLimitManwon)})을 준수했습니다!`,
             cnt > 0 ? "info" : "good"
           );

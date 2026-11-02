@@ -5,7 +5,7 @@
  *   2. KBO 2차 드래프트 (격년 11월 개최 · 35인 보호선수 명단 · 1~3R 양도금 4억/3억/2억 이적) (BIENNIAL_DRAFT)
  *   3. 상무 피닉스 야구단 병역 보류 시스템 (19~26세 12월 입대 · 18개월 복무 성장 · 정원/페이롤 제외 · 27세 미필 리스크) (MILITARY_SERVICE)
  *   4. 구단 인프라 & R&D 4대 시설 투자 (재활센터 · 2군 바이오메카닉스 랩 · 데이터/스카우트 본부 · 구장 증설 Lv.1~5) (FACILITY_INVEST)
- *   5. 샐러리캡(경쟁균형세: 실제 KBO 고정액(연 5% 상향) 상한 · 연속 초과 시 30/100/100% 제재금 & 1R 9단계 하락) 및 비FA 다년 연장 계약 (SALARY_CAP_EXT)
+ *   5. 샐러리캡(경쟁균형세: 실제 KBO 고정액(연 5% 상향) 상한 · 연속 초과 시 30/50/100% 제재금 & 3회 연속 시 1R 9단계 하락) 및 비FA 다년 연장 계약 (SALARY_CAP_EXT)
  */
 
 (function (root, factory) {
@@ -1266,17 +1266,17 @@
    * 5. [SALARY_CAP_EXT] 샐러리캡(경쟁균형세) & 비FA 다년 연장 계약
    *    - 비FA 다년 계약: FA 자격 취득 1~2년 전(faYears === 6~7) 자구단 핵심 선수와 4~6년 선제 계약
    *    - 경쟁균형세(Luxury Tax): 상위 40인 국내 선수 연봉 총액이 실제 고정 상한(2025년 137.12억 → 연 5% 상향) 초과 시
-   *      연속 초과 횟수별 제재금(30/100/100%) 부과 + 차년도 신인 드래프트 1R 지명권 9단계 하락
+   *      연속 초과 횟수별 제재금(30/50/100%) 부과 + 3회 연속 시 차년도 신인 드래프트 1R 지명권 9단계 하락
    * ═══════════════════════════════════════════════════════════════════════ */
   // [권고안2] 경쟁균형세 상한 = 실제 KBO 고정액 (2025년 137.12억 → 2026년부터 연 5% 상향)
   const KBO_SALARY_CAP_LIMIT = 1371200; // 상한 산출 불가 시 기본값 (137.12억 원)
   const CBT_CAP_BY_YEAR = { 2025: 1371200, 2026: 1439700, 2027: 1511700, 2028: 1587300 };
   // [권고안2] 경쟁균형세 상한은 실제 KBO 고정액(CBT_CAP_BY_YEAR). 아래 SALARY_CAP_RATIO는 레거시·미사용.
   const SALARY_CAP_RATIO = 1.2;
-  // 연속 초과 횟수별 제재(2025년 제2차 이사회 개정 반영): 1회 30% / 2회 연속 100% + 1R 9단계 하락(유지) / 3회 이상 연속 100% + 1R 9단계 하락
+  // 연속 초과 횟수별 제재(2025-09-24 제2차 이사회 개정 — 조선일보): 1회 30% / 2회 연속 50%(지명권 하락 폐지) / 3회 이상 연속 100% + 1R 9단계 하락(유지)
   const LUXURY_TAX_TIERS = [
     { streak: 1, rate: 0.3, pickDrop: 0, label: "1회 초과: 초과분 30% 제재금" },
-    { streak: 2, rate: 1.0, pickDrop: 9, label: "2회 연속: 초과분 100% + 다음 1R 지명권 9단계 하락" },
+    { streak: 2, rate: 0.5, pickDrop: 0, label: "2회 연속: 초과분 50% 제재금" },
     { streak: 3, rate: 1.0, pickDrop: 9, label: "3회 이상 연속: 초과분 100% + 다음 1R 지명권 9단계 하락" }
   ];
 
@@ -1486,7 +1486,7 @@
 
   /**
    * 10개 구단 경쟁균형세(Luxury Tax) 심사: 상한(실제 KBO 고정액(연 5% 상향)) 초과 시
-   * 연속 초과 횟수에 따라 제재금(30% / 100% / 100%) 및 다음 신인 드래프트 1R 지명권 9단계 하락
+   * 연속 초과 횟수에 따라 제재금(30% / 50% / 100%) 및 3회 연속 시 다음 신인 드래프트 1R 지명권 9단계 하락
    */
   function evaluateLuxuryTaxAndPenalties(context, options = {}) {
     if (!context || !Array.isArray(context.kboTeams)) return { ok: false, reports: [] };
@@ -5021,29 +5021,41 @@
     );
     assert(budgetIntegrityVerified, `assert(budgetIntegrityVerified) 실패: 예산이 NaN이거나 재정 안전 범위를 벗어난 구단이 있습니다.`);
 
-    // (9) 경쟁균형세 2회 연속 초과 → 초과분 100% 제재금 + 다음 1R 지명권 9단계 하락
+    // (9) 경쟁균형세 제재 단계(2025-09 개정): 2회 연속 초과 → 초과분 50%·지명권 하락 없음 / 3회 연속 → 100% + 다음 1R 9단계 하락
     const taxProbeYear = context.currentYear;
     const taxProbeTeam = context.kboTeams[0];
-    taxProbeTeam.luxuryTaxHistory = [{ year: taxProbeYear - 1, teamId: taxProbeTeam.id, isOverCap: true }];
-    taxProbeTeam
-      .getAllPlayers()
-      .filter((p) => !p.nationality || p.nationality === "KOR")
-      .slice(0, 5)
-      .forEach((p) => {
-        p.salary = 500000;
-      });
-    // 감사 루프의 연봉 보정으로 리그 평균이 부풀어 있으므로, 프로브 구단 기준 10억 초과가 되도록 상한을 명시한다
-    const taxProbeCap = getTop40DomesticPayroll(taxProbeTeam, context) - 100000;
-    const taxProbe = evaluateLuxuryTaxAndPenalties(context, { capLimit: taxProbeCap });
-    const taxProbeReport = (taxProbe.reports || []).find((r) => r.teamId === taxProbeTeam.id) || {};
+    const taxProbeOverage = 100000;
+    const taxProbeRound100 = (v) => Math.round(v / 100) * 100;
+    const taxProbeRun = (priorOverYears) => {
+      taxProbeTeam.luxuryTaxHistory = priorOverYears.map(
+        (d) => ({ year: taxProbeYear - d, teamId: taxProbeTeam.id, isOverCap: true })
+      );
+      taxProbeTeam
+        .getAllPlayers()
+        .filter((p) => !p.nationality || p.nationality === "KOR")
+        .slice(0, 5)
+        .forEach((p) => {
+          p.salary = 500000;
+        });
+      // 감사 루프의 연봉 보정으로 리그 평균이 부풀어 있으므로, 프로브 구단 기준 10억 초과가 되도록 상한을 명시한다
+      const cap = getTop40DomesticPayroll(taxProbeTeam, context) - taxProbeOverage;
+      const res = evaluateLuxuryTaxAndPenalties(context, { capLimit: cap });
+      return (res.reports || []).find((r) => r.teamId === taxProbeTeam.id) || {};
+    };
+    const taxProbe2 = taxProbeRun([1]);
+    const taxProbe3 = taxProbeRun([2, 1]);
     const luxuryTaxEscalationVerified =
-      taxProbeReport.isOverCap === true &&
-      taxProbeReport.overCapStreak === 2 &&
-      taxProbeReport.draftPickDrop === 9 &&
-      taxProbeReport.luxuryTaxFineManwon === Math.round(taxProbeReport.overageManwon / 100) * 100;
+      taxProbe2.isOverCap === true &&
+      taxProbe2.overCapStreak === 2 &&
+      taxProbe2.draftPickDrop === 0 &&
+      taxProbe2.luxuryTaxFineManwon === taxProbeRound100(taxProbe2.overageManwon * 0.5) &&
+      taxProbe3.isOverCap === true &&
+      taxProbe3.overCapStreak === 3 &&
+      taxProbe3.draftPickDrop === 9 &&
+      taxProbe3.luxuryTaxFineManwon === taxProbeRound100(taxProbe3.overageManwon * 1.0);
     assert(
       luxuryTaxEscalationVerified,
-      `assert(luxuryTaxEscalationVerified) 실패: 2회 연속 초과 구단 제재(100% · 1R 9단계 하락)가 적용되지 않았습니다. (${JSON.stringify({ streak: taxProbeReport.overCapStreak, drop: taxProbeReport.draftPickDrop, fine: taxProbeReport.luxuryTaxFineManwon, overage: taxProbeReport.overageManwon, over: taxProbeReport.isOverCap })})`
+      `assert(luxuryTaxEscalationVerified) 실패: 경쟁균형세 제재 단계(2회 50%·하락 없음 / 3회 100%·1R 9단계 하락)가 적용되지 않았습니다. (${JSON.stringify({ s2: { streak: taxProbe2.overCapStreak, drop: taxProbe2.draftPickDrop, fine: taxProbe2.luxuryTaxFineManwon, overage: taxProbe2.overageManwon }, s3: { streak: taxProbe3.overCapStreak, drop: taxProbe3.draftPickDrop, fine: taxProbe3.luxuryTaxFineManwon, overage: taxProbe3.overageManwon } })})`
     );
     let round1PickDropVerified = true;
     if (gm.Draft && typeof gm.Draft.getDraftOrder === "function") {
