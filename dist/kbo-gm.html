@@ -19451,13 +19451,17 @@
   };
   const ENTRY_SECOND_HALF_MD = "07-20"; // 후반기(올스타 브레이크 종료) 개시 근사
   const ENTRY_EXPANDED_MD = "08-25"; // 확대 엔트리 시행일 (연합뉴스 2026-08-25 첫 적용)
+  /* [PDF 2~5 · 이식계획서 P-7] 포스트시즌 엔트리 — 등록 30명 / 출장 28명 (10월 PS 기간) */
   function getEntryLimits(context) {
     const date = String((context && context.currentDate) || "");
     const md = date.length >= 10 ? date.slice(5, 10) : "";
-    const inSeason = md >= "03-22" && md <= "09-30"; // 정규시즌 기간(개막~종료) 외엔 정규 정원
-    if (!inSeason) return ENTRY_LIMITS.NORMAL;
-    if (md >= ENTRY_EXPANDED_MD) return ENTRY_LIMITS.EXPANDED;
-    if (md >= ENTRY_SECOND_HALF_MD) return ENTRY_LIMITS.SECOND_HALF;
+    const inSeason = md >= "03-22" && md <= "09-30"; // 정규시즌 기간(개막~종료)
+    if (inSeason) {
+      if (md >= ENTRY_EXPANDED_MD) return ENTRY_LIMITS.EXPANDED;
+      if (md >= ENTRY_SECOND_HALF_MD) return ENTRY_LIMITS.SECOND_HALF;
+      return ENTRY_LIMITS.NORMAL;
+    }
+    if (md >= "10-01" && md <= "10-31") return ENTRY_LIMITS.SECOND_HALF; // 포스트시즌(PS 엔트리 30/28) — 와일드카드~한시리즈
     return ENTRY_LIMITS.NORMAL;
   }
   // 시즌 종료 후 정원 축소 — 확대(34)/후반기(30) 로스터를 정규 정원(29)으로 강등 (2군→육성 캐스케이드, 시즌 후 말소 관행)
