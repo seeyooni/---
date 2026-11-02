@@ -44,7 +44,7 @@
 ## 3. 코드 지도
 
 **심볼 목록은 `docs/CODE-MAP.md` 가 자동 생성합니다** — `npm run codemap`.
-손으로 관리하지 않으므로 코드와 어긋나지 않습니다(모듈 수·줄 수·심볼 724개 + KBO_GM 네임스페이스 — 2026-11-02 17모듈).
+손으로 관리하지 않으므로 코드와 어긋나지 않습니다(모듈 수·줄 수·심볼 741개 + KBO_GM 네임스페이스 — 2026-11-02 17모듈).
 
 아래는 코드에서 유추할 수 없는 **책임 요약**만 남긴다.
 
@@ -448,7 +448,7 @@ FA 다년계약은 계약금을 저장하지 않아 안분이 불가했다.
 검증: selfcheck C14(**41,653검사 PASS** — 레전드 33번 등록·비레전드/무번호 제외·중복 가드·배정 제외(해시 충돌 id 탐색)·문구 병기/미병기·ctx2 양방향 정합) · verify 3런 PASS(62.3/61.5/66.7%) · hunt 위반 0(107초) · uicheck 변화 0 · EGO round-19 PASS(레전드 3명 주입→시드 finalize — 3/3 등록·뉴스 배지 3=3·기록실 라벨·console 0).
 ※ **관찰(초기값 검증): 4시즌 다중 시즌 ctx에서 25WAR 자연 은퇴 0명** — 첫 자연 레전드 은퇴는 5~6시즌+ 예상(레전드 기준 25WAR는 초기값 — 장기 세이브 실측 후 조정 후보).
 
-### T3 트랙 — UI 정보구조 분해 (과밀 화면 쪼개기) — 진행 중 6/12 (2026-11-02 · 브리프 승인)
+### T3 트랙 — UI 정보구조 분해 (과밀 화면 쪼개기) — **완료 12/12** (2026-11-02 · 브리프 승인)
 
 **배경(실플레이 피드백):** 화면 과밀 — 단장실 10블록·front5 12섹션 중 7개 도달 불가·스카우팅 8화면 산재. 정본 `docs/착수브리프_UI분해.md`(12조각 · 가드레일: ①순수 이동 ②공식 문서 13종 보고서 형식 불변 ③기존 패턴 재사용 ④딥링크 전수 정합 ⑤조각별 롤백 ⑥uicheck 하드 게이트 0).
 
@@ -463,6 +463,20 @@ FA 다년계약은 계약금을 저장하지 않아 안분이 불가했다.
 **구현 47 — T3 조각 5: 사기·외압 통합** (d2ae40d) — 파국 컨트롤 타워를 `buildManagerConflictTowerHtml`로 감독 탭 이관 · 라커룸 섹션 제거(고유 '협상실 올리기' 버튼은 감독 탭 카드에 이식). round-28 PASS.
 
 **구현 48 — T3 조각 6: 프런트 심화 해체 완료** (23bc9de) — 잔여 4섹션 흡수: 샐러리캡·비FA/포스팅→계약·이적 · 보호명단→선수단 · GM 보고서→단장실 홈 · front5 패널·함수·FRONT5_KEPT·applyFront5Focus·07 메가버튼 제거 · 태스크 4종·달력·자동전환 정합. round-29 PASS · uicheck 구조 0+의도 갱신(375 2px 넘침 overflow-x 완화). **남은 조각 7~12 → `docs/인수인계_다음세션_13.md` §4.**
+
+**구현 49 — T3 조각 7: 계약·이적 소분** (155d04b) — 연봉 2면(재계약 요약 / 정책·일괄) · FA 3면(시장 / 협상함 / 결과) · 외국인 2면(계약 / 스카우트 풀) · `data-salary-face`·`data-fa-face`·`data-foreign-face` + `apply*Face` · 결과 문서(report-box) 형식·문구 불변. `STOVE_FA_MARKET_CLOSED` 딥링크만 결과 면 직행. round-31 PASS · round-32 uicheck 변화 0 · verify PASS.
+
+**구현 50 — T3 조각 8: 구단 운영 소분** (c4c004d) — 시설 2면(구장 정책 / 시설 카드·R&D) · 감독 3면(영향 / 갈등·사기 / 공문·거부권) · `data-fac-face`·`data-manager-face`. round-33 PASS · round-34 uicheck 변화 0 · verify PASS.
+
+**구현 51 — T3 조각 9: 선수단 정돈** (2bb8439) — 육성 카드(`futuresTrainingBox`)를 표 뒤로 이동, 다른 서브탭과 같은 표-카드 흐름으로 통일(블록 이동만). round-35 PASS · round-36 uicheck 변화 0 · verify PASS.
+
+**구현 52 — T3 조각 10: 기록실 소분+승격** (22e4772) — 통산 3면(통산 기록 / 투수·레코드 / 유망주 보드) · `buildNpbPoolHtml`·`buildAmateurRankingHtml`·`recordSortHeadHtml`로 아마추어 랭킹·해외 풀 스카우팅 보드 승격(기존 `recordsSortKey/Asc` 공유) · `draftFace_board` 위임 리스너로 정렬 공용화. round-37 PASS · round-38 uicheck 변화 0 · verify PASS.
+
+**구현 53 — T3 조각 11: 딥링크 전수 감사 + f5 유물 정리** (eff0ebb) — echo 28/28 · calendar 13/13 · stove 33/33 · task 10/10 · f5 잔존 0 · console 0 실측 · f5 유물 소비 경로(생산·파싱·마커) 제거(`findAreaSub` 방어 체크만 유지). round-39 PASS · round-40 uicheck 변화 0 · verify PASS.
+
+**구현 54 — T3 조각 12: 공식 문서 13종 라이브 감사 + 외국인 결과 복구** (5a9a3d8) — 실행형 3종(연봉·FA·외국인) 실제 실행 후 report-box 문구 실측 · 상시 7종 화면 도착 · 게이트 4종(캠프·외압서·공문·거부권) 소스 감사 커버 · console 0 → **14항목 PASS**. 감사 중 발견: 시뮬 반환(`userTeamReport`: reSigned/newlySigned/departedUpperLeague)과 결과 문서가 읽던 이름(`userTeamSummary`: kept/signed)이 달라 **초기 공개 커밋부터 외국인 결과 문서가 항상 비어 있었다** — `foreignReportSummary` UI 어댑터로 필드명 정합(시뮬·판정·rng 무접촉) · 이적 사유 문구는 실제 레코드(`offeredByUser`/`competingOffer`)에 맞춤. round-41 PASS · round-42 uicheck 변화 0 · verify PASS.
+
+**T3 마감 리뷰 픽스** (078bf48) — 최종 리뷰(f3aed87..HEAD)에서 A 1·B 3·C 1: ①보호명단 모드 전환의 삭제 함수 호출 → `renderProtectSubPanel` ②튜토리얼 #fo 5단계에 `pennantSub` 지정 + 매 단계 해당 면 이동 ③드래프트 딥링크 면 지정(DRAFT_WEEK→ops·SCOUT_DISPATCH_CHECK→dispatch·메아리 3종) ④면 미지정 pennant→home / draft→dispatch 기본값 ⑤외국인 방출/이적은 playerId 합집합. round-43 PASS · round-44 uicheck 변화 0 · verify PASS · DOC-AUDIT PASS.
 
 **관찰 — R1/R2 실플레이 발화 경로** (2026-10-29, 코드 변경 0 · EGO round-07~09 · 스크립트 실플레이: 1/1부터 연속 진행 + 7월 대형 영입 + 스타 방출 + 겨울) — "언제 무엇이 발화하는가" 실측:
 - **등록·루머 = 정상**: 트레이드 즉시 등록(이번 런: 비대칭 2팀 DH/origin BP 0.19·0.175) · 스토브 패널 DOM에 "자기 {니즈} 보강" 줄 노출(round-07).
@@ -480,7 +494,7 @@ FA 다년계약은 계약금을 저장하지 않아 안분이 불가했다.
 - 실측: 5시즌 238건 **3.3~4.0ms** · 10시즌 389건(행 300 캡) **2.9~3.4ms** · 저장 99ms · 로드 74ms · 로드 후 뉴스 렌더 3.4ms · JS 힙 ~27~41MB.
 - 판정: **무시 가능** — `renderLeagueNews`의 300행 상한이 비용 상한을 보장(파생 `collectLeagueNews` 포함). 최적화 불요.
 
-**후속(다음 세션 후보):** **T3 트랙 진행 중 6/12(프런트 심화 해체 완료)** — 다음 세션은 `docs/인수인계_다음세션_13.md`의 시작 문구로 조각 7~12(계약·이적 소분/구단 운영 소분/선수단 정돈/기록실 소분+승격/딥링크 전수 감사/공식 문서 13종 감사 → STATE·인수인계 14·최종 리뷰). 그 밖의 대기: ①**R1/R2 실플레이 체감 피드백**(캡-쿨다운 수정안 준비됨 — 가이드 `docs/실플레이_체감가이드_R1R2.md`) ②**장기 세이브 실측**(레전드 25WAR 기준) ③명예의 전당(v2) ④v2 후보(배번 열 · 수비 실지표 · 외국인 결번). 참조: `docs/리서치요약_KBO시상제도.md` §2 · `docs/착수브리프_수비기록_배번.md` · T1/T2 잔여는 `docs/인수인계_다음세션_12.md` §4.
+**후속(다음 세션 후보):** **T3 트랙 완료 12/12** — 인수인계는 `docs/인수인계_다음세션_14.md`. 그 밖의 대기: ①**R1/R2 실플레이 체감 피드백**(캡-쿨다운 수정안 준비됨 — 가이드 `docs/실플레이_체감가이드_R1R2.md`) ②**장기 세이브 실측**(레전드 25WAR 기준) ③명예의 전당(v2) ④v2 후보(배번 열 · 수비 실지표 · 외국인 결번). 참조: `docs/리서치요약_KBO시상제도.md` §2 · `docs/착수브리프_수비기록_배번.md` · T1/T2 잔여는 `docs/인수인계_다음세션_12.md` §4.
 
 ---
 
