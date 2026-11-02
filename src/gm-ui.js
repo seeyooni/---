@@ -1489,7 +1489,7 @@
     }
 
     // 엔트리 인원수 카운트 표시
-    $("cntRoster1G").textContent = `${viewTeam.roster1G.length} / 28명`;
+    $("cntRoster1G").textContent = `${viewTeam.roster1G.length} / ${(viewTeam.entryLimits && viewTeam.entryLimits.register) || 29}명`;
     $("cntRoster2G").textContent = `${viewTeam.roster2G.length} / 30명`;
     $("cntRosterDev").textContent = `${viewTeam.rosterDev.length}명`;
     if ($("cntRosterRehab")) {

@@ -4384,7 +4384,7 @@
         }
       };
 
-      // 로스터: 1군(28명), 2군(30명), 육성선수(rosterDev), 6주 장기부상 외국인 재활명단(foreignRehabList), 상무 군보류 명단(militaryList)
+      // 로스터: 1군(시기별 29/30/34), 2군(30명), 육성선수(rosterDev), 6주 장기부상 외국인 재활명단(foreignRehabList), 상무 군보류 명단(militaryList)
       this.roster1G = Array.isArray(init.roster1G) ? init.roster1G.map((p) => (p instanceof Player ? p : new Player(p))) : [];
       this.roster2G = Array.isArray(init.roster2G) ? init.roster2G.map((p) => (p instanceof Player ? p : new Player(p))) : [];
       this.rosterDev = Array.isArray(init.rosterDev) ? init.rosterDev.map((p) => (p instanceof Player ? p : new Player(p))) : [];
@@ -4482,8 +4482,10 @@
         };
       }
 
-      if (targetStatus === "1GUN" && this.roster1G.length >= 29 && target.status !== "1GUN") {
-        return { ok: false, reason: "1군 엔트리 정원(28명)이 가득 찼습니다." };
+      // [규약] 시기별 1군 정원(29/30/34) — advanceDays가 탑재한 entryLimits(없으면 정규 29)
+      const entryLimit1G = (this.entryLimits && this.entryLimits.register) || 29;
+      if (targetStatus === "1GUN" && this.roster1G.length >= entryLimit1G && target.status !== "1GUN") {
+        return { ok: false, reason: `1군 엔트리 정원(${entryLimit1G}명)이 가득 찼습니다.` };
       }
       if (targetStatus === "2GUN" && this.roster2G.length >= 30 && target.status !== "2GUN") {
         return { ok: false, reason: "2군 엔트리 정원(30명)이 가득 찼습니다." };
@@ -4522,7 +4524,7 @@
           this.assignNumber(player);
         }
       }
-      if (preferred === "1GUN" && this.roster1G.length < 29) {
+      if (preferred === "1GUN" && this.roster1G.length < ((this.entryLimits && this.entryLimits.register) || 29)) {
         player.status = "1GUN";
         this.roster1G.push(player);
         return { ok: true, level: "1GUN" };
@@ -4707,7 +4709,7 @@
 
   /* ═══════════════════════════════════════════════════════════════════════
    * 6. 초기 샘플 데이터 생성기 (Init Generator)
-   *    - KBO 10개 구단 (구단별 1군 28명 + 2군 30명 + 육성 8명 = 66명, 총 660명)
+   *    - KBO 10개 구단 (구단별 1군 29명(시기별 29~34) + 2군 30명 + 육성 8명 = 67명, 총 670명)
    *    - NPB/해외 외국인 후보군 300명
    *    - 고교/대학 신인 드래프트 풀 200명
    * ═══════════════════════════════════════════════════════════════════════ */
@@ -5028,7 +5030,10 @@
       .sort((a, b) => (b.getTrueOvr() - (b.fatigue || 0) * 0.3) - (a.getTrueOvr() - (a.fatigue || 0) * 0.3));
 
     const setupMen = restBullpen.slice(0, 2);
-    const middleRelievers = restBullpen.slice(2);
+    // [규약] 경기 출석 인원(27/28/32) — 9명 야수 + 투수진(SP1+CP1+셋업2+중간)으로 환산해 불펜 풀 제한
+    const playLimit = (team.entryLimits && team.entryLimits.play) || 27;
+    const maxPitchers = Math.max(4, playLimit - 9);
+    const middleRelievers = restBullpen.slice(2, Math.max(2, maxPitchers - 4));
 
     return {
       lineup: orderedLineup,
@@ -10545,7 +10550,7 @@
 
       // FA 풀에서 제거하고 유저 구단 1군(정원 초과 시 백업 2군 강등)에 등록
       context.faPool = context.faPool.filter((p) => p.id !== faPlayer.id);
-      if (userTeam.roster1G.length < 29) {
+      if (userTeam.roster1G.length < entryRegLimit(userTeam)) {
         faPlayer.status = "1GUN";
         userTeam.roster1G.push(faPlayer);
       } else {
@@ -10831,7 +10836,7 @@
     chosenCompPlayer.teamId = formerTeam.id;
     chosenCompPlayer.acquiredVia = { type: "FA_COMPENSATION", date: context.currentDate || null, fromTeamId: chosenCompPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
     chosenCompPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    if (formerTeam.roster1G.length < 29) {
+    if (formerTeam.roster1G.length < entryRegLimit(formerTeam)) {
       chosenCompPlayer.status = "1GUN";
       formerTeam.roster1G.push(chosenCompPlayer);
     } else if (formerTeam.roster2G.length < 30) {
@@ -11080,11 +11085,11 @@
         faPlayer.faYears = 0; // FA 계약 체결 시 FA 연차 리셋(4년 뒤 재취득 자격)
         faPlayer.faContract = { years: winningBid.years, signingBonus: winningBid.signingBonus }; // [요청 12] 계약금 안분용
 
-        if (winTeam.roster1G.length < 29) {
+        if (winTeam.roster1G.length < entryRegLimit(winTeam)) {
           faPlayer.status = "1GUN";
           winTeam.roster1G.push(faPlayer);
         } else {
-          // 1군(28명) 정원 초과 시 1군 최하위 백업을 2군으로 내리고 FA 영입 선수를 1군 등록 (2군도 30명 초과 시 육성군 이동)
+          // 1군 정원(시기별 29/30/34) 초과 시 1군 최하위 백업을 2군으로 내리고 FA 영입 선수를 1군 등록 (2군도 30명 초과 시 육성군 이동)
           const demote1G = winTeam.roster1G
             .filter((p) => p.nationality === "KOR")
             .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
@@ -11161,7 +11166,7 @@
           faPlayer.salary = Math.max(MIN_SALARY, round100(profile.prevSalary * 0.75));
           faPlayer.contractYears = 1;
           faPlayer.faYears = 0;
-          if (fallbackTeam.roster1G.length < 29) {
+          if (fallbackTeam.roster1G.length < entryRegLimit(fallbackTeam)) {
             faPlayer.status = "1GUN";
             fallbackTeam.roster1G.push(faPlayer);
           } else if (fallbackTeam.roster2G.length < 30) {
@@ -11487,6 +11492,11 @@
     };
   }
 
+  // [규약] 시기별 1군 엔트리 정원(29/30/34) — advanceDays가 구단에 탑재한 entryLimits 소비(없으면 정규 29)
+  function entryRegLimit(team) {
+    return (team && team.entryLimits && team.entryLimits.register) || 29;
+  }
+
   /**
    * [규약] 외국인 3인 합산 총액(연봉+계약금+이적료+옵션) 상한 $4,000,000 — 재계약 보유 연차당 +$100,000 증액.
    * 환율 1달러=1,350원(아시아쿼터 상한과 동일). 연차 = currentYear − teamSinceYear (아시아쿼터 제외).
@@ -11727,8 +11737,8 @@
         candidate.contractYears = 1;
         candidate.faYears = 0;
 
-        // 1군 정원(28명) 초과 시 1군 최하위 국내 백업 선수를 2군으로 내리고 외국인 선수를 1군 등록 (2군도 30명 초과 시 육성군 이동)
-        if (team.roster1G.length >= 29) {
+        // 1군 정원(시기별 29/30/34) 초과 시 1군 최하위 국내 백업 선수를 2군으로 내리고 외국인 선수를 1군 등록 (2군도 30명 초과 시 육성군 이동)
+        if (team.roster1G.length >= entryRegLimit(team)) {
           const demoteCand = team.roster1G
             .filter((p) => p.nationality === "KOR" && p.type === candidate.type)
             .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0] ||
@@ -12652,7 +12662,7 @@
         }
       }
 
-      // 육성군 상위 유망주 -> 2군 승격 및 2군 상위 전력 -> 1군 승격 (1군 28명 / 2군 30명 정원 준수)
+      // 육성군 상위 유망주 -> 2군 승격 및 2군 상위 전력 -> 1군 승격 (시기별 1군 정원 29/30/34 · 2군 30명 준수)
       while (team.roster2G.length < 28 && team.rosterDev.length > 6) {
         team.rosterDev.sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
         const promoted = team.rosterDev.shift();
@@ -12661,7 +12671,8 @@
           team.roster2G.push(promoted);
         }
       }
-      while (team.roster1G.length < 29 && team.roster2G.length > 18) {
+      const campEntryLimit = (team.entryLimits && team.entryLimits.register) || 29; // 캠프는 정규 시즌 전 → 29
+      while (team.roster1G.length < campEntryLimit && team.roster2G.length > 18) {
         team.roster2G.sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
         const promoted = team.roster2G.shift();
         if (promoted) {
@@ -12669,7 +12680,7 @@
           team.roster1G.push(promoted);
         }
       }
-      while (team.roster1G.length > 29) {
+      while (team.roster1G.length > campEntryLimit) {
         const demote = team.roster1G
           .filter((p) => p.nationality === "KOR")
           .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0] || team.roster1G[team.roster1G.length - 1];
@@ -13265,6 +13276,10 @@
    *    - 35인 보호선수 명단(1년 차 신인, 외국인/아시아쿼터, FA 자격자, 군보류 자동 보호)
    *    - 하위 구단부터 1~3라운드 순차 지명 (양도금: 1R 4억 / 2R 3억 / 3R 2억 원)
    * ═══════════════════════════════════════════════════════════════════════ */
+  // [규약] 시기별 1군 엔트리 정원(29/30/34) — advanceDays가 구단에 탑재한 entryLimits 소비(없으면 정규 29)
+  function entryRegLimit(team) {
+    return (team && team.entryLimits && team.entryLimits.register) || 29;
+  }
   const SECONDARY_DRAFT_FEES = {
     1: 40000, // 1라운드 양도금 4억 원 (40,000만 원)
     2: 30000, // 2라운드 양도금 3억 원 (30,000만 원)
@@ -13522,7 +13537,7 @@
           // 상무 복무 중인 선수: 남은 복무를 마치고 새 구단으로 복귀
           if (!Array.isArray(pickingTeam.militaryList)) pickingTeam.militaryList = [];
           pickingTeam.militaryList.push(player);
-        } else if (pickingTeam.roster1G.length < 29 && round === 1) {
+        } else if (pickingTeam.roster1G.length < entryRegLimit(pickingTeam) && round === 1) {
           player.status = "1GUN";
           pickingTeam.roster1G.push(player);
         } else if (pickingTeam.roster2G.length < 30) {
@@ -13653,7 +13668,7 @@
         player.teamId = origin.id;
         player.status = "2GUN";
         origin.roster2G.push(player);
-      } else if (origin && origin.roster1G.length < 29) {
+      } else if (origin && origin.roster1G.length < entryRegLimit(origin)) {
         player.teamId = origin.id;
         player.status = "1GUN";
         origin.roster1G.push(player);
@@ -13858,7 +13873,7 @@
           mp.militaryDaysLeft = 0;
           mp.isForcedEnlistment = false;
 
-          if (team.roster1G.length < 29 && mp.getTrueOvr() >= 72) {
+          if (team.roster1G.length < entryRegLimit(team) && mp.getTrueOvr() >= 72) {
             mp.status = "1GUN";
             team.roster1G.push(mp);
           } else if (team.roster2G.length < 30) {
@@ -14939,7 +14954,7 @@
           summary: `[1군 주전 기용 약속] ${player.name}(${player.pos}) 선수의 사기가 ${player.morale}(으)로 회복되었으며 트레이드 요구를 철회했습니다!`
         };
       }
-      if (team.roster1G.length >= 29 && team.roster2G.length < 30) {
+      if (team.roster1G.length >= entryRegLimit(team) && team.roster2G.length < 30) {
         // 1군 최하위 OVR 1명을 2군으로 내리고 콜업
         const lowest1G = team.roster1G.slice().sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
         if (lowest1G) {
@@ -16273,7 +16288,7 @@
       if (targetPlayer) {
         targetPlayer.benchedByManager = false;
         targetPlayer.morale = clamp((targetPlayer.morale || 70) + 15, 0, 100);
-        if (targetPlayer.status !== "1GUN" && team.roster1G.length < 29) {
+        if (targetPlayer.status !== "1GUN" && team.roster1G.length < entryRegLimit(team)) {
           team.movePlayerStatus(targetPlayer.id, "1GUN");
         }
       }
@@ -17422,9 +17437,10 @@
     // ─────────────────────────────────────────────────────────────────────
     // 🟡 2. 추천 할 일 (Recommended) 점검
     // ─────────────────────────────────────────────────────────────────────
-    // (R-1) 1군 부상자 발생 또는 1군 엔트리(28명) 미달 시 2군 콜업 추천
+    // (R-1) 1군 부상자 발생 또는 1군 엔트리 미달 시 2군 콜업 추천
     const injuredIn1G = userTeam.roster1G.filter((p) => p.injury && p.injury.active);
-    if (injuredIn1G.length > 0 || userTeam.roster1G.length < 29) {
+    const recEntryLimit = entryRegLimit(userTeam);
+    if (injuredIn1G.length > 0 || userTeam.roster1G.length < recEntryLimit) {
       const best2G = userTeam.roster2G
         .filter((p) => !p.injury || !p.injury.active)
         .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
@@ -17432,7 +17448,7 @@
         id: "CALLUP_RECOMMENDATION",
         priority: "RECOMMENDED",
         badge: "🟡 추천",
-        title: `1군 엔트리 보강 추천 (현재 ${userTeam.roster1G.length}/28명 · 1군 부상 ${injuredIn1G.length}명)`,
+        title: `1군 엔트리 보강 추천 (현재 ${userTeam.roster1G.length}/${recEntryLimit}명 · 1군 부상 ${injuredIn1G.length}명)`,
         desc: best2G
           ? `2군 최고 컨디션 ${best2G.name}(${best2G.pos}, OVR ${best2G.getTrueOvr()}) 선수의 1군 콜업을 추천합니다.`
           : `1군 부상 공백 해소를 위해 엔트리를 재정비하세요.`,
@@ -17616,7 +17632,7 @@
         }
       });
       let calledUp = 0;
-      while (userTeam.roster1G.length < 29) {
+      while (userTeam.roster1G.length < entryRegLimit(userTeam)) {
         const best2G = userTeam.roster2G
           .filter((p) => !p.injury || !p.injury.active)
           .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
@@ -17627,7 +17643,7 @@
       }
       return {
         ok: true,
-        summary: `[오늘의 할 일 완료] 1군 부상자 말소 및 2군 우수 선수 ${calledUp}명 1군 콜업을 완료했습니다! (현재 1군 ${userTeam.roster1G.length}/28명)`
+        summary: `[오늘의 할 일 완료] 1군 부상자 말소 및 2군 우수 선수 ${calledUp}명 1군 콜업을 완료했습니다! (현재 1군 ${userTeam.roster1G.length}/${entryRegLimit(userTeam)}명)`
       };
     }
 
@@ -19248,8 +19264,45 @@
    * ═══════════════════════════════════════════════════════════════════════ */
 
   /**
-   * [시스템 6] 선수 엔트리 이동 래퍼 (외국인 선수 육성군 등록 차단 & 1군 28명 / 2군 30명 정원 검증)
+   * [시스템 6] 선수 엔트리 이동 래퍼 (외국인 선수 육성군 등록 차단 & 시기별 1군 정원 29/30/34 · 2군 30명 검증)
    */
+  /* [규약] 1군 엔트리 시기별 정원 — 정규 29 등록/27 출전 → 올스타 브레이크 후 30/28 → 8/25 확대 34/32
+     (조선비즈 2026-06-08 · 연합뉴스 2026-08-25). 올스타 일정은 게임 캘린더에 없어 후반기 개시일을 상수로 근사한다. */
+  const ENTRY_LIMITS = {
+    NORMAL: { register: 29, play: 27 },
+    SECOND_HALF: { register: 30, play: 28 },
+    EXPANDED: { register: 34, play: 32 }
+  };
+  const ENTRY_SECOND_HALF_MD = "07-20"; // 후반기(올스타 브레이크 종료) 개시 근사
+  const ENTRY_EXPANDED_MD = "08-25"; // 확대 엔트리 시행일 (연합뉴스 2026-08-25 첫 적용)
+  function getEntryLimits(context) {
+    const date = String((context && context.currentDate) || "");
+    const md = date.length >= 10 ? date.slice(5, 10) : "";
+    const inSeason = md >= "03-22" && md <= "09-30"; // 정규시즌 기간(개막~종료) 외엔 정규 정원
+    if (!inSeason) return ENTRY_LIMITS.NORMAL;
+    if (md >= ENTRY_EXPANDED_MD) return ENTRY_LIMITS.EXPANDED;
+    if (md >= ENTRY_SECOND_HALF_MD) return ENTRY_LIMITS.SECOND_HALF;
+    return ENTRY_LIMITS.NORMAL;
+  }
+  // 시즌 종료 후 정원 축소 — 확대(34)/후반기(30) 로스터를 정규 정원(29)으로 강등 (2군→육성 캐스케이드, 시즌 후 말소 관행)
+  function trimEntryRoster(team, limit) {
+    while ((team.roster1G || []).length > limit) {
+      const cand =
+        team.roster1G.filter((p) => p.nationality === "KOR").sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0] ||
+        team.roster1G[team.roster1G.length - 1];
+      if (!cand) break;
+      team.roster1G = team.roster1G.filter((p) => p.id !== cand.id);
+      cand.status = "2GUN";
+      team.roster2G.push(cand);
+      while (team.roster2G.length > 30) {
+        const d2 = team.roster2G.filter((p) => p.nationality === "KOR").sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
+        if (!d2) break;
+        team.roster2G = team.roster2G.filter((p) => p.id !== d2.id);
+        d2.status = "YUKSEONG";
+        team.rosterDev.push(d2);
+      }
+    }
+  }
   const REREGISTER_LOCK_DAYS = 10; // [요청 20] KBO 규정: 1군 엔트리 말소 후 10일이 지나야 재등록 가능 (14일로 늘리려면 이 상수만 수정)
   function daysBetweenISO(fromISO, toISO) {
     const a = Date.parse(String(fromISO));
@@ -20713,6 +20766,13 @@
     let matchesSimulated = 0;
 
     for (let dIdx = 0; dIdx < stepDays; dIdx++) {
+      // [규약] 시기별 1군 엔트리 정원을 구단에 탑재 (스키마·시뮬·AI 소비 — 29/27 → 30/28 → 34/32)
+      //   시즌 종료 후 정원 축소: 9/30이 지나 한도가 29로 돌아오면 확대분을 자동 강등한다(2군→육성 캐스케이드).
+      const entryLimits = getEntryLimits(context);
+      context.kboTeams.forEach((t) => {
+        t.entryLimits = entryLimits;
+        if ((t.roster1G || []).length > entryLimits.register) trimEntryRoster(t, entryLimits.register);
+      });
       // 시즌 회고용 일일 기록: 트레이드 선수 누적 WAR(리그를 떠나도 보존) · 구단주 증액 이후 최저 여유 예산
       if (gm && gm.Retro && typeof gm.Retro.refreshDaily === "function") gm.Retro.refreshDaily(context);
       const prevDateObj = parseDateISO(context.currentDate || `${context.currentYear}-01-01`);
@@ -22003,7 +22063,7 @@
         ["REHAB", t.foreignRehabList || []]
       ];
       if (!Number.isFinite(Number(t.budget))) out.push(`${t.id}: 예산 NaN(${t.budget})`);
-      if ((t.roster1G || []).length > 29) out.push(`${t.id}: 1군 정원 초과 ${t.roster1G.length}명`);
+      if ((t.roster1G || []).length > ((t.entryLimits && t.entryLimits.register) || 29)) out.push(`${t.id}: 1군 정원 초과 ${t.roster1G.length}명`);
       if ((t.roster2G || []).length > 30) out.push(`${t.id}: 2군 정원 초과 ${t.roster2G.length}명`);
       if ((t.militaryList || []).length > 4) out.push(`${t.id}: 상무 명단 상한 초과 ${t.militaryList.length}명`);
       lists.forEach(([tag, arr]) => {
@@ -22547,7 +22607,7 @@
             auditFlags.budgetOutOfBoundsCount += 1;
             errors.push(`[Day ${dayCount} 예산 범위 이탈] ${tm.id}: ${tm.budget}만원`);
           }
-          if (tm.roster1G.length > 29 || tm.roster2G.length > 30) {
+          if (tm.roster1G.length > ((tm.entryLimits && tm.entryLimits.register) || 29) || tm.roster2G.length > 30) {
             auditFlags.entryLimitViolations += 1;
             errors.push(`[Day ${dayCount} 엔트리 정원 초과] ${tm.id}: 1G=${tm.roster1G.length}, 2G=${tm.roster2G.length}`);
           }
@@ -22600,7 +22660,7 @@
         },
         {
           id: 2,
-          item: "2) 엔트리 정원 준수 여부 (1군≤29명, 2군≤30명, 외국인 육성군 차단)",
+          item: "2) 엔트리 정원 준수 여부 (1군≤시기별 정원 29/30/34, 2군≤30명, 외국인 육성군 차단)",
           status:
             auditFlags.entryLimitViolations === 0 && auditFlags.foreignInDevViolations === 0 ? "PASS" : "FAIL",
           detail: `정원 초과=${auditFlags.entryLimitViolations}건, 외국인 육성군 유입=${auditFlags.foreignInDevViolations}건`
@@ -22794,6 +22854,7 @@
     releaseForeignPlayer,
     getEligibleRehabForeignPlayers,
     signSixWeekReplacementForeigner,
+    getEntryLimits,
     resolveReturnedForeignPlayer,
     executePlayerTrade,
     previewBudgetRequestOdds,
@@ -25640,7 +25701,8 @@
 
     const inj1 = team.roster1G.filter((p) => p.injury && p.injury.active).length;
     const r1 = team.roster1G.length;
-    push("WATCH_ENTRY", "1군 엔트리 · 부상", `${r1}/28명 · 부상 ${inj1}명`, r1 < 28 || inj1 >= 3 ? "bad" : inj1 > 0 ? "warn" : "ok",
+    const entryLim = (team.entryLimits && team.entryLimits.register) || 29; // 시기별 29/30/34
+    push("WATCH_ENTRY", "1군 엔트리 · 부상", `${r1}/${entryLim}명 · 부상 ${inj1}명`, r1 < entryLim || inj1 >= 3 ? "bad" : inj1 > 0 ? "warn" : "ok",
       inj1 ? "부상자가 있으면 2군 콜업으로 빈자리를 메우세요." : "정상 가동 중", { tab: "roster", sub: "1GUN" });
 
     const room = team.budget - team.getTotalPayroll();
@@ -25685,7 +25747,7 @@
     const out = [];
     const add = (id, title, desc, target) => out.push({ id, title, desc, target, kind: "SEASONAL" });
     if (m === 1 || m === 2) add("ADV_CAMP", "스프링캠프 전 코치진과 캠프 장소를 정하세요", "캠프 장소·훈련 방향에 따라 시즌 초 컨디션과 성장이 달라집니다.", { tab: "offseason", sub: "camp" });
-    if (m === 3 && day < 22) add("ADV_OPENING", "개막 엔트리를 점검하세요", "28명 엔트리와 선발 로테이션을 개막 전에 확정하세요.", { tab: "roster", sub: "1GUN" });
+    if (m === 3 && day < 22) add("ADV_OPENING", "개막 엔트리를 점검하세요", "29명 엔트리와 선발 로테이션을 개막 전에 확정하세요.", { tab: "roster", sub: "1GUN" });
     if (m >= 4 && m <= 6) add("ADV_EARLY", "시즌 초 기록을 보고 2군 콜업 후보를 고르세요", "2군 성적이 좋은 유망주는 1군 경험으로 더 빨리 큽니다.", { tab: "roster", sub: "2GUN" });
     if (m === 7) add("ADV_TRADE_DEADLINE", "7월 말 트레이드 마감 전 보강을 검토하세요", "순위 경쟁 중이라면 부족한 포지션을, 처졌다면 유망주 확보를 노릴 때입니다.", { tab: "offseason", sub: "trade" });
     if (m === 8 || (m === 9 && day < 23)) add("ADV_DRAFT_PREP", "드래프트 방침과 스카우트 파견을 점검하세요", "청소년 대표 직관과 스카우트 조사도가 지명 정확도를 좌우합니다.", { tab: "offseason", sub: "draft" });
@@ -27835,7 +27897,7 @@
     }
 
     // 엔트리 인원수 카운트 표시
-    $("cntRoster1G").textContent = `${viewTeam.roster1G.length} / 28명`;
+    $("cntRoster1G").textContent = `${viewTeam.roster1G.length} / ${(viewTeam.entryLimits && viewTeam.entryLimits.register) || 29}명`;
     $("cntRoster2G").textContent = `${viewTeam.roster2G.length} / 30명`;
     $("cntRosterDev").textContent = `${viewTeam.rosterDev.length}명`;
     if ($("cntRosterRehab")) {

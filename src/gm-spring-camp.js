@@ -761,7 +761,7 @@
         }
       }
 
-      // 육성군 상위 유망주 -> 2군 승격 및 2군 상위 전력 -> 1군 승격 (1군 28명 / 2군 30명 정원 준수)
+      // 육성군 상위 유망주 -> 2군 승격 및 2군 상위 전력 -> 1군 승격 (시기별 1군 정원 29/30/34 · 2군 30명 준수)
       while (team.roster2G.length < 28 && team.rosterDev.length > 6) {
         team.rosterDev.sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
         const promoted = team.rosterDev.shift();
@@ -770,7 +770,8 @@
           team.roster2G.push(promoted);
         }
       }
-      while (team.roster1G.length < 29 && team.roster2G.length > 18) {
+      const campEntryLimit = (team.entryLimits && team.entryLimits.register) || 29; // 캠프는 정규 시즌 전 → 29
+      while (team.roster1G.length < campEntryLimit && team.roster2G.length > 18) {
         team.roster2G.sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
         const promoted = team.roster2G.shift();
         if (promoted) {
@@ -778,7 +779,7 @@
           team.roster1G.push(promoted);
         }
       }
-      while (team.roster1G.length > 29) {
+      while (team.roster1G.length > campEntryLimit) {
         const demote = team.roster1G
           .filter((p) => p.nationality === "KOR")
           .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0] || team.roster1G[team.roster1G.length - 1];

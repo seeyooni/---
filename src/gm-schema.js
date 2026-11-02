@@ -611,7 +611,7 @@
         }
       };
 
-      // 로스터: 1군(28명), 2군(30명), 육성선수(rosterDev), 6주 장기부상 외국인 재활명단(foreignRehabList), 상무 군보류 명단(militaryList)
+      // 로스터: 1군(시기별 29/30/34), 2군(30명), 육성선수(rosterDev), 6주 장기부상 외국인 재활명단(foreignRehabList), 상무 군보류 명단(militaryList)
       this.roster1G = Array.isArray(init.roster1G) ? init.roster1G.map((p) => (p instanceof Player ? p : new Player(p))) : [];
       this.roster2G = Array.isArray(init.roster2G) ? init.roster2G.map((p) => (p instanceof Player ? p : new Player(p))) : [];
       this.rosterDev = Array.isArray(init.rosterDev) ? init.rosterDev.map((p) => (p instanceof Player ? p : new Player(p))) : [];
@@ -709,8 +709,10 @@
         };
       }
 
-      if (targetStatus === "1GUN" && this.roster1G.length >= 29 && target.status !== "1GUN") {
-        return { ok: false, reason: "1군 엔트리 정원(28명)이 가득 찼습니다." };
+      // [규약] 시기별 1군 정원(29/30/34) — advanceDays가 탑재한 entryLimits(없으면 정규 29)
+      const entryLimit1G = (this.entryLimits && this.entryLimits.register) || 29;
+      if (targetStatus === "1GUN" && this.roster1G.length >= entryLimit1G && target.status !== "1GUN") {
+        return { ok: false, reason: `1군 엔트리 정원(${entryLimit1G}명)이 가득 찼습니다.` };
       }
       if (targetStatus === "2GUN" && this.roster2G.length >= 30 && target.status !== "2GUN") {
         return { ok: false, reason: "2군 엔트리 정원(30명)이 가득 찼습니다." };
@@ -749,7 +751,7 @@
           this.assignNumber(player);
         }
       }
-      if (preferred === "1GUN" && this.roster1G.length < 29) {
+      if (preferred === "1GUN" && this.roster1G.length < ((this.entryLimits && this.entryLimits.register) || 29)) {
         player.status = "1GUN";
         this.roster1G.push(player);
         return { ok: true, level: "1GUN" };
@@ -934,7 +936,7 @@
 
   /* ═══════════════════════════════════════════════════════════════════════
    * 6. 초기 샘플 데이터 생성기 (Init Generator)
-   *    - KBO 10개 구단 (구단별 1군 28명 + 2군 30명 + 육성 8명 = 66명, 총 660명)
+   *    - KBO 10개 구단 (구단별 1군 29명(시기별 29~34) + 2군 30명 + 육성 8명 = 67명, 총 670명)
    *    - NPB/해외 외국인 후보군 300명
    *    - 고교/대학 신인 드래프트 풀 200명
    * ═══════════════════════════════════════════════════════════════════════ */

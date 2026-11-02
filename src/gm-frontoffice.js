@@ -308,7 +308,8 @@
 
     const inj1 = team.roster1G.filter((p) => p.injury && p.injury.active).length;
     const r1 = team.roster1G.length;
-    push("WATCH_ENTRY", "1군 엔트리 · 부상", `${r1}/28명 · 부상 ${inj1}명`, r1 < 28 || inj1 >= 3 ? "bad" : inj1 > 0 ? "warn" : "ok",
+    const entryLim = (team.entryLimits && team.entryLimits.register) || 29; // 시기별 29/30/34
+    push("WATCH_ENTRY", "1군 엔트리 · 부상", `${r1}/${entryLim}명 · 부상 ${inj1}명`, r1 < entryLim || inj1 >= 3 ? "bad" : inj1 > 0 ? "warn" : "ok",
       inj1 ? "부상자가 있으면 2군 콜업으로 빈자리를 메우세요." : "정상 가동 중", { tab: "roster", sub: "1GUN" });
 
     const room = team.budget - team.getTotalPayroll();
@@ -353,7 +354,7 @@
     const out = [];
     const add = (id, title, desc, target) => out.push({ id, title, desc, target, kind: "SEASONAL" });
     if (m === 1 || m === 2) add("ADV_CAMP", "스프링캠프 전 코치진과 캠프 장소를 정하세요", "캠프 장소·훈련 방향에 따라 시즌 초 컨디션과 성장이 달라집니다.", { tab: "offseason", sub: "camp" });
-    if (m === 3 && day < 22) add("ADV_OPENING", "개막 엔트리를 점검하세요", "28명 엔트리와 선발 로테이션을 개막 전에 확정하세요.", { tab: "roster", sub: "1GUN" });
+    if (m === 3 && day < 22) add("ADV_OPENING", "개막 엔트리를 점검하세요", "29명 엔트리와 선발 로테이션을 개막 전에 확정하세요.", { tab: "roster", sub: "1GUN" });
     if (m >= 4 && m <= 6) add("ADV_EARLY", "시즌 초 기록을 보고 2군 콜업 후보를 고르세요", "2군 성적이 좋은 유망주는 1군 경험으로 더 빨리 큽니다.", { tab: "roster", sub: "2GUN" });
     if (m === 7) add("ADV_TRADE_DEADLINE", "7월 말 트레이드 마감 전 보강을 검토하세요", "순위 경쟁 중이라면 부족한 포지션을, 처졌다면 유망주 확보를 노릴 때입니다.", { tab: "offseason", sub: "trade" });
     if (m === 8 || (m === 9 && day < 23)) add("ADV_DRAFT_PREP", "드래프트 방침과 스카우트 파견을 점검하세요", "청소년 대표 직관과 스카우트 조사도가 지명 정확도를 좌우합니다.", { tab: "offseason", sub: "draft" });

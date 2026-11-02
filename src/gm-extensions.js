@@ -413,6 +413,10 @@
    *    - 35인 보호선수 명단(1년 차 신인, 외국인/아시아쿼터, FA 자격자, 군보류 자동 보호)
    *    - 하위 구단부터 1~3라운드 순차 지명 (양도금: 1R 4억 / 2R 3억 / 3R 2억 원)
    * ═══════════════════════════════════════════════════════════════════════ */
+  // [규약] 시기별 1군 엔트리 정원(29/30/34) — advanceDays가 구단에 탑재한 entryLimits 소비(없으면 정규 29)
+  function entryRegLimit(team) {
+    return (team && team.entryLimits && team.entryLimits.register) || 29;
+  }
   const SECONDARY_DRAFT_FEES = {
     1: 40000, // 1라운드 양도금 4억 원 (40,000만 원)
     2: 30000, // 2라운드 양도금 3억 원 (30,000만 원)
@@ -670,7 +674,7 @@
           // 상무 복무 중인 선수: 남은 복무를 마치고 새 구단으로 복귀
           if (!Array.isArray(pickingTeam.militaryList)) pickingTeam.militaryList = [];
           pickingTeam.militaryList.push(player);
-        } else if (pickingTeam.roster1G.length < 29 && round === 1) {
+        } else if (pickingTeam.roster1G.length < entryRegLimit(pickingTeam) && round === 1) {
           player.status = "1GUN";
           pickingTeam.roster1G.push(player);
         } else if (pickingTeam.roster2G.length < 30) {
@@ -801,7 +805,7 @@
         player.teamId = origin.id;
         player.status = "2GUN";
         origin.roster2G.push(player);
-      } else if (origin && origin.roster1G.length < 29) {
+      } else if (origin && origin.roster1G.length < entryRegLimit(origin)) {
         player.teamId = origin.id;
         player.status = "1GUN";
         origin.roster1G.push(player);
@@ -1006,7 +1010,7 @@
           mp.militaryDaysLeft = 0;
           mp.isForcedEnlistment = false;
 
-          if (team.roster1G.length < 29 && mp.getTrueOvr() >= 72) {
+          if (team.roster1G.length < entryRegLimit(team) && mp.getTrueOvr() >= 72) {
             mp.status = "1GUN";
             team.roster1G.push(mp);
           } else if (team.roster2G.length < 30) {
@@ -2087,7 +2091,7 @@
           summary: `[1군 주전 기용 약속] ${player.name}(${player.pos}) 선수의 사기가 ${player.morale}(으)로 회복되었으며 트레이드 요구를 철회했습니다!`
         };
       }
-      if (team.roster1G.length >= 29 && team.roster2G.length < 30) {
+      if (team.roster1G.length >= entryRegLimit(team) && team.roster2G.length < 30) {
         // 1군 최하위 OVR 1명을 2군으로 내리고 콜업
         const lowest1G = team.roster1G.slice().sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
         if (lowest1G) {
@@ -3421,7 +3425,7 @@
       if (targetPlayer) {
         targetPlayer.benchedByManager = false;
         targetPlayer.morale = clamp((targetPlayer.morale || 70) + 15, 0, 100);
-        if (targetPlayer.status !== "1GUN" && team.roster1G.length < 29) {
+        if (targetPlayer.status !== "1GUN" && team.roster1G.length < entryRegLimit(team)) {
           team.movePlayerStatus(targetPlayer.id, "1GUN");
         }
       }
@@ -4570,9 +4574,10 @@
     // ─────────────────────────────────────────────────────────────────────
     // 🟡 2. 추천 할 일 (Recommended) 점검
     // ─────────────────────────────────────────────────────────────────────
-    // (R-1) 1군 부상자 발생 또는 1군 엔트리(28명) 미달 시 2군 콜업 추천
+    // (R-1) 1군 부상자 발생 또는 1군 엔트리 미달 시 2군 콜업 추천
     const injuredIn1G = userTeam.roster1G.filter((p) => p.injury && p.injury.active);
-    if (injuredIn1G.length > 0 || userTeam.roster1G.length < 29) {
+    const recEntryLimit = entryRegLimit(userTeam);
+    if (injuredIn1G.length > 0 || userTeam.roster1G.length < recEntryLimit) {
       const best2G = userTeam.roster2G
         .filter((p) => !p.injury || !p.injury.active)
         .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
@@ -4580,7 +4585,7 @@
         id: "CALLUP_RECOMMENDATION",
         priority: "RECOMMENDED",
         badge: "🟡 추천",
-        title: `1군 엔트리 보강 추천 (현재 ${userTeam.roster1G.length}/28명 · 1군 부상 ${injuredIn1G.length}명)`,
+        title: `1군 엔트리 보강 추천 (현재 ${userTeam.roster1G.length}/${recEntryLimit}명 · 1군 부상 ${injuredIn1G.length}명)`,
         desc: best2G
           ? `2군 최고 컨디션 ${best2G.name}(${best2G.pos}, OVR ${best2G.getTrueOvr()}) 선수의 1군 콜업을 추천합니다.`
           : `1군 부상 공백 해소를 위해 엔트리를 재정비하세요.`,
@@ -4764,7 +4769,7 @@
         }
       });
       let calledUp = 0;
-      while (userTeam.roster1G.length < 29) {
+      while (userTeam.roster1G.length < entryRegLimit(userTeam)) {
         const best2G = userTeam.roster2G
           .filter((p) => !p.injury || !p.injury.active)
           .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
@@ -4775,7 +4780,7 @@
       }
       return {
         ok: true,
-        summary: `[오늘의 할 일 완료] 1군 부상자 말소 및 2군 우수 선수 ${calledUp}명 1군 콜업을 완료했습니다! (현재 1군 ${userTeam.roster1G.length}/28명)`
+        summary: `[오늘의 할 일 완료] 1군 부상자 말소 및 2군 우수 선수 ${calledUp}명 1군 콜업을 완료했습니다! (현재 1군 ${userTeam.roster1G.length}/${entryRegLimit(userTeam)}명)`
       };
     }
 

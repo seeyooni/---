@@ -94,7 +94,7 @@
 - [ ] **Step 2:** 소비처 전파 — grep `roster1G.length` + `28명` 전수 순회, 정원 체크·문구 교체 (Task Files 목록이 체크리스트)
 - [ ] **Step 3:** `buildMatchLineup` — 투수 풀 상한 `limits.play − 9`
 - [ ] **Step 4:** 자가진단 어설션 — 고정 `≤29` → `≤ getEntryLimits(ctx).register` (시기별)
-- [ ] **Step 5:** EGO round-47 probe — ①4월: 등록 29명 한도·30명 차단 ②브레이크 직후: 30명 허용 ③8/24: 30명·8/25: 34명 허용·35명 차단 ④확대 기간 34명 유지 중 시즌 종료 후 29명 복귀 ⑤match-sim 투수 수 ≤ play−9
+- [ ] **Step 5:** EGO round-47 probe — ①4월: 등록 29명 한도·30명 차단 ②브레이크 직후: 30명 허용 ③8/24: 30명·8/25: 34명 허용·35명 차단 ④시즌 종료(9/30) 후 29명 자동 축소 ⑤match-sim 투수 수 ≤ play−9
 - [ ] **Step 6:** verify + build + sync + codemap + uicheck(문구 변경 — no-update 변화 0 기대, 의도 diff 시 update) + Commit `feat(rules): 1군 엔트리 시기별 정원 — 29/27 → 30/28(브레이크 후) → 34/32(8/25 확대)`
 
 ### Task 4: FA 자격 145일 등록일수 + IL 30일 소급 (2-B)

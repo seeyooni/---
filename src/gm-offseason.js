@@ -1732,7 +1732,7 @@
 
       // FA 풀에서 제거하고 유저 구단 1군(정원 초과 시 백업 2군 강등)에 등록
       context.faPool = context.faPool.filter((p) => p.id !== faPlayer.id);
-      if (userTeam.roster1G.length < 29) {
+      if (userTeam.roster1G.length < entryRegLimit(userTeam)) {
         faPlayer.status = "1GUN";
         userTeam.roster1G.push(faPlayer);
       } else {
@@ -2018,7 +2018,7 @@
     chosenCompPlayer.teamId = formerTeam.id;
     chosenCompPlayer.acquiredVia = { type: "FA_COMPENSATION", date: context.currentDate || null, fromTeamId: chosenCompPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
     chosenCompPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    if (formerTeam.roster1G.length < 29) {
+    if (formerTeam.roster1G.length < entryRegLimit(formerTeam)) {
       chosenCompPlayer.status = "1GUN";
       formerTeam.roster1G.push(chosenCompPlayer);
     } else if (formerTeam.roster2G.length < 30) {
@@ -2267,11 +2267,11 @@
         faPlayer.faYears = 0; // FA 계약 체결 시 FA 연차 리셋(4년 뒤 재취득 자격)
         faPlayer.faContract = { years: winningBid.years, signingBonus: winningBid.signingBonus }; // [요청 12] 계약금 안분용
 
-        if (winTeam.roster1G.length < 29) {
+        if (winTeam.roster1G.length < entryRegLimit(winTeam)) {
           faPlayer.status = "1GUN";
           winTeam.roster1G.push(faPlayer);
         } else {
-          // 1군(28명) 정원 초과 시 1군 최하위 백업을 2군으로 내리고 FA 영입 선수를 1군 등록 (2군도 30명 초과 시 육성군 이동)
+          // 1군 정원(시기별 29/30/34) 초과 시 1군 최하위 백업을 2군으로 내리고 FA 영입 선수를 1군 등록 (2군도 30명 초과 시 육성군 이동)
           const demote1G = winTeam.roster1G
             .filter((p) => p.nationality === "KOR")
             .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
@@ -2348,7 +2348,7 @@
           faPlayer.salary = Math.max(MIN_SALARY, round100(profile.prevSalary * 0.75));
           faPlayer.contractYears = 1;
           faPlayer.faYears = 0;
-          if (fallbackTeam.roster1G.length < 29) {
+          if (fallbackTeam.roster1G.length < entryRegLimit(fallbackTeam)) {
             faPlayer.status = "1GUN";
             fallbackTeam.roster1G.push(faPlayer);
           } else if (fallbackTeam.roster2G.length < 30) {
@@ -2674,6 +2674,11 @@
     };
   }
 
+  // [규약] 시기별 1군 엔트리 정원(29/30/34) — advanceDays가 구단에 탑재한 entryLimits 소비(없으면 정규 29)
+  function entryRegLimit(team) {
+    return (team && team.entryLimits && team.entryLimits.register) || 29;
+  }
+
   /**
    * [규약] 외국인 3인 합산 총액(연봉+계약금+이적료+옵션) 상한 $4,000,000 — 재계약 보유 연차당 +$100,000 증액.
    * 환율 1달러=1,350원(아시아쿼터 상한과 동일). 연차 = currentYear − teamSinceYear (아시아쿼터 제외).
@@ -2914,8 +2919,8 @@
         candidate.contractYears = 1;
         candidate.faYears = 0;
 
-        // 1군 정원(28명) 초과 시 1군 최하위 국내 백업 선수를 2군으로 내리고 외국인 선수를 1군 등록 (2군도 30명 초과 시 육성군 이동)
-        if (team.roster1G.length >= 29) {
+        // 1군 정원(시기별 29/30/34) 초과 시 1군 최하위 국내 백업 선수를 2군으로 내리고 외국인 선수를 1군 등록 (2군도 30명 초과 시 육성군 이동)
+        if (team.roster1G.length >= entryRegLimit(team)) {
           const demoteCand = team.roster1G
             .filter((p) => p.nationality === "KOR" && p.type === candidate.type)
             .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0] ||

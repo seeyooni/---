@@ -110,7 +110,10 @@
       .sort((a, b) => (b.getTrueOvr() - (b.fatigue || 0) * 0.3) - (a.getTrueOvr() - (a.fatigue || 0) * 0.3));
 
     const setupMen = restBullpen.slice(0, 2);
-    const middleRelievers = restBullpen.slice(2);
+    // [규약] 경기 출석 인원(27/28/32) — 9명 야수 + 투수진(SP1+CP1+셋업2+중간)으로 환산해 불펜 풀 제한
+    const playLimit = (team.entryLimits && team.entryLimits.play) || 27;
+    const maxPitchers = Math.max(4, playLimit - 9);
+    const middleRelievers = restBullpen.slice(2, Math.max(2, maxPitchers - 4));
 
     return {
       lineup: orderedLineup,

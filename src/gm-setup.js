@@ -1036,8 +1036,45 @@
    * ═══════════════════════════════════════════════════════════════════════ */
 
   /**
-   * [시스템 6] 선수 엔트리 이동 래퍼 (외국인 선수 육성군 등록 차단 & 1군 28명 / 2군 30명 정원 검증)
+   * [시스템 6] 선수 엔트리 이동 래퍼 (외국인 선수 육성군 등록 차단 & 시기별 1군 정원 29/30/34 · 2군 30명 검증)
    */
+  /* [규약] 1군 엔트리 시기별 정원 — 정규 29 등록/27 출전 → 올스타 브레이크 후 30/28 → 8/25 확대 34/32
+     (조선비즈 2026-06-08 · 연합뉴스 2026-08-25). 올스타 일정은 게임 캘린더에 없어 후반기 개시일을 상수로 근사한다. */
+  const ENTRY_LIMITS = {
+    NORMAL: { register: 29, play: 27 },
+    SECOND_HALF: { register: 30, play: 28 },
+    EXPANDED: { register: 34, play: 32 }
+  };
+  const ENTRY_SECOND_HALF_MD = "07-20"; // 후반기(올스타 브레이크 종료) 개시 근사
+  const ENTRY_EXPANDED_MD = "08-25"; // 확대 엔트리 시행일 (연합뉴스 2026-08-25 첫 적용)
+  function getEntryLimits(context) {
+    const date = String((context && context.currentDate) || "");
+    const md = date.length >= 10 ? date.slice(5, 10) : "";
+    const inSeason = md >= "03-22" && md <= "09-30"; // 정규시즌 기간(개막~종료) 외엔 정규 정원
+    if (!inSeason) return ENTRY_LIMITS.NORMAL;
+    if (md >= ENTRY_EXPANDED_MD) return ENTRY_LIMITS.EXPANDED;
+    if (md >= ENTRY_SECOND_HALF_MD) return ENTRY_LIMITS.SECOND_HALF;
+    return ENTRY_LIMITS.NORMAL;
+  }
+  // 시즌 종료 후 정원 축소 — 확대(34)/후반기(30) 로스터를 정규 정원(29)으로 강등 (2군→육성 캐스케이드, 시즌 후 말소 관행)
+  function trimEntryRoster(team, limit) {
+    while ((team.roster1G || []).length > limit) {
+      const cand =
+        team.roster1G.filter((p) => p.nationality === "KOR").sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0] ||
+        team.roster1G[team.roster1G.length - 1];
+      if (!cand) break;
+      team.roster1G = team.roster1G.filter((p) => p.id !== cand.id);
+      cand.status = "2GUN";
+      team.roster2G.push(cand);
+      while (team.roster2G.length > 30) {
+        const d2 = team.roster2G.filter((p) => p.nationality === "KOR").sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
+        if (!d2) break;
+        team.roster2G = team.roster2G.filter((p) => p.id !== d2.id);
+        d2.status = "YUKSEONG";
+        team.rosterDev.push(d2);
+      }
+    }
+  }
   const REREGISTER_LOCK_DAYS = 10; // [요청 20] KBO 규정: 1군 엔트리 말소 후 10일이 지나야 재등록 가능 (14일로 늘리려면 이 상수만 수정)
   function daysBetweenISO(fromISO, toISO) {
     const a = Date.parse(String(fromISO));
@@ -2501,6 +2538,13 @@
     let matchesSimulated = 0;
 
     for (let dIdx = 0; dIdx < stepDays; dIdx++) {
+      // [규약] 시기별 1군 엔트리 정원을 구단에 탑재 (스키마·시뮬·AI 소비 — 29/27 → 30/28 → 34/32)
+      //   시즌 종료 후 정원 축소: 9/30이 지나 한도가 29로 돌아오면 확대분을 자동 강등한다(2군→육성 캐스케이드).
+      const entryLimits = getEntryLimits(context);
+      context.kboTeams.forEach((t) => {
+        t.entryLimits = entryLimits;
+        if ((t.roster1G || []).length > entryLimits.register) trimEntryRoster(t, entryLimits.register);
+      });
       // 시즌 회고용 일일 기록: 트레이드 선수 누적 WAR(리그를 떠나도 보존) · 구단주 증액 이후 최저 여유 예산
       if (gm && gm.Retro && typeof gm.Retro.refreshDaily === "function") gm.Retro.refreshDaily(context);
       const prevDateObj = parseDateISO(context.currentDate || `${context.currentYear}-01-01`);
@@ -3791,7 +3835,7 @@
         ["REHAB", t.foreignRehabList || []]
       ];
       if (!Number.isFinite(Number(t.budget))) out.push(`${t.id}: 예산 NaN(${t.budget})`);
-      if ((t.roster1G || []).length > 29) out.push(`${t.id}: 1군 정원 초과 ${t.roster1G.length}명`);
+      if ((t.roster1G || []).length > ((t.entryLimits && t.entryLimits.register) || 29)) out.push(`${t.id}: 1군 정원 초과 ${t.roster1G.length}명`);
       if ((t.roster2G || []).length > 30) out.push(`${t.id}: 2군 정원 초과 ${t.roster2G.length}명`);
       if ((t.militaryList || []).length > 4) out.push(`${t.id}: 상무 명단 상한 초과 ${t.militaryList.length}명`);
       lists.forEach(([tag, arr]) => {
@@ -4335,7 +4379,7 @@
             auditFlags.budgetOutOfBoundsCount += 1;
             errors.push(`[Day ${dayCount} 예산 범위 이탈] ${tm.id}: ${tm.budget}만원`);
           }
-          if (tm.roster1G.length > 29 || tm.roster2G.length > 30) {
+          if (tm.roster1G.length > ((tm.entryLimits && tm.entryLimits.register) || 29) || tm.roster2G.length > 30) {
             auditFlags.entryLimitViolations += 1;
             errors.push(`[Day ${dayCount} 엔트리 정원 초과] ${tm.id}: 1G=${tm.roster1G.length}, 2G=${tm.roster2G.length}`);
           }
@@ -4388,7 +4432,7 @@
         },
         {
           id: 2,
-          item: "2) 엔트리 정원 준수 여부 (1군≤29명, 2군≤30명, 외국인 육성군 차단)",
+          item: "2) 엔트리 정원 준수 여부 (1군≤시기별 정원 29/30/34, 2군≤30명, 외국인 육성군 차단)",
           status:
             auditFlags.entryLimitViolations === 0 && auditFlags.foreignInDevViolations === 0 ? "PASS" : "FAIL",
           detail: `정원 초과=${auditFlags.entryLimitViolations}건, 외국인 육성군 유입=${auditFlags.foreignInDevViolations}건`
@@ -4582,6 +4626,7 @@
     releaseForeignPlayer,
     getEligibleRehabForeignPlayers,
     signSixWeekReplacementForeigner,
+    getEntryLimits,
     resolveReturnedForeignPlayer,
     executePlayerTrade,
     previewBudgetRequestOdds,
