@@ -255,7 +255,9 @@
       PROTECTION_LIST_SUBMIT: { tab: "offseason", off: "protect" }, // [T3 조각 6] 보호명단 전용 패널
       FUTURES_DEV_ASSIGN: { tab: "roster", rosterSub: "2GUN" }, // [T3 조각 4] 2군 육성은 선수단으로
       FACILITY_INVEST_REC: { tab: "facilities", facFace: "rnd" }, // [T3 조각 8] 시설 투자 추천 → R&D 면
-      MORALE_TRADE_DEMAND: { tab: "manager", managerFace: "morale" } // [T3 조각 8] 사기 면담 → 사기 면
+      MORALE_TRADE_DEMAND: { tab: "manager", managerFace: "morale" }, // [T3 조각 8] 사기 면담 → 사기 면
+      DRAFT_WEEK: { tab: "offseason", off: "draft", draftFace: "ops" }, // [T3] 지명일 → 드래프트 운영
+      SCOUT_DISPATCH_CHECK: { tab: "offseason", off: "draft", draftFace: "dispatch" } // [T3] 파견 권장 → 파견·조사
     };
     if (taskId && byId[taskId]) return byId[taskId];
     if (tab === "roster") return { tab: "roster", rosterSub: sub || null };
@@ -267,15 +269,18 @@
 
   function navigateTo(target, opts = {}) {
     if (!target) return;
-    STATE.activeTab = target.tab || "pennant";
+    const tab = target.tab || "pennant";
+    STATE.activeTab = tab;
     if (target.off) STATE.offseasonSubTab = target.off;
     if (target.rosterSub) {
       STATE.rosterSubTab = target.rosterSub;
       document.querySelectorAll("[data-roster-sub]").forEach((b) => b.classList.toggle("active", b.dataset.rosterSub === target.rosterSub));
     }
     if (target.recSub) STATE.recordsSubTab = target.recSub;
-    if (target.pennantSub) STATE.pennantSubTab = target.pennantSub; // [T3 조각 1] 명시된 면으로 이동(미지정이면 현재 면 유지)
+    if (target.pennantSub) STATE.pennantSubTab = target.pennantSub;
+    else if (tab === "pennant") STATE.pennantSubTab = "home"; // [T3] 면 미지정 딥링크는 홈(브리핑)으로 — 직전 면 잔존 방지
     if (target.draftFace) STATE.draftFace = target.draftFace; // [T3 조각 2] 드래프트 3면
+    else if (target.off === "draft") STATE.draftFace = "dispatch"; // [T3] 면 미지정 드래프트 딥링크는 파견·조사로
     if (target.faFace) STATE.faFace = target.faFace; // [T3 조각 7] FA 3면 (메아리 딥링크)
     if (target.facFace) STATE.facilitiesFace = target.facFace; // [T3 조각 8] 시설 2면 (태스크 딥링크)
     if (target.managerFace) STATE.managerFace = target.managerFace; // [T3 조각 8] 감독 3면 (태스크 딥링크)
@@ -3193,12 +3198,14 @@
       const rep = STATE.lastForeignReport;
       const us = foreignReportSummary(rep);
       if (us) {
+        // 상위리그 이적은 released와 departed 양쪽에 기록된다 — playerId 합집합으로 센다
+        const movedCount = new Set([...us.released.map((r) => r.playerId), ...us.departed.map((d) => d.playerId)]).size;
         repEl.innerHTML = `
           <div class="report-box">
             <div>
               <strong>외국인 재계약 및 영입 결과:</strong>
               유지 <strong>${us.kept.length}명</strong> ·
-              방출/이적 <strong>${us.released.length + us.departed.length}명</strong> ·
+              방출/이적 <strong>${movedCount}명</strong> ·
               신규 영입 <strong>${us.signed.length}명</strong>
             </div>
             ${
@@ -6102,9 +6109,9 @@
     RECOVERY: { tab: "roster" },
     FOREIGN_REHAB_READY: { tab: "offseason", sub: "foreign" },
     SPRING_CAMP_COMPLETED: { tab: "offseason", sub: "camp" },
-    ROOKIE_DRAFT: { tab: "offseason", sub: "draft" },
-    ROOKIE_DRAFT_CLOSED: { tab: "offseason", sub: "draft" },
-    YOUTH_VIEWING_OPEN: { tab: "offseason", sub: "draft" },
+    ROOKIE_DRAFT: { tab: "offseason", sub: "draft", draftFace: "ops" },
+    ROOKIE_DRAFT_CLOSED: { tab: "offseason", sub: "draft", draftFace: "ops" },
+    YOUTH_VIEWING_OPEN: { tab: "offseason", sub: "draft", draftFace: "dispatch" },
     EXHIBITION: { tab: "pennant", sub: "week" },
     OFFSEASON_TRANSITION: { tab: "pennant", sub: "rank" },
     POSTSEASON_OPENED: { tab: "pennant", sub: "rank" },
@@ -6202,7 +6209,7 @@
       return;
     }
     const item = (l) =>
-      `<button type="button" class="echo-item k-${esc(l.kind || "event")}" data-goto-tab="${esc(l.tab || "pennant")}" data-goto-sub="${esc(l.sub || "")}"${l.faFace ? ` data-goto-faface="${esc(l.faFace)}"` : ""} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(l.text)}</span></button>`;
+      `<button type="button" class="echo-item k-${esc(l.kind || "event")}" data-goto-tab="${esc(l.tab || "pennant")}" data-goto-sub="${esc(l.sub || "")}"${l.faFace ? ` data-goto-faface="${esc(l.faFace)}"` : ""}${l.draftFace ? ` data-goto-draftface="${esc(l.draftFace)}"` : ""} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(l.text)}</span></button>`;
     el.innerHTML =
       (echo.restored ? `<span class="echo-restored">지난 진행</span>` : "") +
       echo.lines.map(item).join("") +
@@ -6225,7 +6232,7 @@
           .map((t) => {
             const tg = resolveTaskTarget(t.id, t.targetTab, t.targetSubTab);
             const sub = tg.off || tg.rosterSub || tg.recSub || "";
-            const attrs = `data-goto-tab="${esc(tg.tab || "pennant")}" data-goto-sub="${esc(sub)}" data-sheet-goto="1"`;
+            const attrs = `data-goto-tab="${esc(tg.tab || "pennant")}" data-goto-sub="${esc(sub)}"${tg.draftFace ? ` data-goto-draftface="${esc(tg.draftFace)}"` : ""} data-sheet-goto="1"`;
             return `
         <li class="decision is-must">
           <span class="it it-action">결정 · 필수</span>
@@ -6425,30 +6432,35 @@
       title: "결정 대기함 — 한 번 처리하면 끝나는 일",
       body: "드래프트 지명, 스토브리그 계약처럼 <strong>마감이 있고 한 번 처리하면 사라지는 일</strong>만 모았습니다. '직접 처리'로 화면에 가거나, '비서에게 맡기기'로 기본안을 고를 수 있습니다.",
       target: "#foDecisionTitle",
+      pennantSub: "home",
       box: "section"
     },
     {
       title: "비서 추천 — 의견입니다",
       body: "비서의 제안과 시기별 조언입니다. <span class=\"it it-opinion\">의견</span> 표시가 붙은 정보는 <strong>따를지 말지 단장이 판단</strong>합니다. 지금 필요 없으면 '2주 보류'를 누르세요. 오래 떠 있던 추천은 저절로 쉬고 다른 추천이 올라옵니다.",
       target: "#foAdviceTitle",
+      pennantSub: "home",
       box: "section"
     },
     {
       title: "계속 지켜볼 지표",
       body: "엔트리·부상, 여유 예산, 구단주 신임, 경쟁균형세 상한, 2군 육성처럼 <strong>매일 바뀌는 상태</strong>입니다. 초록은 정상, 노랑은 주의, 빨강은 경고. 누르면 관련 화면으로 갑니다.",
       target: "#foWatchTitle",
+      pennantSub: "schedule",
       box: "section"
     },
     {
       title: "받은 보고 — 누가, 얼마나 믿을 만한가",
       body: "보고마다 출처와 정보 유형이 붙습니다.<br><span class=\"it it-fact\">확정</span> 기록·경기 결과 &nbsp; <span class=\"it it-est\">추정</span> 스카우트 평가(오차 있음) &nbsp; <span class=\"it it-opinion\">의견</span> 이해관계가 있는 주장<br>스카우팅 화면의 <span class=\"est-val\">60~66</span> 같은 범위 숫자도 추정치입니다. 스카우트 수준·조사도·단장 직관이 오르면 범위가 좁아집니다.",
       target: "#foInboxTitle",
+      pennantSub: "week",
       box: "section"
     },
     {
       title: "마감 · 일정",
       body: "앞으로 60일 안의 마감과 행사입니다. 1월이라면 <strong>연봉 재계약 · FA · 외국인 계약</strong>이 차례로 마감됩니다. 계약·이적 화면 위쪽의 '스토브리그 단계'에서도 진행 중/예정/완료를 볼 수 있습니다.",
       target: "#foTimelineTitle",
+      pennantSub: "schedule",
       box: "section"
     },
     {
@@ -6522,8 +6534,8 @@
     root.querySelector('[data-tut="prev"]').disabled = i === 0;
     root.querySelector('[data-tut="next"]').textContent = i === TUTORIAL_STEPS.length - 1 ? "시작하기" : "다음";
 
-    // 단장실 화면에서 안내 (대상이 보이도록)
-    if (STATE.activeTab !== "pennant" && step.target && step.target.startsWith("#fo")) navigateTo({ tab: "pennant" }, { focus: false });
+    // 단장실 해당 면에서 안내 (대상이 보이도록)
+    if (step.target && step.target.startsWith("#fo")) navigateTo({ tab: "pennant", pennantSub: step.pennantSub || "home" }, { focus: false });
     let el = step.target ? document.querySelector(step.target) : null;
     if (el && step.box) el = el.closest(step.box) || el;
     const spot = root.querySelector(".tut-spot");
@@ -7443,6 +7455,7 @@
       if (gotoEl) {
         const tg = resolveTaskTarget(null, gotoEl.dataset.gotoTab, gotoEl.dataset.gotoSub);
         if (gotoEl.dataset.gotoFaface) tg.faFace = gotoEl.dataset.gotoFaface; // [T3 조각 7] FA 면 딥링크
+        if (gotoEl.dataset.gotoDraftface) tg.draftFace = gotoEl.dataset.gotoDraftface; // [T3] 드래프트 면 딥링크
         navigateTo(tg);
         return;
       }
@@ -8730,7 +8743,7 @@
       const protModeBtn = e.target.closest("[data-prot-mode]");
       if (protModeBtn) {
         STATE.protectionMode = protModeBtn.dataset.protMode || "FA_20";
-        renderFront5SubPanel();
+        renderProtectSubPanel();
         return;
       }
 
