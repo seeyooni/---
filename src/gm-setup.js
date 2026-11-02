@@ -1189,6 +1189,7 @@
     team.foreignRehabList.push(injuredPlayer);
 
     // 2) npbPool에서 대체 외국인 추출 및 6주(42일) 단기 계약 체결 (저렴한 단기 계약금: 연봉의 18%, 약 8,000만~1.8억)
+    //    [규약] 대체 외국인 월 급여 상한 $100,000(1.35억) — 6주(1.5개월) 총액 상한 20,250만원. 기존 clamp 상한 18,000만원이 이내라 산식 유지.
     context.npbPool = context.npbPool.filter((p) => p.id !== candidate.id);
     // 단기 계약금은 대체 선수의 연봉으로 등록되어 연봉총액(여유 예산)에 반영된다.
     const shortTermFee = clamp(round100((candidate.salary || 50000) * 0.18), 8000, 18000);
@@ -1249,7 +1250,15 @@
     if (decision === "CONVERT_REPLACEMENT" && tempPlayer) {
       // 대체 외국인을 정식 잔여시즌 계약으로 전환 (추가 계약금 지급) 및 원 외국인 퇴출(FOREIGN_RELEASED)
       // 추가 계약금은 연봉 인상분으로 연봉총액(여유 예산)에 반영된다.
-      const fullContractAddCost = round100((tempPlayer.salary || 12000) * 1.5);
+      // [규약] 외국인 합산 총액($4M+연차) 잔여 내에서만 추가 계약금 지급
+      const off = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Offseason) || null;
+      const foreignCapNow =
+        off && typeof off.getForeignCapLimit === "function" ? off.getForeignCapLimit(team, context) : Number.POSITIVE_INFINITY;
+      const othersCost = [...team.roster1G, ...team.roster2G]
+        .filter((p) => p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter && p.id !== tempPlayer.id)
+        .reduce((s, p) => s + (p.salary || 0) + (p.foreignAcquiredFee || 0), 0);
+      const renewRoom = Math.max(0, foreignCapNow - othersCost - (tempPlayer.salary || 0));
+      const fullContractAddCost = Math.min(round100((tempPlayer.salary || 12000) * 1.5), renewRoom);
       tempPlayer.isTempForeignReplacement = false;
       tempPlayer.replacesPlayerId = null;
       tempPlayer.tempContractDaysLeft = null;

@@ -269,6 +269,7 @@
       this.contractYears = init.contractYears ?? 1; // 잔여 계약 연수 (1~6년)
       this.faYears = init.faYears ?? 0;             // 누적 FA 자격 연수 (고졸 8시즌 / 대졸 7시즌 시 FA 자격)
       this.serviceDaysThisYear = init.serviceDaysThisYear ?? 0; // 당해 1군 등록일수 (145일 이상 시 +1시즌)
+      this.foreignAcquiredFee = init.foreignAcquiredFee ?? 0; // 외국인 계약 시 지급 이적료·계약금 (합산 캡 $4M/$1M 산입 — 신규 계약 연도에만)
 
       // 부상 상태 객체
       this.injury = init.injury

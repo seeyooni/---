@@ -2674,6 +2674,22 @@
     };
   }
 
+  /**
+   * [규약] 외국인 3인 합산 총액(연봉+계약금+이적료+옵션) 상한 $4,000,000 — 재계약 보유 연차당 +$100,000 증액.
+   * 환율 1달러=1,350원(아시아쿼터 상한과 동일). 연차 = currentYear − teamSinceYear (아시아쿼터 제외).
+   */
+  function getForeignCapLimit(team, context) {
+    const FOREIGN_SALARY_CAP_MANWON = 540000; // $4,000,000
+    const FOREIGN_RENEWAL_STEP_MANWON = 13500; // 재계약 연차당 +$100,000
+    const year = (context && context.currentYear) || 2025;
+    if (!team) return FOREIGN_SALARY_CAP_MANWON;
+    const extraYears = team
+      .getAllPlayers()
+      .filter((p) => p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter && p.teamId === team.id)
+      .reduce((s, p) => s + Math.max(0, year - (p.teamSinceYear || year)), 0);
+    return FOREIGN_SALARY_CAP_MANWON + FOREIGN_RENEWAL_STEP_MANWON * extraYears;
+  }
+
   function processForeignPlayerContracts(context, userForeignAction = null, options = {}) {
     if (!context || !Array.isArray(context.kboTeams)) {
       throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
@@ -2805,7 +2821,17 @@
           const userChoseSalary =
             isUserTeam &&
             ((userForeignAction && userForeignAction.salaryOffers && userForeignAction.salaryOffers[fp.id] != null) || fp.agreedRenewalSalary);
-          fp.salary = userChoseSalary ? userOfferedSal : round100(oldSal * raiseRate);
+          const desiredSalary = userChoseSalary ? userOfferedSal : round100(oldSal * raiseRate);
+          // [규약] 재계약 연차당 합산 한도 증액 — 잔여 한도 내에서만 인상(감봉 없음: 기존 계약은 유지, 초과분은 경쟁균형세 심사 대상)
+          fp.foreignAcquiredFee = 0; // 재계약은 새 이적료·계약금 없음(신규 계약 연도에만 산입)
+          const renewCap = getForeignCapLimit(team, context);
+          const othersCost = team
+            .getAllPlayers()
+            .filter((p) => p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter && p.teamId === team.id && p.id !== fp.id)
+            .reduce((s, p) => s + (p.salary || 0) + (p.foreignAcquiredFee || 0), 0);
+          const renewRoom = Math.max(0, renewCap - othersCost);
+          const cappedByForeignCap = desiredSalary > renewRoom;
+          fp.salary = cappedByForeignCap ? Math.max(oldSal, Math.min(desiredSalary, renewRoom)) : desiredSalary;
           fp.contractYears = 1;
           fp.renewalNegotiationStatus = "AGREED";
           team.budget = clamp((team.budget || 3000000) - Math.round(fp.salary * 0.15), -7500000, 10000000); // 재계약 인센티브/계약금 차감
@@ -2820,6 +2846,7 @@
             war,
             oldSalary: oldSal,
             newSalary: fp.salary,
+            foreignCapLimited: cappedByForeignCap,
             beatUpperLeague: mkt && mkt.hasUpperLeagueOffer ? `${mkt.suitorLeague} ${mkt.suitorClub} 오퍼 방어 성공` : null
           });
         } else {
@@ -2857,21 +2884,25 @@
 
       const signFromNPBPool = (candidate) => {
         if (!candidate) return null;
+
+        // [규약] 외국인 선수 3인 합산 총액(연봉+계약금+이적료) 상한 $4,000,000 + 재계약 연차당 +$100,000 (국내 경쟁균형세와 분리)
+        // 신규(1년차) 총액 상한 $1,000,000 — 환율 1달러=1,350원(아시아쿼터 상한과 동일)
+        const foreignCap = getForeignCapLimit(team, context);
+        const foreignCostOf = (p) => (p.salary || 0) + (p.foreignAcquiredFee || 0);
+        const foreignPayrollOthers = team
+          .getAllPlayers()
+          .filter((p) => p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter && p.id !== candidate.id)
+          .reduce((s, p) => s + foreignCostOf(p), 0);
+        const maxTotal = Math.min(135000, foreignCap - foreignPayrollOthers); // 신규(1년차) 총액 상한 $1,000,000
+        if (maxTotal < 20000) return null; // 잔여 상한이 최저 수준 미만이면 신규 외국인 영입 불가 (후보는 풀에 유지)
+
         const poolIdx = context.npbPool.findIndex((p) => p.id === candidate.id);
         if (poolIdx !== -1) {
           context.npbPool.splice(poolIdx, 1);
         }
 
-        // [규약] 외국인 선수 3인 합산 연봉 상한 $4,000,000 (국내 경쟁균형세와 분리) — 환율 1달러=1,350원(아시아쿼터 상한과 동일)
-        const FOREIGN_SALARY_CAP_MANWON = 540000; // 약 54억 원
-        const foreignPayrollOthers = team
-          .getAllPlayers()
-          .filter((p) => p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter && p.id !== candidate.id)
-          .reduce((s, p) => s + (p.salary || 0), 0);
-        const foreignRoom = FOREIGN_SALARY_CAP_MANWON - foreignPayrollOthers;
-        if (foreignRoom < 20000) return null; // 잔여 상한이 최저 수준 미만이면 신규 외국인 영입 불가
-        const contractSalary = round100(Math.min(candidate.salary || 55000, foreignRoom));
-        const buyoutFee = round100(contractSalary * 0.25); // 이적료/바이아웃 + 계약금
+        const contractSalary = Math.min(candidate.salary || 55000, Math.floor(maxTotal / 1.25 / 100) * 100);
+        const buyoutFee = Math.max(0, Math.min(round100(contractSalary * 0.25), maxTotal - contractSalary)); // 이적료/바이아웃 + 계약금
         team.budget = clamp((team.budget || 3000000) - buyoutFee, -7500000, 10000000);
 
         candidate.teamId = team.id;
@@ -2879,6 +2910,7 @@
         candidate.joinDate = addDaysToDate(context.currentDate || `${context.currentYear || 2025}-01-01`, 10); // [요청 23] 입국·검진·몸풀기 후 합류 예정일
         candidate.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
         candidate.salary = contractSalary;
+        candidate.foreignAcquiredFee = buyoutFee; // [규약] 합산 캡 산입 — 이적료·계약금
         candidate.contractYears = 1;
         candidate.faYears = 0;
 
@@ -2958,7 +2990,7 @@
 
         const chosen = pitcherPool[0];
         if (chosen.pos !== "SP") chosen.pos = "SP"; // 외국인 투수는 선발 보직 기본 부여
-        signFromNPBPool(chosen);
+        if (!signFromNPBPool(chosen)) break; // [규약] 잔여 한도 소진 시 추가 영입 중단(후보 풀 유지)
         currentPitcherCount += 1;
       }
 
@@ -2974,7 +3006,7 @@
           return midB + noise - midA;
         });
 
-        signFromNPBPool(batterPool[0]);
+        if (!signFromNPBPool(batterPool[0])) break; // [규약] 잔여 한도 소진 시 추가 영입 중단(후보 풀 유지)
         currentBatterCount += 1;
       }
 
@@ -3036,6 +3068,7 @@
     evaluateForeignPlayerRenewalMarket,
     negotiateSingleForeignPlayer,
     processForeignPlayerContracts,
+    getForeignCapLimit,
     getNpbCandidateReport,
     signNpbFreeAgent
   };

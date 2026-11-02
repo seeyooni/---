@@ -3238,6 +3238,13 @@
 
     const curEl = $("foreignCurrentList");
     if (curEl) {
+      // [규약] 외국인 합산 총액 상한 표시 ($4M + 재계약 연차당 $10만 · 신규 1년차 $1M)
+      const foreignCapManwon =
+        GM.Offseason && typeof GM.Offseason.getForeignCapLimit === "function"
+          ? GM.Offseason.getForeignCapLimit(userTeam, ctx)
+          : 540000;
+      const foreignUsedManwon = currentForeigns.reduce((s, p) => s + (p.salary || 0) + (p.foreignAcquiredFee || 0), 0);
+      const foreignCapBanner = `<div class="report-box tnum" style="margin-bottom:8px">[규약] 외국인 3인 합산 총액 상한 <strong>${fmtMoney(foreignCapManwon)}</strong> · 현재 <strong>${fmtMoney(foreignUsedManwon)}</strong> · 잔여 <strong>${fmtMoney(Math.max(0, foreignCapManwon - foreignUsedManwon))}</strong><span class="tiny"> · 신규 영입 1년차 총액 상한 13.5억($1M) · 재계약 연차당 +1.35억</span></div>`;
       const rehabList = userTeam.foreignRehabList || [];
       const rehabBannerHtml = rehabList.length
         ? rehabList
@@ -3261,6 +3268,7 @@
         : "";
 
       curEl.innerHTML =
+        foreignCapBanner +
         (currentForeigns.length
           ? currentForeigns
               .map((fp) => {
