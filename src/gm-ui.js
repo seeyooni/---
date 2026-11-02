@@ -89,6 +89,9 @@
     activeTab: "pennant",       // 'pennant' | 'roster' | 'offseason' | 'records' | 'storage'
     pennantSubTab: "home",      // [T3 조각 1] 단장실 5면: 'home' | 'week' | 'schedule' | 'status' | 'rank'
     draftFace: "dispatch",      // [T3 조각 2] 신인 드래프트 3면: 'dispatch' | 'board' | 'ops'
+    salaryFace: "summary",      // [T3 조각 7] 연봉 2면: 'summary'(재계약 요약) | 'policy'(정책·일괄)
+    faFace: "market",           // [T3 조각 7] FA 3면: 'market'(시장) | 'negotiation'(협상함) | 'result'(결과)
+    foreignFace: "contract",    // [T3 조각 7] 외국인 2면: 'contract'(계약) | 'pool'(스카우트 풀)
     rosterSubTab: "1GUN",       // '1GUN' | '2GUN' | 'YUKSEONG'
     rosterPosFilter: "ALL",     // 'ALL' | 'pitcher' | 'C' | 'IF' | 'OF'
     rosterViewTeamId: null,     // null 이면 내 구단
@@ -270,6 +273,7 @@
     if (target.recSub) STATE.recordsSubTab = target.recSub;
     if (target.pennantSub) STATE.pennantSubTab = target.pennantSub; // [T3 조각 1] 명시된 면으로 이동(미지정이면 현재 면 유지)
     if (target.draftFace) STATE.draftFace = target.draftFace; // [T3 조각 2] 드래프트 3면
+    if (target.faFace) STATE.faFace = target.faFace; // [T3 조각 7] FA 3면 (메아리 딥링크)
     renderAll();
     if (opts.focus !== false) {
       const head = $("mainContent");
@@ -1853,6 +1857,28 @@
     });
   }
 
+  // [T3 조각 7] 계약·이적 3패널(연봉/FA/외국인) 면 서브탭 — 면 서브바+hidden (드래프트 3면과 같은 패턴)
+  const SALARY_FACES = ["summary", "policy"];
+  const FA_FACES = ["market", "negotiation", "result"];
+  const FOREIGN_FACES = ["contract", "pool"];
+  function applyPanelFace(prefix, faces, current) {
+    const f = faces.includes(current) ? current : faces[0];
+    faces.forEach((k) => {
+      const panel = $(`${prefix}Face_${k}`);
+      if (panel) panel.hidden = k !== f;
+    });
+    document.querySelectorAll(`[data-${prefix}-face]`).forEach((b) => {
+      const on = b.dataset[`${prefix}Face`] === f;
+      b.classList.toggle("active", on);
+      if (on) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
+    });
+    return f;
+  }
+  function applySalaryFace() { STATE.salaryFace = applyPanelFace("salary", SALARY_FACES, STATE.salaryFace); }
+  function applyFaFace() { STATE.faFace = applyPanelFace("fa", FA_FACES, STATE.faFace); }
+  function applyForeignFace() { STATE.foreignFace = applyPanelFace("foreign", FOREIGN_FACES, STATE.foreignFace); }
+
   // [T3 조각 6] 샐러리캡(경쟁균형세)·비FA 다년계약 — front5 섹션 5에서 계약·이적으로 이관(이동만)
   function renderNonFaSubPanel() {
     const container = $("nonfaContainer");
@@ -2677,6 +2703,7 @@
   }
 
   function renderSalarySubPanel() {
+    applySalaryFace();
     const ctx = STATE.ctx;
     const userTeam = ctx.getUserTeam();
     const domesticPlayers = userTeam
@@ -2748,6 +2775,7 @@
   }
 
   function renderFASubPanel() {
+    applyFaFace();
     const ctx = STATE.ctx;
     const faOpenNow = faWindowOpenNow();
     // 공시는 스토브리그 연봉 재계약 기간(11/5~)부터 직접 할 수 있고, 시장 마감은 FA 기간 안에서만
@@ -2845,17 +2873,9 @@
     }
 
     if (tbody) {
-      const tableEl = tbody.closest("table");
-      const wrapEl = tableEl ? tableEl.parentElement : null;
-      if (wrapEl) {
-        let ctrlBar = $("faSegmentationAndPhaseBar");
-        if (!ctrlBar) {
-          ctrlBar = document.createElement("div");
-          ctrlBar.id = "faSegmentationAndPhaseBar";
-          ctrlBar.style.marginBottom = "12px";
-          wrapEl.parentElement.insertBefore(ctrlBar, wrapEl);
-        }
-
+      const phaseBar = $("faMarketPhaseBar"); // [T3 조각 7] 시장 면: 단계 배너
+      const negBar = $("faNegotiationBar");   // [T3 조각 7] 협상함 면: 세분화 필터 바
+      if (phaseBar || negBar) {
         const isPriority = phaseInfo.phase === "PRIORITY";
         const gc = grouped.gradeCounts;
         const pc = grouped.posCounts;
@@ -2894,7 +2914,7 @@
         const faWindowOpen = faWindowOpenNow();
         const nextFaStart = faWindow.find((ph) => ph.status === "UPCOMING");
         const md = (d) => `${Number(String(d).slice(5, 7))}월 ${Number(String(d).slice(8, 10))}일`;
-        ctrlBar.innerHTML = (faWindowOpen ? `
+        const phaseHtml = (faWindowOpen ? `
           <!-- [요청 3] FA 협상 단계 (원소속 우선협상 기간 ↔ 전 구단 완전 개방 기간) -->
           <div class="weekly-summary-banner" style="margin-bottom:10px;border-left:4px solid ${isPriority ? "var(--warn)" : "var(--good)"};display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
             <div>
@@ -2921,7 +2941,9 @@
             <span>${nextFaStart ? `다음 FA 공시 ${md(nextFaStart.start)} (D-${nextFaStart.dDay})` : "다음 겨울 FA 공시를 기다리는 중"}</span>
             <span class="sep">·</span>
             <span class="tiny muted">지난 겨울 타결 ${(ctx.faSignedHistory || []).length}건. 아래 목록은 남아 있는 미계약 FA입니다.</span>
-          </div>`) + `
+          </div>`);
+        if (phaseBar) phaseBar.innerHTML = phaseHtml;
+        if (negBar) negBar.innerHTML = `
           <!-- [요청 4] FA 리스트 A-B-C 등급별 & 포지션별 세분화 필터 바 -->
           <div class="report-box" style="padding:10px 12px">
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
@@ -3117,6 +3139,7 @@
   }
 
   function renderForeignSubPanel() {
+    applyForeignFace();
     const ctx = STATE.ctx;
     const userTeam = ctx.getUserTeam();
     const currentForeigns = userTeam.getAllPlayers().filter((p) => p.nationality !== "KOR" && !p.isAsianQuarter);
@@ -6015,7 +6038,7 @@
     STOVE_SALARY_AUTO: { tab: "offseason", sub: "salary" },
     STOVE_FA_DECLARED: { tab: "offseason", sub: "fa" },
     FA_VETERAN_DECAY: { tab: "offseason", sub: "fa" },
-    STOVE_FA_MARKET_CLOSED: { tab: "offseason", sub: "fa" },
+    STOVE_FA_MARKET_CLOSED: { tab: "offseason", sub: "fa", faFace: "result" }, // [T3 조각 7] FA 마감 결과 → 결과 면
     STOVE_FOREIGN_AUTO: { tab: "offseason", sub: "foreign" },
     LUXURY_TAX_AUDIT: { tab: "facilities" },
     GM_CONTRACT_EVALUATED: { tab: "pennant" },
@@ -6100,7 +6123,7 @@
       return;
     }
     const item = (l) =>
-      `<button type="button" class="echo-item k-${esc(l.kind || "event")}" data-goto-tab="${esc(l.tab || "pennant")}" data-goto-sub="${esc(l.sub || "")}"${l.f5 ? ` data-goto-f5="${esc(l.f5.join(","))}"` : ""} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(l.text)}</span></button>`;
+      `<button type="button" class="echo-item k-${esc(l.kind || "event")}" data-goto-tab="${esc(l.tab || "pennant")}" data-goto-sub="${esc(l.sub || "")}"${l.f5 ? ` data-goto-f5="${esc(l.f5.join(","))}"` : ""}${l.faFace ? ` data-goto-faface="${esc(l.faFace)}"` : ""} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(l.text)}</span></button>`;
     el.innerHTML =
       (echo.restored ? `<span class="echo-restored">지난 진행</span>` : "") +
       echo.lines.map(item).join("") +
@@ -7336,6 +7359,7 @@
         const f5 = gotoEl.dataset.gotoF5 ? gotoEl.dataset.gotoF5.split(",").map(Number) : null;
         const tg = resolveTaskTarget(null, gotoEl.dataset.gotoTab, gotoEl.dataset.gotoSub);
         if (f5) tg.f5 = f5;
+        if (gotoEl.dataset.gotoFaface) tg.faFace = gotoEl.dataset.gotoFaface; // [T3 조각 7] FA 면 딥링크
         navigateTo(tg);
         return;
       }
@@ -7359,6 +7383,25 @@
       if (draftFaceBtn) {
         STATE.draftFace = draftFaceBtn.dataset.draftFace;
         applyDraftFace();
+        return;
+      }
+      // 계약·이적 3패널 면 서브탭 [T3 조각 7]
+      const salaryFaceBtn = e.target.closest("[data-salary-face]");
+      if (salaryFaceBtn) {
+        STATE.salaryFace = salaryFaceBtn.dataset.salaryFace;
+        applySalaryFace();
+        return;
+      }
+      const faFaceBtn = e.target.closest("[data-fa-face]");
+      if (faFaceBtn) {
+        STATE.faFace = faFaceBtn.dataset.faFace;
+        applyFaFace();
+        return;
+      }
+      const foreignFaceBtn = e.target.closest("[data-foreign-face]");
+      if (foreignFaceBtn) {
+        STATE.foreignFace = foreignFaceBtn.dataset.foreignFace;
+        applyForeignFace();
         return;
       }
       // 받은 보고 출처 필터
