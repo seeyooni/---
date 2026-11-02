@@ -13709,6 +13709,23 @@
           message: `[2차 드래프트 의무등록 미이행] ${player.name} 선수가 ${obligation.requiredDays}일 1군 등록 의무(이행 ${credit}일)를 2년 안에 채우지 못해 원소속구단으로 복귀했습니다.`
         });
       }
+      // [보고서 §3.3] 프런트가 데려온 지명 선수를 1군에 기용하지 않아 의무등록이 미이행되면,
+      // 윈나우 성향 감독(유저 구단)이 1군 기용 약속 불이행으로 갈등 — 신임 -8·언론 유출 확률 +10%p.
+      if (fromTeam && fromTeam.id === context.userTeamId) {
+        const mgrStyle = (fromTeam.coachingStaff && fromTeam.coachingStaff.manager && fromTeam.coachingStaff.manager.style) || "";
+        if (String(mgrStyle).includes("윈나우")) {
+          const st = ensureManagerConflictState(fromTeam);
+          if (st) {
+            st.managerTrust = clamp(Math.round(st.managerTrust - 8), 0, 100);
+            st.conflictGauge = clamp(100 - st.managerTrust, 0, 100);
+            st.mediaLeakProb = +clamp((st.mediaLeakProb || 0.05) + 0.1, 0, 0.98).toFixed(2);
+            st.conflictLogs.unshift({
+              date: context.currentDate || `${year}-11-30`,
+              summary: `[의무등록 미이행] ${player.name} 원소속 복귀 — 윈나우 성향 감독이 1군 기용 약속 불이행으로 프런트 불신 표명 (감독 신임 -8 · 언론 유출 +10%p)`
+            });
+          }
+        }
+      }
     });
 
     return { accrued, returned: unmet.length };
