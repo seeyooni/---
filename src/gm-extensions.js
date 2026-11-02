@@ -83,16 +83,16 @@
    *    - 단기전 전용 4인 선발 로테이션 압축 & 불펜 총력전 보정
    *    - 포스트시즌 배당금(+15억~50억 원) 및 구단주 신임도(+6~+25) 반영
    * ═══════════════════════════════════════════════════════════════════════ */
-  // [규정 제47조] PS 배분금 총액은 2024~2025 실측 60억~105억 → 중간값 80억. 정규 1위 20% 우선 수령 후 잔여 80%를 5개 구단에 분배.
+  /* [규약·계획서 P7 — PDF 2~5] PS 배당금 총액 80억을 5개 진출 구단에 50/24/14/9/3%로 분배.
+   *  (규정 제47조의 "정규 1위 20% 우선 수령"은 배분금 별도 제도로, 본 배당금 표에는 산입하지 않는다) */
   const POSTSEASON_POOL_MANWON = 800000; // 80억 원 (만원 단위)
   const psShare = (ratio) => Math.round(POSTSEASON_POOL_MANWON * ratio);
   const POSTSEASON_REWARDS = {
-    REGULAR_1ST:  { dividend: psShare(0.20),  trustBonus: 12, fanBonus: 10, label: "정규시즌 1위 (+16억 원 · 신임도 +12)" },
-    KS_CHAMPION:  { dividend: psShare(0.40),  trustBonus: 25, fanBonus: 18, label: "한국시리즈 통합 우승 (+32억 원 · 신임도 +25)" },
-    KS_RUNNER_UP: { dividend: psShare(0.192), trustBonus: 15, fanBonus: 10, label: "한국시리즈 준우승 (+15.4억 원 · 신임도 +15)" },
-    PO_LOSER:     { dividend: psShare(0.112), trustBonus: 10, fanBonus: 6,  label: "플레이오프 진출 (+9.0억 원 · 신임도 +10)" },
-    SEMI_LOSER:   { dividend: psShare(0.072), trustBonus: 7,  fanBonus: 4,  label: "준플레이오프 진출 (+5.8억 원 · 신임도 +7)" },
-    WC_LOSER:     { dividend: psShare(0.024), trustBonus: 5,  fanBonus: 2,  label: "와일드카드 결정전 진출 (+1.9억 원 · 신임도 +5)" }
+    KS_CHAMPION:  { dividend: psShare(0.50), trustBonus: 25, fanBonus: 18, label: "한국시리즈 우승 (+40억 원 · 50%) · 신임도 +25" },
+    KS_RUNNER_UP: { dividend: psShare(0.24), trustBonus: 15, fanBonus: 10, label: "한국시리즈 준우승 (+19.2억 원 · 24%) · 신임도 +15" },
+    PO_LOSER:     { dividend: psShare(0.14), trustBonus: 10, fanBonus: 6,  label: "플레이오프 마감 (+11.2억 원 · 14%) · 신임도 +10" },
+    SEMI_LOSER:   { dividend: psShare(0.09), trustBonus: 7,  fanBonus: 4,  label: "준플레이오프 마감 (+7.2억 원 · 9%) · 신임도 +7" },
+    WC_LOSER:     { dividend: psShare(0.03), trustBonus: 5,  fanBonus: 2,  label: "와일드카드 마감 (+2.4억 원 · 3%) · 신임도 +5" }
   };
 
   /**
@@ -311,7 +311,7 @@
     const ksChampion = context.getTeam(ksSeries.winnerId);
     const ksRunnerUp = context.getTeam(ksSeries.loserId);
 
-    // 5) 포스트시즌 진출 5개 구단 배당금(+15억~50억 원) 및 구단주 신임도/팬심 보상 반영
+    // 5) 포스트시즌 진출 5개 구단 배당금(총 80억 · 50/24/14/9/3%) 및 구단주 신임도/팬심 보상 반영
     const rewardAssignments = [
       { team: ksChampion, reward: POSTSEASON_REWARDS.KS_CHAMPION, finalStage: "한국시리즈 우승" },
       { team: ksRunnerUp, reward: POSTSEASON_REWARDS.KS_RUNNER_UP, finalStage: "한국시리즈 준우승" },
@@ -319,18 +319,6 @@
       { team: semiLoser,  reward: POSTSEASON_REWARDS.SEMI_LOSER,   finalStage: "준플레이오프 마감" },
       { team: wcLoser,    reward: POSTSEASON_REWARDS.WC_LOSER,     finalStage: "와일드카드 마감" }
     ];
-    // [규정 제47조] 정규시즌 1위는 배분금의 20%를 우선 수령 (KS 진출이 확정된 1위 팀 항목에 가산)
-    const reg1 = POSTSEASON_REWARDS.REGULAR_1ST;
-    const reg1Entry = rewardAssignments.find((a) => a.team && a.team.id === seed1.id);
-    if (reg1Entry) {
-      reg1Entry.reward = {
-        dividend: reg1Entry.reward.dividend + reg1.dividend,
-        trustBonus: reg1Entry.reward.trustBonus + reg1.trustBonus,
-        fanBonus: reg1Entry.reward.fanBonus + reg1.fanBonus,
-        label: `${reg1Entry.reward.label} · 정규시즌 1위(+${(reg1.dividend / 10000).toFixed(1)}억 원)`
-      };
-      reg1Entry.finalStage += " · 정규시즌 1위";
-    }
 
     const payouts = [];
     rewardAssignments.forEach(({ team, reward, finalStage }) => {
@@ -420,7 +408,8 @@
   const SECONDARY_DRAFT_FEES = {
     1: 40000, // 1라운드 양도금 4억 원 (40,000만 원)
     2: 30000, // 2라운드 양도금 3억 원 (30,000만 원)
-    3: 20000  // 3라운드 양도금 2억 원 (20,000만 원)
+    3: 20000, // 3라운드 양도금 2억 원 (20,000만 원)
+    EXTRA: 10000 // [PDF 14~15] 하위 3개 구단 추가 지명(4R 이하) 양도금 1억 원
   };
 
   function isBiennialDraftYear(year) {
@@ -689,20 +678,22 @@
           player.updateScoutingReport(context.scoutLevel || 1, pickingTeam.id === context.userTeamId);
         }
 
-        // [규정] 지명 선수 의무등록: 1R 50일 / 2R 30일 1군 엔트리 등록일수(출전일수 아님)를 지명 후 2년 내 이행.
-        //  IL·재활 기간은 최대 30일까지 등록일수로 대체 인정. 3R은 규정 미확정 → 20일로 [추정].
-        player.secondaryDraftObligation = {
-          year,
-          round,
-          originTeamId: formerTeam.id,
-          pickingTeamId: pickingTeam.id, // [규약 개정 2025.03] 최초 지명 구단 — 최종 미이행 시 양도금 반환 수령 주체
-          transferFee: fee,
-          requiredDays: round === 1 ? 50 : round === 2 ? 30 : 20,
-          registeredDays: 0,
-          ilDays: 0,
-          deadlineYear: year + 2,
-          fulfilled: false
-        };
+        // [규약·계획서 P3] 지명 선수 의무등록: 1R 50일 / 2R 30일 1군 엔트리 등록일수(출전일수 아님)를 지명 후 2년 내 이행.
+        //  IL·재활 기간은 최대 30일까지 등록일수로 대체 인정. 3R 이하는 의무등록 규정 대상이 아니다.
+        if (round <= 2) {
+          player.secondaryDraftObligation = {
+            year,
+            round,
+            originTeamId: formerTeam.id,
+            pickingTeamId: pickingTeam.id, // [규약 개정 2025.03] 최초 지명 구단 — 최종 미이행 시 양도금 반환 수령 주체
+            transferFee: fee,
+            requiredDays: round === 1 ? 50 : 30,
+            registeredDays: 0,
+            ilDays: 0,
+            deadlineYear: year + 2,
+            fulfilled: false
+          };
+        }
 
         picks.push({
           year,
@@ -723,6 +714,77 @@
         });
       }
     }
+
+    // [규약·계획서 P3 — PDF 14~15] 3라운드 종료 후 성적 하위 3개 구단이 2명씩 추가 지명 (4R 이하 양도금 1억 · 의무등록 대상 아님)
+    const extraFee = SECONDARY_DRAFT_FEES.EXTRA;
+    pickOrderTeamIds.slice(0, 3).forEach((teamId) => {
+      for (let extra = 0; extra < 2; extra++) {
+        const pickingTeam = context.getTeam(teamId);
+        if (!pickingTeam) continue;
+        if (pickingTeam.getAvailableBudget() - extraFee < 0) continue;
+
+        const extraTargets = [];
+        context.kboTeams.forEach((otherTeam) => {
+          if (otherTeam.id === pickingTeam.id) return;
+          if ((teamLostCount[otherTeam.id] || 0) >= 4) return;
+          const exposed = (protectionMap[otherTeam.id] && protectionMap[otherTeam.id].exposedPool) || [];
+          exposed.forEach((cand) => extraTargets.push({ player: cand, formerTeam: otherTeam }));
+        });
+        if (extraTargets.length === 0) continue;
+
+        const svcDiscount = (pl) => (pl.status === "MILITARY" ? ((pl.militaryDaysLeft || 0) / 365) * 6 : 0);
+        extraTargets.sort((a, b) => {
+          const scoreA = a.player.getTrueOvr() * 0.65 + (a.player.potential || 70) * 0.35 - Math.max(0, a.player.age - 28) * 1.2 - svcDiscount(a.player);
+          const scoreB = b.player.getTrueOvr() * 0.65 + (b.player.potential || 70) * 0.35 - Math.max(0, b.player.age - 28) * 1.2 - svcDiscount(b.player);
+          return scoreB - scoreA;
+        });
+        const { player, formerTeam } = extraTargets[0];
+        if (!player) continue;
+
+        protectionMap[formerTeam.id].exposedPool = protectionMap[formerTeam.id].exposedPool.filter((p) => p.id !== player.id);
+        ["roster1G", "roster2G", "rosterDev", "militaryList"].forEach((rk) => {
+          if (Array.isArray(formerTeam[rk])) formerTeam[rk] = formerTeam[rk].filter((p) => p.id !== player.id);
+        });
+        pickingTeam.budget = clamp((pickingTeam.budget || 3000000) - extraFee, -7500000, 10000000);
+        formerTeam.budget = clamp((formerTeam.budget || 3000000) + extraFee, -7500000, 10000000);
+        teamLostCount[formerTeam.id] = (teamLostCount[formerTeam.id] || 0) + 1;
+
+        player.teamId = pickingTeam.id;
+        player.acquiredVia = { type: "SECONDARY_DRAFT", date: context.currentDate || null, fromTeamId: player.formerTeamId || null };
+        player.teamSinceYear = context.currentYear || 2025;
+        if (player.status === "MILITARY") {
+          if (!Array.isArray(pickingTeam.militaryList)) pickingTeam.militaryList = [];
+          pickingTeam.militaryList.push(player);
+        } else if (pickingTeam.roster2G.length < 30) {
+          player.status = "2GUN";
+          pickingTeam.roster2G.push(player);
+        } else {
+          player.status = "YUKSEONG";
+          pickingTeam.rosterDev.push(player);
+        }
+        if (typeof player.updateScoutingReport === "function") {
+          player.updateScoutingReport(context.scoutLevel || 1, pickingTeam.id === context.userTeamId);
+        }
+
+        picks.push({
+          year,
+          round: 4,
+          transferFeeManwon: extraFee,
+          transferFeeEok: +(extraFee / 10000).toFixed(1),
+          fromTeamId: formerTeam.id,
+          fromTeamName: formerTeam.name,
+          toTeamId: pickingTeam.id,
+          toTeamName: pickingTeam.name,
+          playerId: player.id,
+          playerName: player.name,
+          pos: player.pos,
+          age: player.age,
+          trueOvr: player.getTrueOvr(),
+          potential: player.potential,
+          summary: `[추가 지명(4R) · 양도금 1억] ${pickingTeam.name} 지명: ${player.name}(${player.pos}, ${player.age}세, OVR ${player.getTrueOvr()}) ← ${formerTeam.name}`
+        });
+      }
+    });
 
     const report = {
       year,
@@ -813,7 +875,7 @@
       // [규약 개정 2025.03] 최종 이행 실패 → 양도금 반환 절차는 '최초 지명 구단'과 '원소속 구단' 간 이행:
       // 원소속 구단이 드래프트 당시 받은 양도금을 최초 지명 구단에 되돌린다 (복귀·FA 전환 모두).
       const firstPicker = context.getTeam(obligation.pickingTeamId);
-      const refund = Number(obligation.transferFee) || 0;
+      const refund = Math.round((Number(obligation.transferFee) || 0) * 0.5); // [규약·계획서 P3] 미충족 시 양도금 50% 반환
       if (origin && firstPicker && refund > 0) {
         origin.budget = clamp((origin.budget || 3000000) - refund, -7500000, 10000000);
         firstPicker.budget = clamp((firstPicker.budget || 3000000) + refund, -7500000, 10000000);

@@ -49,7 +49,7 @@
 
 **1-B 외국인 비용 규약** — `gm-offseason.js › processForeignPlayerContracts`(재계약 블록·`signFromNPBPool`·정식 교체 브랜치) + `gm-schema.js`
 - 외국인 연간 비용 = `salary + foreignAcquiredFee`(신규 계약 시 지급 이적료·계약금, Player 신설).
-- `getForeignCapLimit(team, context)` 신설: `540000 + 135000 × Σ max(0, 연차−1)` (연차 = `currentYear − teamSinceYear + 1`, 재계약 보유 선수만).
+- `getForeignCapLimit(team, context)` 신설: `540000 + 13500 × Σ max(0, 연차−1)` (연차 = `currentYear − teamSinceYear + 1`, 재계약 보유 선수만).
   환율 1,350원/달러 기존 규약 주석 유지.
 - 합산 검사를 `salary + foreignAcquiredFee` 합으로 변경. 부족분만큼 신규 계약 총액(salary+buyout)을 비율 축소.
 - 신규(1년차) 총액 상한 135,000만원($1M): `salary + buyoutFee ≤ min(135000, 합산 잔여)`.
