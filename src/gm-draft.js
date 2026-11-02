@@ -189,7 +189,7 @@
   }
 
   /**
-   * 특정 라운드·슬롯의 실제 지명권 행사 구단 조회 (지명권 트레이드 양도 반영)
+   * 특정 라운드·슬롯의 실제 지명권 행사 구단 조회 (지명권 트레이드 양도 반영 — [규약] 최대 3년 이내 양도, 기록 연도에 도래하면 적용)
    */
   function getPickOwnerTeamId(context, roundNumber, originalTeamId) {
     if (!context || !Array.isArray(context.tradedPicks)) return originalTeamId;

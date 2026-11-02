@@ -134,6 +134,9 @@
     tradeTargetPlayerIds: [],
     tradeMyPickRounds: [],
     tradeTargetPickRounds: [],
+    tradePickOfferYear: null, // 지명권 양도/요구 시 선택한 드래프트 연도 (null = 당해)
+    tradeMyPickYears: {}, // { round: draftYear } — [규약] 최대 3년 이내(당해~2년 후)
+    tradeTargetPickYears: {},
     tradeCashToPartner: 0,
     tradeCashFromPartner: 0,
     exploredTradeOffers: [],
@@ -3483,7 +3486,9 @@
       myPlayerIds: STATE.tradeMyPlayerIds,
       targetPlayerIds: STATE.tradeTargetPlayerIds,
       myPickRounds: STATE.tradeMyPickRounds,
+      myPickYears: STATE.tradeMyPickYears,
       targetPickRounds: STATE.tradeTargetPickRounds,
+      targetPickYears: STATE.tradeTargetPickYears,
       cashToPartner: STATE.tradeCashToPartner,
       cashFromPartner: STATE.tradeCashFromPartner
     });
@@ -3526,17 +3531,19 @@
         })
         .join("");
 
-    const renderPickCheckboxes = (teamId, selectedRounds, attrName) =>
+    const renderPickCheckboxes = (teamId, selectedRounds, attrName, yearsMap) =>
       [1, 2, 3, 4, 5]
         .map((r) => {
           const alreadyTraded = (ctx.tradedPicks || []).some(
             (tp) => Number(tp.year) === Number(ctx.currentYear) && Number(tp.round) === r && tp.fromTeamId === teamId
           );
           const checked = selectedRounds.includes(r);
+          const pickYear = (yearsMap || {})[r] || ctx.currentYear;
+          const yearTag = Number(pickYear) !== Number(ctx.currentYear) ? ` (${pickYear}년)` : "";
           return `
             <label class="btn-xs ${checked ? "primary" : "ghost"}" style="cursor:${alreadyTraded ? "not-allowed" : "pointer"};opacity:${alreadyTraded ? "0.4" : "1"}">
               <input type="checkbox" ${attrName}="${r}" ${checked ? "checked" : ""} ${alreadyTraded ? "disabled" : ""} style="margin-right:4px">
-              ${r}R 지명권 ${alreadyTraded ? "(양도됨)" : ""}
+              ${r}R${yearTag} ${alreadyTraded ? "(양도됨)" : ""}
             </label>
           `;
         })
@@ -3556,7 +3563,7 @@
       const myPkgSummary =
         [
           ...mySelectedNames,
-          ...STATE.tradeMyPickRounds.map((r) => `${r}R 지명권`),
+          ...STATE.tradeMyPickRounds.map((r) => `${STATE.tradeMyPickYears[r] && STATE.tradeMyPickYears[r] !== ctx.currentYear ? `${STATE.tradeMyPickYears[r]}년 ` : ""}${r}R 지명권`),
           STATE.tradeCashToPartner > 0 ? `현금 ${fmtMoney(STATE.tradeCashToPartner)}` : ""
         ]
           .filter(Boolean)
@@ -3690,9 +3697,15 @@
               ${renderPlayerSelectRows(myRoster, STATE.tradeMyPlayerIds, "data-trade-my-player")}
             </div>
 
-            <div class="tiny muted" style="margin-bottom:4px">2) 우리 구단 신인 드래프트 지명권 양도 추가</div>
+            <div class="tiny muted" style="margin-bottom:4px">2) 우리 구단 신인 드래프트 지명권 양도 추가 — 최대 3년 이내(당해~2년 후)
+              <span style="margin-left:4px">양도 연도:</span>${[0, 1, 2]
+                .map(
+                  (d) =>
+                    `<button type="button" class="btn-xs ${Number(STATE.tradePickOfferYear || ctx.currentYear) === ctx.currentYear + d ? "primary" : "ghost"}" data-trade-my-pick-year="${ctx.currentYear + d}">${ctx.currentYear + d}${d === 0 ? " (당해)" : ""}</button>`
+                )
+                .join("")}</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
-              ${renderPickCheckboxes(userTeam.id, STATE.tradeMyPickRounds, "data-trade-my-pick")}
+              ${renderPickCheckboxes(userTeam.id, STATE.tradeMyPickRounds, "data-trade-my-pick", STATE.tradeMyPickYears)}
             </div>
 
             <div class="tiny muted" style="margin-bottom:4px">3) 현금 트레이드 지급액 추가 (보유 예산: ${fmtMoney(userTeam.budget)})</div>
@@ -3713,9 +3726,15 @@
               ${renderPlayerSelectRows(partnerRoster, STATE.tradeTargetPlayerIds, "data-trade-target-player")}
             </div>
 
-            <div class="tiny muted" style="margin-bottom:4px">2) 상대 구단 신인 드래프트 지명권 요구 추가</div>
+            <div class="tiny muted" style="margin-bottom:4px">2) 상대 구단 신인 드래프트 지명권 요구 추가 — 최대 3년 이내(당해~2년 후)
+              <span style="margin-left:4px">요구 연도:</span>${[0, 1, 2]
+                .map(
+                  (d) =>
+                    `<button type="button" class="btn-xs ${Number(STATE.tradePickOfferYear || ctx.currentYear) === ctx.currentYear + d ? "primary" : "ghost"}" data-trade-my-pick-year="${ctx.currentYear + d}">${ctx.currentYear + d}${d === 0 ? " (당해)" : ""}</button>`
+                )
+                .join("")}</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
-              ${renderPickCheckboxes(partnerTeam.id, STATE.tradeTargetPickRounds, "data-trade-target-pick")}
+              ${renderPickCheckboxes(partnerTeam.id, STATE.tradeTargetPickRounds, "data-trade-target-pick", STATE.tradeTargetPickYears)}
             </div>
 
             <div class="tiny muted" style="margin-bottom:4px">3) 상대 구단에 현금 보전 요구 (상대 예산: ${fmtMoney(partnerTeam.budget)})</div>
@@ -6982,7 +7001,9 @@
           myPlayerIds: STATE.tradeMyPlayerIds,
           targetPlayerIds: STATE.tradeTargetPlayerIds,
           myPickRounds: STATE.tradeMyPickRounds,
+          myPickYears: STATE.tradeMyPickYears,
           targetPickRounds: STATE.tradeTargetPickRounds,
+          targetPickYears: STATE.tradeTargetPickYears,
           cashToPartner: STATE.tradeCashToPartner,
           cashFromPartner: STATE.tradeCashFromPartner
         });
@@ -7018,7 +7039,9 @@
           myPlayerIds: STATE.tradeMyPlayerIds,
           targetPlayerIds: STATE.tradeTargetPlayerIds,
           myPickRounds: STATE.tradeMyPickRounds,
+          myPickYears: STATE.tradeMyPickYears,
           targetPickRounds: STATE.tradeTargetPickRounds,
+          targetPickYears: STATE.tradeTargetPickYears,
           cashToPartner: STATE.tradeCashToPartner,
           cashFromPartner: STATE.tradeCashFromPartner
         });
@@ -7035,6 +7058,8 @@
         STATE.tradeTargetPlayerIds = [];
         STATE.tradeMyPickRounds = [];
         STATE.tradeTargetPickRounds = [];
+        STATE.tradeMyPickYears = {};
+        STATE.tradeTargetPickYears = {};
         STATE.tradeCashToPartner = 0;
         STATE.tradeCashFromPartner = 0;
         STATE.exploredTradeOffers = [];
@@ -8346,6 +8371,8 @@
         STATE.tradeTargetPlayerIds = [];
         STATE.tradeMyPickRounds = [];
         STATE.tradeTargetPickRounds = [];
+        STATE.tradeMyPickYears = {};
+        STATE.tradeTargetPickYears = {};
         STATE.tradeCashToPartner = 0;
         STATE.tradeCashFromPartner = 0;
         renderTradeSubPanel();
@@ -9160,13 +9187,24 @@
         return;
       }
 
+      const myPkYearBtn = e.target.closest("[data-trade-my-pick-year]");
+      if (myPkYearBtn) {
+        STATE.tradePickOfferYear = Number(myPkYearBtn.dataset.tradeMyPickYear);
+        renderTradeSubPanel();
+        return;
+      }
+
       const myPkChk = e.target.closest("[data-trade-my-pick]");
       if (myPkChk) {
         const r = Number(myPkChk.dataset.tradeMyPick);
         if (myPkChk.checked) {
-          if (!STATE.tradeMyPickRounds.includes(r)) STATE.tradeMyPickRounds.push(r);
+          if (!STATE.tradeMyPickRounds.includes(r)) {
+            STATE.tradeMyPickRounds.push(r);
+            STATE.tradeMyPickYears[r] = STATE.tradePickOfferYear || STATE.ctx.currentYear;
+          }
         } else {
           STATE.tradeMyPickRounds = STATE.tradeMyPickRounds.filter((x) => x !== r);
+          delete STATE.tradeMyPickYears[r];
         }
         renderTradeSubPanel();
         return;
@@ -9176,9 +9214,13 @@
       if (tgtPkChk) {
         const r = Number(tgtPkChk.dataset.tradeTargetPick);
         if (tgtPkChk.checked) {
-          if (!STATE.tradeTargetPickRounds.includes(r)) STATE.tradeTargetPickRounds.push(r);
+          if (!STATE.tradeTargetPickRounds.includes(r)) {
+            STATE.tradeTargetPickRounds.push(r);
+            STATE.tradeTargetPickYears[r] = STATE.tradePickOfferYear || STATE.ctx.currentYear;
+          }
         } else {
           STATE.tradeTargetPickRounds = STATE.tradeTargetPickRounds.filter((x) => x !== r);
+          delete STATE.tradeTargetPickYears[r];
         }
         renderTradeSubPanel();
         return;

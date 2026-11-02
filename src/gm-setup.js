@@ -1919,6 +1919,24 @@
     const targetIds = Array.isArray(spec.targetPlayerIds) ? spec.targetPlayerIds.filter(Boolean) : [];
     const myPicks = Array.isArray(spec.myPickRounds) ? spec.myPickRounds.map(Number).filter((r) => r >= 1 && r <= 10) : [];
     const targetPicks = Array.isArray(spec.targetPickRounds) ? spec.targetPickRounds.map(Number).filter((r) => r >= 1 && r <= 10) : [];
+    // [규약] 양도 가능한 신인 지명권은 최대 3년 이내(당해 연도~2년 후) — 연도 미명시분은 당해로 본다
+    const curYear0 = context.currentYear || 2025;
+    const normalizePickYears = (rounds, yearsMap) => {
+      const out = {};
+      (rounds || []).forEach((r) => {
+        const y = Number((yearsMap || {})[r]);
+        out[Number(r)] = Number.isFinite(y) && y > 0 ? y : curYear0;
+      });
+      return out;
+    };
+    const myPickYears = normalizePickYears(spec.myPickRounds, spec.myPickYears);
+    const targetPickYears = normalizePickYears(spec.targetPickRounds, spec.targetPickYears);
+    const pickYearsInRule = [...Object.values(myPickYears), ...Object.values(targetPickYears)].every(
+      (y) => y >= curYear0 && y <= curYear0 + 2
+    );
+    if (!pickYearsInRule) {
+      return { ok: false, reason: "[KBO 규약] 양도 가능한 신인 드래프트 지명권은 최대 3년 이내(당해 연도~2년 후)입니다." };
+    }
     const cash =
       spec.cashOfferManwon != null
         ? Number(spec.cashOfferManwon) || 0
@@ -2006,6 +2024,8 @@
       targetPlayers,
       myPicks,
       targetPicks,
+      myPickYears,
+      targetPickYears,
       cashOfferManwon: cash,
       myTotalVal,
       targetTotalVal,
@@ -2212,11 +2232,12 @@
     const curYear = context.currentYear || 2025;
 
     ev.myPicks.forEach((r) => {
+      const pickYear = Number((ev.myPickYears && ev.myPickYears[r]) || curYear);
       context.tradedPicks = context.tradedPicks.filter(
-        (pk) => !(pk.year === curYear && pk.round === r && (pk.originalTeamId === userTeam.id || pk.fromTeamId === userTeam.id))
+        (pk) => !(pk.year === pickYear && pk.round === r && (pk.originalTeamId === userTeam.id || pk.fromTeamId === userTeam.id))
       );
       context.tradedPicks.push({
-        year: curYear,
+        year: pickYear,
         round: r,
         fromTeamId: userTeam.id,
         toTeamId: targetTeam.id,
@@ -2229,11 +2250,12 @@
     });
 
     ev.targetPicks.forEach((r) => {
+      const pickYear = Number((ev.targetPickYears && ev.targetPickYears[r]) || curYear);
       context.tradedPicks = context.tradedPicks.filter(
-        (pk) => !(pk.year === curYear && pk.round === r && (pk.originalTeamId === targetTeam.id || pk.fromTeamId === targetTeam.id))
+        (pk) => !(pk.year === pickYear && pk.round === r && (pk.originalTeamId === targetTeam.id || pk.fromTeamId === targetTeam.id))
       );
       context.tradedPicks.push({
-        year: curYear,
+        year: pickYear,
         round: r,
         fromTeamId: targetTeam.id,
         toTeamId: userTeam.id,
@@ -2251,13 +2273,13 @@
 
     const mySideDesc = [
       ...ev.myPlayers.map((p) => `${p.name}(${p.pos})`),
-      ...ev.myPicks.map((r) => `${curYear} 드래프트 ${r}R 지명권`),
+      ...ev.myPicks.map((r) => `${(ev.myPickYears && ev.myPickYears[r]) || curYear}년 ${r}R 지명권`),
       ...(cash > 0 ? [`현금 ${(cash / 10000).toFixed(1)}억`] : [])
     ].join(" + ") || "현금/조건";
 
     const targetSideDesc = [
       ...ev.targetPlayers.map((p) => `${p.name}(${p.pos})`),
-      ...ev.targetPicks.map((r) => `${curYear} 드래프트 ${r}R 지명권`),
+      ...ev.targetPicks.map((r) => `${(ev.targetPickYears && ev.targetPickYears[r]) || curYear}년 ${r}R 지명권`),
       ...(cash < 0 ? [`현금 ${(Math.abs(cash) / 10000).toFixed(1)}억`] : [])
     ].join(" + ") || "현금/조건";
 
