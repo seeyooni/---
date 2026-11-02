@@ -2088,10 +2088,15 @@
     const unsignedFAs = [];
     const compensationLogs = [];
     const userBidWins = []; // [R1-2 §구 트랙 B] 유저 대어급 FA 영입 — 풀 루프 종료 후 반응 등록(같은 세션 오염 방지)
+    const faSignCountByTeam = {}; // [PDF 14 · 계획서 P-2] 구단당 FA 영입 수 카운트
 
     // FA 시장의 모든 선수를 대상으로 비공개 경쟁 입찰 진행
     const poolSnapshot = context.faPool.slice();
     context.faPool = [];
+    // [PDF 14 · 계획서 P-2] FA 획득 구단 제한 — 리그 FA 권리 행사 선수 수에 따라 구단당 1~4명
+    //  [단계 추정: 1~9명 1명 · 10~19명 2명 · 20~29명 3명 · 30명 이상 4명 — 규약 세부 단계 비공개]
+    const totalFAMarket = poolSnapshot.length;
+    const faSignLimit = totalFAMarket >= 30 ? 4 : totalFAMarket >= 20 ? 3 : totalFAMarket >= 10 ? 2 : 1;
 
     poolSnapshot.forEach((faPlayer) => {
       const profile = faPlayer.faProfile || evaluateFAPlayerMarketProfile(faPlayer);
@@ -2250,6 +2255,11 @@
         const winTeam = context.getTeam(winningBid.teamId);
         const formerTeam = context.getTeam(faPlayer.formerTeamId);
 
+        // [PDF 14 · 계획서 P-2] 구단당 FA 영입 한도 초과 시 미영입 처리(선수는 무소속 FA로 잔류)
+        if ((faSignCountByTeam[winTeam.id] || 0) >= faSignLimit) {
+          return;
+        }
+
         // [R1-2 §구 트랙 B] 유저가 입찰로 A급 FA를 외부 영입한 경우 = 대어급 강화 트리거(잔류는 제외)
         if (winningBid.isUserBid && profile.faGrade === "A" && faPlayer.formerTeamId !== winTeam.id) {
           userBidWins.push(faPlayer);
@@ -2312,6 +2322,7 @@
             compensationLogs.push(compResult);
           }
         }
+        faSignCountByTeam[winTeam.id] = (faSignCountByTeam[winTeam.id] || 0) + 1;
 
         // 대형 FA 영입 시 팬 민심 상승
         if (profile.faGrade === "A") {

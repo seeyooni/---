@@ -1716,8 +1716,8 @@
   const POSTING_MAX_AGE = 31;
   const POSTING_MIN_SEASONS = 7; // KBO 포스팅 자격: 7시즌 이상
   const POSTING_MAX_OFFERS = 1; // 구단당 한 해 최대 1명
-  // 포스팅 제안 기간: 시즌 종료 후 11월 1일 ~ 12월 15일 (MLB 포스팅 윈도우)
-  const POSTING_WINDOW = { startMMDD: "11-01", endMMDD: "12-15" };
+  // [PDF 22 · 계획서 P-8] 포스팅 제안 기간: 시즌 종료 후 11월 1일 ~ 12월 5일 (한·미 포스팅 규정)
+  const POSTING_WINDOW = { startMMDD: "11-01", endMMDD: "12-05" };
 
   function isPostingWindowOpen(context) {
     const mmdd = String((context && context.currentDate) || "").slice(5, 10);

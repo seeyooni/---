@@ -3,7 +3,7 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **17개 모듈 / 32,567줄 / 754개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **17개 모듈 / 32,579줄 / 754개 최상위 심볼**.
 
 ## 요약
 
@@ -14,7 +14,7 @@
 | 3 | `src/gm-weekly-sim.js` | 1,539 | `KBO_GM.* + KBO_GM.WeeklySim` | 21 |
 | 4 | `src/gm-storage.js` | 622 | `KBO_GM.Storage` | 29 |
 | 5 | `src/gm-draft.js` | 882 | `KBO_GM.Draft` | 34 |
-| 6 | `src/gm-offseason.js` | 3,082 | `KBO_GM.Offseason + KBO_GM.FA` | 45 |
+| 6 | `src/gm-offseason.js` | 3,093 | `KBO_GM.Offseason + KBO_GM.FA` | 45 |
 | 7 | `src/gm-spring-camp.js` | 966 | `KBO_GM.SpringCamp` | 17 |
 | 8 | `src/gm-extensions.js` | 5,462 | `KBO_GM.Extensions` | 113 |
 | 9 | `src/gm-setup.js` | 5,015 | `KBO_GM.Setup + KBO_GM.Rules` | 86 |
@@ -23,7 +23,7 @@
 | 12 | `src/gm-retro.js` | 388 | `KBO_GM.Retro` | 18 |
 | 13 | `src/gm-legacy.js` | 750 | `KBO_GM.Legacy` | 36 |
 | 14 | `src/gm-balance.js` | 316 | `KBO_GM.Balance` | 13 |
-| 15 | `src/gm-frontoffice.js` | 428 | `KBO_GM.FrontOffice` | 19 |
+| 15 | `src/gm-frontoffice.js` | 429 | `KBO_GM.FrontOffice` | 19 |
 | 16 | `src/gm-ai-gm.js` | 585 | `— (전역 노출 없음)` | 36 |
 | 17 | `src/gm-ui.js` | 9,439 | `KBO_GM.UI` | 149 |
 
@@ -56,7 +56,7 @@
 - **function**: `getDraftPolicy`, `setDraftPolicy`, `policyBonus`, `getDraftOrder`, `getTeamShortName`, `getPickOwnerTeamId`, `calculateSigningBonus`, `analyzeTeamNeeds`, `evaluateProspectForTeam`, `getRecommendedPicks`, `executeSinglePick`, `initDraftSession`, `runDraftRound`, `signUndraftedProspect`, `buildDraftSummaryReport`, `dayDiff`, `ensureYouthViewingState`, `getYouthViewingEvents`, `attendYouthEvent`, `prepareUserDraftTurn`, `runDelegatedRounds`, `runFullDraft`
 - **const**: `draftModule`, `clamp`, `TOTAL_ROUNDS`, `DELEGATE_FROM_ROUND`, `DRAFT_POLICY_OPTIONS`, `POS_GROUP_OF`, `ROUND_BONUS_TABLE`, `TARGET_POS_DEPTH`, `MASCOT_FALLBACK_MAP`, `YOUTH_VIEWING_LIMIT`, `YOUTH_VIEWING_WINDOW_DAYS`, `YOUTH_EVENTS`
 
-### `src/gm-offseason.js`  (3,082줄 · `KBO_GM.Offseason + KBO_GM.FA`)
+### `src/gm-offseason.js`  (3,093줄 · `KBO_GM.Offseason + KBO_GM.FA`)
 
 - **function**: `calculateFairSalary`, `getStoveSeasonKey`, `nextDecrementingRenewalKey`, `contractYearsFor`, `markStoveStep`, `isStoveStepDone`, `processSalaryRenewals`, `get3YearAverageSalaryManwon`, `convertProspectToManwonValue`, `calculateCompensationPenalty`, `hasActiveNonFA`, `determineGrade`, `calculateTargetValuation`, `breakdownContract`, `evaluateOfferAcceptance`, `evaluateFAPlayerMarketProfile`, `addDaysToDate`, `declareEligibleFAPlayers`, `getFAMarketPhaseStatus`, `autoOpenFAMarketIfDue`, `applyVeteranFADemandDecay`, `advanceToOpenFAMarket`, `filterAndGroupFAPlayers`, `negotiateFAPlayerDirect`, `executeFACompensation`, `runFAMarketSession`, `getRecommendedForeignCandidates`, `evaluateForeignPlayerRenewalMarket`, `negotiateSingleForeignPlayer`, `getNpbCandidateReport`, `signNpbFreeAgent`, `entryRegLimit`, `getForeignCapLimit`, `processForeignPlayerContracts`
 - **const**: `offseasonModule`, `clamp`, `round100`, `MIN_SALARY`, `CAREER_SALARY_UNIT`, `FA_GRADE_RULES`, `WAR_UNIT_VALUE_MANWON`, `GRADE_PREMIUM_FACTORS`, `FA_MODULE`, `FA_PRIORITY_DAYS`, `UPPER_LEAGUE_SUITORS`
@@ -101,7 +101,7 @@
 - **function**: `spearman`, `snapshotSeason`, `runOnce`, `summarize`, `runBalanceCheck`, `computeLeagueStats`, `runValidationSuite`
 - **const**: `balanceModule`, `KBO_REFERENCE`, `eok`, `isDomestic`, `maxStat`, `nextTick`
 
-### `src/gm-frontoffice.js`  (428줄 · `KBO_GM.FrontOffice`)
+### `src/gm-frontoffice.js`  (429줄 · `KBO_GM.FrontOffice`)
 
 - **function**: `gm`, `getUpcomingCalendar`, `getStovePhases`, `isStovePeriod`, `buildStoveRumors`, `pickStoveRumorForWeek`, `addDays`, `ensureFOState`, `isSnoozed`, `snooze`, `buildWatchlist`, `seasonalAdvice`, `organizeBriefing`
 - **const**: `foModule`, `INFO_TYPES`, `dayDiff`, `NEED_LABEL`, `ONE_OFF_TASKS`, `SNOOZE_DAYS`
