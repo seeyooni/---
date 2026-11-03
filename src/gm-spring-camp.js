@@ -695,6 +695,13 @@
       player.metrics = null;
       player.serviceDaysThisYear = 0;
       player.ilDaysThisSeason = 0; // [규약] IL 등재일수도 시즌 초 리셋
+      player.ilActive = false;
+      player.ilType = null;
+      player.ilStartDate = null;
+      player.ilRequiredDays = 0;
+      player.ilExtensionUsed = false;
+      player.ilPlannedDaysThisSeason = 0;
+      player.rehabStartDate = null;
 
       // 나이 +1 증가 및 에이징 커브(applyAgingDecay) 적용
       player.age = (player.age || 20) + 1;

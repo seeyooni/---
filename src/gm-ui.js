@@ -1494,7 +1494,9 @@
 
     // 엔트리 인원수 카운트 표시
     $("cntRoster1G").textContent = `${viewTeam.roster1G.length} / ${(viewTeam.entryLimits && viewTeam.entryLimits.register) || 29}명`;
-    $("cntRoster2G").textContent = `${viewTeam.roster2G.length} / 30명`;
+    $("cntRoster2G").textContent = `${viewTeam.roster2G.filter((p) => !p.ilActive).length} / 30명${
+      viewTeam.roster2G.some((p) => p.ilActive) ? ` (+IL ${viewTeam.roster2G.filter((p) => p.ilActive).length})` : ""
+    }`;
     $("cntRosterDev").textContent = `${viewTeam.rosterDev.length}명`;
     if ($("cntRosterRehab")) {
       // [요청 18] 재활군 = 부상 회복 전념 선수 (치료·재활선수 명단)
@@ -1620,10 +1622,11 @@
     const injuryBox = $("rosterInjuryBox");
     if (injuryBox) {
       const injured = subTabRoster.filter((p) => p.injury && p.injury.active);
+      const ilUnlisted = injured.filter((p) => p.status === "1GUN" && !p.ilActive).length;
       injuryBox.innerHTML = injured.length
         ? `<div class="weekly-summary-banner" style="border-left:3px solid var(--bad)"><strong>부상자 ${injured.length}명</strong>${injured
             .map((p) => `<span class="tiny">${esc(p.name)}(${esc(p.pos)}) · ${esc(p.injury.label || p.injury.part || "부상")} · 잔여 ${p.injury.weeksLeft}주</span>`)
-            .join('<span class="sep">·</span>')}</div>`
+            .join('<span class="sep">·</span>')}${ilUnlisted ? `<span class="tiny text-bad"> · IL 미등재 ${ilUnlisted}명 — 1군 자리를 차지합니다. 선수 메뉴에서 10/15/30일 등재</span>` : ""}</div>`
         : "";
     }
 
@@ -1728,12 +1731,19 @@
         const growthTag = fRec.statGains > 0 ? ` <span class="text-good tiny" title="2군 실전 성장">+${fRec.statGains}</span>` : "";
 
         const mil = p.military || {};
+        const ilElapsed =
+          p.ilActive && p.ilStartDate
+            ? Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.ilStartDate)) / 86400000))
+            : 0;
+        const ilBadge = p.ilActive
+          ? `<strong class="text-bad">IL ${p.ilType}일 D+${Math.min(999, ilElapsed)}/${p.ilRequiredDays}</strong>`
+          : "";
         const injHtml =
           p.status === "MILITARY"
             ? `<span class="status-text good">상무 복무중 (D-${mil.daysRemaining || 0}일 · 성장 +${mil.statGains || 0})</span>`
             : p.injury && p.injury.active
-              ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${p.inRehab ? " · 재활군 전념" : ""}</span>`
-              : `<span class="status-text good">정상(피로 ${p.fatigue || 0})${mil.status === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${p.registeredOutDate ? ` · <strong class="text-bad">재등록까지 ${Math.max(0, 11 - Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.registeredOutDate)) / 86400000)))}일</strong>` : ""}${p.inRehab ? ` · <strong>재활군 전념</strong>` : ""}</span>`;
+              ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${p.inRehab ? " · 재활군 전념" : ""}${ilBadge ? ` · ${ilBadge}` : ""}</span>`
+              : `<span class="status-text good">정상(피로 ${p.fatigue || 0})${mil.status === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${p.registeredOutDate ? ` · <strong class="text-bad">재등록까지 ${Math.max(0, 11 - Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.registeredOutDate)) / 86400000)))}일</strong>` : ""}${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? ` · <strong>재활군 전념</strong>` : ""}</span>`;
 
         // 행 동작: 가장 흔한 동작 1개만 보이고 나머지는 '⋯' 메뉴 (방출은 메뉴 안 · 확인 후 실행)
         let primaryBtn = "";
@@ -1742,6 +1752,21 @@
           if (p.status !== "1GUN") primaryBtn = `<button type="button" class="btn-xs" data-move-player="${p.id}" data-target-status="1GUN">1군 콜업</button>`;
           else primaryBtn = `<button type="button" class="btn-xs ghost" data-move-player="${p.id}" data-target-status="2GUN">2군행</button>`;
           if (p.status !== "1GUN" && p.status !== "2GUN") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="2GUN">2군으로</button>`);
+          // [규약] 부상자 명단(IL) 10/15/30일 선택 — 1군 자리를 비우고 등록일수를 인정
+          if (p.injury && p.injury.active && p.status === "1GUN" && !p.ilActive) {
+            const ilRemain = 30 - Number(p.ilPlannedDaysThisSeason || 0);
+            [10, 15, 30]
+              .filter((t) => t <= ilRemain)
+              .forEach((t) =>
+                menuItems.push(`<button type="button" data-il-register="${p.id}" data-il-type="${t}">IL 등재 (${t}일)</button>`)
+              );
+          }
+          if (p.ilActive && !p.ilExtensionUsed) {
+            const extra = Number(p.ilType || 10);
+            if (30 - Number(p.ilPlannedDaysThisSeason || 0) >= extra) {
+              menuItems.push(`<button type="button" data-il-extend="${p.id}">IL 연장 (+${extra}일, 1회)</button>`);
+            }
+          }
           // [요청 18] 부상 선수 재활군 배치/해제 (2군·육성군 소속일 때)
           if (p.injury && p.injury.active && !p.inRehab && (p.status === "2GUN" || p.status === "YUKSEONG")) {
             menuItems.push(`<button type="button" data-rehab-enter="${p.id}">재활군 전념 (회복 가속)</button>`);
@@ -7656,24 +7681,55 @@
         return;
       }
 
+      const ilRegBtn = e.target.closest("[data-il-register]");
+      if (ilRegBtn) {
+        const userTeam = STATE.ctx.getUserTeam();
+        const res = GM.Setup.registerInjuredList(
+          STATE.ctx,
+          userTeam.id,
+          ilRegBtn.dataset.ilRegister,
+          Number(ilRegBtn.dataset.ilType)
+        );
+        showToast(
+          res.ok
+            ? `${res.player.name} 선수를 IL ${res.type}일로 등재했습니다. (시즌 사용 ${res.player.ilPlannedDaysThisSeason}/30일)`
+            : res.reason,
+          res.ok ? "good" : "bad"
+        );
+        if (res.ok) renderAll();
+        return;
+      }
+
+      const ilExtBtn = e.target.closest("[data-il-extend]");
+      if (ilExtBtn) {
+        const userTeam = STATE.ctx.getUserTeam();
+        const p = userTeam.getAllPlayers().find((x) => x.id === ilExtBtn.dataset.ilExtend);
+        const res = GM.Setup.extendInjuredList(STATE.ctx, userTeam.id, ilExtBtn.dataset.ilExtend, p ? p.ilType : 10);
+        showToast(
+          res.ok ? `${res.player.name} 선수의 IL을 ${res.requiredDays}일로 연장했습니다.` : res.reason,
+          res.ok ? "good" : "bad"
+        );
+        if (res.ok) renderAll();
+        return;
+      }
+
       const rehabEnterBtn = e.target.closest("[data-rehab-enter]");
       if (rehabEnterBtn) {
-        const p = STATE.ctx.getUserTeam().getAllPlayers().find((x) => x.id === rehabEnterBtn.dataset.rehabEnter);
-        if (p) {
-          p.inRehab = true;
-          showToast(`${p.name} 선수를 재활군에 배치했습니다. 부상 회복이 빨라집니다.`, "good");
-          renderAll();
-        }
+        const userTeam = STATE.ctx.getUserTeam();
+        const res = GM.Setup.setRehabList(STATE.ctx, userTeam.id, rehabEnterBtn.dataset.rehabEnter, true);
+        showToast(
+          res.ok ? `${res.player.name} 선수를 재활군에 배치했습니다. 부상 회복이 빨라집니다.` : res.reason,
+          res.ok ? "good" : "bad"
+        );
+        if (res.ok) renderAll();
         return;
       }
       const rehabExitBtn = e.target.closest("[data-rehab-exit]");
       if (rehabExitBtn) {
-        const p = STATE.ctx.getUserTeam().getAllPlayers().find((x) => x.id === rehabExitBtn.dataset.rehabExit);
-        if (p) {
-          delete p.inRehab;
-          showToast(`${p.name} 선수를 재활군에서 복귀시켰습니다.`, "info");
-          renderAll();
-        }
+        const userTeam = STATE.ctx.getUserTeam();
+        const res = GM.Setup.setRehabList(STATE.ctx, userTeam.id, rehabExitBtn.dataset.rehabExit, false);
+        showToast(res.ok ? `${res.player.name} 선수를 재활군에서 복귀시켰습니다.` : res.reason, res.ok ? "good" : "bad");
+        if (res.ok) renderAll();
         return;
       }
 

@@ -291,6 +291,15 @@
           }
         : { active: false, name: null, part: null, label: null, weeksLeft: 0, major: false };
 
+      // 부상자 명단(IL) — 10/15/30일 선택, 시즌 최대 30일(한 선수), 연장 1회
+      this.ilActive = Boolean(init.ilActive);
+      this.ilType = init.ilType ?? null;
+      this.ilStartDate = init.ilStartDate || null;
+      this.ilRequiredDays = init.ilRequiredDays ?? 0;
+      this.ilExtensionUsed = Boolean(init.ilExtensionUsed);
+      this.ilPlannedDaysThisSeason = init.ilPlannedDaysThisSeason ?? 0;
+      this.rehabStartDate = init.rehabStartDate || null; // 치료·재활 명단 최소 10일 유지 판정
+
       // 스카우팅 오차 (Fog of War)
       this.scoutError = init.scoutError || {
         ovrMin: 0,
@@ -753,7 +762,7 @@
       if (targetStatus === "1GUN" && this.roster1G.length >= entryLimit1G && target.status !== "1GUN") {
         return { ok: false, reason: `1군 엔트리 정원(${entryLimit1G}명)이 가득 찼습니다.` };
       }
-      if (targetStatus === "2GUN" && this.roster2G.length >= 30 && target.status !== "2GUN") {
+      if (targetStatus === "2GUN" && this.roster2G.filter((x) => !x.ilActive).length >= 30 && target.status !== "2GUN") {
         return { ok: false, reason: "2군 엔트리 정원(30명)이 가득 찼습니다." };
       }
 
@@ -795,13 +804,13 @@
         this.roster1G.push(player);
         return { ok: true, level: "1GUN" };
       }
-      if (this.roster2G.length < 30) {
+      if (this.roster2G.filter((x) => !x.ilActive).length < 30) {
         player.status = "2GUN";
         this.roster2G.push(player);
         return { ok: true, level: "2GUN" };
       }
       const demote = this.roster2G
-        .filter((p) => p.nationality === "KOR")
+        .filter((p) => p.nationality === "KOR" && !p.ilActive)
         .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
       if (demote) {
         this.roster2G = this.roster2G.filter((p) => p.id !== demote.id);

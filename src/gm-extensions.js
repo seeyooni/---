@@ -838,8 +838,9 @@
         const injured = p.injury && p.injury.active;
         if (p.status === "1GUN" && !injured) {
           p.serviceDaysThisYear = (p.serviceDaysThisYear || 0) + 7;
-        } else if (p.status === "REHAB" || (injured && p.status === "1GUN")) {
-          // [규약] IL(부상자명단)은 1군 등록 선수의 제도 — 2군 부상은 FA 등록일수 소급 대상이 아니다
+        } else if (!p.inRehab && injured && p.status === "1GUN") {
+          // [규약] IL(부상자명단)은 1군 등록 선수의 제도 — 2군 부상·치료·재활 명단은 FA 등록일수 소급 대상이 아니다.
+          //  IL 등재 시에는 등재 시점에 선택 기간만큼 일괄 인정(registerInjuredList).
           p.ilDaysThisSeason = (p.ilDaysThisSeason || 0) + 7;
         }
       });

@@ -1082,12 +1082,106 @@
     }
   }
   const REREGISTER_LOCK_DAYS = 10; // [요청 20] KBO 규정: 1군 엔트리 말소 후 10일이 지나야 재등록 가능 (14일로 늘리려면 이 상수만 수정)
+  // [규약] 부상자 명단(IL) — 10/15/30일 선택, 한 선수 시즌 최대 30일(10일 3회·15일 2회·30일 1회 조합과 동일), 연장 1회
+  const IL_RULES = { types: [10, 15, 30], seasonMaxDays: 30, rehabMinDays: 10 };
   function daysBetweenISO(fromISO, toISO) {
     const a = Date.parse(String(fromISO));
     const b = Date.parse(String(toISO));
     if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
     return Math.max(0, Math.round((b - a) / 86400000));
   }
+
+  /**
+   * [규약] 부상자 명단(IL) 등재 — 1군 부상자를 2군으로 내려 자리를 비우고, 선택 기간만큼 등록일수를 인정한다.
+   *  - 한 선수 시즌 최대 30일(10/15/30일 조합). 초과 등재는 거부.
+   *  - IL은 10일 재등록 제한의 예외(등재 기간이 최소 복귀 기간).
+   */
+  function registerInjuredList(context, teamId, playerId, ilType) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const p = team.getAllPlayers().find((x) => x.id === playerId);
+    if (!p) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+    if (!(p.injury && p.injury.active)) return { ok: false, reason: "부상 중인 선수만 부상자 명단에 등재할 수 있습니다." };
+    if (p.status !== "1GUN") return { ok: false, reason: "1군 등록 선수만 부상자 명단에 등재할 수 있습니다." };
+    if (p.ilActive) return { ok: false, reason: "이미 부상자 명단에 등재된 선수입니다." };
+    const type = Number(ilType);
+    if (!IL_RULES.types.includes(type)) {
+      return { ok: false, reason: `부상자 명단 기간은 ${IL_RULES.types.join("/")}일 중에서 선택해야 합니다.` };
+    }
+    const used = Math.max(Number(p.ilPlannedDaysThisSeason || 0), Number(p.ilDaysThisSeason || 0));
+    const remaining = IL_RULES.seasonMaxDays - used;
+    if (type > remaining) {
+      return { ok: false, reason: `시즌 IL 한도(${IL_RULES.seasonMaxDays}일)를 초과합니다 (사용 ${used}일 · 잔여 ${remaining}일).` };
+    }
+    const moved = team.movePlayerStatus(playerId, "2GUN");
+    if (!moved.ok) {
+      // [규약] 2군 정원이 가득 차도 IL 등재는 가능하다 — IL 선수는 2군 정원 산정에서 제외(복귀 시 자동 해소)
+      team.roster1G = team.roster1G.filter((x) => x.id !== playerId);
+      p.status = "2GUN";
+      team.roster2G.push(p);
+    }
+
+    p.ilActive = true;
+    p.ilType = type;
+    p.ilStartDate = context.currentDate || `${context.currentYear || 2025}-03-22`;
+    p.ilRequiredDays = type;
+    p.ilExtensionUsed = false;
+    p.ilPlannedDaysThisSeason = used + type;
+    p.ilDaysThisSeason = Math.min(IL_RULES.seasonMaxDays, (p.ilDaysThisSeason || 0) + type);
+    delete p.registeredOutDate; // IL은 10일 재등록 제한 예외 — 등재 기간이 복귀 기준
+    return { ok: true, player: p, type };
+  }
+
+  /** [규약] IL 연장 — 같은 부상에 1회만, 시즌 30일 한도 내에서 연장한다. */
+  function extendInjuredList(context, teamId, playerId, extraDays) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const p = team.getAllPlayers().find((x) => x.id === playerId);
+    if (!p || !p.ilActive) return { ok: false, reason: "부상자 명단에 등재된 선수가 아닙니다." };
+    if (p.ilExtensionUsed) return { ok: false, reason: "같은 부상에 대한 IL 연장은 1회만 가능합니다." };
+    const extra = Number(extraDays || p.ilType || 10);
+    if (!IL_RULES.types.includes(extra)) {
+      return { ok: false, reason: `IL 연장 기간은 ${IL_RULES.types.join("/")}일 중에서 선택해야 합니다.` };
+    }
+    const used = Math.max(Number(p.ilPlannedDaysThisSeason || 0), Number(p.ilDaysThisSeason || 0));
+    const remaining = IL_RULES.seasonMaxDays - used;
+    if (extra > remaining) {
+      return { ok: false, reason: `시즌 IL 한도(${IL_RULES.seasonMaxDays}일)를 초과합니다 (사용 ${used}일 · 잔여 ${remaining}일).` };
+    }
+    p.ilRequiredDays = Number(p.ilRequiredDays || 0) + extra;
+    p.ilPlannedDaysThisSeason = Math.max(used, 0) + extra;
+    p.ilDaysThisSeason = Math.min(IL_RULES.seasonMaxDays, (p.ilDaysThisSeason || 0) + extra);
+    p.ilExtensionUsed = true;
+    return { ok: true, player: p, requiredDays: p.ilRequiredDays };
+  }
+
+  /** [규약] 치료·재활 명단 — 부상 선수를 재활군에 배치/복귀. 최소 10일 유지, 등록일수 미인정. */
+  function setRehabList(context, teamId, playerId, on) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const p = team.getAllPlayers().find((x) => x.id === playerId);
+    if (!p) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+    if (on) {
+      if (!(p.injury && p.injury.active)) return { ok: false, reason: "부상 중인 선수만 재활 명단에 배치할 수 있습니다." };
+      p.inRehab = true;
+      p.rehabStartDate = p.rehabStartDate || context.currentDate || `${context.currentYear || 2025}-03-22`;
+      return { ok: true, player: p };
+    }
+    const elapsed = p.rehabStartDate ? daysBetweenISO(p.rehabStartDate, context.currentDate) : IL_RULES.rehabMinDays;
+    if (elapsed < IL_RULES.rehabMinDays) {
+      return {
+        ok: false,
+        reason: `치료·재활 명단은 최소 ${IL_RULES.rehabMinDays}일 유지해야 합니다 (D+${elapsed}/${IL_RULES.rehabMinDays}).`
+      };
+    }
+    delete p.inRehab;
+    delete p.rehabStartDate;
+    return { ok: true, player: p };
+  }
+
   function movePlayerEntryWithForeignRule(context, teamId, playerId, targetStatus) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
@@ -1095,6 +1189,27 @@
       return { ok: false, reason: "구단을 찾을 수 없습니다." };
     }
     const target = team.getAllPlayers().find((p) => p.id === playerId);
+    // [규약] IL 복귀 — 최소 등재 기간 경과 + 부상 완쾌 후에만 1군 등록 가능(10일 재등록 제한 예외)
+    if (target && targetStatus === "1GUN" && target.status !== "1GUN" && target.ilActive) {
+      const elapsed = daysBetweenISO(target.ilStartDate, context.currentDate);
+      const remain = Number(target.ilRequiredDays || 0) - elapsed;
+      if (remain > 0) {
+        return { ok: false, reason: `IL 최소 등재 기간(${target.ilRequiredDays}일)이 지나야 복귀할 수 있습니다 (잔여 ${remain}일).` };
+      }
+      if (target.injury && target.injury.active) {
+        return { ok: false, reason: `부상이 완쾌된 후 IL에서 복귀할 수 있습니다 (잔여 ${target.injury.weeksLeft}주).` };
+      }
+    }
+    // [규약] 치료·재활 명단 최소 10일 유지
+    if (target && targetStatus === "1GUN" && target.status !== "1GUN" && target.inRehab && target.rehabStartDate) {
+      const elapsed = daysBetweenISO(target.rehabStartDate, context.currentDate);
+      if (elapsed < IL_RULES.rehabMinDays) {
+        return {
+          ok: false,
+          reason: `치료·재활 명단은 최소 ${IL_RULES.rehabMinDays}일 유지해야 합니다 (D+${elapsed}/${IL_RULES.rehabMinDays}).`
+        };
+      }
+    }
     // [요청 20] 1군 말소 후 10일 재등록 제한
     if (target && targetStatus === "1GUN" && target.status !== "1GUN" && target.registeredOutDate) {
       // 조사 반영(규약 제27조): 말소 공시 당일을 1일 차로 세어 '만 10일'이 지난 11일 차부터 재등록 가능
@@ -1111,6 +1226,14 @@
     if (res && res.ok && target) {
       if (targetStatus === "1GUN") {
         delete target.registeredOutDate;
+        // IL·재활 명단에서 복귀 완료
+        target.ilActive = false;
+        target.ilType = null;
+        target.ilStartDate = null;
+        target.ilRequiredDays = 0;
+        target.ilExtensionUsed = false;
+        delete target.inRehab;
+        delete target.rehabStartDate;
       } else if (targetStatus === "2GUN" || targetStatus === "YUKSEONG") {
         target.registeredOutDate = context.currentDate || target.registeredOutDate;
       }
@@ -4366,6 +4489,24 @@
       );
       ctx.currentDate = "2025-01-01"; // 루프 시작일 복원
 
+      // [Step 4-D] [규약] 부상자 명단(IL) 10/15/30일 선택·시즌 30일 한도·재활 최소 10일 (지연 4와 같은 구조 어설션)
+      const ilRules = gm.Setup.IL_RULES;
+      const ilRulesOk = Boolean(
+        ilRules &&
+          Array.isArray(ilRules.types) &&
+          ilRules.types.join("/") === "10/15/30" &&
+          ilRules.seasonMaxDays === 30 &&
+          ilRules.rehabMinDays === 10 &&
+          typeof gm.Setup.registerInjuredList === "function" &&
+          typeof gm.Setup.extendInjuredList === "function" &&
+          typeof gm.Setup.setRehabList === "function"
+      );
+      recordCheck(
+        "04-D. 부상자 명단(IL) 유형·한도",
+        ilRulesOk,
+        `유형=${ilRules ? ilRules.types.join("/") : "-"}일 · 시즌한도=${ilRules ? ilRules.seasonMaxDays : "-"}일 · 재활최소=${ilRules ? ilRules.rehabMinDays : "-"}일`
+      );
+
       // [Step 5] 365일(1일씩 365회) 무인 자동 진행 루프
       let nanOrUndefinedFound = false;
       let campExecuted = false;
@@ -5043,6 +5184,10 @@
     getPerceivedPotential,
     inspectProspectReport,
     movePlayerEntryWithForeignRule,
+    registerInjuredList,
+    extendInjuredList,
+    setRehabList,
+    IL_RULES,
     releaseForeignPlayer,
     getEligibleRehabForeignPlayers,
     signSixWeekReplacementForeigner,
