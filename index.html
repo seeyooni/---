@@ -1587,21 +1587,29 @@
     }
     .area-nav {
       display: flex;
-      align-items: stretch;
-      gap: 4px;
-      height: 100%;
-      overflow-x: auto;
-      scrollbar-width: none;
+      flex-direction: column;
+      gap: 0;
+      height: auto;
+      overflow-x: visible;
     }
     .area-nav::-webkit-scrollbar {
       display: none;
+    }
+    .area-layer {
+      display: flex;
+      gap: 4px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .area-layer:last-child {
+      border-bottom: none;
     }
     .area-link {
       position: relative;
       background: none;
       border: none;
       border-bottom: 2px solid transparent;
-      padding: 0 12px;
+      padding: 6px 10px;
       font: inherit;
       font-size: var(--fs-md);
       font-weight: 600;
@@ -1722,8 +1730,7 @@
     /* ── 상태 바: 날짜 · 순위 · 돈 · 신임 · 다음 마감 · 진행 ── */
     .status-bar {
       display: flex;
-      align-items: stretch;
-      flex-wrap: wrap;
+      flex-direction: column;
       gap: 0;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -1731,12 +1738,21 @@
       border-radius: var(--radius-lg);
       margin-bottom: var(--sp-3);
     }
+    .sb-layer {
+      display: flex;
+      align-items: stretch;
+      flex-wrap: wrap;
+      gap: 0;
+    }
+    .sb-layer.sb-layer-bottom {
+      border-top: 1px solid var(--border);
+    }
     .sb-cell {
       display: flex;
       flex-direction: column;
       justify-content: center;
       gap: 2px;
-      padding: 10px var(--sp-4);
+      padding: 8px var(--sp-3);
       border-right: 1px solid var(--border);
       min-width: 0;
     }
@@ -2946,13 +2962,17 @@
     <a href="#top" class="brand-title"><span>프런트 오피스</span><span class="brand-team" id="hdrLockedTeamName">광주 고양이즈</span></a>
 
     <nav class="area-nav" aria-label="업무 영역">
-      <button type="button" class="area-link" data-area="office" aria-current="page">단장실</button>
-      <button type="button" class="area-link" data-area="squad">선수단</button>
-      <button type="button" class="area-link" data-area="scouting">스카우팅</button>
-      <button type="button" class="area-link" data-area="contracts">계약·이적</button>
-      <button type="button" class="area-link" data-area="ops">구단 운영</button>
-      <button type="button" class="area-link" data-area="records">기록실</button>
-      <button type="button" class="area-link" data-area="news">리그 뉴스</button>
+      <div class="area-layer area-layer-core">
+        <button type="button" class="area-link" data-area="office" aria-current="page">단장실</button>
+        <button type="button" class="area-link" data-area="squad">선수단</button>
+        <button type="button" class="area-link" data-area="contracts">계약·이적</button>
+      </div>
+      <div class="area-layer area-layer-support">
+        <button type="button" class="area-link" data-area="scouting">스카우팅</button>
+        <button type="button" class="area-link" data-area="ops">구단 운영</button>
+        <button type="button" class="area-link" data-area="records">기록실</button>
+        <button type="button" class="area-link" data-area="news">리그 뉴스</button>
+      </div>
     </nav>
 
     <div class="top-actions">
@@ -2987,36 +3007,40 @@
   <main class="gm-container" id="top">
     <!-- 상태 바: 단장이 매일 확인하는 숫자만 (날짜 · 순위 · 돈 · 신임 · 다음 마감 · 진행) -->
     <section class="status-bar" aria-label="구단 현황">
-      <div class="sb-cell">
-        <span class="sb-label">오늘</span>
-        <span class="sb-val" id="hdrSeasonBadge">2025년 1월 1일</span>
-        <span class="sb-sub" id="hdrOwnerGoal">구단주 목표: 포스트시즌</span>
+      <div class="sb-layer sb-layer-top">
+        <div class="sb-cell">
+          <span class="sb-label">오늘</span>
+          <span class="sb-val" id="hdrSeasonBadge">2025년 1월 1일</span>
+          <span class="sb-sub" id="hdrOwnerGoal">구단주 목표: 포스트시즌</span>
+        </div>
+        <div class="sb-cell">
+          <span class="sb-label">순위 · 전적</span>
+          <span class="sb-val" id="hdrRank">-</span>
+          <span class="sb-sub" id="hdrTeamMeta"></span>
+        </div>
+        <button type="button" class="sb-cell sb-deadline" id="hdrNextDeadline" aria-label="다음 마감으로 이동">
+          <span class="sb-label">다음 마감</span>
+          <span class="sb-val" id="hdrNextDeadlineVal">-</span>
+        </button>
       </div>
-      <div class="sb-cell">
-        <span class="sb-label">순위 · 전적</span>
-        <span class="sb-val" id="hdrRank">-</span>
-        <span class="sb-sub" id="hdrTeamMeta"></span>
-      </div>
-      <div class="sb-cell">
-        <span class="sb-label">예산 <button type="button" class="btn-xs ghost" id="btnOpenBudgetRequestModal" title="재정 장부 보기 · 구단주에게 증액 요청">재정</button></span>
-        <span class="sb-val" id="hdrBudget">150억</span>
-        <span class="sb-sub" id="hdrPayrollSub">연봉 80억 · 여유 70억</span>
-        <span class="sb-ref" id="hdrPayrollRef" hidden>
-          <span class="ref-bar" aria-hidden="true"><span class="ref-fill" id="hdrPayrollRefFill"></span><span class="ref-mid"></span></span>
-          <span class="ref-text" id="hdrPayrollRefText"></span>
-        </span>
-      </div>
-      <div class="sb-cell">
-        <div class="sb-gauges" role="group" aria-label="신임도">
-          <span>구단주</span><div class="gauge-track"><div id="hdrTrustBar" class="gauge-fill" style="width:80%"></div></div><span id="hdrTrustVal" class="g-val">80</span>
-          <span>감독</span><div class="gauge-track"><div id="hdrMgrTrustBar" class="gauge-fill" style="width:75%"></div></div><span id="hdrMgrTrustVal" class="g-val">75</span>
-          <span>팬</span><div class="gauge-track"><div id="hdrFanBar" class="gauge-fill" style="width:60%"></div></div><span id="hdrFanVal" class="g-val">60</span>
+      <div class="sb-layer sb-layer-bottom">
+        <div class="sb-cell">
+          <span class="sb-label">예산 <button type="button" class="btn-xs ghost" id="btnOpenBudgetRequestModal" title="재정 장부 보기 · 구단주에게 증액 요청">재정</button></span>
+          <span class="sb-val" id="hdrBudget">150억</span>
+          <span class="sb-sub" id="hdrPayrollSub">연봉 80억 · 여유 70억</span>
+          <span class="sb-ref" id="hdrPayrollRef" hidden>
+            <span class="ref-bar" aria-hidden="true"><span class="ref-fill" id="hdrPayrollRefFill"></span><span class="ref-mid"></span></span>
+            <span class="ref-text" id="hdrPayrollRefText"></span>
+          </span>
+        </div>
+        <div class="sb-cell">
+          <div class="sb-gauges" role="group" aria-label="신임도">
+            <span>구단주</span><div class="gauge-track"><div id="hdrTrustBar" class="gauge-fill" style="width:80%"></div></div><span id="hdrTrustVal" class="g-val">80</span>
+            <span>감독</span><div class="gauge-track"><div id="hdrMgrTrustBar" class="gauge-fill" style="width:75%"></div></div><span id="hdrMgrTrustVal" class="g-val">75</span>
+            <span>팬</span><div class="gauge-track"><div id="hdrFanBar" class="gauge-fill" style="width:60%"></div></div><span id="hdrFanVal" class="g-val">60</span>
+          </div>
         </div>
       </div>
-      <button type="button" class="sb-cell sb-deadline" id="hdrNextDeadline" aria-label="다음 마감으로 이동">
-        <span class="sb-label">다음 마감</span>
-        <span class="sb-val" id="hdrNextDeadlineVal">-</span>
-      </button>
       <div class="sb-cell sb-sim">
         <div class="sb-sim-btns">
           <button type="button" class="btn-primary" id="btnNextDay">+1일</button>

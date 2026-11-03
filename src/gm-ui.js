@@ -192,13 +192,13 @@
     {
       key: "contracts",
       label: "계약·이적",
-      desc: "돈이 나가는 결정. 여유 예산과 경쟁균형세 상한을 함께 보세요.",
+      desc: "돈이 나가는 결정. 쓸 수 있는 예산과 예산 상한을 함께 보세요.",
       subs: [
         { key: "salary", label: "연봉 재계약", tab: "offseason", off: "salary" },
         { key: "fa", label: "FA 시장", tab: "offseason", off: "fa" },
-        { key: "nonfa", label: "비FA 다년계약 · 경쟁균형세", tab: "offseason", off: "nonfa" }, // [T3 조각 6] 전용 패널
+        { key: "nonfa", label: "비FA 다년계약 · 예산 상한", tab: "offseason", off: "nonfa" }, // [T3 조각 6] 전용 패널
         { key: "trade", label: "트레이드", tab: "offseason", off: "trade" },
-        { key: "posting", label: "MLB 포스팅", tab: "offseason", off: "posting" } // [T3 조각 6] 전용 패널
+        { key: "posting", label: "해외 구단 이적 (MLB)", tab: "offseason", off: "posting" } // [T3 조각 6] 전용 패널
       ]
     },
     {
@@ -1037,7 +1037,7 @@
       <div class="kpi"><dt>팀 OPS 격차 <small>목표 .100~.150</small></dt><dd class="tnum ${band(s.teamOps.gap, 0.1, 0.15)}">${num(s.teamOps.gap, 3)}</dd></div>
       <div class="kpi"><dt>스타 선수 <small>OVR 85+</small></dt><dd class="tnum">${stars}명</dd></div>
       <div class="kpi"><dt>적자 구단</dt><dd class="tnum ${deficitTeams ? "text-bad" : "text-good"}">${deficitTeams}개</dd></div>
-      <div class="kpi"><dt>CBT 초과 구단 <small>직전 심사</small></dt><dd class="tnum">${cbtOver}개</dd></div>
+      <div class="kpi"><dt>예산 상한 초과 구단 <small>직전 심사</small></dt><dd class="tnum">${cbtOver}개</dd></div>
       <div class="kpi"><dt>표본 <small>최다 진행 경기</small></dt><dd class="tnum">${maxGames}경기${steady ? "" : " <small>(표본 부족·목표 비교 보류)</small>"}</dd></div>
     `;
   }
@@ -1057,6 +1057,7 @@
       if (on) b.setAttribute("aria-current", "true");
       else b.removeAttribute("aria-current");
     });
+    return sub;
   }
 
   function renderPennantTab() {
@@ -1946,10 +1947,10 @@
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title" style="font-size:15px">5. KBO 샐러리캡(경쟁균형세 · 올해 상한 ${fmtMoney(capLimit)}) &amp; 비FA 다년 연장 계약</h3>
+              <h3 class="panel-title" style="font-size:15px">5. KBO 연봉 상한(예산 상한 초과 세 · 올해 상한 ${fmtMoney(capLimit)}) &amp; 비FA 다년 연장 계약</h3>
               <div class="tiny">상한 = 실제 KBO 고정액(2026년 143.97억, 연 5% 상향). 초과 시 1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락 (매년 12월 10일 심사, 2025-09 이사회 개정)${lastTax && lastTax.isOverCap ? ` — 우리 구단 ${lastTax.year}년 ${lastTax.overCapStreak || 1}회 연속 초과` : ""}</div>
             </div>
-            <button type="button" class="btn-sm" data-eval-luxury-tax="1">10개 구단 경쟁균형세 즉시 심사</button>
+            <button type="button" class="btn-sm" data-eval-luxury-tax="1">10개 구단 예산 상한 초과 심사</button>
           </div>
           <div class="weekly-summary-banner" style="margin-bottom:10px">
             <strong>우리 구단 상위 40인 국내 연봉 총액:</strong>
@@ -1975,7 +1976,7 @@
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title" style="font-size:15px">6. KBO-MLB 포스팅 시스템 (리그 최정상급 스타 해외 진출 &amp; +100억~300억 이적료 유입)</h3>
+              <h3 class="panel-title" style="font-size:15px">6. 해외 구단 이적 시스템 (MLB) (리그 최정상급 스타 해외 진출 &amp; +100억~300억 이적료 유입)</h3>
               <div class="tiny">포스팅 기간(11월 1일~12월 5일)에 KBO ${ext.POSTING_MIN_SEASONS || 7}시즌 이상 뛴 만 31세 이하 국내 선수 중 종합 OVR ${ext.POSTING_MIN_OVR || 90} 이상 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95} 이상인 1명에게만 MLB 구단의 제안이 들어옵니다. 승인 시 이적료(+100억~300억 원)와 구단주 신임도(+12)가 유입되고, 불허하면 그해에는 다시 제안이 오지 않습니다(사기 -18).</div>
             </div>
           </div>
@@ -1992,12 +1993,12 @@
                   <div class="scout-metrics tnum">
                     <span>MLB 관심 구단: <strong>${esc(pc.mlbSuitor)}</strong></span>
                     <span class="sep">·</span>
-                    <span>예상 포스팅 이적료: <strong class="text-good">+${pc.postingFeeEok}억 원</strong></span>
+                    <span>예상 해외 이적료: <strong class="text-good">+${pc.postingFeeEok}억 원</strong></span>
                   </div>
                   <div class="tiny muted" style="margin:4px 0">제안 사유: ${esc(pc.offerReason || "-")}</div>
                   <div class="scout-actions" style="display:flex;gap:6px">
                     <button type="button" class="btn-xs primary" data-exec-mlb-posting="${pc.playerId}" data-posting-decision="APPROVE">
-                      MLB 포스팅 승인 (+${pc.postingFeeEok}억 유입)
+                      해외 구단 이적 승인 (+${pc.postingFeeEok}억 유입)
                     </button>
                     <button type="button" class="btn-xs ghost" data-exec-mlb-posting="${pc.playerId}" data-posting-decision="REJECT">
                       잔류 설득(불허)
@@ -2008,8 +2009,8 @@
               ).join("") ||
               `<div class="empty-box">${
                 ext.isPostingWindowOpen && !ext.isPostingWindowOpen(ctx)
-                  ? "MLB 포스팅 제안은 11월 1일~12월 5일에만 들어옵니다."
-                  : `현재 MLB 구단의 포스팅 제안을 받은 선수가 없습니다. (KBO ${ext.POSTING_MIN_SEASONS || 7}시즌+ · OVR ${ext.POSTING_MIN_OVR || 90}+ 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95}+ 필요)`
+                  ? "해외 구단 이적 제안은 11월 1일~12월 5일에만 들어옵니다."
+                  : `현재 해외 구단의 이적 제안을 받은 선수가 없습니다. (KBO ${ext.POSTING_MIN_SEASONS || 7}시즌+ · OVR ${ext.POSTING_MIN_OVR || 90}+ 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95}+ 필요)`
               }</div>`
             }
           </div>
