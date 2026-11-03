@@ -573,6 +573,14 @@ FA 다년계약은 계약금을 저장하지 않아 안분이 불가했다.
 "2군 퓨처스"→"2군", "퓨처스리그"→"2군 리그", KPI dt→"2군 전적"으로 중복 방지). **OVR·WAR은 사용자 선택으로 유지 확정**.
 주석·내부 식별자 무수정. 각 커밋마다 node --check 0오류 · build:check PASS · verify:fast PASS(8/9·7/9 경계노이즈·9/9).
 
+**서브탭별 렌더링 최적화 — 3회째 시도에서 해결 (2026-11-03 · b3f85bf)** — renderPennantTab이 매 renderAll마다
+5면 전부를 그리던 것을 **활성 면만** 렌더로 변경. 이전 2회 실패의 숨은 원인 발견: **서브탭 클릭 핸들러가
+applyPennantSub(hidden 토글)만 호출하고 재렌더가 없어서**, 활성 면만 렌더하면 전환 시 빈 면이 보이는 구조였음.
+해법: ①핸들러가 전환 시 renderPennantTab() 재호출 ②각 블록의 요소 조회에 `sub === "면" ? $("id") : null` 가드
+(블록 이동 없이 1줄 조건 주입 — 템플릿 리터럴 무손상) ③renderOfficeTimeline/LeagueHealth/GmReportBox 호출을
+면 분기로 이동. renderTodaysTodoPanel(결정 대기함·비서 추천·지표)은 헤더 경로(854행)가 채우므로 범위 밖.
+실측: 진입 직후 home 1면만 렌더(나머지 4면 0바이트) · 5면 전환 전부 정상 · 콘솔 0오류 · verify:fast PASS(8/9).
+
 ---
 
 ### EGO 브라우저 UI 점검 기록 (2026-10-22)
