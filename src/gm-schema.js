@@ -379,7 +379,10 @@
     updateScoutingReport(scoutLevel = 1, isOwnTeam = false, rng = Math.random, errorMul = 1) {
       const trueOvr = this.getTrueOvr();
       // 레벨 1: ±10, 레벨 2: ±8, 레벨 3: ±6, 레벨 4: ±4, 레벨 5: ±2 (자구단은 ±1) — [C-3] 전력분석코치 있으면 폭 축소
-      const baseSpread = Math.max(1, Math.round((isOwnTeam ? 1 : Math.max(2, 12 - scoutLevel * 2)) * (errorMul || 1)));
+      // [논문 반영 3-A] 비자구단 투수는 오차 ×1.4 — 김지완(2026): 투수는 리그 간 성적 전이 예측력이 낮음
+      //   (2군→1군 WHIP R²≈0.11 vs 타자 OPS ≈0.94). 신규 필드·rng 호출 없음.
+      const pitcherMul = !isOwnTeam && this.type === "pitcher" ? 1.4 : 1;
+      const baseSpread = Math.max(1, Math.round((isOwnTeam ? 1 : Math.max(2, 12 - scoutLevel * 2)) * (errorMul || 1) * pitcherMul));
       const bias = Math.round((rng() * 2 - 1) * (baseSpread * 0.6));
       const perceivedCenter = clamp(trueOvr + bias, 20, 110);
 

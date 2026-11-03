@@ -4814,6 +4814,23 @@
       }
       recordCheck("04-M. 최근 폼 관중 반영", formOk, formDetail);
 
+      // [Step 4-B9] [논문 반영] 투수 스카우팅 오차 비대칭 — 비자구단 투수 ×1.4(레벨 3: 타자 ±6 → 투수 ±8)
+      let scOk = false;
+      let scDetail = "스킵";
+      const aiTeam = ctx.kboTeams.find((t) => t.id !== ctx.userTeamId);
+      const pit = (aiTeam.roster1G || []).find((p) => p.type === "pitcher");
+      const bat = (aiTeam.roster1G || []).find((p) => p.type !== "pitcher");
+      if (pit && bat) {
+        const sP = pit.updateScoutingReport(3, false, () => 0.5);
+        const sB = bat.updateScoutingReport(3, false, () => 0.5);
+        const wP = sP.ovrMax - sP.ovrMin;
+        const wB = sB.ovrMax - sB.ovrMin;
+        const own = pit.updateScoutingReport(3, true, () => 0.5);
+        scOk = wP === 16 && wB === 12 && own.ovrMax - own.ovrMin === 2;
+        scDetail = `레벨3 비자구단 폭: 타자 ${wB} → 투수 ${wP}(×1.4) · 자구단 투수 ${own.ovrMax - own.ovrMin}(비대칭 미적용)`;
+      }
+      recordCheck("04-N. 투수 스카우팅 오차 비대칭", scOk, scDetail);
+
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect
         ? {

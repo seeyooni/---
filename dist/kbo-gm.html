@@ -4152,7 +4152,10 @@
     updateScoutingReport(scoutLevel = 1, isOwnTeam = false, rng = Math.random, errorMul = 1) {
       const trueOvr = this.getTrueOvr();
       // 레벨 1: ±10, 레벨 2: ±8, 레벨 3: ±6, 레벨 4: ±4, 레벨 5: ±2 (자구단은 ±1) — [C-3] 전력분석코치 있으면 폭 축소
-      const baseSpread = Math.max(1, Math.round((isOwnTeam ? 1 : Math.max(2, 12 - scoutLevel * 2)) * (errorMul || 1)));
+      // [논문 반영 3-A] 비자구단 투수는 오차 ×1.4 — 김지완(2026): 투수는 리그 간 성적 전이 예측력이 낮음
+      //   (2군→1군 WHIP R²≈0.11 vs 타자 OPS ≈0.94). 신규 필드·rng 호출 없음.
+      const pitcherMul = !isOwnTeam && this.type === "pitcher" ? 1.4 : 1;
+      const baseSpread = Math.max(1, Math.round((isOwnTeam ? 1 : Math.max(2, 12 - scoutLevel * 2)) * (errorMul || 1) * pitcherMul));
       const bias = Math.round((rng() * 2 - 1) * (baseSpread * 0.6));
       const perceivedCenter = clamp(trueOvr + bias, 20, 110);
 
@@ -23554,6 +23557,23 @@
         formDetail = `무폼 ${(noForm * 100).toFixed(1)}% · 8승2패 +${(((hotForm - noForm) * 100) / 1).toFixed(1)}%p · 2승8패 ${(((coldForm - noForm) * 100) / 1).toFixed(1)}%p (대칭=${scale.toFixed(2)})`;
       }
       recordCheck("04-M. 최근 폼 관중 반영", formOk, formDetail);
+
+      // [Step 4-B9] [논문 반영] 투수 스카우팅 오차 비대칭 — 비자구단 투수 ×1.4(레벨 3: 타자 ±6 → 투수 ±8)
+      let scOk = false;
+      let scDetail = "스킵";
+      const aiTeam = ctx.kboTeams.find((t) => t.id !== ctx.userTeamId);
+      const pit = (aiTeam.roster1G || []).find((p) => p.type === "pitcher");
+      const bat = (aiTeam.roster1G || []).find((p) => p.type !== "pitcher");
+      if (pit && bat) {
+        const sP = pit.updateScoutingReport(3, false, () => 0.5);
+        const sB = bat.updateScoutingReport(3, false, () => 0.5);
+        const wP = sP.ovrMax - sP.ovrMin;
+        const wB = sB.ovrMax - sB.ovrMin;
+        const own = pit.updateScoutingReport(3, true, () => 0.5);
+        scOk = wP === 16 && wB === 12 && own.ovrMax - own.ovrMin === 2;
+        scDetail = `레벨3 비자구단 폭: 타자 ${wB} → 투수 ${wP}(×1.4) · 자구단 투수 ${own.ovrMax - own.ovrMin}(비대칭 미적용)`;
+      }
+      recordCheck("04-N. 투수 스카우팅 오차 비대칭", scOk, scDetail);
 
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect
