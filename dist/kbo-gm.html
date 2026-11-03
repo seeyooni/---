@@ -5377,7 +5377,9 @@
       const starterBox = createPitcherBox(plan.starter, true);
       const staff = team.coachingStaff || {};
       // [E-8 D] 감독 교체 효과: 교체 후 30경기 동안 팀 공격·투구 효율 +5% (승률 +0.038 상당)
-      const mgrBuff = team._managerBuffGamesLeft > 0 ? 1.05 : 1.0;
+      // [논문 반영 2026-11-03] 박지현 외(2017): 시즌 중 감독 교체는 그 시즌 성적 악화(β=−0.560).
+      //   구 +5% 신임 감독 버프(E-8 D)를 시즌 중 혼란 −2%로 대체. 시즌 간 교체는 부여 없음(희생양 이론).
+      const mgrBuff = team._managerShockGamesLeft > 0 ? 0.98 : 1.0;
       return {
         team,
         batterBoxes,
@@ -6501,8 +6503,9 @@
       if (!homeTeam || !awayTeam) return;
 
       // [E-8 D] 감독 교체 버프는 1군 정규시즌 경기당 1경기씩 소모
-      if (homeTeam._managerBuffGamesLeft > 0) homeTeam._managerBuffGamesLeft -= 1;
-      if (awayTeam._managerBuffGamesLeft > 0) awayTeam._managerBuffGamesLeft -= 1;
+      // [논문 반영] 시즌 중 감독 교체 혼란 — 경기당 1경기 소모. 구버전 _managerBuffGamesLeft는 소비하지 않음(진행 버프 소멸).
+      if (homeTeam._managerShockGamesLeft > 0) homeTeam._managerShockGamesLeft -= 1;
+      if (awayTeam._managerShockGamesLeft > 0) awayTeam._managerShockGamesLeft -= 1;
 
       const res = options.fastSimMode
         ? simulateQuickMatchForAudit(homeTeam, awayTeam, rng)
@@ -12554,9 +12557,10 @@
         if (!nextHitCoach) nextHitCoach = { ...pick(HITTING_COACH_CANDIDATES, rng) };
       }
 
-      // [E-8 D] 감독이 실제로 교체되면 30경기 팀 컨디션·효율 +5% 버프를 부여 (신임 감독 효과)
+      // [논문 반영 2026-11-03] 시즌 간 감독 교체는 성적 효과 없음(희생양 이론) — 경기력 버프/혼란 부여 없음.
+      //   팬 화제성만 +2 (교체 의식이 팬을 만족시킨다).
       if (curStaff.manager && nextManager && curStaff.manager.name !== nextManager.name) {
-        team._managerBuffGamesLeft = 30;
+        team.fanRatio = clamp((team.fanRatio || 55) + 2, 0, 100);
       }
 
       team.coachingStaff = {
@@ -16383,7 +16387,10 @@
       annualSalaryManwon: cand.annualSalaryManwon,
       remainingContractYears: cand.contractYears
     };
-    team._managerBuffGamesLeft = 30; // [E-8 D] 신임 감독 30경기 팀 컨디션·효율 +5% 버프
+    // [논문 반영] 시즌 중 경질 → 24경기(≈4주) 혼란 −2% + 팬 화제성 +3 (희생양 교체가 팬을 만족시킨다).
+    //   구 _managerBuffGamesLeft는 소비하지 않음(진행 중 버프는 소멸 — 사소).
+    team._managerShockGamesLeft = 24;
+    team.fanRatio = clamp((team.fanRatio || 55) + 3, 0, 100);
 
     const curDate = context.currentDate || `${context.currentYear || 2025}-08-01`;
     st.managerName = cand.name;
@@ -23331,6 +23338,13 @@
         ctx.currentDate = "2026-10-05";
         const squad = gm.Extensions.selectNationalTeamSquad(ctx);
         const isUnfulfilled = (p) => (p.militaryStatus || (p.military && p.military.status)) === "UNFULFILLED";
+        // 결정론화 — 선발 명단 구성과 무관하게 미필 1명·군필 1명을 강제한다(자연 분포는 rng에 의존)
+        if (squad.length >= 2) {
+          squad[0].militaryStatus = "UNFULFILLED";
+          if (squad[0].military) squad[0].military.status = "UNFULFILLED";
+          squad[1].militaryStatus = "COMPLETED";
+          if (squad[1].military) squad[1].military.status = "COMPLETED";
+        }
         const unfulfilledList = squad.filter(isUnfulfilled);
         const normal = squad.find((p) => !isUnfulfilled(p));
         if (unfulfilledList.length && normal) {
@@ -23417,6 +23431,48 @@
         alwDetail = `보류수당 산식=${holdoutOk}, 군보류 2개월 ${(monthly * 2).toLocaleString()}만원(월 캡 1,200) 지급 후 소진=${r3.militaryTotal === 0}`;
       }
       recordCheck("04-J. 보류수당·군보류수당", alwOk, alwDetail);
+
+      // [Step 4-B6] [논문 반영] 감독 교체 — 시즌 중 경질은 +5% 버프 대신 24경기 혼란(−2%)·팬 화제성 +3
+      let mgrOk = false;
+      let mgrDetail = "API 없음";
+      const gmExt = gm.Extensions;
+      if (gmExt && typeof gmExt.fireManagerWithSeverance === "function") {
+        const mgrTeam = ctx.getUserTeam();
+        mgrTeam.managerConflictState = {
+          managerName: mgrTeam.coachingStaff && mgrTeam.coachingStaff.manager ? mgrTeam.coachingStaff.manager.name : "현임감독",
+          managerStyle: mgrTeam.coachingStaff && mgrTeam.coachingStaff.manager ? mgrTeam.coachingStaff.manager.style : "균형",
+          annualSalaryManwon: 1000,
+          remainingContractYears: 1,
+          managerTrust: 15,
+          conflictGauge: 85,
+          mediaLeakProb: 0.05,
+          teamMoraleModifier: 0,
+          crisisStage: 3,
+          stage1Triggered: true,
+          stage2Triggered: true,
+          stage3Triggered: true,
+          canFireManager: true,
+          lockedMandatePlayers: { FA_20: [], FA_25: [], DRAFT_35: [] },
+          activeTradeDirectives: [],
+          conflictLogs: [],
+          pendingMandateModal: null,
+          pendingTradeVetoModal: null,
+          pendingBoardHearing: null
+        };
+        const prevFan = mgrTeam.fanRatio || 55;
+        const prevName = mgrTeam.coachingStaff && mgrTeam.coachingStaff.manager ? mgrTeam.coachingStaff.manager.name : null;
+        const fireRes = gmExt.fireManagerWithSeverance(ctx, mgrTeam.id);
+        const newName = mgrTeam.coachingStaff && mgrTeam.coachingStaff.manager ? mgrTeam.coachingStaff.manager.name : null;
+        mgrOk =
+          fireRes &&
+          fireRes.ok === true &&
+          mgrTeam._managerShockGamesLeft === 24 &&
+          mgrTeam.fanRatio === clamp(prevFan + 3, 0, 100) &&
+          newName !== prevName &&
+          mgrTeam._managerBuffGamesLeft == null; // 구 버프 필드는 더 이상 부여하지 않는다
+        mgrDetail = `경질=${fireRes && fireRes.ok}, 혼란 ${mgrTeam._managerShockGamesLeft}경기, 팬심 +3, 신임=${newName}, 구버프 미부여=${mgrTeam._managerBuffGamesLeft == null}`;
+      }
+      recordCheck("04-K. 감독 교체(시즌 중 혼란·팬 화제성)", mgrOk, mgrDetail);
 
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect
@@ -33578,6 +33634,7 @@
                     <strong>[파국 3단계 · 단장 직권 감독 경질 및 신임 감독 선임]</strong>
                     <div class="tiny muted" style="margin-top:2px">
                       감독 신임도 20 이하 추락 또는 이사회 청문회 결렬 시 활성화됩니다. 경질 시 잔여 계약 기간(${st.remainingContractYears}년) 위약금 <strong>${fmtMoney(severanceManwon)}</strong>이 구단 예산(${fmtMoney(userTeam.budget)})에서 즉시 차감됩니다.
+                      <span class="tiny" style="display:block;margin-top:2px">감독 교체만으로 반등은 없다. 다음 시즌은 선수단 재편이 답.</span>
                     </div>
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">

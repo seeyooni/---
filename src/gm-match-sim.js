@@ -403,7 +403,9 @@
       const starterBox = createPitcherBox(plan.starter, true);
       const staff = team.coachingStaff || {};
       // [E-8 D] 감독 교체 효과: 교체 후 30경기 동안 팀 공격·투구 효율 +5% (승률 +0.038 상당)
-      const mgrBuff = team._managerBuffGamesLeft > 0 ? 1.05 : 1.0;
+      // [논문 반영 2026-11-03] 박지현 외(2017): 시즌 중 감독 교체는 그 시즌 성적 악화(β=−0.560).
+      //   구 +5% 신임 감독 버프(E-8 D)를 시즌 중 혼란 −2%로 대체. 시즌 간 교체는 부여 없음(희생양 이론).
+      const mgrBuff = team._managerShockGamesLeft > 0 ? 0.98 : 1.0;
       return {
         team,
         batterBoxes,

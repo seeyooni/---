@@ -3302,7 +3302,10 @@
       annualSalaryManwon: cand.annualSalaryManwon,
       remainingContractYears: cand.contractYears
     };
-    team._managerBuffGamesLeft = 30; // [E-8 D] 신임 감독 30경기 팀 컨디션·효율 +5% 버프
+    // [논문 반영] 시즌 중 경질 → 24경기(≈4주) 혼란 −2% + 팬 화제성 +3 (희생양 교체가 팬을 만족시킨다).
+    //   구 _managerBuffGamesLeft는 소비하지 않음(진행 중 버프는 소멸 — 사소).
+    team._managerShockGamesLeft = 24;
+    team.fanRatio = clamp((team.fanRatio || 55) + 3, 0, 100);
 
     const curDate = context.currentDate || `${context.currentYear || 2025}-08-01`;
     st.managerName = cand.name;

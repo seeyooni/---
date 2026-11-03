@@ -654,8 +654,9 @@
       if (!homeTeam || !awayTeam) return;
 
       // [E-8 D] 감독 교체 버프는 1군 정규시즌 경기당 1경기씩 소모
-      if (homeTeam._managerBuffGamesLeft > 0) homeTeam._managerBuffGamesLeft -= 1;
-      if (awayTeam._managerBuffGamesLeft > 0) awayTeam._managerBuffGamesLeft -= 1;
+      // [논문 반영] 시즌 중 감독 교체 혼란 — 경기당 1경기 소모. 구버전 _managerBuffGamesLeft는 소비하지 않음(진행 버프 소멸).
+      if (homeTeam._managerShockGamesLeft > 0) homeTeam._managerShockGamesLeft -= 1;
+      if (awayTeam._managerShockGamesLeft > 0) awayTeam._managerShockGamesLeft -= 1;
 
       const res = options.fastSimMode
         ? simulateQuickMatchForAudit(homeTeam, awayTeam, rng)

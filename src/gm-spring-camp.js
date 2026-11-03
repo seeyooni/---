@@ -449,9 +449,10 @@
         if (!nextHitCoach) nextHitCoach = { ...pick(HITTING_COACH_CANDIDATES, rng) };
       }
 
-      // [E-8 D] 감독이 실제로 교체되면 30경기 팀 컨디션·효율 +5% 버프를 부여 (신임 감독 효과)
+      // [논문 반영 2026-11-03] 시즌 간 감독 교체는 성적 효과 없음(희생양 이론) — 경기력 버프/혼란 부여 없음.
+      //   팬 화제성만 +2 (교체 의식이 팬을 만족시킨다).
       if (curStaff.manager && nextManager && curStaff.manager.name !== nextManager.name) {
-        team._managerBuffGamesLeft = 30;
+        team.fanRatio = clamp((team.fanRatio || 55) + 2, 0, 100);
       }
 
       team.coachingStaff = {

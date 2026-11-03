@@ -4616,6 +4616,13 @@
         ctx.currentDate = "2026-10-05";
         const squad = gm.Extensions.selectNationalTeamSquad(ctx);
         const isUnfulfilled = (p) => (p.militaryStatus || (p.military && p.military.status)) === "UNFULFILLED";
+        // 결정론화 — 선발 명단 구성과 무관하게 미필 1명·군필 1명을 강제한다(자연 분포는 rng에 의존)
+        if (squad.length >= 2) {
+          squad[0].militaryStatus = "UNFULFILLED";
+          if (squad[0].military) squad[0].military.status = "UNFULFILLED";
+          squad[1].militaryStatus = "COMPLETED";
+          if (squad[1].military) squad[1].military.status = "COMPLETED";
+        }
         const unfulfilledList = squad.filter(isUnfulfilled);
         const normal = squad.find((p) => !isUnfulfilled(p));
         if (unfulfilledList.length && normal) {
@@ -4702,6 +4709,48 @@
         alwDetail = `보류수당 산식=${holdoutOk}, 군보류 2개월 ${(monthly * 2).toLocaleString()}만원(월 캡 1,200) 지급 후 소진=${r3.militaryTotal === 0}`;
       }
       recordCheck("04-J. 보류수당·군보류수당", alwOk, alwDetail);
+
+      // [Step 4-B6] [논문 반영] 감독 교체 — 시즌 중 경질은 +5% 버프 대신 24경기 혼란(−2%)·팬 화제성 +3
+      let mgrOk = false;
+      let mgrDetail = "API 없음";
+      const gmExt = gm.Extensions;
+      if (gmExt && typeof gmExt.fireManagerWithSeverance === "function") {
+        const mgrTeam = ctx.getUserTeam();
+        mgrTeam.managerConflictState = {
+          managerName: mgrTeam.coachingStaff && mgrTeam.coachingStaff.manager ? mgrTeam.coachingStaff.manager.name : "현임감독",
+          managerStyle: mgrTeam.coachingStaff && mgrTeam.coachingStaff.manager ? mgrTeam.coachingStaff.manager.style : "균형",
+          annualSalaryManwon: 1000,
+          remainingContractYears: 1,
+          managerTrust: 15,
+          conflictGauge: 85,
+          mediaLeakProb: 0.05,
+          teamMoraleModifier: 0,
+          crisisStage: 3,
+          stage1Triggered: true,
+          stage2Triggered: true,
+          stage3Triggered: true,
+          canFireManager: true,
+          lockedMandatePlayers: { FA_20: [], FA_25: [], DRAFT_35: [] },
+          activeTradeDirectives: [],
+          conflictLogs: [],
+          pendingMandateModal: null,
+          pendingTradeVetoModal: null,
+          pendingBoardHearing: null
+        };
+        const prevFan = mgrTeam.fanRatio || 55;
+        const prevName = mgrTeam.coachingStaff && mgrTeam.coachingStaff.manager ? mgrTeam.coachingStaff.manager.name : null;
+        const fireRes = gmExt.fireManagerWithSeverance(ctx, mgrTeam.id);
+        const newName = mgrTeam.coachingStaff && mgrTeam.coachingStaff.manager ? mgrTeam.coachingStaff.manager.name : null;
+        mgrOk =
+          fireRes &&
+          fireRes.ok === true &&
+          mgrTeam._managerShockGamesLeft === 24 &&
+          mgrTeam.fanRatio === clamp(prevFan + 3, 0, 100) &&
+          newName !== prevName &&
+          mgrTeam._managerBuffGamesLeft == null; // 구 버프 필드는 더 이상 부여하지 않는다
+        mgrDetail = `경질=${fireRes && fireRes.ok}, 혼란 ${mgrTeam._managerShockGamesLeft}경기, 팬심 +3, 신임=${newName}, 구버프 미부여=${mgrTeam._managerBuffGamesLeft == null}`;
+      }
+      recordCheck("04-K. 감독 교체(시즌 중 혼란·팬 화제성)", mgrOk, mgrDetail);
 
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect
