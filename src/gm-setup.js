@@ -3133,6 +3133,35 @@
         }
       }
 
+      // 4-C3) [규약] PS 출장 자격 — 7/31 현재 1군 등록 선수를 스냅샷, 8/15까지 합류한 외국인은 예외 인정.
+      //  군제대 선수는 전역 시점에 processDailyMilitaryService가 명단에 추가한다.
+      if (month === 7 && dayOfMonth === 31) {
+        context.kboTeams.forEach((t) => {
+          t.postseasonEligibleIds = (t.roster1G || []).map((p) => p.id);
+          t.postseasonEligibleSnapshotYear = context.currentYear;
+        });
+        dailyEvents.push({
+          date: context.currentDate,
+          type: "PS_ELIGIBILITY_SNAPSHOT",
+          message: `[7월 31일 PS 출장 자격 확정] 전 구단 1군 등록 선수를 포스트시즌 출장 명단으로 고정했습니다. (8/15까지 합류한 외국인·군제대 선수는 예외)`
+        });
+      }
+      if (month === 8 && dayOfMonth === 15) {
+        context.kboTeams.forEach((t) => {
+          if (!Array.isArray(t.postseasonEligibleIds)) t.postseasonEligibleIds = (t.roster1G || []).map((p) => p.id);
+          t.getAllPlayers()
+            .filter((p) => p.nationality && p.nationality !== "KOR")
+            .forEach((p) => {
+              if (!t.postseasonEligibleIds.includes(p.id)) t.postseasonEligibleIds.push(p.id);
+            });
+        });
+        dailyEvents.push({
+          date: context.currentDate,
+          type: "PS_ELIGIBILITY_FOREIGN",
+          message: `[8월 15일 PS 출장 자격 외국인 예외] 7월 31일 이후 합류한 외국인 선수를 포스트시즌 출장 명단에 추가했습니다.`
+        });
+      }
+
       // 4-D) [PART 4] 매년 12월 10일: 상무 피닉스 정기 입대 및 경쟁균형세(실제 KBO 고정액(연 5% 상향) 상한) 심사
       if (month === 12 && dayOfMonth === 10 && gm && gm.Extensions) {
         if (typeof gm.Extensions.autoManageDecemberSangmuEnlistment === "function") {
@@ -4616,6 +4645,19 @@
             "04-E. 연봉조정 절차(신청 → 1/30 판정)",
             arbProcedureOk,
             `대기 ${(ctx.pendingArbitrationCases || []).length}건 · 신청 ${salRep.arbitrationCases.length}건`
+          );
+
+          // [Step 4-F] [규약] PS 출장 자격 스냅샷 — 7/31 등록 선수 명단이 전 구단에 생성됐는지
+          const psSnapOk = ctx.kboTeams.every(
+            (t) =>
+              t.postseasonEligibleSnapshotYear === ctx.currentYear &&
+              Array.isArray(t.postseasonEligibleIds) &&
+              t.postseasonEligibleIds.length >= 20
+          );
+          recordCheck(
+            "04-F. PS 출장 자격 스냅샷(7/31)",
+            psSnapOk,
+            `스냅샷 구단 ${ctx.kboTeams.filter((t) => Array.isArray(t.postseasonEligibleIds) && t.postseasonEligibleIds.length >= 20).length}/10`
           );
         }
 

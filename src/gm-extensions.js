@@ -118,6 +118,20 @@
   }
 
   /**
+   * [규약] PS 출장 자격 — 7/31 등록 선수 스냅샷 + 군제대·8/15 외국인 예외.
+   *  자격 명단이 없거나 비정상적으로 적으면 기존 동작(전원 출장)을 유지한다.
+   */
+  function applyPostseasonRoster(team) {
+    const ids = team && Array.isArray(team.postseasonEligibleIds) ? team.postseasonEligibleIds : null;
+    if (!team || !ids || !ids.length) return null;
+    const original = team.roster1G;
+    const eligible = (original || []).filter((p) => ids.includes(p.id));
+    if (eligible.length < 10) return null; // 안전장치 — 시뮬 최소 인원 미달 시 정상 진행
+    team.roster1G = eligible;
+    return original;
+  }
+
+  /**
    * 포스트시즌 단일 시리즈 시뮬레이션
    */
   function simulatePostseasonSeries(higherTeam, lowerTeam, seriesConfig, rng = Math.random) {
@@ -136,62 +150,70 @@
     const games = [];
     let gameNum = 0;
 
-    while (higherWins < winsNeeded && lowerWins < winsNeeded && gameNum < maxGames) {
-      gameNum += 1;
-      const isHigherHome =
-        stageCode === "WC"
-          ? true
-          : [1, 2, 5, 6, 7].includes(gameNum);
+    // [규약] PS 출장 자격 명단으로 시뮬레이션 — 시리즈 종료 후 원래 1군 로스터로 복원
+    const originalHigherRoster = applyPostseasonRoster(higherTeam);
+    const originalLowerRoster = applyPostseasonRoster(lowerTeam);
+    try {
+      while (higherWins < winsNeeded && lowerWins < winsNeeded && gameNum < maxGames) {
+        gameNum += 1;
+        const isHigherHome =
+          stageCode === "WC"
+            ? true
+            : [1, 2, 5, 6, 7].includes(gameNum);
 
-      const homeTeam = isHigherHome ? higherTeam : lowerTeam;
-      const awayTeam = isHigherHome ? lowerTeam : higherTeam;
+        const homeTeam = isHigherHome ? higherTeam : lowerTeam;
+        const awayTeam = isHigherHome ? lowerTeam : higherTeam;
 
-      const homeStarter = preparePostseasonRotation(homeTeam, gameNum - 1);
-      const awayStarter = preparePostseasonRotation(awayTeam, gameNum - 1);
+        const homeStarter = preparePostseasonRotation(homeTeam, gameNum - 1);
+        const awayStarter = preparePostseasonRotation(awayTeam, gameNum - 1);
 
-      let homeScore = 4;
-      let awayScore = 3;
+        let homeScore = 4;
+        let awayScore = 3;
 
-      if (typeof simMatch === "function") {
-        // 정규시즌 누적 성적(team.record)을 오염시키지 않도록 updateSeasonRecord: false로 단기전 실행
-        const matchRes = simMatch(homeTeam, awayTeam, {
-          rng,
-          updateSeasonRecord: false,
-          isPostseason: true
-        });
-        homeScore = matchRes.homeScore;
-        awayScore = matchRes.awayScore;
-      }
-
-      // 포스트시즌은 무승부 시 승부치기/연장 끝내기로 승패 결정
-      if (homeScore === awayScore) {
-        const homePower = homeTeam.roster1G.reduce((s, p) => s + p.getTrueOvr(), 0);
-        const awayPower = awayTeam.roster1G.reduce((s, p) => s + p.getTrueOvr(), 0);
-        if (rng() < homePower / Math.max(1, homePower + awayPower)) {
-          homeScore += 1;
-        } else {
-          awayScore += 1;
+        if (typeof simMatch === "function") {
+          // 정규시즌 누적 성적(team.record)을 오염시키지 않도록 updateSeasonRecord: false로 단기전 실행
+          const matchRes = simMatch(homeTeam, awayTeam, {
+            rng,
+            updateSeasonRecord: false,
+            isPostseason: true
+          });
+          homeScore = matchRes.homeScore;
+          awayScore = matchRes.awayScore;
         }
+
+        // 포스트시즌은 무승부 시 승부치기/연장 끝내기로 승패 결정
+        if (homeScore === awayScore) {
+          const homePower = homeTeam.roster1G.reduce((s, p) => s + p.getTrueOvr(), 0);
+          const awayPower = awayTeam.roster1G.reduce((s, p) => s + p.getTrueOvr(), 0);
+          if (rng() < homePower / Math.max(1, homePower + awayPower)) {
+            homeScore += 1;
+          } else {
+            awayScore += 1;
+          }
+        }
+
+        const higherWonGame =
+          (isHigherHome && homeScore > awayScore) || (!isHigherHome && awayScore > homeScore);
+        if (higherWonGame) higherWins += 1;
+        else lowerWins += 1;
+
+        games.push({
+          gameNumber: gameNum,
+          homeTeamId: homeTeam.id,
+          homeTeamName: homeTeam.name,
+          awayTeamId: awayTeam.id,
+          awayTeamName: awayTeam.name,
+          homeScore,
+          awayScore,
+          homeStarter: homeStarter ? homeStarter.name : "선발투수",
+          awayStarter: awayStarter ? awayStarter.name : "선발투수",
+          winnerTeamId: higherWonGame ? higherTeam.id : lowerTeam.id,
+          seriesScoreAfter: `${higherTeam.name} ${higherWins}승 - ${lowerWins}승 ${lowerTeam.name}`
+        });
       }
-
-      const higherWonGame =
-        (isHigherHome && homeScore > awayScore) || (!isHigherHome && awayScore > homeScore);
-      if (higherWonGame) higherWins += 1;
-      else lowerWins += 1;
-
-      games.push({
-        gameNumber: gameNum,
-        homeTeamId: homeTeam.id,
-        homeTeamName: homeTeam.name,
-        awayTeamId: awayTeam.id,
-        awayTeamName: awayTeam.name,
-        homeScore,
-        awayScore,
-        homeStarter: homeStarter ? homeStarter.name : "선발투수",
-        awayStarter: awayStarter ? awayStarter.name : "선발투수",
-        winnerTeamId: higherWonGame ? higherTeam.id : lowerTeam.id,
-        seriesScoreAfter: `${higherTeam.name} ${higherWins}승 - ${lowerWins}승 ${lowerTeam.name}`
-      });
+    } finally {
+      if (originalHigherRoster) higherTeam.roster1G = originalHigherRoster;
+      if (originalLowerRoster) lowerTeam.roster1G = originalLowerRoster;
     }
 
     const winner = higherWins >= lowerWins ? higherTeam : lowerTeam;
@@ -1108,6 +1130,11 @@
           mp.militaryStatus = "COMPLETED";
           mp.militaryDaysLeft = 0;
           mp.isForcedEnlistment = false;
+          mp.militaryDischargedDate = context.currentDate || null;
+          // [규약] PS 출장 자격 예외 — 7/31 이후 군제대 선수는 출장 명단에 추가한다.
+          if (Array.isArray(team.postseasonEligibleIds) && !team.postseasonEligibleIds.includes(mp.id)) {
+            team.postseasonEligibleIds.push(mp.id);
+          }
 
           if (team.roster1G.length < entryRegLimit(team) && mp.getTrueOvr() >= 72) {
             mp.status = "1GUN";

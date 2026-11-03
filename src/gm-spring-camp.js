@@ -814,6 +814,8 @@
       }
 
       team.record = { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
+      team.postseasonEligibleIds = []; // [규약] PS 출장 자격 스냅샷은 7/31에 새로 고정
+      team.postseasonEligibleSnapshotYear = null;
     });
 
     // [T1 조각 2] 리그를 떠난 선수 아카이브 + 은퇴 소식 1줄 (발행 전용 — rng 0회·시뮬 무관).
