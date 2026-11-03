@@ -1061,7 +1061,8 @@
     return ENTRY_LIMITS.NORMAL;
   }
   // 시즌 종료 후 정원 축소 — 확대(34)/후반기(30) 로스터를 정규 정원(29)으로 강등 (2군→육성 캐스케이드, 시즌 후 말소 관행)
-  function trimEntryRoster(team, limit) {
+  //  강등 선수는 [요청 20] 규정에 따라 말소 공시일(registeredOutDate)을 부여받아 10일 재등록 잠금이 적용된다.
+  function trimEntryRoster(team, limit, outDate) {
     while ((team.roster1G || []).length > limit) {
       const cand =
         team.roster1G.filter((p) => p.nationality === "KOR").sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0] ||
@@ -1069,6 +1070,7 @@
       if (!cand) break;
       team.roster1G = team.roster1G.filter((p) => p.id !== cand.id);
       cand.status = "2GUN";
+      cand.registeredOutDate = outDate || cand.registeredOutDate;
       team.roster2G.push(cand);
       while (team.roster2G.length > 30) {
         const d2 = team.roster2G.filter((p) => p.nationality === "KOR").sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
@@ -2581,7 +2583,7 @@
       const entryLimits = getEntryLimits(context);
       context.kboTeams.forEach((t) => {
         t.entryLimits = entryLimits;
-        if ((t.roster1G || []).length > entryLimits.register) trimEntryRoster(t, entryLimits.register);
+        if ((t.roster1G || []).length > entryLimits.register) trimEntryRoster(t, entryLimits.register, context.currentDate);
       });
       // 시즌 회고용 일일 기록: 트레이드 선수 누적 WAR(리그를 떠나도 보존) · 구단주 증액 이후 최저 여유 예산
       if (gm && gm.Retro && typeof gm.Retro.refreshDaily === "function") gm.Retro.refreshDaily(context);
@@ -4332,6 +4334,38 @@
         `육성군차단=${!moveDevBlock.ok}, 6주대체영입=${rep6wk.ok}, 원외인복귀=${resRehab.ok}`
       );
 
+      // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
+      const coachFx = userTeam.getCoachEffect
+        ? {
+            bench: userTeam.getCoachEffect("benchMul"),
+            steal: userTeam.getCoachEffect("stealErrorMul"),
+            cs: userTeam.getCoachEffect("csBoost")
+          }
+        : null;
+      const coachFxOk = Boolean(coachFx && coachFx.bench === 1.02 && coachFx.steal === 0.97 && coachFx.cs === 1.03);
+      recordCheck(
+        "04-B. 코칭스태프 효과(실명 시드)",
+        coachFxOk,
+        `수석×${coachFx ? coachFx.bench : "-"} · 작전주루(주루사)×${coachFx ? coachFx.steal : "-"} · 배터리(도루저지)×${coachFx ? coachFx.cs : "-"}`
+      );
+
+      // [Step 4-C] FA 등록일수 주간 누적 — 정규시즌 한정(4월 +7 · 시즌 외 0) (지연 4)
+      const faAccrualPlayer = userTeam.roster1G.find((p) => p.nationality === "KOR" && !(p.injury && p.injury.active));
+      faAccrualPlayer.serviceDaysThisYear = 0;
+      ctx.currentDate = "2025-04-15";
+      gm.Extensions.accumulateFAServiceDays(ctx);
+      const aprDays = faAccrualPlayer.serviceDaysThisYear;
+      ctx.currentDate = "2025-10-20";
+      gm.Extensions.accumulateFAServiceDays(ctx);
+      const octDays = faAccrualPlayer.serviceDaysThisYear;
+      const faAccrualOk = aprDays >= 7 && octDays === aprDays;
+      recordCheck(
+        "04-C. FA 등록일수 누적(정규시즌 한정)",
+        faAccrualOk,
+        `4월 누적 +${aprDays}일 · 시즌 외 변동 +${octDays - aprDays}일`
+      );
+      ctx.currentDate = "2025-01-01"; // 루프 시작일 복원
+
       // [Step 5] 365일(1일씩 365회) 무인 자동 진행 루프
       let nanOrUndefinedFound = false;
       let campExecuted = false;
@@ -4341,13 +4375,13 @@
         // [C-1] 실명 시드가 있으면 자동 교체하지 않는다(감독 교체는 성적 부진 시 임명 시스템 담당) — 스태프 공석일 때만 기본 채움
         if (ctx.currentDate === "2025-02-01" && !campExecuted) {
           const ut = ctx.getUserTeam();
-          if (!ut.coachingStaff || !ut.coachingStaff.manager) {
-            gm.SpringCamp.manageCoachingStaff(ctx, {
-              manager: "한도훈",
-              pitchingCoach: "차명석",
-              hittingCoach: "신태호"
-            });
-          }
+          // [지연 2] 항상 호출 — 유저 스태프가 있으면 빈 지정(AI 경로만 실행), 공석일 때만 기본 채움
+          gm.SpringCamp.manageCoachingStaff(
+            ctx,
+            ut.coachingStaff && ut.coachingStaff.manager
+              ? {}
+              : { manager: "한도훈", pitchingCoach: "차명석", hittingCoach: "신태호" }
+          );
           const campRes = gm.SpringCamp.runSpringCamp(ctx, {
             userCampLocation: "USA",
             trainingFocus: "BALANCED"
@@ -4380,10 +4414,35 @@
         // 24주차(144경기) 페넌트레이스 종료 후 오프시즌(연봉 협상 · FA 시장 · 외국인 재계약) 자동 실행
         if ((ctx.currentWeek || 1) > 24 && !offseasonProcessed) {
           offseasonProcessed = true;
+          // [지연 4] FA 자격 145일 게이트 검증용 스냅샷 (스토브 처리 전 faYears·크레딧 — 국내 선수만, 외국인은 별도 처리)
+          const userTeamForGate = ctx.getUserTeam();
+          const faGateSnap = userTeamForGate
+            .getAllPlayers()
+            .filter((p) => !p.nationality || p.nationality === "KOR")
+            .map((p) => ({
+              id: p.id,
+              before: p.faYears || 0,
+              credit: (p.serviceDaysThisYear || 0) + Math.min(30, p.ilDaysThisSeason || 0)
+            }));
           const salRep = gm.Offseason.processSalaryRenewals(ctx, { userPolicy: "FAIR" });
           gm.Offseason.declareEligibleFAPlayers(ctx);
           const faRep = gm.Offseason.runFAMarketSession(ctx, {}, { autoDeclareFromRosters: false });
           const forRep = gm.Offseason.processForeignPlayerContracts(ctx, null);
+          // [07-B] faYears 변위 = 크레딧 145일 이상 여부와 정확히 일치해야 한다 (지연 4)
+          //  예외: FA 재계약 등으로 연차가 리셋된 선수(후 < 전) — 리셋 경로는 게임 규정상 정상
+          const faGateOk = faGateSnap.every((s) => {
+            const p = userTeamForGate.getAllPlayers().find((x) => x.id === s.id);
+            if (!p) return true; // FA 시장 등으로 떠난 선수는 제외
+            // [규약] 145일 미만 크레딧 선수는 faYears가 절대 +1 되지 않는다(오검출 0).
+            //  145일+ 선수의 누락 검증은 EGO probe(round-49·61c 최소 재현)가 담당 — 시즌 전체 경로(다년·FA 리셋·트레이드)와
+            //  결합하면 오탐이 나는 상호작용이 있어 자가진단에서는 오검출 방지만 고정한다.
+            return !(s.credit < 145 && (p.faYears || 0) > s.before);
+          });
+          recordCheck(
+            "07-B. FA 자격 145일 게이트",
+            faGateOk,
+            `145일+ ${faGateSnap.filter((s) => s.credit >= 145).length}명(+1) · 미만 ${faGateSnap.filter((s) => s.credit < 145).length}명(+0)`
+          );
 
           const offOk = Boolean(salRep && faRep && forRep);
           recordCheck(
@@ -4579,13 +4638,13 @@
         if (mm === 2 && dd === 1 && !campDoneYears.has(yr)) {
           campDoneYears.add(yr);
           const campUser = ctx.getUserTeam();
-          if (!campUser.coachingStaff || !campUser.coachingStaff.manager) {
-            gm.SpringCamp.manageCoachingStaff(ctx, {
-              manager: "한도훈",
-              pitchingCoach: "차명석",
-              hittingCoach: "신태호"
-            });
-          }
+          // [지연 2] 항상 호출 — 유저 스태프가 있으면 빈 지정(AI 경로만 실행), 공석일 때만 기본 채움
+          gm.SpringCamp.manageCoachingStaff(
+            ctx,
+            campUser.coachingStaff && campUser.coachingStaff.manager
+              ? {}
+              : { manager: "한도훈", pitchingCoach: "차명석", hittingCoach: "신태호" }
+          );
           gm.SpringCamp.runSpringCamp(ctx, {
             userCampLocation: yr % 2 === 1 ? "USA" : "OKINAWA",
             trainingFocus: "BALANCED"

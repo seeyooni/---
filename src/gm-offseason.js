@@ -2843,7 +2843,9 @@
             isUserTeam &&
             ((userForeignAction && userForeignAction.salaryOffers && userForeignAction.salaryOffers[fp.id] != null) || fp.agreedRenewalSalary);
           const desiredSalary = userChoseSalary ? userOfferedSal : round100(oldSal * raiseRate);
-          // [규약] 재계약 연차당 합산 한도 증액 — 잔여 한도 내에서만 인상(감봉 없음: 기존 계약은 유지, 초과분은 경쟁균형세 심사 대상)
+          // [규약] 재계약 연차당 합산 한도 증액 — 잔여 한도 내에서만 인상(감봉 없음: 기존 계약은 유지).
+          //  초과 제시분은 클램프되며 이 상태는 외국인 합산 규약 위반으로 남는다(CBT는 국내만 산입) —
+          //  차기 신규 영입 여력이 줄어드는 형태로 규제되고 유저 구단에는 소식으로 안내된다.
           fp.foreignAcquiredFee = 0; // 재계약은 새 이적료·계약금 없음(신규 계약 연도에만 산입)
           const renewCap = getForeignCapLimit(team, context);
           const othersCost = team
@@ -2870,6 +2872,18 @@
             foreignCapLimited: cappedByForeignCap,
             beatUpperLeague: mkt && mkt.hasUpperLeagueOffer ? `${mkt.suitorLeague} ${mkt.suitorClub} 오퍼 방어 성공` : null
           });
+
+          // [규약] 유저 구단 재계약이 합산 한도로 클램프되면 소식으로 안내 (지연 1 — 무경고 해소)
+          if (isUserTeam && cappedByForeignCap && Array.isArray(context.pendingEvents)) {
+            context.pendingEvents.push({
+              id: `FOREIGN_CAP_LIMITED_${fp.id}_${context.currentYear || ""}`,
+              type: "FOREIGN_CAP_LIMITED",
+              year: context.currentYear,
+              playerId: fp.id,
+              playerName: fp.name,
+              message: `[외국인 총액 한도] ${fp.name} 재계약 인상이 외국인 3인 합산 상한($4M+연차)에 막혀 ${Math.max(0, renewRoom)}만 원까지 인상했습니다. (차기 신규 영입 여력 확인)`
+            });
+          }
         } else {
           // [규정 6] 웨이버 공시 / 재계약 포기 방출 시 즉시 FOREIGN_RELEASED 처리 및 시장에서 영구 퇴출
           team.roster1G = team.roster1G.filter((p) => p.id !== fp.id);

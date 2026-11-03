@@ -134,7 +134,8 @@
     tradeTargetPlayerIds: [],
     tradeMyPickRounds: [],
     tradeTargetPickRounds: [],
-    tradePickOfferYear: null, // 지명권 양도/요구 시 선택한 드래프트 연도 (null = 당해)
+    tradeMyPickOfferYear: null, // [지연 3] 양도 연도(당해~+2) — 요구 연도와 분리
+    tradeTargetPickOfferYear: null, // [지연 3] 요구 연도
     tradeMyPickYears: {}, // { round: draftYear } — [규약] 최대 3년 이내(당해~2년 후)
     tradeTargetPickYears: {},
     tradeCashToPartner: 0,
@@ -3701,7 +3702,7 @@
               <span style="margin-left:4px">양도 연도:</span>${[0, 1, 2]
                 .map(
                   (d) =>
-                    `<button type="button" class="btn-xs ${Number(STATE.tradePickOfferYear || ctx.currentYear) === ctx.currentYear + d ? "primary" : "ghost"}" data-trade-my-pick-year="${ctx.currentYear + d}">${ctx.currentYear + d}${d === 0 ? " (당해)" : ""}</button>`
+                    `<button type="button" class="btn-xs ${Number(STATE.tradeMyPickOfferYear || ctx.currentYear) === ctx.currentYear + d ? "primary" : "ghost"}" data-trade-my-pick-year="${ctx.currentYear + d}">${ctx.currentYear + d}${d === 0 ? " (당해)" : ""}</button>`
                 )
                 .join("")}</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
@@ -3730,7 +3731,7 @@
               <span style="margin-left:4px">요구 연도:</span>${[0, 1, 2]
                 .map(
                   (d) =>
-                    `<button type="button" class="btn-xs ${Number(STATE.tradePickOfferYear || ctx.currentYear) === ctx.currentYear + d ? "primary" : "ghost"}" data-trade-my-pick-year="${ctx.currentYear + d}">${ctx.currentYear + d}${d === 0 ? " (당해)" : ""}</button>`
+                    `<button type="button" class="btn-xs ${Number(STATE.tradeTargetPickOfferYear || ctx.currentYear) === ctx.currentYear + d ? "primary" : "ghost"}" data-trade-target-pick-year="${ctx.currentYear + d}">${ctx.currentYear + d}${d === 0 ? " (당해)" : ""}</button>`
                 )
                 .join("")}</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
@@ -7121,6 +7122,8 @@
         STATE.tradeTargetPickRounds = [];
         STATE.tradeMyPickYears = {};
         STATE.tradeTargetPickYears = {};
+        STATE.tradeMyPickOfferYear = null;
+        STATE.tradeTargetPickOfferYear = null;
         STATE.tradeCashToPartner = 0;
         STATE.tradeCashFromPartner = 0;
         STATE.exploredTradeOffers = [];
@@ -8434,6 +8437,8 @@
         STATE.tradeTargetPickRounds = [];
         STATE.tradeMyPickYears = {};
         STATE.tradeTargetPickYears = {};
+        STATE.tradeMyPickOfferYear = null;
+        STATE.tradeTargetPickOfferYear = null;
         STATE.tradeCashToPartner = 0;
         STATE.tradeCashFromPartner = 0;
         renderTradeSubPanel();
@@ -9250,7 +9255,14 @@
 
       const myPkYearBtn = e.target.closest("[data-trade-my-pick-year]");
       if (myPkYearBtn) {
-        STATE.tradePickOfferYear = Number(myPkYearBtn.dataset.tradeMyPickYear);
+        STATE.tradeMyPickOfferYear = Number(myPkYearBtn.dataset.tradeMyPickYear); // [지연 3] 양도 연도 독립
+        renderTradeSubPanel();
+        return;
+      }
+
+      const tgtPkYearBtn = e.target.closest("[data-trade-target-pick-year]");
+      if (tgtPkYearBtn) {
+        STATE.tradeTargetPickOfferYear = Number(tgtPkYearBtn.dataset.tradeTargetPickYear); // [지연 3] 요구 연도 독립
         renderTradeSubPanel();
         return;
       }
@@ -9261,7 +9273,7 @@
         if (myPkChk.checked) {
           if (!STATE.tradeMyPickRounds.includes(r)) {
             STATE.tradeMyPickRounds.push(r);
-            STATE.tradeMyPickYears[r] = STATE.tradePickOfferYear || STATE.ctx.currentYear;
+            STATE.tradeMyPickYears[r] = STATE.tradeMyPickOfferYear || STATE.ctx.currentYear;
           }
         } else {
           STATE.tradeMyPickRounds = STATE.tradeMyPickRounds.filter((x) => x !== r);
@@ -9277,7 +9289,7 @@
         if (tgtPkChk.checked) {
           if (!STATE.tradeTargetPickRounds.includes(r)) {
             STATE.tradeTargetPickRounds.push(r);
-            STATE.tradeTargetPickYears[r] = STATE.tradePickOfferYear || STATE.ctx.currentYear;
+            STATE.tradeTargetPickYears[r] = STATE.tradeTargetPickOfferYear || STATE.ctx.currentYear;
           }
         } else {
           STATE.tradeTargetPickRounds = STATE.tradeTargetPickRounds.filter((x) => x !== r);
