@@ -199,6 +199,43 @@
     return base + Math.min(p.ntPoints || 0, Math.max(0, 145 - base));
   }
 
+  /**
+   * [규약 제62조 ②] 보류수당 — 직전 연봉의 300분의 1 × 25% × 보류일수(기본 62일 = 12/1 갱신 마감~1/31 보류기간 종료)
+   */
+  function calculateHoldoutAllowance(prevSalary, days = 62) {
+    return Math.round((prevSalary / 300) * 0.25) * days;
+  }
+
+  /**
+   * [규약 제62조 ④] 군보류수당 — 매월 말일 지급. 복무 중 선수에게 연봉의 25%(월 최대 1,200만원)를 10개월간 지급한다.
+   */
+  function processMonthlyAllowances(context) {
+    const events = [];
+    let militaryTotal = 0;
+    if (!context || !Array.isArray(context.kboTeams)) return { ok: false, militaryTotal, events };
+    context.kboTeams.forEach((team) => {
+      let teamTotal = 0;
+      let payers = 0;
+      (team.militaryList || []).forEach((mp) => {
+        if ((mp.militaryAllowanceMonthsLeft || 0) > 0) {
+          const monthly = Math.min(Math.round((mp.salary || 0) * 0.25), 1200);
+          teamTotal += monthly;
+          mp.militaryAllowanceMonthsLeft -= 1;
+          payers += 1;
+        }
+      });
+      if (teamTotal > 0) {
+        team.budget = clamp((team.budget || 3000000) - teamTotal, -7500000, 10000000);
+        militaryTotal += teamTotal;
+        events.push({
+          type: "MILITARY_ALLOWANCE",
+          message: `[군보류수당] ${team.name} — 복무 중 ${payers}명에게 월 ${(teamTotal / 10000).toFixed(2)}억 원 지급 (연봉 25% · 월 최대 1,200만원 · 10개월)`
+        });
+      }
+    });
+    return { ok: true, militaryTotal, events };
+  }
+
   function processSalaryRenewals(context, options = {}) {
     if (!context || !Array.isArray(context.kboTeams)) {
       throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
@@ -336,6 +373,12 @@
             // 연봉조정 미신청 시 스프링캠프 불참(Holdout) 이벤트 발생
             finalSalary = round100((clubOffer + fairSalary) / 2);
             statusNote = "협상 난항(스프링캠프 지각 합류)";
+            // [규약 제62조] 보류수당 — 직전 연봉의 300분의 1 × 25% × 보류일수.
+            //  보류기간 12/1(갱신 마감)~1/31 = 62일. 매월 말일 지급(12·1월)을 갱신 시점 일괄 정산으로 단순화하고,
+            //  재계약 약정 연봉에서 기지급 보류수당을 공제한다(제62조 ⑤).
+            const holdoutAllowance = calculateHoldoutAllowance(oldSalary);
+            team.budget = clamp((team.budget || 3000000) - holdoutAllowance, -7500000, 10000000);
+            finalSalary = Math.max(minSalaryOf(context), finalSalary - holdoutAllowance);
             p.cond = 0.90;
             p.fatigue = clamp((p.fatigue || 0) + 22, 0, 100);
 
@@ -348,7 +391,9 @@
               oldSalary,
               clubOffer,
               settledSalary: finalSalary,
-              effect: "스프링캠프 불참으로 시즌 초반 컨디션 저하(0.90) 및 피로도(+22)"
+              allowanceManwon: holdoutAllowance,
+              holdoutDays: 62,
+              effect: `스프링캠프 불참으로 시즌 초반 컨디션 저하(0.90) 및 피로도(+22) · 보류수당 ${holdoutAllowance}만원 지급(약정 연봉 공제)`
             });
           }
         }
@@ -3133,6 +3178,8 @@
     negotiateFAPlayerDirect,
     calculateFairSalary,
     processSalaryRenewals,
+    calculateHoldoutAllowance,
+    processMonthlyAllowances,
     computeFAServiceCredit,
     processArbitrationHearings,
     getStoveSeasonKey,

@@ -1077,6 +1077,7 @@
     player.status = "MILITARY";
     player.militaryStatus = "SERVING";
     player.militaryDaysLeft = options.serviceDays || SANGMU_SERVICE_DAYS;
+    player.militaryAllowanceMonthsLeft = 10; // [규약 제62조 ④] 군보류수당 — 연봉 25%(월 최대 1,200만원) 10개월 지급
     player.enlistedDate = context.currentDate || `${context.currentYear}-12-01`;
     player.isForcedEnlistment = Boolean(options.forced);
 

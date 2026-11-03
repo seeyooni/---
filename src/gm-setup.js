@@ -2798,6 +2798,11 @@
         (discRes.incidents || []).forEach((ev) => dailyEvents.push({ date: context.currentDate, ...ev }));
         (discRes.expired || []).forEach((ev) => dailyEvents.push({ date: context.currentDate, ...ev }));
       }
+      // [규약 제62조 ④] 군보류수당 — 매월 말일 지급
+      if (nextDateObj.getUTCDate() === 1 && gm && gm.Offseason && typeof gm.Offseason.processMonthlyAllowances === "function") {
+        const alw = gm.Offseason.processMonthlyAllowances(context);
+        (alw.events || []).forEach((ev) => dailyEvents.push({ date: context.currentDate, ...ev }));
+      }
       if (gm && gm.Extensions && typeof gm.Extensions.processDailyMilitaryService === "function") {
         const milRes = gm.Extensions.processDailyMilitaryService(context, 1);
         if (milRes) {
@@ -4670,6 +4675,33 @@
         }
       }
       recordCheck("04-I. 웨이버·이사비 정합", waiverOk, waiverDetail);
+
+      // [Step 4-B5] [규약 제62조] 보류수당·군보류수당 — 산식(연봉/300×25%×62일)과 군보류 월 지급(연봉 25%·월 1,200만원 캡)
+      let alwOk = false;
+      let alwDetail = "API 없음";
+      if (gm.Offseason && gm.Offseason.calculateHoldoutAllowance && gm.Offseason.processMonthlyAllowances) {
+        const holdoutOk =
+          gm.Offseason.calculateHoldoutAllowance(30000) === 25 * 62 && // 30,000만원 → 25만원/일 × 62일 = 1,550만원
+          gm.Offseason.calculateHoldoutAllowance(12000, 30) === 10 * 30;
+        const alwTeam = ctx.kboTeams.find((t) => !(t.militaryList || []).length) || ctx.kboTeams[0];
+        if (!Array.isArray(alwTeam.militaryList)) alwTeam.militaryList = [];
+        const mSoldier = { id: "test_mil_alw", name: "테스트군보류", salary: 6000, militaryDaysLeft: 400, militaryAllowanceMonthsLeft: 2 };
+        alwTeam.militaryList.push(mSoldier);
+        const bBefore = alwTeam.budget;
+        const r1 = gm.Offseason.processMonthlyAllowances(ctx);
+        const r2 = gm.Offseason.processMonthlyAllowances(ctx);
+        const r3 = gm.Offseason.processMonthlyAllowances(ctx); // 잔여 0 — 추가 지급 없음
+        alwTeam.militaryList = alwTeam.militaryList.filter((x) => x.id !== "test_mil_alw");
+        const monthly = Math.min(Math.round(6000 * 0.25), 1200); // 1,200만원 캡
+        alwOk =
+          holdoutOk &&
+          r1.ok &&
+          alwTeam.budget === bBefore - monthly * 2 &&
+          r3.militaryTotal === 0 &&
+          mSoldier.militaryAllowanceMonthsLeft === 0;
+        alwDetail = `보류수당 산식=${holdoutOk}, 군보류 2개월 ${(monthly * 2).toLocaleString()}만원(월 캡 1,200) 지급 후 소진=${r3.militaryTotal === 0}`;
+      }
+      recordCheck("04-J. 보류수당·군보류수당", alwOk, alwDetail);
 
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect

@@ -9100,6 +9100,43 @@
     return base + Math.min(p.ntPoints || 0, Math.max(0, 145 - base));
   }
 
+  /**
+   * [규약 제62조 ②] 보류수당 — 직전 연봉의 300분의 1 × 25% × 보류일수(기본 62일 = 12/1 갱신 마감~1/31 보류기간 종료)
+   */
+  function calculateHoldoutAllowance(prevSalary, days = 62) {
+    return Math.round((prevSalary / 300) * 0.25) * days;
+  }
+
+  /**
+   * [규약 제62조 ④] 군보류수당 — 매월 말일 지급. 복무 중 선수에게 연봉의 25%(월 최대 1,200만원)를 10개월간 지급한다.
+   */
+  function processMonthlyAllowances(context) {
+    const events = [];
+    let militaryTotal = 0;
+    if (!context || !Array.isArray(context.kboTeams)) return { ok: false, militaryTotal, events };
+    context.kboTeams.forEach((team) => {
+      let teamTotal = 0;
+      let payers = 0;
+      (team.militaryList || []).forEach((mp) => {
+        if ((mp.militaryAllowanceMonthsLeft || 0) > 0) {
+          const monthly = Math.min(Math.round((mp.salary || 0) * 0.25), 1200);
+          teamTotal += monthly;
+          mp.militaryAllowanceMonthsLeft -= 1;
+          payers += 1;
+        }
+      });
+      if (teamTotal > 0) {
+        team.budget = clamp((team.budget || 3000000) - teamTotal, -7500000, 10000000);
+        militaryTotal += teamTotal;
+        events.push({
+          type: "MILITARY_ALLOWANCE",
+          message: `[군보류수당] ${team.name} — 복무 중 ${payers}명에게 월 ${(teamTotal / 10000).toFixed(2)}억 원 지급 (연봉 25% · 월 최대 1,200만원 · 10개월)`
+        });
+      }
+    });
+    return { ok: true, militaryTotal, events };
+  }
+
   function processSalaryRenewals(context, options = {}) {
     if (!context || !Array.isArray(context.kboTeams)) {
       throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
@@ -9237,6 +9274,12 @@
             // 연봉조정 미신청 시 스프링캠프 불참(Holdout) 이벤트 발생
             finalSalary = round100((clubOffer + fairSalary) / 2);
             statusNote = "협상 난항(스프링캠프 지각 합류)";
+            // [규약 제62조] 보류수당 — 직전 연봉의 300분의 1 × 25% × 보류일수.
+            //  보류기간 12/1(갱신 마감)~1/31 = 62일. 매월 말일 지급(12·1월)을 갱신 시점 일괄 정산으로 단순화하고,
+            //  재계약 약정 연봉에서 기지급 보류수당을 공제한다(제62조 ⑤).
+            const holdoutAllowance = calculateHoldoutAllowance(oldSalary);
+            team.budget = clamp((team.budget || 3000000) - holdoutAllowance, -7500000, 10000000);
+            finalSalary = Math.max(minSalaryOf(context), finalSalary - holdoutAllowance);
             p.cond = 0.90;
             p.fatigue = clamp((p.fatigue || 0) + 22, 0, 100);
 
@@ -9249,7 +9292,9 @@
               oldSalary,
               clubOffer,
               settledSalary: finalSalary,
-              effect: "스프링캠프 불참으로 시즌 초반 컨디션 저하(0.90) 및 피로도(+22)"
+              allowanceManwon: holdoutAllowance,
+              holdoutDays: 62,
+              effect: `스프링캠프 불참으로 시즌 초반 컨디션 저하(0.90) 및 피로도(+22) · 보류수당 ${holdoutAllowance}만원 지급(약정 연봉 공제)`
             });
           }
         }
@@ -12034,6 +12079,8 @@
     negotiateFAPlayerDirect,
     calculateFairSalary,
     processSalaryRenewals,
+    calculateHoldoutAllowance,
+    processMonthlyAllowances,
     computeFAServiceCredit,
     processArbitrationHearings,
     getStoveSeasonKey,
@@ -14111,6 +14158,7 @@
     player.status = "MILITARY";
     player.militaryStatus = "SERVING";
     player.militaryDaysLeft = options.serviceDays || SANGMU_SERVICE_DAYS;
+    player.militaryAllowanceMonthsLeft = 10; // [규약 제62조 ④] 군보류수당 — 연봉 25%(월 최대 1,200만원) 10개월 지급
     player.enlistedDate = context.currentDate || `${context.currentYear}-12-01`;
     player.isForcedEnlistment = Boolean(options.forced);
 
@@ -21463,6 +21511,11 @@
         (discRes.incidents || []).forEach((ev) => dailyEvents.push({ date: context.currentDate, ...ev }));
         (discRes.expired || []).forEach((ev) => dailyEvents.push({ date: context.currentDate, ...ev }));
       }
+      // [규약 제62조 ④] 군보류수당 — 매월 말일 지급
+      if (nextDateObj.getUTCDate() === 1 && gm && gm.Offseason && typeof gm.Offseason.processMonthlyAllowances === "function") {
+        const alw = gm.Offseason.processMonthlyAllowances(context);
+        (alw.events || []).forEach((ev) => dailyEvents.push({ date: context.currentDate, ...ev }));
+      }
       if (gm && gm.Extensions && typeof gm.Extensions.processDailyMilitaryService === "function") {
         const milRes = gm.Extensions.processDailyMilitaryService(context, 1);
         if (milRes) {
@@ -23335,6 +23388,33 @@
         }
       }
       recordCheck("04-I. 웨이버·이사비 정합", waiverOk, waiverDetail);
+
+      // [Step 4-B5] [규약 제62조] 보류수당·군보류수당 — 산식(연봉/300×25%×62일)과 군보류 월 지급(연봉 25%·월 1,200만원 캡)
+      let alwOk = false;
+      let alwDetail = "API 없음";
+      if (gm.Offseason && gm.Offseason.calculateHoldoutAllowance && gm.Offseason.processMonthlyAllowances) {
+        const holdoutOk =
+          gm.Offseason.calculateHoldoutAllowance(30000) === 25 * 62 && // 30,000만원 → 25만원/일 × 62일 = 1,550만원
+          gm.Offseason.calculateHoldoutAllowance(12000, 30) === 10 * 30;
+        const alwTeam = ctx.kboTeams.find((t) => !(t.militaryList || []).length) || ctx.kboTeams[0];
+        if (!Array.isArray(alwTeam.militaryList)) alwTeam.militaryList = [];
+        const mSoldier = { id: "test_mil_alw", name: "테스트군보류", salary: 6000, militaryDaysLeft: 400, militaryAllowanceMonthsLeft: 2 };
+        alwTeam.militaryList.push(mSoldier);
+        const bBefore = alwTeam.budget;
+        const r1 = gm.Offseason.processMonthlyAllowances(ctx);
+        const r2 = gm.Offseason.processMonthlyAllowances(ctx);
+        const r3 = gm.Offseason.processMonthlyAllowances(ctx); // 잔여 0 — 추가 지급 없음
+        alwTeam.militaryList = alwTeam.militaryList.filter((x) => x.id !== "test_mil_alw");
+        const monthly = Math.min(Math.round(6000 * 0.25), 1200); // 1,200만원 캡
+        alwOk =
+          holdoutOk &&
+          r1.ok &&
+          alwTeam.budget === bBefore - monthly * 2 &&
+          r3.militaryTotal === 0 &&
+          mSoldier.militaryAllowanceMonthsLeft === 0;
+        alwDetail = `보류수당 산식=${holdoutOk}, 군보류 2개월 ${(monthly * 2).toLocaleString()}만원(월 캡 1,200) 지급 후 소진=${r3.militaryTotal === 0}`;
+      }
+      recordCheck("04-J. 보류수당·군보류수당", alwOk, alwDetail);
 
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect
@@ -30676,7 +30756,7 @@
         repEl.innerHTML = `
           <div class="report-box">
             <div><strong>연봉 재계약 완료:</strong> 총 ${uSum.renewedCount || 0}명 계약 갱신 · 페이롤 변동 <span class="tnum">${fmtMoney(uSum.payrollDelta || 0)}</span></div>
-            <div><strong>연봉 조정 신청:</strong> ${rep.arbitrationCases.length}건 (신청 마감 1/10 · 1월 30일 판정) · <strong>캠프 불참(Holdout):</strong> ${rep.holdoutEvents.length}건</div>
+            <div><strong>연봉 조정 신청:</strong> ${rep.arbitrationCases.length}건 (신청 마감 1/10 · 1월 30일 판정) · <strong>캠프 불참(Holdout):</strong> ${rep.holdoutEvents.length}건${rep.holdoutEvents.length ? ` · 보류수당 총 ${fmtMoney(rep.holdoutEvents.reduce((s, h) => s + (h.allowanceManwon || 0), 0))} (62일 · 약정 연봉 공제)` : ""}</div>
             ${rep.arbitrationCases
               .slice(0, 4)
               .map(
