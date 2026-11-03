@@ -581,6 +581,11 @@ applyPennantSub(hidden 토글)만 호출하고 재렌더가 없어서**, 활성 
 면 분기로 이동. renderTodaysTodoPanel(결정 대기함·비서 추천·지표)은 헤더 경로(854행)가 채우므로 범위 밖.
 실측: 진입 직후 home 1면만 렌더(나머지 4면 0바이트) · 5면 전환 전부 정상 · 콘솔 0오류 · verify:fast PASS(8/9).
 
+**2층 레이어 375 실측 — uicheck 핵심 우려 소거 (2026-11-03 · 코드 변경 0)** — 이번 개편의 `sb-layer`·`area-layer`를
+playwright로 375×812/768×900/1280×900 실측: **세 폭 모두 레이어 넘침 0 · 페이지 가로 스크롤 없음.**
+375에서 `sb-sub` 3셀(#hdrOwnerGoal 등)은 말줄임(ellipsis) 동작 확인 — 설계대로 잘림, 깨짐 없음.
+gmReportBox 등의 가로 넘침은 `overflow-x:auto` 스크롤형(의도된 동작). uicheck 6케이스 중 잔여는 AA 대비·다크 테마 전수 검사뿐.
+
 ---
 
 ### EGO 브라우저 UI 점검 기록 (2026-10-22)
