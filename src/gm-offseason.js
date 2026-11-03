@@ -300,17 +300,15 @@
           const playerDemand = round100(fairSalary * 1.05);
           p.discontent = clamp((p.discontent || 0) + Math.round((1 - offerRatio) * 100), 0, 100);
 
-          // 연봉 조정 신청 확률 (고연차/주전일수록 높음)
+          // [규약] 연봉조정 절차 — 12월 신청 마감(1/10) 후 1/30 위원회 판정. 신청 시점에는 잠정 연봉(구단 제시액)만 적용한다.
           if (p.faYears >= 3 && rng() < 0.65) {
-            // 위원회 심사: 적정가(fairSalary)에 더 가까운 쪽의 손을 들어줌
-            const clubGap = Math.abs(fairSalary - clubOffer);
-            const playerGap = Math.abs(playerDemand - fairSalary);
-            const playerWon = playerGap <= clubGap || offerRatio < 0.75;
-
-            finalSalary = playerWon ? playerDemand : clubOffer;
-            statusNote = playerWon ? "연봉조정 선수 승" : "연봉조정 구단 승";
-
-            arbitrationCases.push({
+            finalSalary = clubOffer;
+            statusNote = "연봉조정 신청(1월 30일 판정)";
+            p.arbitrationPending = true;
+            if (!Array.isArray(context.pendingArbitrationCases)) context.pendingArbitrationCases = [];
+            const pendingCase = {
+              status: "PENDING",
+              filedDate: context.currentDate,
               teamId: team.id,
               teamName: team.name,
               playerId: p.id,
@@ -320,15 +318,11 @@
               fairSalary,
               clubOffer,
               playerDemand,
-              finalSalary,
-              winner: playerWon ? "PLAYER" : "CLUB"
-            });
-
-            if (!playerWon) {
-              // 구단이 이겼더라도 선수 사기 저하 및 스프링캠프 지각 합류(피로도/컨디션 페널티)
-              p.cond = 0.92;
-              p.fatigue = clamp((p.fatigue || 0) + 18, 0, 100);
-            }
+              finalSalary: null,
+              winner: null
+            };
+            context.pendingArbitrationCases.push(pendingCase);
+            arbitrationCases.push(pendingCase);
           } else {
             // 연봉조정 미신청 시 스프링캠프 불참(Holdout) 이벤트 발생
             finalSalary = round100((clubOffer + fairSalary) / 2);
@@ -412,6 +406,45 @@
       arbitrationCases,
       holdoutEvents
     };
+  }
+
+  /**
+   * [규약] 1월 30일 연봉조정위원회 판정 — 12월에 접수된 중재 케이스를 일괄 심사한다.
+   *  - 신청 시점에는 잠정 연봉(구단 제시액)만 적용하고, 판정일에 최종 연봉과 구단 승소 후유증을 반영한다.
+   *  - 적정가(fairSalary)에 더 가까운 쪽의 손을 들어주며, 구단 제시액이 적정가의 75% 미만이면 선수 승.
+   */
+  function processArbitrationHearings(context) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const pending = Array.isArray(context.pendingArbitrationCases) ? context.pendingArbitrationCases.slice() : [];
+    const decidedCases = [];
+    pending.forEach((c) => {
+      const team = context.getTeam(c.teamId);
+      const p = team && team.getAllPlayers().find((x) => x.id === c.playerId);
+      if (!p) return;
+      const clubGap = Math.abs(c.fairSalary - c.clubOffer);
+      const playerGap = Math.abs(c.playerDemand - c.fairSalary);
+      const playerWon = playerGap <= clubGap || c.clubOffer / Math.max(1, c.fairSalary) < 0.75;
+      const finalSalary = Math.max(minSalaryOf(context), playerWon ? c.playerDemand : c.clubOffer);
+      p.salary = finalSalary;
+      p.contractYears = 1;
+      delete p.arbitrationPending;
+      if (!playerWon) {
+        // 구단이 이겼더라도 선수 사기 저하 및 스프링캠프 지각 합류(피로도/컨디션 페널티)
+        p.cond = 0.92;
+        p.fatigue = clamp((p.fatigue || 0) + 18, 0, 100);
+      }
+      decidedCases.push({
+        ...c,
+        status: "DECIDED",
+        decidedDate: context.currentDate,
+        finalSalary,
+        winner: playerWon ? "PLAYER" : "CLUB"
+      });
+    });
+    context.pendingArbitrationCases = [];
+    if (!Array.isArray(context.arbitrationResults)) context.arbitrationResults = [];
+    context.arbitrationResults = decidedCases.concat(context.arbitrationResults).slice(0, 100);
+    return { ok: true, decidedCount: decidedCases.length, cases: decidedCases };
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -3091,6 +3124,7 @@
     negotiateFAPlayerDirect,
     calculateFairSalary,
     processSalaryRenewals,
+    processArbitrationHearings,
     getStoveSeasonKey,
     contractYearsFor,
     markStoveStep,

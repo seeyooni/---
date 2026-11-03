@@ -2798,15 +2798,23 @@
         repEl.innerHTML = `<div class="empty-box">제시액을 조정한 뒤 <strong>'전 구단 연봉 재계약 일괄 실행'</strong> 버튼을 누르세요. 과도한 삭감 시 연봉 조정 위원회 또는 스프링캠프 불참 이벤트가 발생합니다.</div>`;
       } else {
         const uSum = rep.userTeamRenewal || {};
+        const arbResults = (STATE.ctx && STATE.ctx.arbitrationResults) || [];
         repEl.innerHTML = `
           <div class="report-box">
             <div><strong>연봉 재계약 완료:</strong> 총 ${uSum.renewedCount || 0}명 계약 갱신 · 페이롤 변동 <span class="tnum">${fmtMoney(uSum.payrollDelta || 0)}</span></div>
-            <div><strong>연봉 조정 위원회 건수:</strong> ${rep.arbitrationCases.length}건 · <strong>캠프 불참(Holdout):</strong> ${rep.holdoutEvents.length}건</div>
+            <div><strong>연봉 조정 신청:</strong> ${rep.arbitrationCases.length}건 (신청 마감 1/10 · 1월 30일 판정) · <strong>캠프 불참(Holdout):</strong> ${rep.holdoutEvents.length}건</div>
             ${rep.arbitrationCases
               .slice(0, 4)
               .map(
                 (c) =>
-                  `<div class="tiny" style="margin-top:4px">· [조정위/${esc(c.teamName)}] ${esc(c.playerName)}(${c.pos}): 구단 ${fmtMoney(c.clubOffer)} vs 요구 ${fmtMoney(c.playerDemand)} → <strong>${c.winner === "PLAYER" ? "선수 승" : "구단 승"} (${fmtMoney(c.finalSalary)})</strong></div>`
+                  `<div class="tiny" style="margin-top:4px">· [조정위/${esc(c.teamName)}] ${esc(c.playerName)}(${c.pos}): 구단 ${fmtMoney(c.clubOffer)} vs 요구 ${fmtMoney(c.playerDemand)} → <strong>판정 대기 (잠정 ${fmtMoney(c.clubOffer)})</strong></div>`
+              )
+              .join("")}
+            ${arbResults
+              .slice(0, 4)
+              .map(
+                (c) =>
+                  `<div class="tiny" style="margin-top:4px">· [1/30 판정 · ${esc(c.teamName)}] ${esc(c.playerName)}(${c.pos}): <strong>${c.winner === "PLAYER" ? "선수 승" : "구단 승"} (${fmtMoney(c.finalSalary)})</strong></div>`
               )
               .join("")}
           </div>

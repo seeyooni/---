@@ -3108,10 +3108,23 @@
         if (month === 2 && dayOfMonth === 1 && Array.isArray(context.releasedPool)) {
           context.releasedPool = context.releasedPool.filter((p) => String(p.releasedDate || "") >= `${context.currentYear}-01-01`);
         }
+        // [규약] 1월 30일: 12월에 접수된 연봉조정 케이스를 일괄 판정 (신청 마감 1/10 · 종결 1/30)
+        if (month === 1 && dayOfMonth === 30 && typeof off.processArbitrationHearings === "function") {
+          const arb = off.processArbitrationHearings(context);
+          if (arb.decidedCount > 0) {
+            const playerWins = arb.cases.filter((c) => c.winner === "PLAYER").length;
+            stoveEvent(
+              "STOVE_ARBITRATION_DECIDED",
+              `[1월 30일 연봉조정위원회] ${arb.decidedCount}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${arb.decidedCount - playerWins}건`
+            );
+          }
+        }
         if (month === 1 && dayOfMonth === 31) {
           if (!off.isStoveStepDone(context, "salary")) {
             off.processSalaryRenewals(context, { userPolicy: "FAIR" });
             stoveEvent("STOVE_SALARY_AUTO", "[1월 31일 연봉 재계약 마감] 미처리 연봉 계약을 '적정 협상' 기준으로 일괄 체결했습니다.");
+            // 신청 마감(1/10) 이후에 접수된 케이스는 같은 날 판정해 잔류하지 않게 한다.
+            if (typeof off.processArbitrationHearings === "function") off.processArbitrationHearings(context);
           }
           if (!off.isStoveStepDone(context, "foreign") && typeof off.processForeignPlayerContracts === "function") {
             off.processForeignPlayerContracts(context, null);
@@ -4589,7 +4602,20 @@
           recordCheck(
             "07. 스토브리그 (연봉·FA·외국인 재계약)",
             offOk,
-            `연봉조정=${salRep.arbitrationCases.length}건, FA계약=${faRep.totalSigned}명, 외국인리포트=${Object.keys(forRep.teamForeignReports).length}구단`
+            `연봉조정 신청=${salRep.arbitrationCases.length}건, FA계약=${faRep.totalSigned}명, 외국인리포트=${Object.keys(forRep.teamForeignReports).length}구단`
+          );
+
+          // [Step 4-E] [규약] 연봉조정 절차: 신청 시점에는 즉시 확정하지 않고 pending으로 보관 → 1/30 위원회 판정
+          const arbProcedureOk = Boolean(
+            gm.Offseason &&
+              typeof gm.Offseason.processArbitrationHearings === "function" &&
+              Array.isArray(ctx.pendingArbitrationCases) &&
+              salRep.arbitrationCases.every((c) => c.status === "PENDING" && c.winner == null && c.filedDate)
+          );
+          recordCheck(
+            "04-E. 연봉조정 절차(신청 → 1/30 판정)",
+            arbProcedureOk,
+            `대기 ${(ctx.pendingArbitrationCases || []).length}건 · 신청 ${salRep.arbitrationCases.length}건`
           );
         }
 

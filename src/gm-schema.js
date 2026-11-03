@@ -299,6 +299,7 @@
       this.ilExtensionUsed = Boolean(init.ilExtensionUsed);
       this.ilPlannedDaysThisSeason = init.ilPlannedDaysThisSeason ?? 0;
       this.rehabStartDate = init.rehabStartDate || null; // 치료·재활 명단 최소 10일 유지 판정
+      this.arbitrationPending = Boolean(init.arbitrationPending); // 연봉조정 신청 후 1월 30일 판정 대기
 
       // 스카우팅 오차 (Fog of War)
       this.scoutError = init.scoutError || {
@@ -921,6 +922,9 @@
       this.weeklyLogs = Array.isArray(init.weeklyLogs) ? init.weeklyLogs : [];
 
       // [PART 4 & 5] 포스트시즌 히스토리, 격년 2차 드래프트 히스토리, 경쟁균형세 페널티, MLB 포스팅 히스토리, 오늘의 할 일 로그
+      // [규약] 연봉조정 절차 — 12월 신청분은 pending으로 보관하고 1월 30일 위원회에서 일괄 판정한다.
+      this.pendingArbitrationCases = Array.isArray(init.pendingArbitrationCases) ? init.pendingArbitrationCases : [];
+      this.arbitrationResults = Array.isArray(init.arbitrationResults) ? init.arbitrationResults : [];
       this.postseasonHistory = Array.isArray(init.postseasonHistory) ? init.postseasonHistory : [];
       this.biennialDraftHistory = Array.isArray(init.biennialDraftHistory) ? init.biennialDraftHistory : [];
       this.luxuryTaxPenalties = init.luxuryTaxPenalties || null;

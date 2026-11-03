@@ -4072,6 +4072,7 @@
       this.ilExtensionUsed = Boolean(init.ilExtensionUsed);
       this.ilPlannedDaysThisSeason = init.ilPlannedDaysThisSeason ?? 0;
       this.rehabStartDate = init.rehabStartDate || null; // 치료·재활 명단 최소 10일 유지 판정
+      this.arbitrationPending = Boolean(init.arbitrationPending); // 연봉조정 신청 후 1월 30일 판정 대기
 
       // 스카우팅 오차 (Fog of War)
       this.scoutError = init.scoutError || {
@@ -4694,6 +4695,9 @@
       this.weeklyLogs = Array.isArray(init.weeklyLogs) ? init.weeklyLogs : [];
 
       // [PART 4 & 5] 포스트시즌 히스토리, 격년 2차 드래프트 히스토리, 경쟁균형세 페널티, MLB 포스팅 히스토리, 오늘의 할 일 로그
+      // [규약] 연봉조정 절차 — 12월 신청분은 pending으로 보관하고 1월 30일 위원회에서 일괄 판정한다.
+      this.pendingArbitrationCases = Array.isArray(init.pendingArbitrationCases) ? init.pendingArbitrationCases : [];
+      this.arbitrationResults = Array.isArray(init.arbitrationResults) ? init.arbitrationResults : [];
       this.postseasonHistory = Array.isArray(init.postseasonHistory) ? init.postseasonHistory : [];
       this.biennialDraftHistory = Array.isArray(init.biennialDraftHistory) ? init.biennialDraftHistory : [];
       this.luxuryTaxPenalties = init.luxuryTaxPenalties || null;
@@ -9184,17 +9188,15 @@
           const playerDemand = round100(fairSalary * 1.05);
           p.discontent = clamp((p.discontent || 0) + Math.round((1 - offerRatio) * 100), 0, 100);
 
-          // 연봉 조정 신청 확률 (고연차/주전일수록 높음)
+          // [규약] 연봉조정 절차 — 12월 신청 마감(1/10) 후 1/30 위원회 판정. 신청 시점에는 잠정 연봉(구단 제시액)만 적용한다.
           if (p.faYears >= 3 && rng() < 0.65) {
-            // 위원회 심사: 적정가(fairSalary)에 더 가까운 쪽의 손을 들어줌
-            const clubGap = Math.abs(fairSalary - clubOffer);
-            const playerGap = Math.abs(playerDemand - fairSalary);
-            const playerWon = playerGap <= clubGap || offerRatio < 0.75;
-
-            finalSalary = playerWon ? playerDemand : clubOffer;
-            statusNote = playerWon ? "연봉조정 선수 승" : "연봉조정 구단 승";
-
-            arbitrationCases.push({
+            finalSalary = clubOffer;
+            statusNote = "연봉조정 신청(1월 30일 판정)";
+            p.arbitrationPending = true;
+            if (!Array.isArray(context.pendingArbitrationCases)) context.pendingArbitrationCases = [];
+            const pendingCase = {
+              status: "PENDING",
+              filedDate: context.currentDate,
               teamId: team.id,
               teamName: team.name,
               playerId: p.id,
@@ -9204,15 +9206,11 @@
               fairSalary,
               clubOffer,
               playerDemand,
-              finalSalary,
-              winner: playerWon ? "PLAYER" : "CLUB"
-            });
-
-            if (!playerWon) {
-              // 구단이 이겼더라도 선수 사기 저하 및 스프링캠프 지각 합류(피로도/컨디션 페널티)
-              p.cond = 0.92;
-              p.fatigue = clamp((p.fatigue || 0) + 18, 0, 100);
-            }
+              finalSalary: null,
+              winner: null
+            };
+            context.pendingArbitrationCases.push(pendingCase);
+            arbitrationCases.push(pendingCase);
           } else {
             // 연봉조정 미신청 시 스프링캠프 불참(Holdout) 이벤트 발생
             finalSalary = round100((clubOffer + fairSalary) / 2);
@@ -9296,6 +9294,45 @@
       arbitrationCases,
       holdoutEvents
     };
+  }
+
+  /**
+   * [규약] 1월 30일 연봉조정위원회 판정 — 12월에 접수된 중재 케이스를 일괄 심사한다.
+   *  - 신청 시점에는 잠정 연봉(구단 제시액)만 적용하고, 판정일에 최종 연봉과 구단 승소 후유증을 반영한다.
+   *  - 적정가(fairSalary)에 더 가까운 쪽의 손을 들어주며, 구단 제시액이 적정가의 75% 미만이면 선수 승.
+   */
+  function processArbitrationHearings(context) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const pending = Array.isArray(context.pendingArbitrationCases) ? context.pendingArbitrationCases.slice() : [];
+    const decidedCases = [];
+    pending.forEach((c) => {
+      const team = context.getTeam(c.teamId);
+      const p = team && team.getAllPlayers().find((x) => x.id === c.playerId);
+      if (!p) return;
+      const clubGap = Math.abs(c.fairSalary - c.clubOffer);
+      const playerGap = Math.abs(c.playerDemand - c.fairSalary);
+      const playerWon = playerGap <= clubGap || c.clubOffer / Math.max(1, c.fairSalary) < 0.75;
+      const finalSalary = Math.max(minSalaryOf(context), playerWon ? c.playerDemand : c.clubOffer);
+      p.salary = finalSalary;
+      p.contractYears = 1;
+      delete p.arbitrationPending;
+      if (!playerWon) {
+        // 구단이 이겼더라도 선수 사기 저하 및 스프링캠프 지각 합류(피로도/컨디션 페널티)
+        p.cond = 0.92;
+        p.fatigue = clamp((p.fatigue || 0) + 18, 0, 100);
+      }
+      decidedCases.push({
+        ...c,
+        status: "DECIDED",
+        decidedDate: context.currentDate,
+        finalSalary,
+        winner: playerWon ? "PLAYER" : "CLUB"
+      });
+    });
+    context.pendingArbitrationCases = [];
+    if (!Array.isArray(context.arbitrationResults)) context.arbitrationResults = [];
+    context.arbitrationResults = decidedCases.concat(context.arbitrationResults).slice(0, 100);
+    return { ok: true, decidedCount: decidedCases.length, cases: decidedCases };
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -11975,6 +12012,7 @@
     negotiateFAPlayerDirect,
     calculateFairSalary,
     processSalaryRenewals,
+    processArbitrationHearings,
     getStoveSeasonKey,
     contractYearsFor,
     markStoveStep,
@@ -21544,10 +21582,23 @@
         if (month === 2 && dayOfMonth === 1 && Array.isArray(context.releasedPool)) {
           context.releasedPool = context.releasedPool.filter((p) => String(p.releasedDate || "") >= `${context.currentYear}-01-01`);
         }
+        // [규약] 1월 30일: 12월에 접수된 연봉조정 케이스를 일괄 판정 (신청 마감 1/10 · 종결 1/30)
+        if (month === 1 && dayOfMonth === 30 && typeof off.processArbitrationHearings === "function") {
+          const arb = off.processArbitrationHearings(context);
+          if (arb.decidedCount > 0) {
+            const playerWins = arb.cases.filter((c) => c.winner === "PLAYER").length;
+            stoveEvent(
+              "STOVE_ARBITRATION_DECIDED",
+              `[1월 30일 연봉조정위원회] ${arb.decidedCount}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${arb.decidedCount - playerWins}건`
+            );
+          }
+        }
         if (month === 1 && dayOfMonth === 31) {
           if (!off.isStoveStepDone(context, "salary")) {
             off.processSalaryRenewals(context, { userPolicy: "FAIR" });
             stoveEvent("STOVE_SALARY_AUTO", "[1월 31일 연봉 재계약 마감] 미처리 연봉 계약을 '적정 협상' 기준으로 일괄 체결했습니다.");
+            // 신청 마감(1/10) 이후에 접수된 케이스는 같은 날 판정해 잔류하지 않게 한다.
+            if (typeof off.processArbitrationHearings === "function") off.processArbitrationHearings(context);
           }
           if (!off.isStoveStepDone(context, "foreign") && typeof off.processForeignPlayerContracts === "function") {
             off.processForeignPlayerContracts(context, null);
@@ -23025,7 +23076,20 @@
           recordCheck(
             "07. 스토브리그 (연봉·FA·외국인 재계약)",
             offOk,
-            `연봉조정=${salRep.arbitrationCases.length}건, FA계약=${faRep.totalSigned}명, 외국인리포트=${Object.keys(forRep.teamForeignReports).length}구단`
+            `연봉조정 신청=${salRep.arbitrationCases.length}건, FA계약=${faRep.totalSigned}명, 외국인리포트=${Object.keys(forRep.teamForeignReports).length}구단`
+          );
+
+          // [Step 4-E] [규약] 연봉조정 절차: 신청 시점에는 즉시 확정하지 않고 pending으로 보관 → 1/30 위원회 판정
+          const arbProcedureOk = Boolean(
+            gm.Offseason &&
+              typeof gm.Offseason.processArbitrationHearings === "function" &&
+              Array.isArray(ctx.pendingArbitrationCases) &&
+              salRep.arbitrationCases.every((c) => c.status === "PENDING" && c.winner == null && c.filedDate)
+          );
+          recordCheck(
+            "04-E. 연봉조정 절차(신청 → 1/30 판정)",
+            arbProcedureOk,
+            `대기 ${(ctx.pendingArbitrationCases || []).length}건 · 신청 ${salRep.arbitrationCases.length}건`
           );
         }
 
@@ -29980,15 +30044,23 @@
         repEl.innerHTML = `<div class="empty-box">제시액을 조정한 뒤 <strong>'전 구단 연봉 재계약 일괄 실행'</strong> 버튼을 누르세요. 과도한 삭감 시 연봉 조정 위원회 또는 스프링캠프 불참 이벤트가 발생합니다.</div>`;
       } else {
         const uSum = rep.userTeamRenewal || {};
+        const arbResults = (STATE.ctx && STATE.ctx.arbitrationResults) || [];
         repEl.innerHTML = `
           <div class="report-box">
             <div><strong>연봉 재계약 완료:</strong> 총 ${uSum.renewedCount || 0}명 계약 갱신 · 페이롤 변동 <span class="tnum">${fmtMoney(uSum.payrollDelta || 0)}</span></div>
-            <div><strong>연봉 조정 위원회 건수:</strong> ${rep.arbitrationCases.length}건 · <strong>캠프 불참(Holdout):</strong> ${rep.holdoutEvents.length}건</div>
+            <div><strong>연봉 조정 신청:</strong> ${rep.arbitrationCases.length}건 (신청 마감 1/10 · 1월 30일 판정) · <strong>캠프 불참(Holdout):</strong> ${rep.holdoutEvents.length}건</div>
             ${rep.arbitrationCases
               .slice(0, 4)
               .map(
                 (c) =>
-                  `<div class="tiny" style="margin-top:4px">· [조정위/${esc(c.teamName)}] ${esc(c.playerName)}(${c.pos}): 구단 ${fmtMoney(c.clubOffer)} vs 요구 ${fmtMoney(c.playerDemand)} → <strong>${c.winner === "PLAYER" ? "선수 승" : "구단 승"} (${fmtMoney(c.finalSalary)})</strong></div>`
+                  `<div class="tiny" style="margin-top:4px">· [조정위/${esc(c.teamName)}] ${esc(c.playerName)}(${c.pos}): 구단 ${fmtMoney(c.clubOffer)} vs 요구 ${fmtMoney(c.playerDemand)} → <strong>판정 대기 (잠정 ${fmtMoney(c.clubOffer)})</strong></div>`
+              )
+              .join("")}
+            ${arbResults
+              .slice(0, 4)
+              .map(
+                (c) =>
+                  `<div class="tiny" style="margin-top:4px">· [1/30 판정 · ${esc(c.teamName)}] ${esc(c.playerName)}(${c.pos}): <strong>${c.winner === "PLAYER" ? "선수 승" : "구단 승"} (${fmtMoney(c.finalSalary)})</strong></div>`
               )
               .join("")}
           </div>
