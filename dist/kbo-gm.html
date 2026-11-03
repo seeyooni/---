@@ -15367,11 +15367,11 @@
       if (!mv.ok) return mv;
       player.morale = clamp(player.morale + 28, 0, 100);
       player.tradeDemand = false;
-      player.moraleReason = "1군 전격 콜업으로 사기 대폭 상승";
+      player.moraleReason = "1군 전격 승격으로 사기 대폭 상승";
       return {
         ok: true,
         player,
-        summary: `[1군 콜업 & 사기 회복] ${player.name}(${player.pos}) 선수를 1군으로 콜업하여 사기(${player.morale}) 회복 및 트레이드 요구를 해결했습니다!`
+        summary: `[1군 승격 & 사기 회복] ${player.name}(${player.pos}) 선수를 1군으로 승격하여 사기(${player.morale}) 회복 및 트레이드 요구를 해결했습니다!`
       };
     }
 
@@ -16503,7 +16503,7 @@
       refusalProb: 0.45,
       veteranBias: 1.25,
       prospectGrowthMul: 0.85,
-      desc: "검증된 베테랑을 중용하며 단장이 콜업한 2군 유망주 기용에 소극적입니다."
+      desc: "검증된 베테랑을 중용하며 단장이 1군으로 승격시킨 2군 유망주 기용에 소극적입니다."
     },
     DATA_RECEPTIVE: {
       key: "DATA_RECEPTIVE",
@@ -16511,7 +16511,7 @@
       refusalProb: 0.08,
       veteranBias: 0.95,
       prospectGrowthMul: 1.15,
-      desc: "세이버메트릭스 지표와 단장의 유망주 콜업·트레이드 영입 기조를 적극 수용합니다."
+      desc: "세이버메트릭스 지표와 단장의 유망주 1군 승격·트레이드 영입 기조를 적극 수용합니다."
     },
     FIELD_STUBBORN: {
       key: "FIELD_STUBBORN",
@@ -17855,11 +17855,11 @@
         badge: "🟡 추천",
         title: `1군 엔트리 보강 추천 (현재 ${userTeam.roster1G.length}/${recEntryLimit}명 · 1군 부상 ${injuredIn1G.length}명)`,
         desc: best2G
-          ? `2군 최고 컨디션 ${best2G.name}(${best2G.pos}, OVR ${best2G.getTrueOvr()}) 선수의 1군 콜업을 추천합니다.`
+          ? `2군 최고 컨디션 ${best2G.name}(${best2G.pos}, OVR ${best2G.getTrueOvr()}) 선수의 1군 승격을 추천합니다.`
           : `1군 부상 공백 해소를 위해 엔트리를 재정비하세요.`,
         targetTab: "roster",
         targetSubTab: "2GUN",
-        quickActionLabel: "추천 2군 선수 즉시 콜업"
+        quickActionLabel: "추천 2군 선수 즉시 1군 승격"
       });
     }
 
@@ -18048,7 +18048,7 @@
       }
       return {
         ok: true,
-        summary: `[오늘의 할 일 완료] 1군 부상자 말소 및 2군 우수 선수 ${calledUp}명 1군 콜업을 완료했습니다! (현재 1군 ${userTeam.roster1G.length}/${entryRegLimit(userTeam)}명)`
+        summary: `[오늘의 할 일 완료] 1군 부상자 말소 및 2군 우수 선수 ${calledUp}명 1군 승격을 완료했습니다! (현재 1군 ${userTeam.roster1G.length}/${entryRegLimit(userTeam)}명)`
       };
     }
 
@@ -27221,7 +27221,7 @@
     const r1 = team.roster1G.length;
     const entryLim = (team.entryLimits && team.entryLimits.register) || 29; // 시기별 29/30/34
     push("WATCH_ENTRY", "1군 엔트리 · 부상", `${r1}/${entryLim}명 · 부상 ${inj1}명`, r1 < entryLim || inj1 >= 3 ? "bad" : inj1 > 0 ? "warn" : "ok",
-      inj1 ? "부상자가 있으면 2군 콜업으로 빈자리를 메우세요." : "정상 가동 중", { tab: "roster", sub: "1GUN" });
+      inj1 ? "부상자가 있으면 2군 선수를 1군으로 승격시켜 빈자리를 메우세요." : "정상 가동 중", { tab: "roster", sub: "1GUN" });
 
     const room = team.budget - team.getTotalPayroll();
     push("WATCH_BUDGET", "여유 예산", room < 0 ? `−${eok(-room)}` : eok(room), room < 0 ? "bad" : room < 125000 ? "warn" : "ok",
@@ -27266,7 +27266,7 @@
     const add = (id, title, desc, target) => out.push({ id, title, desc, target, kind: "SEASONAL" });
     if (m === 1 || m === 2) add("ADV_CAMP", "스프링캠프 전 코치진과 캠프 장소를 정하세요", "캠프 장소·훈련 방향에 따라 시즌 초 컨디션과 성장이 달라집니다.", { tab: "offseason", sub: "camp" });
     if (m === 3 && day < 22) add("ADV_OPENING", "개막 엔트리를 점검하세요", "29명 엔트리와 선발 로테이션을 개막 전에 확정하세요.", { tab: "roster", sub: "1GUN" });
-    if (m >= 4 && m <= 6) add("ADV_EARLY", "시즌 초 기록을 보고 2군 콜업 후보를 고르세요", "2군 성적이 좋은 유망주는 1군 경험으로 더 빨리 큽니다.", { tab: "roster", sub: "2GUN" });
+    if (m >= 4 && m <= 6) add("ADV_EARLY", "시즌 초 기록을 보고 1군 승격 후보를 고르세요", "2군 성적이 좋은 유망주는 1군 경험으로 더 빨리 큽니다.", { tab: "roster", sub: "2GUN" });
     if (m === 7) add("ADV_TRADE_DEADLINE", "7월 말 트레이드 마감 전 보강을 검토하세요", "순위 경쟁 중이라면 부족한 포지션을, 처졌다면 유망주 확보를 노릴 때입니다.", { tab: "offseason", sub: "trade" });
     if (m === 8 || (m === 9 && day < 23)) add("ADV_DRAFT_PREP", "드래프트 방침과 스카우트 파견을 점검하세요", "청소년 대표 직관과 스카우트 조사도가 지명 정확도를 좌우합니다.", { tab: "offseason", sub: "draft" });
     if (m === 10) add("ADV_POSTSEASON", "포스트시즌 결과에 따라 겨울 예산을 계획하세요", "배당금과 구단주 신임이 다음 시즌 예산에 반영됩니다.", { tab: "pennant", sub: "rank" });
@@ -29893,7 +29893,7 @@
         let primaryBtn = "";
         const menuItems = [];
         if (isOwnTeam && p.status !== "MILITARY") {
-          if (p.status !== "1GUN") primaryBtn = `<button type="button" class="btn-xs" data-move-player="${p.id}" data-target-status="1GUN">1군 콜업</button>`;
+          if (p.status !== "1GUN") primaryBtn = `<button type="button" class="btn-xs" data-move-player="${p.id}" data-target-status="1GUN">1군 승격</button>`;
           else primaryBtn = `<button type="button" class="btn-xs ghost" data-move-player="${p.id}" data-target-status="2GUN">2군행</button>`;
           if (p.status !== "1GUN" && p.status !== "2GUN") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="2GUN">2군으로</button>`);
           // [규약] 부상자 명단(IL) 10/15/30일 선택 — 1군 자리를 비우고 등록일수를 인정
@@ -33973,7 +33973,7 @@
           <div class="panel-head">
             <div>
               <h3 class="panel-title">선수단 사기(Morale) 관리 &amp; 트레이드 요구 선수 1:1 단장 면담 (${moraleIssues.length}명)</h3>
-              <div class="tiny">출전 기회 부족이나 2군 장기 체류로 불만이 쌓인 선수와 1:1 면담(격려금 지급) 또는 1군 콜업 약속을 진행합니다.</div>
+              <div class="tiny">출전 기회 부족이나 2군 장기 체류로 불만이 쌓인 선수와 1:1 면담(격려금 지급) 또는 1군 승격 약속을 진행합니다.</div>
             </div>
           </div>
           <div class="scout-grid">

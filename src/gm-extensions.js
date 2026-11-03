@@ -2236,11 +2236,11 @@
       if (!mv.ok) return mv;
       player.morale = clamp(player.morale + 28, 0, 100);
       player.tradeDemand = false;
-      player.moraleReason = "1군 전격 콜업으로 사기 대폭 상승";
+      player.moraleReason = "1군 전격 승격으로 사기 대폭 상승";
       return {
         ok: true,
         player,
-        summary: `[1군 콜업 & 사기 회복] ${player.name}(${player.pos}) 선수를 1군으로 콜업하여 사기(${player.morale}) 회복 및 트레이드 요구를 해결했습니다!`
+        summary: `[1군 승격 & 사기 회복] ${player.name}(${player.pos}) 선수를 1군으로 승격하여 사기(${player.morale}) 회복 및 트레이드 요구를 해결했습니다!`
       };
     }
 
@@ -3372,7 +3372,7 @@
       refusalProb: 0.45,
       veteranBias: 1.25,
       prospectGrowthMul: 0.85,
-      desc: "검증된 베테랑을 중용하며 단장이 콜업한 2군 유망주 기용에 소극적입니다."
+      desc: "검증된 베테랑을 중용하며 단장이 1군으로 승격시킨 2군 유망주 기용에 소극적입니다."
     },
     DATA_RECEPTIVE: {
       key: "DATA_RECEPTIVE",
@@ -3380,7 +3380,7 @@
       refusalProb: 0.08,
       veteranBias: 0.95,
       prospectGrowthMul: 1.15,
-      desc: "세이버메트릭스 지표와 단장의 유망주 콜업·트레이드 영입 기조를 적극 수용합니다."
+      desc: "세이버메트릭스 지표와 단장의 유망주 1군 승격·트레이드 영입 기조를 적극 수용합니다."
     },
     FIELD_STUBBORN: {
       key: "FIELD_STUBBORN",
@@ -4724,11 +4724,11 @@
         badge: "🟡 추천",
         title: `1군 엔트리 보강 추천 (현재 ${userTeam.roster1G.length}/${recEntryLimit}명 · 1군 부상 ${injuredIn1G.length}명)`,
         desc: best2G
-          ? `2군 최고 컨디션 ${best2G.name}(${best2G.pos}, OVR ${best2G.getTrueOvr()}) 선수의 1군 콜업을 추천합니다.`
+          ? `2군 최고 컨디션 ${best2G.name}(${best2G.pos}, OVR ${best2G.getTrueOvr()}) 선수의 1군 승격을 추천합니다.`
           : `1군 부상 공백 해소를 위해 엔트리를 재정비하세요.`,
         targetTab: "roster",
         targetSubTab: "2GUN",
-        quickActionLabel: "추천 2군 선수 즉시 콜업"
+        quickActionLabel: "추천 2군 선수 즉시 1군 승격"
       });
     }
 
@@ -4917,7 +4917,7 @@
       }
       return {
         ok: true,
-        summary: `[오늘의 할 일 완료] 1군 부상자 말소 및 2군 우수 선수 ${calledUp}명 1군 콜업을 완료했습니다! (현재 1군 ${userTeam.roster1G.length}/${entryRegLimit(userTeam)}명)`
+        summary: `[오늘의 할 일 완료] 1군 부상자 말소 및 2군 우수 선수 ${calledUp}명 1군 승격을 완료했습니다! (현재 1군 ${userTeam.roster1G.length}/${entryRegLimit(userTeam)}명)`
       };
     }
 
