@@ -1134,7 +1134,7 @@
         <div class="kpi"><dt>팀 홈런</dt><dd class="tnum">${totHR}</dd></div>
         <div class="kpi"><dt>선수단 WAR 합계</dt><dd class="tnum">${totWar.toFixed(1)}</dd></div>
         <div class="kpi"><dt>부상자</dt><dd class="tnum ${injuredCnt ? "text-bad" : ""}">${injuredCnt}명</dd></div>
-        <div class="kpi"><dt>2군 퓨처스</dt><dd class="tnum">${fRecK.w}승 ${fRecK.l}패 <small>${fRecK.d}무</small></dd></div>
+        <div class="kpi"><dt>2군 전적</dt><dd class="tnum">${fRecK.w}승 ${fRecK.l}패 <small>${fRecK.d}무</small></dd></div>
       `;
     }
 
@@ -1435,7 +1435,7 @@
         <div class="panel-head">
           <div>
             <h3 class="panel-title" style="font-size:15px">2군 맞춤형 육성 가이드라인 (구속 · 제구 · 신구종 · 선구안 · 파워 집중 과제)</h3>
-            <div class="tiny">2군·육성군 유망주에게 맞춤형 집중 과제를 지정하면 주간 퓨처스리그 성장 확률이 +25% 가속되고 해당 능력치가 집중 상승합니다.</div>
+            <div class="tiny">2군·육성군 유망주에게 맞춤형 집중 과제를 지정하면 주간 2군 리그 성장 확률이 +25% 가속되고 해당 능력치가 집중 상승합니다.</div>
           </div>
           <button type="button" class="btn-sm primary" data-auto-futures-train="1">미지정 유망주 일괄 최적 과제 부여</button>
         </div>
@@ -1562,7 +1562,7 @@
       futBannerEl.innerHTML = `
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;width:100%">
           <div>
-            <strong>[2군 퓨처스리그 &amp; 육성 현황 — ${esc(viewTeam.name)} (${esc(fmtMascot(viewTeam.id))})]</strong>
+            <strong>[2군 리그 &amp; 육성 현황 — ${esc(viewTeam.name)} (${esc(fmtMascot(viewTeam.id))})]</strong>
             <span class="sep">·</span>
             <span class="tnum">2군 전적: <strong>${fRec.w || 0}승 ${fRec.l || 0}패 ${fRec.d || 0}무 (승률 ${fPct})</strong> · 득점 ${fRec.rs || 0} / 실점 ${fRec.ra || 0}</span>
           </div>
@@ -5705,13 +5705,13 @@
       analysis: "전력분석 · 스카우팅 오차 -5%",
       rehab: "재활 · 복귀 가속 +10%p",
       futures: "2군 육성 · 성장 +2%",
-      futuresMgr: "퓨처스 감독",
+      futuresMgr: "2군 감독",
       dev: "전력군 육성 · 성장 +2%",
       staff: "지원 스태프"
     };
     const GROUPS = [
       { key: "1군", label: "1군 코치진" },
-      { key: "2군", label: "2군 · 퓨처스" },
+      { key: "2군", label: "2군" },
       { key: "육성/재활", label: "육성 · 재활군" }
     ];
     const mgr = staff.manager || {};
