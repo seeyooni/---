@@ -4788,6 +4788,32 @@
       }
       recordCheck("04-L. 팀 팬 베이스(회귀 목표·구세이브 폴백)", fbOk, fbDetail);
 
+      // [Step 4-B8] [논문 반영] 최근 폼 — 10경기 윈도우가 관중률에 반영((폼−0.5)×0.06, 8승2패 ≈ +1.8%p)
+      let formOk = false;
+      let formDetail = "API 없음";
+      if (gm.Economy && typeof gm.Economy.settleWeeklyFinance === "function") {
+        const formTeam = ctx.getUserTeam();
+        const prevFan = formTeam.fanRatio || 55;
+        const run = (recent) => {
+          formTeam._recentResults = recent;
+          formTeam.fanRatio = prevFan;
+          formTeam.ticketPolicy = "normal";
+          const r = gm.Economy.settleWeeklyFinance(ctx, formTeam, { w: 0, l: 0, d: 0 });
+          return r ? formTeam.finance.lastWeek.occupancy : null;
+        };
+        const noForm = run(null);
+        const hotForm = run([1, 1, 1, 1, 1, 1, 1, 1, 0, 0]); // 폼 0.8 → +1.8%p (월 가중치 1.0 구간에서 측정)
+        const coldForm = run([0, 0, 0, 0, 0, 0, 0, 0, 1, 1]); // 폼 0.2 → −1.8%p
+        // 월 가중치가 1이 아닐 수 있어(04-H가 10월로 이동) 비율로 검증: hot/cold 폭이 대칭 ±0.018×monthW
+        const scale = Math.abs(hotForm - noForm) > 0 ? (hotForm - noForm) / -((coldForm - noForm) || 1) : 0;
+        formOk =
+          noForm != null && hotForm != null && coldForm != null &&
+          Math.abs(Math.abs(hotForm - noForm) - Math.abs(coldForm - noForm)) < 0.0005 &&
+          Math.abs(hotForm - noForm) > 0.005;
+        formDetail = `무폼 ${(noForm * 100).toFixed(1)}% · 8승2패 +${(((hotForm - noForm) * 100) / 1).toFixed(1)}%p · 2승8패 ${(((coldForm - noForm) * 100) / 1).toFixed(1)}%p (대칭=${scale.toFixed(2)})`;
+      }
+      recordCheck("04-M. 최근 폼 관중 반영", formOk, formDetail);
+
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect
         ? {

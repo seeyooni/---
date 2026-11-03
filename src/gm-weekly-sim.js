@@ -662,6 +662,16 @@
         ? simulateQuickMatchForAudit(homeTeam, awayTeam, rng)
         : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true });
 
+      // [논문 반영 2-B] 최근 폼(연승·연패) — 최대 10경기 W/L 윈도우. 관중 수요의 폼 항(허태성·오민석 2025, 중요도 8.60%)
+      const pushForm = (t, won) => {
+        if (!t) return;
+        if (!Array.isArray(t._recentResults)) t._recentResults = [];
+        t._recentResults.push(won ? 1 : 0);
+        if (t._recentResults.length > 10) t._recentResults.shift();
+      };
+      pushForm(homeTeam, res.homeScore > res.awayScore);
+      pushForm(awayTeam, res.awayScore > res.homeScore);
+
       // [규약 §151] 경기당 출장정지 1경기 차감 — 양 구단 모두
       const fo = gmRoot && gmRoot.FrontOffice;
       if (fo && typeof fo.consumeDisciplineGame === "function") {

@@ -6514,6 +6514,16 @@
         ? simulateQuickMatchForAudit(homeTeam, awayTeam, rng)
         : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true });
 
+      // [논문 반영 2-B] 최근 폼(연승·연패) — 최대 10경기 W/L 윈도우. 관중 수요의 폼 항(허태성·오민석 2025, 중요도 8.60%)
+      const pushForm = (t, won) => {
+        if (!t) return;
+        if (!Array.isArray(t._recentResults)) t._recentResults = [];
+        t._recentResults.push(won ? 1 : 0);
+        if (t._recentResults.length > 10) t._recentResults.shift();
+      };
+      pushForm(homeTeam, res.homeScore > res.awayScore);
+      pushForm(awayTeam, res.awayScore > res.homeScore);
+
       // [규약 §151] 경기당 출장정지 1경기 차감 — 양 구단 모두
       const fo = gmRoot && gmRoot.FrontOffice;
       if (fo && typeof fo.consumeDisciplineGame === "function") {
@@ -23519,6 +23529,32 @@
       }
       recordCheck("04-L. 팀 팬 베이스(회귀 목표·구세이브 폴백)", fbOk, fbDetail);
 
+      // [Step 4-B8] [논문 반영] 최근 폼 — 10경기 윈도우가 관중률에 반영((폼−0.5)×0.06, 8승2패 ≈ +1.8%p)
+      let formOk = false;
+      let formDetail = "API 없음";
+      if (gm.Economy && typeof gm.Economy.settleWeeklyFinance === "function") {
+        const formTeam = ctx.getUserTeam();
+        const prevFan = formTeam.fanRatio || 55;
+        const run = (recent) => {
+          formTeam._recentResults = recent;
+          formTeam.fanRatio = prevFan;
+          formTeam.ticketPolicy = "normal";
+          const r = gm.Economy.settleWeeklyFinance(ctx, formTeam, { w: 0, l: 0, d: 0 });
+          return r ? formTeam.finance.lastWeek.occupancy : null;
+        };
+        const noForm = run(null);
+        const hotForm = run([1, 1, 1, 1, 1, 1, 1, 1, 0, 0]); // 폼 0.8 → +1.8%p (월 가중치 1.0 구간에서 측정)
+        const coldForm = run([0, 0, 0, 0, 0, 0, 0, 0, 1, 1]); // 폼 0.2 → −1.8%p
+        // 월 가중치가 1이 아닐 수 있어(04-H가 10월로 이동) 비율로 검증: hot/cold 폭이 대칭 ±0.018×monthW
+        const scale = Math.abs(hotForm - noForm) > 0 ? (hotForm - noForm) / -((coldForm - noForm) || 1) : 0;
+        formOk =
+          noForm != null && hotForm != null && coldForm != null &&
+          Math.abs(Math.abs(hotForm - noForm) - Math.abs(coldForm - noForm)) < 0.0005 &&
+          Math.abs(hotForm - noForm) > 0.005;
+        formDetail = `무폼 ${(noForm * 100).toFixed(1)}% · 8승2패 +${(((hotForm - noForm) * 100) / 1).toFixed(1)}%p · 2승8패 ${(((coldForm - noForm) * 100) / 1).toFixed(1)}%p (대칭=${scale.toFixed(2)})`;
+      }
+      recordCheck("04-M. 최근 폼 관중 반영", formOk, formDetail);
+
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect
         ? {
@@ -24533,7 +24569,11 @@
     const monthW = month <= 5 ? 1.0 : month === 6 ? 0.92 : month <= 8 ? 0.85 : 1.15;
     const stars85 = (team.roster1G || []).filter((p) => typeof p.getTrueOvr === "function" && p.getTrueOvr() >= 85).length;
     const occAdj = policy.occAdj + ((facEff && facEff.stadiumOccupancyBonus) || 0) + Math.min(stars85, 5) * 0.008;
-    const occupancy = clamp((0.30 + (team.fanRatio || 55) / 100 * 0.45 + wins * 0.02 + occAdj) * monthW, 0.10, 1.0);
+    // [논문 반영 2-B] 최근 폼(연승·연패) — (폼−0.5)×0.06 (8승2패 ≈ +1.8%p). 구세이브(윈도우 없음)는 무영향.
+    const recent = Array.isArray(team._recentResults) ? team._recentResults : null;
+    const form = recent && recent.length ? recent.reduce((s, v) => s + v, 0) / recent.length : 0.5;
+    const formAdj = recent ? (form - 0.5) * 0.06 : 0;
+    const occupancy = clamp((0.30 + (team.fanRatio || 55) / 100 * 0.45 + wins * 0.02 + occAdj + formAdj) * monthW, 0.10, 1.0);
     const attendance = Math.round(cap * occupancy * HOME_GAMES_PER_WEEK);
     const gate = Math.round((attendance * policy.price) / 10000);
     // 티켓 정책의 팬심 압력(주간): 프리미엄 -0.35 · 할인 +0.15 — 평균 회귀(weekly-sim)와 함께 장기 트레이드오프를 만든다
@@ -24551,7 +24591,7 @@
     team.budget = clamp(Math.round((team.budget || 0) + net), BUDGET_MIN, BUDGET_MAX);
     fin.seasonRevenue += revenue;
     fin.seasonOperatingCost += cost;
-    fin.lastWeek = { attendance, gate, net, policy: policy.key, policyLabel: policy.label, capacity: cap, occupancy }; // [§3-14] 재정 요약 노출용
+    fin.lastWeek = { attendance, gate, net, policy: policy.key, policyLabel: policy.label, capacity: cap, occupancy, form: recent ? +form.toFixed(2) : null }; // [§3-14] 재정 요약 노출용 + [논문 반영] 폼
     // [§design 3개월-4 재정 스파크라인] 사용자 구단의 주간 시계열(≤20주) — lastWeek 은 매주 덮어써서 이력이 없다.
     // 구세이브 호환: fin.weekly 가 없으면 여기서 처음 만든다.
     if (team.id === context.userTeamId) {

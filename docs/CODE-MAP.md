@@ -3,7 +3,7 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **17개 모듈 / 33,787줄 / 789개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **17개 모듈 / 33,827줄 / 789개 최상위 심볼**.
 
 ## 요약
 
@@ -11,14 +11,14 @@
 |---|---|---|---|---|
 | 1 | `src/gm-schema.js` | 1,203 | `KBO_GM.*` | 48 |
 | 2 | `src/gm-match-sim.js` | 874 | `KBO_GM.*` | 14 |
-| 3 | `src/gm-weekly-sim.js` | 1,554 | `KBO_GM.* + KBO_GM.WeeklySim` | 21 |
+| 3 | `src/gm-weekly-sim.js` | 1,564 | `KBO_GM.* + KBO_GM.WeeklySim` | 21 |
 | 4 | `src/gm-storage.js` | 622 | `KBO_GM.Storage` | 29 |
 | 5 | `src/gm-draft.js` | 882 | `KBO_GM.Draft` | 34 |
 | 6 | `src/gm-offseason.js` | 3,203 | `KBO_GM.Offseason + KBO_GM.FA` | 50 |
 | 7 | `src/gm-spring-camp.js` | 976 | `KBO_GM.SpringCamp` | 17 |
 | 8 | `src/gm-extensions.js` | 5,636 | `KBO_GM.Extensions` | 121 |
-| 9 | `src/gm-setup.js` | 5,588 | `KBO_GM.Setup + KBO_GM.Rules` | 97 |
-| 10 | `src/gm-economy.js` | 535 | `KBO_GM.Economy` | 47 |
+| 9 | `src/gm-setup.js` | 5,614 | `KBO_GM.Setup + KBO_GM.Rules` | 97 |
+| 10 | `src/gm-economy.js` | 539 | `KBO_GM.Economy` | 47 |
 | 11 | `src/gm-nonfa.js` | 512 | `KBO_GM.NonFA` | 30 |
 | 12 | `src/gm-retro.js` | 388 | `KBO_GM.Retro` | 18 |
 | 13 | `src/gm-legacy.js` | 750 | `KBO_GM.Legacy` | 36 |
@@ -40,7 +40,7 @@
 - **function**: `buildMatchLineup`, `lgAdaptMul`, `createBatterBox`, `createPitcherBox`, `isSaveSituation`, `maybeChangePitcher`, `resolvePlateAppearance`, `simulateMatch`
 - **const**: `simApi`, `clamp`, `kmh`, `fmtIP`, `WEATHER_PRESETS`, `FIELD_POSITIONS`
 
-### `src/gm-weekly-sim.js`  (1,554줄 · `KBO_GM.* + KBO_GM.WeeklySim`)
+### `src/gm-weekly-sim.js`  (1,564줄 · `KBO_GM.* + KBO_GM.WeeklySim`)
 
 - **function**: `ensureAuditMetrics`, `updatePlayerMetrics`, `getRoundPairings`, `generateWeeklyKBOSchedule`, `calculateKBOStandings`, `processWeeklyInjuriesAndFatigue`, `simulateQuickMatchForAudit`, `runKBOWeeklySim`, `runNPBWeeklySim`, `formatDraftProjectionLabel`, `runAmateurWeeklySim`, `runFuturesWeeklySim`, `advanceOneWeek`
 - **const**: `weeklyApi`, `clamp`, `randInt`, `pick`, `INJURY_CATALOG`, `MAJOR_INJURY_CATALOG`, `ensureAuditState`, `AMATEUR_TOURNAMENTS`
@@ -71,12 +71,12 @@
 - **function**: `getGM`, `ensureAuditMetrics`, `preparePostseasonRotation`, `applyPostseasonRoster`, `simulatePostseasonSeries`, `runPostseasonTournament`, `entryRegLimit`, `isBiennialDraftYear`, `buildTeam35ManProtection`, `getSecondaryDraftExposedCandidates`, `runBiennialSecondaryDraft`, `accumulateFAServiceDays`, `processSecondaryDraftObligations`, `assignInitialMilitaryStatus`, `ensurePlayerMilitaryStatus`, `getEligibleSangmuCandidates`, `enlistPlayerToSangmu`, `processDailyMilitaryService`, `autoManageDecemberSangmuEnlistment`, `ensureTeamFacilities`, `getTeamFacilityEffects`, `upgradeTeamFacility`, `getNonFAExtensionCandidates`, `offerNonFAMultiYearExtension`, `getTop40DomesticPayroll`, `cbtGrowFrom`, `getSalaryCapLimit`, `getSalaryCapFloor`, `countPriorOverCapStreak`, `evaluateLuxuryTaxAndPenalties`, `isPostingWindowOpen`, `getPostingQualification`, `getMLBPostingCandidates`, `runAIPostingDecisions`, `executeMLBPosting`, `remodelHomePark`, `setPlayerFuturesTraining`, `autoAssignFuturesTraining`, `ensurePlayerMorale`, `updateWeeklyTeamMorale`, `getMoraleIssuePlayers`, `resolvePlayerMoraleIssue`, `ensureCustomProtectionStore`, `autoFillProtectedPlayers`, `getTeamProtectionState`, `toggleProtectedPlayer`, `ensureManagerConflictState`, `applyTeamMoraleDelta`, `evaluateConflictCrisis`, `triggerProtectionMandate`, `resolveProtectionMandate`, `checkManagerTradeVeto`, `resolveTradeVeto`, `generateMidseasonTradeDirective`, `fulfillTradeDirective`, `resolveTradeDirectiveAction`, `resolveBoardHearing`, `fireManagerWithSeverance`, `ensureRealisticGMState`, `setManagerArchetype`, `checkPlayerUsageRefusal`, `resolveUsageRefusalDilemma`, `negotiateMultiIssueSalary`, `runSalaryArbitrationHearing`, `getPreemptiveFABumpCandidates`, `applyPreemptiveFASalaryBump`, `evaluateDeadlineMarketStances`, `generateDeadlineTradeProposals`, `executeDeadlineStanceDeal`, `evaluateSquadRebellion`, `handleRebellionMediaResponse`, `generateDailyBriefing`, `getTodayTasks`, `getTodaysTasks`, `checkMustDoBlocking`, `executeAssistantQuickAction`, `runWiringAudit1000`, `isNationalTeamTournamentDay`, `selectNationalTeamSquad`, `awardNationalTeamPoints`, `runNationalTeamTournament`
 - **const**: `extModule`, `clamp`, `round100`, `randInt`, `pick`, `POSTSEASON_POOL_MANWON`, `psShare`, `POSTSEASON_REWARDS`, `SECONDARY_DRAFT_FEES`, `SANGMU_SERVICE_DAYS`, `SANGMU_MAX_PER_TEAM`, `FACILITY_SPECS`, `KBO_SALARY_CAP_LIMIT`, `CBT_CAP_BY_YEAR`, `SALARY_CAP_RATIO`, `LUXURY_TAX_TIERS`, `SALARY_CAP_FLOOR_LIMIT`, `CBT_FLOOR_BY_YEAR`, `MLB_DESTINATION_TEAMS`, `POSTING_MIN_OVR`, `POSTING_ELITE_STAT`, `POSTING_MAX_AGE`, `POSTING_MIN_SEASONS`, `POSTING_MAX_OFFERS`, `POSTING_WINDOW`, `STAT_LABEL_KO`, `PARK_REMODEL_PRESETS`, `FUTURES_TRAINING_PROGRAMS`, `PROTECTION_MODE_LIMITS`, `REPLACEMENT_MANAGER_CANDIDATES`, `MANAGER_ARCHETYPES`, `SALARY_AGENDA_OPTIONS`, `ManagerConflict`, `RealisticGM`, `Assistant`, `Auditor`, `Advanced`, `NT_SQUAD_SIZE`, `NATIONAL_TOURNAMENTS`, `NT_BANNED_TYPES`
 
-### `src/gm-setup.js`  (5,588줄 · `KBO_GM.Setup + KBO_GM.Rules`)
+### `src/gm-setup.js`  (5,614줄 · `KBO_GM.Setup + KBO_GM.Rules`)
 
 - **function**: `getFanRatioTarget`, `resolveTeamId`, `createGMProfile`, `createInitialGMContract`, `evaluateGMContractRenewal`, `parseDateISO`, `formatDateISO`, `formatKoreanDate`, `isSeptemberThirdWeekDraft`, `canPickRookieDraftNow`, `canPlayPostseasonNow`, `canPickSecondaryDraftNow`, `getSeasonPhaseByDate`, `getShortTeamMascot`, `formatHandedness`, `dispatchAmateurScouts`, `applyDailyScoutProgress`, `getPerceivedPotential`, `inspectProspectReport`, `getEntryLimits`, `trimEntryRoster`, `daysBetweenISO`, `registerInjuredList`, `extendInjuredList`, `setRehabList`, `movePlayerEntryWithForeignRule`, `releaseForeignPlayer`, `getEligibleRehabForeignPlayers`, `signSixWeekReplacementForeigner`, `resolveReturnedForeignPlayer`, `executePlayerTrade`, `previewBudgetRequestOdds`, `requestBudgetIncrease`, `getRosterReleaseStatus`, `isWaiverWindowDate`, `runWaiverClaims`, `releaseDomesticPlayer`, `autoTrimRosterForDraftees`, `calcSinglePlayerTradeValue`, `checkKBOTradeDeadline`, `startSpringCampSchedule`, `evaluateTradePackage`, `autoBalanceTradePackage`, `executePackageTrade`, `getAsianQuarterCandidates`, `signAsianQuarterPlayer`, `runExhibitionWeekLocal`, `advanceDays`, `advanceOneDay`, `advanceSevenDays`, `coachSalaryOf`, `applyCoachingStaffSeed`, `apply2026RealRoster`, `generateName`, `buildPitchArsenal`, `createPlayerWithTier`, `createGameContextSync`, `initNewGameSession`, `getSlotMetadataList`, `getTeam2024SetupMeta`, `auditLeagueInvariants`, `runSelfDiagnosticTest`, `run5YearSimulation`, `initGame`
 - **const**: `setupModule`, `clamp`, `pick`, `randInt`, `round100`, `KBO_TEAM_2024_META`, `FAN_BASE_BY_TEAM`, `TEAM_ID_LOOKUP`, `GM_TRAITS`, `DRAFT_SCHEDULE_CONFIG`, `POSTSEASON_SCHEDULE_CONFIG`, `SECONDARY_DRAFT_SCHEDULE_CONFIG`, `KOREAN_INDEPENDENT_CLUBS`, `TEAM_MASCOT_MAP`, `AMATEUR_SCOUT_GROUPS`, `ENTRY_LIMITS`, `ENTRY_SECOND_HALF_MD`, `ENTRY_EXPANDED_MD`, `REREGISTER_LOCK_DAYS`, `IL_RULES`, `BUDGET_REQUEST_TIERS`, `WAIVER_TRANSFER_FEE`, `WAIVER_RELOCATION_FEE`, `TRADE_RELOCATION_FEE`, `DRAFT_PICK_TRADE_VALUES`, `SECONDARY_PITCH_POOL`, `ROSTER_1G_TEMPLATE`, `ROSTER_2G_TEMPLATE`, `ROSTER_DEV_TEMPLATE`, `KBO_2026_REAL_ROSTER`, `COACHING_STAFF_SEED`, `STANDARD_SLOTS`, `TestRunner`
 
-### `src/gm-economy.js`  (535줄 · `KBO_GM.Economy`)
+### `src/gm-economy.js`  (539줄 · `KBO_GM.Economy`)
 
 - **function**: `getDifficulty`, `presetForTeam`, `availableBudget`, `canAfford`, `ensureFinance`, `initDifficulty`, `getLeagueAveragePayroll`, `computeSeasonSubsidy`, `settleWeeklyFinance`, `closeSeasonBooks`, `computeNewSeasonBudget`, `getFinanceSummary`, `gmAIGM`, `marketGroupOf`, `teamPlayersAll`, `ensureMarketCaches`, `deadlineHeat`, `rebuildProspectPremium`, `marketValueMultiplier`, `marketStatusText`
 - **const**: `economyModule`, `clamp`, `round100`, `DIFFICULTY_PRESETS`, `SUBSIDY_MULT_TOP`, `SUBSIDY_MULT_STEP`, `SUBSIDY_FLOOR`, `MAX_DEFICIT_CARRY`, `WEEKLY_REVENUE_BASE`, `WEEKLY_REVENUE_PER_FAN`, `WEEKLY_REVENUE_PER_WIN`, `WEEKLY_OPERATING_COST`, `STADIUM_CAPACITY`, `BROADCAST_SEASON`, `MD_SEASON`, `TICKET_PRICE`, `TICKET_POLICY`, `HOME_GAMES_PER_WEEK`, `OPERATING_SEASON`, `WEEKS_REGULAR`, `BUDGET_MIN`, `BUDGET_MAX`, `MARKET_GROUPS`, `MARKET_GROUP_LABEL`, `PSI_MIN`, `PSI_MAX`, `PSI_EMA_NEW`
