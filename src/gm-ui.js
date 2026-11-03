@@ -5111,6 +5111,7 @@
       ["계약 기간", nfc ? `${nfc.startYear}~${nfc.startYear + nfc.years - 1} (비FA 다년)` : (player.contractYears || 1) > 1 ? `잔여 ${player.contractYears}년` : "단년"],
       isDomestic ? ["FA까지", toFa === 0 ? "자격 충족" : `${toFa}시즌 (현재 ${player.faYears || 0}시즌)`] : ["국적", player.nationality],
       isDomestic ? ["병역", player.status === "MILITARY" ? "상무 복무 중" : mil.status === "UNFULFILLED" ? "미필" : "해결"] : null,
+      isDomestic && player.ntPoints ? ["국가대표 포인트", `${player.ntPoints}p (FA 등록일수 환산)`] : null,
       nfc ? ["포스팅 조항", nfc.postingClause ? "허용" : "불허"] : null,
       nfc ? ["올해 보장 연봉", fmtMoney((nfc.schedule.find((x) => x.year === ctx.currentYear) || nfc.schedule[0]).salary)] : null
     ].filter(Boolean);

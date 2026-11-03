@@ -628,7 +628,9 @@
     applyDiscipline,
     consumeDisciplineGame,
     processDailyDiscipline,
-    isPlayerSuspended
+    isPlayerSuspended,
+    // 결정론 해시 롤 — 국가대표 성정 등 재현 가능한 확률 판정에 재사용
+    seededRoll
   };
 });
 

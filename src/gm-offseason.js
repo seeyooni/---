@@ -190,6 +190,15 @@
     return Boolean(context && context._stoveDone && context._stoveDone[key] && context._stoveDone[key][step]);
   }
 
+  /**
+   * [규약 제12조 ②] FA 자격 크레딧 — 당해 1군 등록일수 + IL 소급(최대 30일)
+   *  + 국가대표 포상 포인트(1포인트 = FA 등록일수 1일, 145일 부족분만 소진 — 잔여 포인트는 다음 시즌으로 이월)
+   */
+  function computeFAServiceCredit(p) {
+    const base = (p.serviceDaysThisYear || 0) + Math.min(30, p.ilDaysThisSeason || 0);
+    return base + Math.min(p.ntPoints || 0, Math.max(0, 145 - base));
+  }
+
   function processSalaryRenewals(context, options = {}) {
     if (!context || !Array.isArray(context.kboTeams)) {
       throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
@@ -239,7 +248,7 @@
 
         // 1) FA 연차(faYears) 누적 — [규약] 1시즌 인정 = 1군 등록일수 145일 이상(IL 등재 최대 30일 소급 합산)
         if (advanceServiceTime) {
-          const serviceCredit = (p.serviceDaysThisYear || 0) + Math.min(30, p.ilDaysThisSeason || 0);
+          const serviceCredit = computeFAServiceCredit(p);
           if (serviceCredit >= 145) {
             p.faYears = (p.faYears || 0) + 1;
           }
@@ -3124,6 +3133,7 @@
     negotiateFAPlayerDirect,
     calculateFairSalary,
     processSalaryRenewals,
+    computeFAServiceCredit,
     processArbitrationHearings,
     getStoveSeasonKey,
     contractYearsFor,

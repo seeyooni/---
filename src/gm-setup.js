@@ -3168,6 +3168,22 @@
         });
       }
 
+      // 4-C3) [규약] 국가대표 대회 — 운영규정 제12조 포상 포인트제(FA 등록일수 환산)·아시안게임 병역혜택
+      if (gm && gm.Extensions && typeof gm.Extensions.runNationalTeamTournament === "function") {
+        (gm.Extensions.isNationalTeamTournamentDay(context) || []).forEach((ntKey) => {
+          const ntRes = gm.Extensions.runNationalTeamTournament(context, ntKey);
+          if (ntRes && ntRes.ok) {
+            dailyEvents.push({
+              date: context.currentDate,
+              type: "NATIONAL_TEAM_TOURNAMENT",
+              tournament: ntRes.key,
+              result: ntRes.result,
+              message: ntRes.message
+            });
+          }
+        });
+      }
+
       // 4-D) [PART 4] 매년 12월 10일: 상무 피닉스 정기 입대 및 경쟁균형세(실제 KBO 고정액(연 5% 상향) 상한) 심사
       if (month === 12 && dayOfMonth === 10 && gm && gm.Extensions) {
         if (typeof gm.Extensions.autoManageDecemberSangmuEnlistment === "function") {
@@ -4521,6 +4537,26 @@
       }
       recordCheck("04-G. 품위손상 제재(부과→차감→만료)", discOk, discDetail);
 
+      // [Step 4-B3] [규약 제12조] 국가대표 포상 포인트 — 아시안게임 금메달 시 병역혜택(미필 면제·포인트 0)·일반 포인트 지급
+      let ntOk = false;
+      let ntDetail = "API 없음";
+      if (gm.Extensions && gm.Extensions.awardNationalTeamPoints && gm.Offseason && gm.Offseason.computeFAServiceCredit) {
+        ctx.currentDate = "2026-10-05";
+        const squad = gm.Extensions.selectNationalTeamSquad(ctx);
+        const isUnfulfilled = (p) => (p.militaryStatus || (p.military && p.military.status)) === "UNFULFILLED";
+        const unfulfilledList = squad.filter(isUnfulfilled);
+        const normal = squad.find((p) => !isUnfulfilled(p));
+        if (unfulfilledList.length && normal) {
+          const beforePts = normal.ntPoints || 0;
+          const res = gm.Extensions.awardNationalTeamPoints(ctx, { tournament: "ASIAD", result: "CHAMPION", players: squad, militaryBenefit: true });
+          const benefitOk = unfulfilledList.every((p) => (p.militaryStatus || p.military.status) === "EXEMPT" && (p.ntPoints || 0) === 0);
+          const pointsOk = (normal.ntPoints || 0) === beforePts + 25 && normal.serviceDaysThisYear >= 14; // 참가10+우승15, 시즌 중 보상 +14일
+          ntOk = res.ok && res.benefitedCount === unfulfilledList.length && res.awardedCount === squad.length - unfulfilledList.length && benefitOk && pointsOk;
+          ntDetail = `선수단 ${squad.length}명 · 포인트 ${res.awardedCount}명 · 병역혜택 ${res.benefitedCount}명(면제·0p) · 등록일수 보상 +14일`;
+        }
+      }
+      recordCheck("04-H. 국가대표 포상 포인트·병역혜택", ntOk, ntDetail);
+
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect
         ? {
@@ -4627,7 +4663,7 @@
             .map((p) => ({
               id: p.id,
               before: p.faYears || 0,
-              credit: (p.serviceDaysThisYear || 0) + Math.min(30, p.ilDaysThisSeason || 0)
+              credit: gm.Offseason.computeFAServiceCredit(p)
             }));
           const salRep = gm.Offseason.processSalaryRenewals(ctx, { userPolicy: "FAIR" });
           gm.Offseason.declareEligibleFAPlayers(ctx);

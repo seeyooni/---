@@ -5402,6 +5402,131 @@
     autoFillProtectedPlayers
   };
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [규약] 국가대표 포상 포인트제 (대표팀 운영규정 제12조)
+   *  - 1포인트 = FA 등록일수 1일(부족분만 소진, gm-offseason › computeFAServiceCredit)
+   *  - 병역혜택 대회(아시안게임) 금메달: 미필 국내 선수 면제 처리 + 포인트 미보상
+   *  - 정규시즌 중 대회: 참가로 못 얻은 등록일수를 별도 보상(병역혜택 수혜자도 동일)
+   *  - 대회 성적은 결정론적 해시 롤로 산정 — 재현 가능
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const NT_SQUAD_SIZE = 24;
+  const NATIONAL_TOURNAMENTS = {
+    APBC:       { label: "아시아프로야구챔피언십", startYear: 2025, cycle: 2, when: "11-14", days: 7,  inSeason: false, points: { PARTICIPATION: 10, RUNNERUP: 10, CHAMPION: 20 } },
+    WBC:        { label: "월드베이스볼클래식",     startYear: 2026, cycle: 4, when: "03-12", days: 14, inSeason: false, points: { PARTICIPATION: 10, QUARTER: 10, SEMI: 10, RUNNERUP: 10, CHAMPION: 20 } },
+    ASIAD:      { label: "아시안게임",             startYear: 2026, cycle: 4, when: "09-25", days: 14, inSeason: true,  militaryBenefit: true, points: { PARTICIPATION: 10, CHAMPION: 15 } },
+    U23:        { label: "U-23 야구월드컵",        startYear: 2026, cycle: 2, when: "09-10", days: 10, inSeason: true,  points: { PARTICIPATION: 5, RUNNERUP: 5, CHAMPION: 10 } },
+    ASIA_CUP:   { label: "아시아야구선수권",       startYear: 2027, cycle: 2, when: "10-15", days: 7,  inSeason: true,  points: { PARTICIPATION: 5, RUNNERUP: 5, CHAMPION: 10 } },
+    PREMIER12:  { label: "프리미어12",             startYear: 2028, cycle: 4, when: "11-08", days: 12, inSeason: false, points: { PARTICIPATION: 10, THIRD: 10, RUNNERUP: 10, CHAMPION: 20 } },
+    OLYMPICS:   { label: "올림픽",                 startYear: 2028, cycle: 4, when: "07-21", days: 14, inSeason: true,  points: { PARTICIPATION: 10, THIRD: 20, RUNNERUP: 10, CHAMPION: 20 } }
+  };
+  // [규약 제4조 ③] 징계 이력으로 대표팀 선발 불가한 유형
+  const NT_BANNED_TYPES = ["DOPING", "MILITARY_FRAUD", "DRUG", "SEXUAL_ASSAULT"];
+
+  function isNationalTeamTournamentDay(context) {
+    if (!context || !context.currentDate) return [];
+    const year = Number(String(context.currentDate).slice(0, 4));
+    const mmdd = String(context.currentDate).slice(5);
+    return Object.keys(NATIONAL_TOURNAMENTS).filter((key) => {
+      const t = NATIONAL_TOURNAMENTS[key];
+      return year >= t.startYear && (year - t.startYear) % t.cycle === 0 && mmdd === t.when;
+    });
+  }
+
+  /**
+   * 대표팀 선발 — 1군 국내 선수 중 포지션 균형 순 24명. 제4조 ③ 징계 이력·제재 중 선수 제외.
+   */
+  function selectNationalTeamSquad(context, size = NT_SQUAD_SIZE) {
+    const banned = (p) =>
+      (p.discipline && p.discipline.active) ||
+      (Array.isArray(p.disciplineHistory) && p.disciplineHistory.some((h) => NT_BANNED_TYPES.includes(h.type)));
+    const pool = [];
+    context.kboTeams.forEach((team) => {
+      (team.roster1G || []).forEach((p) => {
+        if (p.nationality && p.nationality !== "KOR") return;
+        if (p.status === "MILITARY" || banned(p)) return;
+        pool.push({ player: p, ovr: p.getTrueOvr() });
+      });
+    });
+    // 투수 12 · 타자 12 균형 후 OVR 순
+    const pitchers = pool.filter((x) => x.player.type === "pitcher").sort((a, b) => b.ovr - a.ovr).slice(0, 12);
+    const batters = pool.filter((x) => x.player.type !== "pitcher").sort((a, b) => b.ovr - a.ovr).slice(0, size - pitchers.length);
+    return [...pitchers, ...batters].map((x) => x.player);
+  }
+
+  /**
+   * [규약 제12조 ②·③] 포상 포인트 지급 — 1포인트 = FA 등록일수 1일.
+   *  militaryBenefit 대회에서 혜택을 받은 선수는 포인트를 받지 않는다.
+   */
+  function awardNationalTeamPoints(context, options = {}) {
+    const t = NATIONAL_TOURNAMENTS[options.tournament];
+    if (!t) return { ok: false, reason: "알 수 없는 대회입니다." };
+    const players = Array.isArray(options.players) ? options.players : [];
+    const result = options.result || "PARTICIPATION";
+    const bonus = (t.points && t.points[result]) || 0;
+    const benefited = [];
+    const awarded = [];
+    players.forEach((p) => {
+      const getsBenefit = Boolean(
+        options.militaryBenefit && result === "CHAMPION" && (!p.nationality || p.nationality === "KOR") && (p.militaryStatus || (p.military && p.military.status)) === "UNFULFILLED"
+      );
+      if (!Array.isArray(p.ntHistory)) p.ntHistory = [];
+      if (getsBenefit) {
+        p.militaryStatus = "EXEMPT";
+        if (p.military) p.military.status = "EXEMPT";
+        benefited.push(p);
+      } else {
+        p.ntPoints = (p.ntPoints || 0) + (t.points.PARTICIPATION || 0) + bonus;
+        awarded.push(p);
+      }
+      p.ntHistory.push({ tournament: options.tournament, label: t.label, year: context.currentYear, result, points: getsBenefit ? 0 : (t.points.PARTICIPATION || 0) + bonus, militaryBenefit: getsBenefit });
+    });
+    // [제12조 ④] 정규시즌 중 대회 — 못 얻은 등록일수 보상(혜택 수혜자도 동일)
+    if (t.inSeason && t.days) {
+      players.forEach((p) => {
+        p.serviceDaysThisYear = (p.serviceDaysThisYear || 0) + t.days;
+      });
+    }
+    return { ok: true, tournament: options.tournament, label: t.label, result, bonus, awardedCount: awarded.length, benefitedCount: benefited.length, benefited };
+  }
+
+  /**
+   * 대회 실행 — 성적을 결정론 롤로 산정하고 포인트/병역혜택을 지급한다.
+   *  반환: { ok, key, label, result, squad, benefitedNames, message }
+   */
+  function runNationalTeamTournament(context, key) {
+    const t = NATIONAL_TOURNAMENTS[key];
+    if (!t || !context) return { ok: false, reason: "유효하지 않은 대회입니다." };
+    const fo = (typeof KBO_GM !== "undefined" && KBO_GM.FrontOffice) || (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.FrontOffice);
+    if (!fo || typeof fo.seededRoll !== "function") return { ok: false, reason: "FrontOffice.seededRoll 없음" };
+    const squad = selectNationalTeamSquad(context);
+    if (!squad.length) return { ok: false, reason: "선발 가능한 선수가 없습니다." };
+    const roll = fo.seededRoll(`NT|${key}|${context.currentYear}`);
+    // 성적 분포: 우승 15% · 준우승 15% · 3위/4강 20% · 8강 25% · 참가 25%
+    let result = "PARTICIPATION";
+    if (roll < 0.15) result = "CHAMPION";
+    else if (roll < 0.3) result = "RUNNERUP";
+    else if (roll < 0.5) result = t.points.THIRD != null ? "THIRD" : t.points.SEMI != null ? "SEMI" : "QUARTER";
+    else if (roll < 0.75) result = t.points.QUARTER != null ? "QUARTER" : t.points.SEMI != null ? "SEMI" : "PARTICIPATION";
+    const res = awardNationalTeamPoints(context, {
+      tournament: key,
+      result,
+      players: squad,
+      militaryBenefit: Boolean(t.militaryBenefit)
+    });
+    const RESULT_LABEL = { CHAMPION: "우승", RUNNERUP: "준우승", THIRD: "3위", SEMI: "4강", QUARTER: "8강", PARTICIPATION: "참가" };
+    return {
+      ok: true,
+      key,
+      label: t.label,
+      result,
+      resultLabel: RESULT_LABEL[result] || result,
+      squadNames: squad.map((p) => p.name),
+      awardedCount: res.awardedCount,
+      benefitedNames: (res.benefited || []).map((p) => p.name),
+      message: `[국가대표] ${context.currentYear} ${t.label} ${RESULT_LABEL[result] || result} — 선수단 ${squad.length}명 (포인트 ${res.awardedCount}명 지급${res.benefitedCount ? ` · 병역혜택 ${res.benefitedCount}명` : ""})`
+    };
+  }
+
   return {
     POSTSEASON_REWARDS,
     SECONDARY_DRAFT_FEES,
@@ -5429,6 +5554,13 @@
     preparePostseasonRotation,
     simulatePostseasonSeries,
     runPostseasonTournament,
+    // [규약 제12조] 국가대표 포상 포인트제
+    NT_SQUAD_SIZE,
+    NATIONAL_TOURNAMENTS,
+    isNationalTeamTournamentDay,
+    selectNationalTeamSquad,
+    awardNationalTeamPoints,
+    runNationalTeamTournament,
     isBiennialDraftYear,
     buildTeam35ManProtection,
     getSecondaryDraftExposedCandidates,
