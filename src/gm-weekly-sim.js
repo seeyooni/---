@@ -660,6 +660,14 @@
       const res = options.fastSimMode
         ? simulateQuickMatchForAudit(homeTeam, awayTeam, rng)
         : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true });
+
+      // [규약 §151] 경기당 출장정지 1경기 차감 — 양 구단 모두
+      const fo = gmRoot && gmRoot.FrontOffice;
+      if (fo && typeof fo.consumeDisciplineGame === "function") {
+        fo.consumeDisciplineGame(homeTeam);
+        fo.consumeDisciplineGame(awayTeam);
+      }
+
       matchResults.push({
         week,
         series: gameMeta.series,

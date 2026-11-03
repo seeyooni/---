@@ -2725,6 +2725,12 @@
 
       // 1) 아마추어 스카우트 파견 일일 진행 (유망주 Fog of War 축소) 및 상무 피닉스 군보류 일일 진행
       applyDailyScoutProgress(context, 1);
+      // [규약 §151] 품위손상 제재 — 실격 만료 복귀 + 결정론적 롤로 신규 사건 발생
+      if (gm && gm.FrontOffice && typeof gm.FrontOffice.processDailyDiscipline === "function") {
+        const discRes = gm.FrontOffice.processDailyDiscipline(context);
+        (discRes.incidents || []).forEach((ev) => dailyEvents.push({ date: context.currentDate, ...ev }));
+        (discRes.expired || []).forEach((ev) => dailyEvents.push({ date: context.currentDate, ...ev }));
+      }
       if (gm && gm.Extensions && typeof gm.Extensions.processDailyMilitaryService === "function") {
         const milRes = gm.Extensions.processDailyMilitaryService(context, 1);
         if (milRes) {
@@ -4498,6 +4504,22 @@
         foreignRuleOk,
         `육성군차단=${!moveDevBlock.ok}, 6주대체영입=${rep6wk.ok}, 원외인복귀=${resRehab.ok}`
       );
+
+      // [Step 4-B2] [규약 §151] 품위손상 제재 — 부과 → 경기당 차감 → 만료 복귀
+      const foMod = gm.FrontOffice;
+      const discTarget = userTeam.roster2G.find((p) => p.type === "batter") || userTeam.roster2G[0];
+      let discOk = false;
+      let discDetail = "API 없음";
+      if (foMod && foMod.applyDiscipline && discTarget) {
+        const applied = foMod.applyDiscipline(ctx, { teamId: userTeam.id, playerId: discTarget.id, type: "GAMBLING" });
+        const games0 = applied.record ? applied.record.gamesLeft : -1;
+        foMod.consumeDisciplineGame(userTeam);
+        const midLeft = discTarget.discipline ? discTarget.discipline.gamesLeft : -1;
+        for (let i = 0; i < 29; i++) foMod.consumeDisciplineGame(userTeam);
+        discOk = applied.ok && games0 === 30 && midLeft === 29 && discTarget.discipline.active === false;
+        discDetail = `도박 30경기 부과=${applied.ok}, 1경기 후 ${midLeft}, 30경기 후 만료=${!discTarget.discipline.active}`;
+      }
+      recordCheck("04-G. 품위손상 제재(부과→차감→만료)", discOk, discDetail);
 
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect

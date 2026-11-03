@@ -1744,6 +1744,12 @@
             : p.injury && p.injury.active
               ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${p.inRehab ? " · 재활군 전념" : ""}${ilBadge ? ` · ${ilBadge}` : ""}</span>`
               : `<span class="status-text good">정상(피로 ${p.fatigue || 0})${mil.status === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${p.registeredOutDate ? ` · <strong class="text-bad">재등록까지 ${Math.max(0, 11 - Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.registeredOutDate)) / 86400000)))}일</strong>` : ""}${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? ` · <strong>재활군 전념</strong>` : ""}</span>`;
+        // [규약 §151] 품위손상 제재 배지 — 출장정지 잔여 경기 / 실격 기간
+        const disc = p.discipline;
+        const discBadge =
+          disc && disc.active
+            ? `<strong class="text-bad">${disc.kind === "SUSPENSION" ? `출장정지 ${disc.gamesLeft}경기` : disc.permanent ? "영구 실격" : `실격 (${disc.untilDate}까지)`} · ${esc(disc.label || "")}</strong>`
+            : "";
 
         // 행 동작: 가장 흔한 동작 1개만 보이고 나머지는 '⋯' 메뉴 (방출은 메뉴 안 · 확인 후 실행)
         let primaryBtn = "";
@@ -1816,7 +1822,7 @@
             ${recCells.map((v, i) => `<td class="tnum num">${esc(String(v))}${i === 3 ? growthTag : ""}</td>`).join("")}
             <td class="tnum num font-bold ${(m.war || 0) >= 2 ? "text-good" : (m.war || 0) < 0 ? "text-bad" : ""}">${(m.war || 0).toFixed(2)}</td>
             <td class="tnum num">${fmtMoney(p.salary)}</td>
-            <td>${injHtml}</td>
+            <td>${injHtml}${discBadge ? (injHtml ? " · " : "") + discBadge : ""}</td>
             <td class="action-cell">${actionBtns}</td>
           </tr>
         `;

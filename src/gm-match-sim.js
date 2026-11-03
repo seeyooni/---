@@ -40,7 +40,7 @@
    */
   function buildMatchLineup(team) {
     const roster = (team.roster1G && team.roster1G.length ? team.roster1G : team.getAllPlayers()).filter(
-      (p) => !(p.injury && p.injury.active)
+      (p) => !(p.injury && p.injury.active) && !(p.discipline && p.discipline.active) // [규약 §151] 출장정지·실격 제외
     );
 
     const batters = roster.filter((p) => p.type === "batter");

@@ -5014,7 +5014,7 @@
    */
   function buildMatchLineup(team) {
     const roster = (team.roster1G && team.roster1G.length ? team.roster1G : team.getAllPlayers()).filter(
-      (p) => !(p.injury && p.injury.active)
+      (p) => !(p.injury && p.injury.active) && !(p.discipline && p.discipline.active) // [규약 §151] 출장정지·실격 제외
     );
 
     const batters = roster.filter((p) => p.type === "batter");
@@ -6507,6 +6507,14 @@
       const res = options.fastSimMode
         ? simulateQuickMatchForAudit(homeTeam, awayTeam, rng)
         : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true });
+
+      // [규약 §151] 경기당 출장정지 1경기 차감 — 양 구단 모두
+      const fo = gmRoot && gmRoot.FrontOffice;
+      if (fo && typeof fo.consumeDisciplineGame === "function") {
+        fo.consumeDisciplineGame(homeTeam);
+        fo.consumeDisciplineGame(awayTeam);
+      }
+
       matchResults.push({
         week,
         series: gameMeta.series,
@@ -13116,9 +13124,14 @@
    */
   function preparePostseasonRotation(team, gameIndex = 0) {
     if (!team || !Array.isArray(team.roster1G)) return null;
-    // 부상 없는 1군 투수 중 OVR 상위 4명을 단기전 1~4선발로 압축 배치
+    // 부상 없는 1군 투수 중 OVR 상위 4명을 단기전 1~4선발로 압축 배치 (품위손상 제재 중인 투수 제외)
     const healthyPitchers = team.roster1G
-      .filter((p) => p.type === "pitcher" && (!p.injury || !p.injury.active))
+      .filter(
+        (p) =>
+          p.type === "pitcher" &&
+          (!p.injury || !p.injury.active) &&
+          !(p.discipline && p.discipline.active)
+      )
       .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
 
     const top4Starters = healthyPitchers.slice(0, 4);
@@ -21233,6 +21246,12 @@
 
       // 1) 아마추어 스카우트 파견 일일 진행 (유망주 Fog of War 축소) 및 상무 피닉스 군보류 일일 진행
       applyDailyScoutProgress(context, 1);
+      // [규약 §151] 품위손상 제재 — 실격 만료 복귀 + 결정론적 롤로 신규 사건 발생
+      if (gm && gm.FrontOffice && typeof gm.FrontOffice.processDailyDiscipline === "function") {
+        const discRes = gm.FrontOffice.processDailyDiscipline(context);
+        (discRes.incidents || []).forEach((ev) => dailyEvents.push({ date: context.currentDate, ...ev }));
+        (discRes.expired || []).forEach((ev) => dailyEvents.push({ date: context.currentDate, ...ev }));
+      }
       if (gm && gm.Extensions && typeof gm.Extensions.processDailyMilitaryService === "function") {
         const milRes = gm.Extensions.processDailyMilitaryService(context, 1);
         if (milRes) {
@@ -23006,6 +23025,22 @@
         foreignRuleOk,
         `육성군차단=${!moveDevBlock.ok}, 6주대체영입=${rep6wk.ok}, 원외인복귀=${resRehab.ok}`
       );
+
+      // [Step 4-B2] [규약 §151] 품위손상 제재 — 부과 → 경기당 차감 → 만료 복귀
+      const foMod = gm.FrontOffice;
+      const discTarget = userTeam.roster2G.find((p) => p.type === "batter") || userTeam.roster2G[0];
+      let discOk = false;
+      let discDetail = "API 없음";
+      if (foMod && foMod.applyDiscipline && discTarget) {
+        const applied = foMod.applyDiscipline(ctx, { teamId: userTeam.id, playerId: discTarget.id, type: "GAMBLING" });
+        const games0 = applied.record ? applied.record.gamesLeft : -1;
+        foMod.consumeDisciplineGame(userTeam);
+        const midLeft = discTarget.discipline ? discTarget.discipline.gamesLeft : -1;
+        for (let i = 0; i < 29; i++) foMod.consumeDisciplineGame(userTeam);
+        discOk = applied.ok && games0 === 30 && midLeft === 29 && discTarget.discipline.active === false;
+        discDetail = `도박 30경기 부과=${applied.ok}, 1경기 후 ${midLeft}, 30경기 후 만료=${!discTarget.discipline.active}`;
+      }
+      recordCheck("04-G. 품위손상 제재(부과→차감→만료)", discOk, discDetail);
 
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect
@@ -26717,6 +26752,206 @@
     return { oneOff, watch, advice, hiddenCount: Math.max(0, fresh.length - advice.length) };
   }
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [규약] 품위손상행위 제재 (규정 제151조 표) — 도박·폭력·음주운전·도핑 등
+   *  - 출장정지(경기 수) / 실격처분(기간·영구) / 제재금. 동일 유형 재범은 가중.
+   *  - 사건 발생은 결정론적 해시 롤(연도·날짜·선수 ID)로 확률을 재현 가능하게 유지 —
+   *    baseline·자가진단이 난수에 흔들리지 않도록 한다.
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const DISCIPLINE_RULES = {
+    GAMBLING:          { label: "도박",           kind: "SUSPENSION", games: 30, fine: 300 },
+    VIOLENCE:          { label: "폭력",           kind: "SUSPENSION", games: 50, fine: 500 },
+    SEXUAL_HARASSMENT: { label: "성희롱",         kind: "SUSPENSION", games: 20, fine: 200 },
+    SEXUAL_ASSAULT:    { label: "성폭력",         kind: "DISQUALIFICATION", years: 1 },
+    DRUG:              { label: "마약류 범죄",     kind: "DISQUALIFICATION", years: 1 },
+    MILITARY_FRAUD:    { label: "병역 비리",       kind: "DISQUALIFICATION", permanent: true },
+    DRUNK_DRIVING:     { label: "음주운전",        kind: "SUSPENSION", games: 70 },
+    ECONOMIC_CRIME:    { label: "경제범죄",        kind: "SUSPENSION", games: 30, fine: 300 },
+    DOPING:            { label: "도핑",           kind: "DISQUALIFICATION", years: 1 },
+    FAN_MISCONDUCT:    { label: "관중 비신사",     kind: "SUSPENSION", games: 20, fine: 200 },
+    DISCRIMINATION:    { label: "차별 행위",       kind: "SUSPENSION", games: 5, fine: 50 },
+    LEAGUE_DEFAMATION: { label: "리그 비방",       kind: "SUSPENSION", games: 10, fine: 100 },
+    SNS_DEFAMATION:    { label: "SNS 명예훼손",    kind: "SUSPENSION", games: 5, fine: 50 }
+  };
+
+  // 리그 전체 시즌 ~1건 수준의 발생률(10구단 × 1·2군 × 180일 기준)
+  const INCIDENT_DAILY_CHANCE = 0.000005;
+  const INCIDENT_WEIGHTS = [
+    ["DRUNK_DRIVING", 30], ["GAMBLING", 20], ["VIOLENCE", 12], ["DOPING", 8],
+    ["SEXUAL_HARASSMENT", 8], ["ECONOMIC_CRIME", 8], ["SNS_DEFAMATION", 5],
+    ["FAN_MISCONDUCT", 5], ["DRUG", 4], ["DISCRIMINATION", 3], ["LEAGUE_DEFAMATION", 2],
+    ["SEXUAL_ASSAULT", 2], ["MILITARY_FRAUD", 1]
+  ];
+
+  // FNV-1a — 같은 키는 항상 같은 값(재현 가능한 사건 롤)
+  function seededRoll(key) {
+    let h = 2166136261;
+    const s = String(key);
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) / 4294967296;
+  }
+
+  function addPeriod(dateISO, years = 0, months = 0) {
+    const d = new Date(`${dateISO}T00:00:00Z`);
+    d.setUTCFullYear(d.getUTCFullYear() + years);
+    d.setUTCMonth(d.getUTCMonth() + months);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function penaltyText(rec) {
+    if (rec.permanent) return "영구 실격";
+    if (rec.kind === "DISQUALIFICATION") return `${rec.years}년 실격`;
+    return `출장정지 ${rec.gamesLeft}경기${rec.fine ? ` + 제재금 ${rec.fine}만원` : ""}`;
+  }
+
+  /**
+   * 제재 부과 — 제151조 표 기준. 음주운전·도핑은 전력(displineHistory)으로 가중한다.
+   *  options: { teamId, playerId, type, severity? (음주운전 1=면허정지 70경기 / 2=면허취소 1년) }
+   */
+  function applyDiscipline(context, options = {}) {
+    const rule = DISCIPLINE_RULES[options.type];
+    const team = context && context.getTeam ? context.getTeam(options.teamId) : null;
+    if (!rule || !team) return { ok: false, reason: "유효하지 않은 제재 유형 또는 구단입니다." };
+    const p = team.getAllPlayers().find((x) => x.id === options.playerId);
+    if (!p) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+    if (p.discipline && p.discipline.active) return { ok: false, reason: "이미 제재 중인 선수입니다." };
+
+    const date = context.currentDate || `${context.currentYear}-01-01`;
+    const history = Array.isArray(p.disciplineHistory) ? p.disciplineHistory : [];
+    const priorSame = history.filter((h) => h.type === options.type).length;
+    const rec = {
+      type: options.type,
+      label: rule.label,
+      kind: rule.kind,
+      fine: rule.fine || 0,
+      season: context.currentYear,
+      startDate: date,
+      active: true
+    };
+
+    if (options.type === "DRUNK_DRIVING") {
+      // ① 면허정지 70경기 ② 면허취소 1년 실격 ③ 2회 5년 ④ 3회 이상 영구
+      if (priorSame === 1) {
+        rec.kind = "DISQUALIFICATION";
+        rec.years = 5;
+      } else if (priorSame >= 2) {
+        rec.kind = "DISQUALIFICATION";
+        rec.permanent = true;
+      } else if (options.severity === 2) {
+        rec.kind = "DISQUALIFICATION";
+        rec.years = 1;
+      } else {
+        rec.gamesLeft = rule.games;
+      }
+    } else if (options.type === "DOPING") {
+      // 1회 1년 실격(+개인 기록 무효화·표창/올스타 제외) · 2회 이상 영구 실격
+      if (priorSame >= 1) rec.permanent = true;
+      else {
+        rec.years = rule.years;
+        // 도핑이 발생한 시즌 개인 기록 무효화(팀 기록은 유지) + 개인 표창 대상 제외
+        if (p.rec) Object.keys(p.rec).forEach((k) => (p.rec[k] = 0));
+        p.awardIneligible = { season: context.currentYear, reason: "DOPING" };
+      }
+    } else if (rule.kind === "SUSPENSION") {
+      rec.gamesLeft = rule.games;
+    } else {
+      if (rule.permanent) rec.permanent = true;
+      else rec.years = rule.years;
+    }
+
+    if (rec.kind === "DISQUALIFICATION" && !rec.permanent) rec.untilDate = addPeriod(date, rec.years || 1);
+    history.push({
+      type: options.type,
+      date,
+      season: context.currentYear,
+      penalty: penaltyText(rec)
+    });
+    p.disciplineHistory = history;
+    p.discipline = rec;
+    return { ok: true, player: p, teamId: team.id, record: rec, message: `[품위손상 제재] ${team.name} ${p.name} — ${rule.label}: ${penaltyText(rec)}` };
+  }
+
+  /**
+   * 구단 1경기 소화 — 출장정지 1경기씩 차감. 만료된 선수 목록을 반환한다.
+   */
+  function consumeDisciplineGame(team) {
+    const served = [];
+    if (!team) return served;
+    [...(team.roster1G || []), ...(team.roster2G || []), ...(team.rosterDev || [])].forEach((p) => {
+      const d = p.discipline;
+      if (!d || !d.active || d.kind !== "SUSPENSION") return;
+      d.gamesLeft = Math.max(0, (d.gamesLeft || 0) - 1);
+      if (d.gamesLeft === 0) {
+        d.active = false;
+        served.push(p);
+      }
+    });
+    return served;
+  }
+
+  /**
+   * 일일 처리 — ① 실격 기간 만료 복귀 ② 결정론적 롤로 신규 사건 발생
+   *  반환: { expired: [...], incidents: [...] } — 호출부가 dailyEvents로 변환한다.
+   */
+  function processDailyDiscipline(context) {
+    const result = { expired: [], incidents: [] };
+    if (!context || !Array.isArray(context.kboTeams)) return result;
+    const date = context.currentDate;
+    // 1) 실격 기간 만료
+    context.kboTeams.forEach((team) => {
+      team.getAllPlayers().forEach((p) => {
+        const d = p.discipline;
+        if (!d || !d.active || d.kind !== "DISQUALIFICATION" || d.permanent) return;
+        if (d.untilDate && d.untilDate <= date) {
+          d.active = false;
+          result.expired.push({
+            type: "DISCIPLINE_EXPIRED",
+            message: `[징계 만료] ${team.name} ${p.name} — ${d.label} 실격 기간 종료, 복귀 가능`
+          });
+        }
+      });
+    });
+    // 2) 신규 사건 (재현 가능한 해시 롤)
+    context.kboTeams.forEach((team) => {
+      [...(team.roster1G || []), ...(team.roster2G || []), ...(team.rosterDev || [])].forEach((p) => {
+        if (p.discipline && p.discipline.active) return;
+        if (p.status === "MILITARY") return;
+        const roll = seededRoll(`${context.currentYear}|${date}|${p.id}`);
+        if (roll >= INCIDENT_DAILY_CHANCE) return;
+        const total = INCIDENT_WEIGHTS.reduce((s, w) => s + w[1], 0);
+        let pick = Math.floor(seededRoll(`T|${p.id}|${date}`) * total);
+        let typeKey = INCIDENT_WEIGHTS[0][0];
+        for (const [key, weight] of INCIDENT_WEIGHTS) {
+          if (pick < weight) {
+            typeKey = key;
+            break;
+          }
+          pick -= weight;
+        }
+        if (typeKey === "MILITARY_FRAUD" && (p.nationality !== "KOR" || p.age < 19 || p.age > 27)) return;
+        const severity = typeKey === "DRUNK_DRIVING" ? (seededRoll(`S|${p.id}|${date}`) < 0.8 ? 1 : 2) : undefined;
+        const applied = applyDiscipline(context, { teamId: team.id, playerId: p.id, type: typeKey, severity });
+        if (applied.ok) {
+          result.incidents.push({
+            type: "DISCIPLINE_INCIDENT",
+            message: applied.message,
+            playerId: p.id,
+            teamId: team.id,
+            disciplineType: typeKey
+          });
+        }
+      });
+    });
+    return result;
+  }
+
+  function isPlayerSuspended(player) {
+    return Boolean(player && player.discipline && player.discipline.active);
+  }
+
   return {
     INFO_TYPES,
     getUpcomingCalendar,
@@ -26728,7 +26963,13 @@
     organizeBriefing,
     buildWatchlist,
     snooze,
-    isSnoozed
+    isSnoozed,
+    // [규약 §151] 품위손상 제재
+    DISCIPLINE_RULES,
+    applyDiscipline,
+    consumeDisciplineGame,
+    processDailyDiscipline,
+    isPlayerSuspended
   };
 });
 
@@ -29066,6 +29307,12 @@
             : p.injury && p.injury.active
               ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${p.inRehab ? " · 재활군 전념" : ""}${ilBadge ? ` · ${ilBadge}` : ""}</span>`
               : `<span class="status-text good">정상(피로 ${p.fatigue || 0})${mil.status === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${p.registeredOutDate ? ` · <strong class="text-bad">재등록까지 ${Math.max(0, 11 - Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.registeredOutDate)) / 86400000)))}일</strong>` : ""}${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? ` · <strong>재활군 전념</strong>` : ""}</span>`;
+        // [규약 §151] 품위손상 제재 배지 — 출장정지 잔여 경기 / 실격 기간
+        const disc = p.discipline;
+        const discBadge =
+          disc && disc.active
+            ? `<strong class="text-bad">${disc.kind === "SUSPENSION" ? `출장정지 ${disc.gamesLeft}경기` : disc.permanent ? "영구 실격" : `실격 (${disc.untilDate}까지)`} · ${esc(disc.label || "")}</strong>`
+            : "";
 
         // 행 동작: 가장 흔한 동작 1개만 보이고 나머지는 '⋯' 메뉴 (방출은 메뉴 안 · 확인 후 실행)
         let primaryBtn = "";
@@ -29138,7 +29385,7 @@
             ${recCells.map((v, i) => `<td class="tnum num">${esc(String(v))}${i === 3 ? growthTag : ""}</td>`).join("")}
             <td class="tnum num font-bold ${(m.war || 0) >= 2 ? "text-good" : (m.war || 0) < 0 ? "text-bad" : ""}">${(m.war || 0).toFixed(2)}</td>
             <td class="tnum num">${fmtMoney(p.salary)}</td>
-            <td>${injHtml}</td>
+            <td>${injHtml}${discBadge ? (injHtml ? " · " : "") + discBadge : ""}</td>
             <td class="action-cell">${actionBtns}</td>
           </tr>
         `;

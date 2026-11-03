@@ -100,9 +100,14 @@
    */
   function preparePostseasonRotation(team, gameIndex = 0) {
     if (!team || !Array.isArray(team.roster1G)) return null;
-    // 부상 없는 1군 투수 중 OVR 상위 4명을 단기전 1~4선발로 압축 배치
+    // 부상 없는 1군 투수 중 OVR 상위 4명을 단기전 1~4선발로 압축 배치 (품위손상 제재 중인 투수 제외)
     const healthyPitchers = team.roster1G
-      .filter((p) => p.type === "pitcher" && (!p.injury || !p.injury.active))
+      .filter(
+        (p) =>
+          p.type === "pitcher" &&
+          (!p.injury || !p.injury.active) &&
+          !(p.discipline && p.discipline.active)
+      )
       .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
 
     const top4Starters = healthyPitchers.slice(0, 4);
