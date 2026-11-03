@@ -699,8 +699,14 @@
       const d = teamWeeklyDelta[team.id];
       const netWins = d.w - d.l;
       team.ownerTrust = clamp(Math.round(team.ownerTrust + netWins * 1.2), 0, 100);
-      // 팬 민심: 주간 성적 + 리그 기준선(55)으로의 완만한 회귀 — 회귀가 없으면 수 시즌 만에 0/100 으로 양극화된다
-      team.fanRatio = clamp(Math.round(team.fanRatio + netWins * 1.5 + (55 - team.fanRatio) * 0.08), 0, 100);
+      // 팬 민심: 주간 성적 + 팀 고유 팬 베이스로의 완만한 회귀 — [논문 반영] 팀별 동원력은 지속된다(회귀 목표가 55 고정이면
+      //   수 시즌 만에 전 구단이 55로 수렴해 팀 개성이 사라진다). 구세이브는 FAN_BASE_BY_TEAM 폴백(gm-setup › getFanRatioTarget).
+      const fanTarget = KBO_GM.Setup && typeof KBO_GM.Setup.getFanRatioTarget === "function"
+        ? KBO_GM.Setup.getFanRatioTarget(team)
+        : Number.isFinite(team.fanBase)
+          ? team.fanBase
+          : 55;
+      team.fanRatio = clamp(Math.round(team.fanRatio + netWins * 1.5 + (fanTarget - team.fanRatio) * 0.08), 0, 100);
 
       // 주간 재정 정산: 자체 수입(입장·중계·상품) - 운영비, 적자 시 구단주 신임도 하락 (KBO_GM.Economy)
       const economy = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Economy) || null;

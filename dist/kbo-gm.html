@@ -4377,6 +4377,9 @@
       this.budget = Number.isFinite(Number(init.budget)) ? Number(init.budget) : 3500000; // 구단 예산 (만원 단위: 3,500,000 = 350억)
       this.ownerTrust = clamp(init.ownerTrust ?? 60, 0, 100); // 구단주 신임도 (0~100)
       this.fanRatio = clamp(init.fanRatio ?? 55, 0, 100);     // 팬 민심 (0~100)
+      // [논문 반영 2026-11-03] 팀 고유 팬 베이스(허태성·오민석 2025 Fig.3 압축) — 주간 팬심 회귀 목표.
+      //   구세이브는 null — gm-setup › FAN_BASE_BY_TEAM 폴백으로 해석.
+      this.fanBase = Number.isFinite(Number(init.fanBase)) ? Number(init.fanBase) : null;
 
       // 코칭스태프 (감독 + coaches[] 평면 배열 + 투수·타격 파생 슬롯) — 2026-11-02 사용자 지시로 2026 실명 시드 적용,
       // 기존 가상 기본값은 시드 미적용 구단·후보 풀용 폴백
@@ -6548,8 +6551,14 @@
       const d = teamWeeklyDelta[team.id];
       const netWins = d.w - d.l;
       team.ownerTrust = clamp(Math.round(team.ownerTrust + netWins * 1.2), 0, 100);
-      // 팬 민심: 주간 성적 + 리그 기준선(55)으로의 완만한 회귀 — 회귀가 없으면 수 시즌 만에 0/100 으로 양극화된다
-      team.fanRatio = clamp(Math.round(team.fanRatio + netWins * 1.5 + (55 - team.fanRatio) * 0.08), 0, 100);
+      // 팬 민심: 주간 성적 + 팀 고유 팬 베이스로의 완만한 회귀 — [논문 반영] 팀별 동원력은 지속된다(회귀 목표가 55 고정이면
+      //   수 시즌 만에 전 구단이 55로 수렴해 팀 개성이 사라진다). 구세이브는 FAN_BASE_BY_TEAM 폴백(gm-setup › getFanRatioTarget).
+      const fanTarget = KBO_GM.Setup && typeof KBO_GM.Setup.getFanRatioTarget === "function"
+        ? KBO_GM.Setup.getFanRatioTarget(team)
+        : Number.isFinite(team.fanBase)
+          ? team.fanBase
+          : 55;
+      team.fanRatio = clamp(Math.round(team.fanRatio + netWins * 1.5 + (fanTarget - team.fanRatio) * 0.08), 0, 100);
 
       // 주간 재정 정산: 자체 수입(입장·중계·상품) - 운영비, 적자 시 구단주 신임도 하락 (KBO_GM.Economy)
       const economy = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Economy) || null;
@@ -18781,6 +18790,7 @@
       tier1G: 78,
       tier2G: 62,
       budget: 3000000, // 300억 원 (x2.5)
+      fanBase: 57, // [논문 반영] 팀 고유 팬 베이스 — 허태성·오민석(2025) Fig.3 관중률 0.55배 완만 압축(평균 ≈55)
       philosophy: "PRESTIGE",
       targetRank: 1,
       goalTitle: "한국시리즈 디펜딩 챔피언 / 우승 목표",
@@ -18797,6 +18807,7 @@
       tier1G: 76,
       tier2G: 60,
       budget: 3125000, // 312.5억 원 (x2.5)
+      fanBase: 54, // [논문 반영] 팀 고유 팬 베이스
       philosophy: "PRESTIGE",
       targetRank: 3,
       goalTitle: "상위권 수성 목표",
@@ -18813,6 +18824,7 @@
       tier1G: 76,
       tier2G: 61,
       budget: 3250000, // 325억 원 (x2.5)
+      fanBase: 61, // [논문 반영] 팀 고유 팬 베이스 — 논문 관중률 64.8%(리그 1위) 압축
       philosophy: "PRESTIGE",
       targetRank: 3,
       goalTitle: "상위권 수성 목표",
@@ -18829,6 +18841,7 @@
       tier1G: 74,
       tier2G: 59,
       budget: 3500000, // 350억 원 (x2.5)
+      fanBase: 55, // [논문 반영] 팀 고유 팬 베이스
       philosophy: "PRESTIGE",
       targetRank: 5,
       goalTitle: "포스트시즌 진출 목표",
@@ -18845,6 +18858,7 @@
       tier1G: 73,
       tier2G: 59,
       budget: 3625000, // 362.5억 원 (x2.5)
+      fanBase: 52, // [논문 반영] 팀 고유 팬 베이스
       philosophy: "MONEYBALL",
       targetRank: 5,
       goalTitle: "가성비 가을야구 목표",
@@ -18861,6 +18875,7 @@
       tier1G: 73,
       tier2G: 58,
       budget: 3750000, // 375억 원 (x2.5)
+      fanBase: 61, // [논문 반영] 팀 고유 팬 베이스 — 논문 관중률 64.2%(리그 2위) 압축
       philosophy: "PRESTIGE",
       targetRank: 5,
       goalTitle: "가을야구 복귀 목표",
@@ -18877,6 +18892,7 @@
       tier1G: 71,
       tier2G: 58,
       budget: 3875000, // 387.5억 원 (x2.5)
+      fanBase: 58, // [논문 반영] 팀 고유 팬 베이스 — 검색량 상위(관중 비율 높은 경향)
       philosophy: "PRESTIGE",
       targetRank: 5,
       goalTitle: "포스트시즌 진출 목표",
@@ -18893,6 +18909,7 @@
       tier1G: 71,
       tier2G: 60,
       budget: 4000000, // 400억 원 (x2.5)
+      fanBase: 58, // [논문 반영] 팀 고유 팬 베이스 — 검색량 상위(관중 비율 높은 경향)
       philosophy: "REBUILDING",
       targetRank: 6,
       goalTitle: "리빌딩 및 육성 목표",
@@ -18909,6 +18926,7 @@
       tier1G: 70,
       tier2G: 57,
       budget: 4125000, // 412.5억 원 (x2.5)
+      fanBase: 49, // [논문 반영] 팀 고유 팬 베이스 — 논문 관중률 42.8%(리그 최하위) 압축
       philosophy: "MONEYBALL",
       targetRank: 6,
       goalTitle: "중위권 도약 목표",
@@ -18925,12 +18943,23 @@
       tier1G: 67,
       tier2G: 56,
       budget: 4375000, // 437.5억 원 (x2.5)
+      fanBase: 51, // [논문 반영] 팀 고유 팬 베이스
       philosophy: "MONEYBALL",
       targetRank: 8,
       goalTitle: "대형 리빌딩 자금 기반 유망주 대거 육성",
       difficulty: "리빌딩 도전"
     }
   ];
+
+  // [논문 반영 2026-11-03] 팀 고유 팬 베이스 — 허태성·오민석(2025) Fig.3 팀별 관중률을 0.55배 완만 압축.
+  //   논문 실측 앵커: LG 64.8%·SSG 64.2%(최상) → 61, NC 42.8%(최하) → 49. 한화·롯데·KIA는 검색량 상위(관중 높은 경향).
+  //   구세이브 마이그레이션 폴백: team.fanBase가 없으면 이 맵으로 해석(기존 fanRatio 값은 보존).
+  const FAN_BASE_BY_TEAM = { KIA: 57, SAM: 54, LG: 61, DOO: 55, KT: 52, SSG: 61, LOT: 58, HAN: 58, NC: 49, KIW: 51 };
+
+  function getFanRatioTarget(team) {
+    if (team && Number.isFinite(team.fanBase)) return team.fanBase;
+    return (team && FAN_BASE_BY_TEAM[team.id]) || 55;
+  }
 
   const TEAM_ID_LOOKUP = {
     KIA: "KIA", 기아: "KIA",
@@ -22777,7 +22806,8 @@
       });
 
       const initialOwnerTrust = clamp(60 + (isOwnTeam ? ownerTrustBonus : 0), 0, 100);
-      const initialFanRatio = clamp(58 - (meta.rank2024 - 1) * 1 + (isOwnTeam && ownerTrustBonus > 0 ? 5 : 0), 35, 95);
+      // [논문 반영] 초기 팬심 = 팀 고유 팬 베이스 기준(기존 58 − 순위 1회성 수치 대체)
+      const initialFanRatio = clamp((meta.fanBase || 55) + (isOwnTeam && ownerTrustBonus > 0 ? 5 : 0), 35, 95);
 
       const teamInstance = new gm.Team({
         id: meta.id,
@@ -22799,6 +22829,7 @@
 
       teamInstance.kboName = meta.kboName;
       teamInstance.rank2024 = meta.rank2024;
+      teamInstance.fanBase = meta.fanBase || null; // [논문 반영] 팀 고유 팬 베이스
       teamInstance.tier1G = meta.tier1G;
       teamInstance.tier2G = meta.tier2G;
       teamInstance.philosophy = meta.philosophy;
@@ -23473,6 +23504,20 @@
         mgrDetail = `경질=${fireRes && fireRes.ok}, 혼란 ${mgrTeam._managerShockGamesLeft}경기, 팬심 +3, 신임=${newName}, 구버프 미부여=${mgrTeam._managerBuffGamesLeft == null}`;
       }
       recordCheck("04-K. 감독 교체(시즌 중 혼란·팬 화제성)", mgrOk, mgrDetail);
+
+      // [Step 4-B7] [논문 반영] 팀 팬 베이스 — 전 구단 fanBase(49~61) + 구세이브 폴백(getFanRatioTarget)
+      let fbOk = false;
+      let fbDetail = "API 없음";
+      if (gm.Setup && gm.Setup.getFanRatioTarget) {
+        const fbAll = ctx.kboTeams.every((t) => Number.isFinite(t.fanBase) && t.fanBase >= 49 && t.fanBase <= 61);
+        const oldSave = { id: "NC", fanBase: null, fanRatio: 50 };
+        const fallbackOk = gm.Setup.getFanRatioTarget(oldSave) === 49;
+        const unknownOk = gm.Setup.getFanRatioTarget({ id: "XX" }) === 55;
+        const newSaveOk = gm.Setup.getFanRatioTarget({ id: "LG", fanBase: 61 }) === 61;
+        fbOk = fbAll && fallbackOk && unknownOk && newSaveOk;
+        fbDetail = `구단 fanBase ${ctx.kboTeams.filter((t) => Number.isFinite(t.fanBase)).length}/10 (49~61), 폴백 49·미지 55·신규 61`;
+      }
+      recordCheck("04-L. 팀 팬 베이스(회귀 목표·구세이브 폴백)", fbOk, fbDetail);
 
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect
@@ -24198,6 +24243,8 @@
 
   return {
     KBO_TEAM_2024_META,
+    FAN_BASE_BY_TEAM,
+    getFanRatioTarget,
     initGame,
     KOREAN_INDEPENDENT_CLUBS,
     GM_TRAITS,
