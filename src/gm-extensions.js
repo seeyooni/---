@@ -4621,7 +4621,7 @@
         id: "STOVE_LEAGUE_RENEWAL_FA",
         priority: "MUST_DO",
         badge: "🔴 필수",
-        title: `스토브리그 FA 시장(${(context.faPool || []).length}명) & 국내 선수 연봉 재계약(${unrenewedCount}명)`,
+        title: `비시즌 FA 시장(${(context.faPool || []).length}명) & 국내 선수 연봉 재계약(${unrenewedCount}명)`,
         desc: `개막 전 선수단 연봉 재계약과 FA 시장 입찰/외국인 구성을 마무리하세요.`,
         targetTab: "offseason",
         targetSubTab: context.faPool && context.faPool.length > 0 ? "fa" : "salary",
@@ -4860,7 +4860,7 @@
         gm.Offseason.processForeignPlayerContracts(context, null);
         return {
           ok: true,
-          summary: `[오늘의 할 일 완료] 스토브리그 연봉 재계약(적정안), FA 시장 마감, 외국인 선수 재계약을 일괄 처리했습니다!`
+          summary: `[오늘의 할 일 완료] 비시즌 연봉 재계약(적정안), FA 시장 마감, 외국인 선수 재계약을 일괄 처리했습니다!`
         };
       }
     }

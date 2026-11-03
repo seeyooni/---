@@ -630,7 +630,7 @@
     if (month === 1) {
       return {
         code: "STOVE_LEAGUE",
-        label: "1월 스토브리그 (FA·연봉·코치·외국인·트레이드 활성)",
+        label: "1월 비시즌 (FA·연봉·코치·외국인·트레이드 활성)",
         canNegotiateFA: true,
         canRenewSalary: true,
         canSignForeign: true,
@@ -697,7 +697,7 @@
     }
     return {
       code: "OFFSEASON_STOVE",
-      label: "연말 스토브리그 (차기 시즌 준비 및 FA·연봉 협상)",
+      label: "연말 비시즌 (차기 시즌 준비 및 FA·연봉 협상)",
       canNegotiateFA: true,
       canRenewSalary: true,
       canSignForeign: true,
@@ -2219,7 +2219,7 @@
     let aiComment = "좌측(우리 구단)과 우측(상대 구단)에서 교환할 선수(내국인↔내국인 또는 외국인↔외국인), 신인 지명권(1~5R), 현금을 선택해 직접 트레이드를 제안하세요.";
     if (!phase.canTrade) {
       reactionLabel = "트레이드 마감 (불가)";
-      aiComment = "현재 KBO 트레이드 마감 시한(7월 31일)이 지나 포스트시즌 종료 후 스토브리그 개장 시점까지 트레이드가 금지됩니다.";
+      aiComment = "현재 KBO 트레이드 마감 시한(7월 31일)이 지나 포스트시즌 종료 후 비시즌 개장 시점까지 트레이드가 금지됩니다.";
     } else if (nationalityMismatch) {
       reactionLabel = "규정 위반 (내국인↔내국인 / 외국인↔외국인)";
       aiComment = nationalityErrorReason;
@@ -2365,7 +2365,7 @@
     if (!ev.canTradeNow) {
       return {
         ok: false,
-        reason: "트레이드 마감 시한(7월 31일)이 경과하여 현재는 트레이드를 실행할 수 없습니다. (11월 스토브리그 개장 시 재개)"
+        reason: "트레이드 마감 시한(7월 31일)이 경과하여 현재는 트레이드를 실행할 수 없습니다. (11월 비시즌 개장 시 재개)"
       };
     }
     const capRetro = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Retro) || null;
@@ -2969,7 +2969,7 @@
               dailyEvents.push({
                 date: context.currentDate,
                 type: "OFFSEASON_TRANSITION",
-                message: `[24주차(144경기) 페넌트레이스 종료] 정규시즌이 마감되어 스토브리그(오프시즌) 체제로 전환되었습니다.`
+                message: `[24주차(144경기) 페넌트레이스 종료] 정규시즌이 마감되어 비시즌 체제로 전환되었습니다.`
               });
             }
           }
@@ -4961,7 +4961,7 @@
 
           const offOk = Boolean(salRep && faRep && forRep);
           recordCheck(
-            "07. 스토브리그 (연봉·FA·외국인 재계약)",
+            "07. 비시즌 (연봉·FA·외국인 재계약)",
             offOk,
             `연봉조정 신청=${salRep.arbitrationCases.length}건, FA계약=${faRep.totalSigned}명, 외국인리포트=${Object.keys(forRep.teamForeignReports).length}구단`
           );

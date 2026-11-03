@@ -2763,7 +2763,7 @@
     <div class="lobby-header">
       <h1 class="lobby-main-title">나만의 야구 단장 만들기</h1>
       <p class="lobby-subtitle">
-        2025년 1월 1일 스토브리그 → 9월 3주차 신인 드래프트 → KBO 1군 · 단장 모드 <strong>v1.0</strong>
+        2025년 1월 1일 비시즌 → 9월 3주차 신인 드래프트 → KBO 1군 · 단장 모드 <strong>v1.0</strong>
       </p>
       <button type="button" class="lobby-guide-pill" id="btnOpenGuideModal">게임 설명</button>
     </div>
@@ -2936,12 +2936,12 @@
       <div id="createTeamDescBox" class="create-desc-box">
         <strong>[1위 광주 고양이즈 (KIA) — 한국시리즈 디펜딩 챔피언 / 우승 목표]</strong><br>
         1군 평균 체급 <strong>78</strong> · 2군 체급 <strong>62</strong> · 초기 배정 예산 <strong>300억</strong> (난이도: 보통).<br>
-        첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2025년 1월 1일</strong> 스토브리그부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
+        첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2025년 1월 1일</strong> 비시즌부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
       </div>
 
       <div style="display:flex;gap:10px;margin-top:20px">
         <button type="button" class="create-choice-pill active" id="btnConfirmCreateGM" style="flex:2;border-radius:14px;padding:15px">
-          단장 부임하기 (2025년 1월 1일 스토브리그 시작)
+          단장 부임하기 (2025년 1월 1일 비시즌 시작)
         </button>
         <button type="button" class="create-choice-pill" id="btnCancelCreateGM" style="flex:1;border-radius:14px;padding:15px">
           슬롯 목록으로
@@ -3062,7 +3062,7 @@
       <span class="page-desc" id="areaPageDesc"></span>
     </div>
     <nav class="sub-nav" id="areaSubNav" aria-label="하위 메뉴"></nav>
-    <div class="phase-strip" id="stovePhaseStrip" role="group" aria-label="스토브리그 단계" hidden></div>
+    <div class="phase-strip" id="stovePhaseStrip" role="group" aria-label="비시즌 단계" hidden></div>
 
     <!-- ═══════════════════════════════════════════════════════════════════════
          [단장실] 5면 서브탭 — 홈(결정·비서) · 이번 주(경기·보고) · 일정·지표(마감·워치) · 현황(KPI) · 순위(+포스트시즌)
@@ -3280,7 +3280,7 @@
       <!-- §3-16 스토브 다이내믹스 C: 동향 패널 (시즌 밖 11~1월에만 표시 — renderStoveDynamics) -->
       <section class="fo-card" id="stoveDynamics" style="margin-bottom:var(--sp-4)" hidden>
         <div class="fo-card-head">
-          <h2 class="fo-card-title">스토브리그 동향 <span class="it it-opinion">의견</span></h2>
+          <h2 class="fo-card-title">비시즌 동향 <span class="it it-opinion">의견</span></h2>
           <span class="fo-card-note">루머 · 관심 — 클릭하면 관련 화면으로 이동</span>
         </div>
         <ul id="stoveRumorList" class="stove-list"></ul>

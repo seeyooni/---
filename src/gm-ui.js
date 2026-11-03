@@ -696,7 +696,7 @@
       descBox.innerHTML = `
         <strong>[${selMeta.rank2024}위 ${esc(selMeta.name)} (${esc(selMeta.kboName)}) — ${esc(selMeta.goalTitle)}]</strong><br/>
         1군 평균 체급 <strong>${selMeta.tier1G}</strong> · 2군 체급 <strong>${selMeta.tier2G}</strong> · 초기 배정 예산 <strong>${fmtMoney(selMeta.budget)}</strong> (난이도: ${esc(selMeta.difficulty)}).<br/>
-        첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2025년 1월 1일</strong> 스토브리그부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
+        첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2025년 1월 1일</strong> 비시즌부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
       `;
     }
   }
@@ -1318,7 +1318,7 @@
            </div>`
         : psGate.allowed
         ? `<div class="weekly-summary-banner" style="margin-bottom:10px;border-left:4px solid var(--good);background:var(--good-soft)">
-             <strong>[${ctx.currentYear} KBO 가을야구 포스트시즌 개막!]</strong> 페넌트레이스가 종료되고 가을야구 시즌(10월 10일~)이 도래했습니다! 우측 상단 <strong>'${ctx.currentYear} KBO 포스트시즌 진행'</strong> 버튼을 눌러 와일드카드부터 한국시리즈까지 진행하세요. (10월 31일 스토브리그 전환 시 자동 결산)
+             <strong>[${ctx.currentYear} KBO 가을야구 포스트시즌 개막!]</strong> 페넌트레이스가 종료되고 가을야구 시즌(10월 10일~)이 도래했습니다! 우측 상단 <strong>'${ctx.currentYear} KBO 포스트시즌 진행'</strong> 버튼을 눌러 와일드카드부터 한국시리즈까지 진행하세요. (10월 31일 비시즌 전환 시 자동 결산)
            </div>`
         : `<div class="weekly-summary-banner" style="margin-bottom:10px;border-left:4px solid var(--warn);background:var(--warn-soft)">
              <strong>[가을야구 개막 대기 · D-${psGate.daysRemaining}일]</strong> KBO 포스트시즌은 페넌트레이스 종료 후 <strong>${ctx.currentYear}년 10월 10일</strong>에 공식 개막합니다. 정규시즌 일정을 진행해 상위 5개 시드를 확정하세요.
@@ -2846,7 +2846,7 @@
     const stovePh = GM.FrontOffice && typeof GM.FrontOffice.getStovePhases === "function" ? GM.FrontOffice.getStovePhases(ctx) : [];
     const salaryOpen = stovePh.some((ph) => ph.key === "salary" && ph.status === "OPEN");
     [
-      ["btnDeclareFA", faOpenNow || salaryOpen, "FA 공시는 스토브리그(11월 5일~12월 1일)에 할 수 있습니다."],
+      ["btnDeclareFA", faOpenNow || salaryOpen, "FA 공시는 비시즌(11월 5일~12월 1일)에 할 수 있습니다."],
       ["btnRunFAMarket", faOpenNow, "FA 시장은 공시 후 1월 15일까지 열립니다."]
     ].forEach(([id, ok, why]) => {
       const b = $(id);
@@ -4550,7 +4550,7 @@
       .join(" · ");
 
     if (!items.length) {
-      box.innerHTML = `<div class="tiny muted" style="padding:10px 2px">조건에 맞는 소식이 없습니다. 스토브리그·2차 드래프트·포스트시즌이 진행되면 이적·트레이드 소식이 여기에 쌓입니다.</div>`;
+      box.innerHTML = `<div class="tiny muted" style="padding:10px 2px">조건에 맞는 소식이 없습니다. 비시즌·2차 드래프트·포스트시즌이 진행되면 이적·트레이드 소식이 여기에 쌓입니다.</div>`;
       return;
     }
 
@@ -6561,7 +6561,7 @@
     },
     {
       title: "결정 대기함 — 한 번 처리하면 끝나는 일",
-      body: "드래프트 지명, 스토브리그 계약처럼 <strong>마감이 있고 한 번 처리하면 사라지는 일</strong>만 모았습니다. '직접 처리'로 화면에 가거나, '비서에게 맡기기'로 기본안을 고를 수 있습니다.",
+      body: "드래프트 지명, 비시즌 계약처럼 <strong>마감이 있고 한 번 처리하면 사라지는 일</strong>만 모았습니다. '직접 처리'로 화면에 가거나, '비서에게 맡기기'로 기본안을 고를 수 있습니다.",
       target: "#foDecisionTitle",
       pennantSub: "home",
       box: "section"
@@ -6589,7 +6589,7 @@
     },
     {
       title: "마감 · 일정",
-      body: "앞으로 60일 안의 마감과 행사입니다. 1월이라면 <strong>연봉 재계약 · FA · 외국인 계약</strong>이 차례로 마감됩니다. 계약·이적 화면 위쪽의 '스토브리그 단계'에서도 진행 중/예정/완료를 볼 수 있습니다.",
+      body: "앞으로 60일 안의 마감과 행사입니다. 1월이라면 <strong>연봉 재계약 · FA · 외국인 계약</strong>이 차례로 마감됩니다. 계약·이적 화면 위쪽의 '비시즌 단계'에서도 진행 중/예정/완료를 볼 수 있습니다.",
       target: "#foTimelineTitle",
       pennantSub: "schedule",
       box: "section"
@@ -6844,7 +6844,7 @@
             <div><strong>2. 2025년 1월 1일 개막 &amp; 일자 진행:</strong> 2025년 1월 1일부터 FA·연봉·외국인·코치·트레이드가 즉시 활성화되며, <strong>+1일 진행</strong> 및 <strong>+7일 스킵</strong>을 지원합니다.</div>
             <div><strong>3. 2024 순위 기반 체급 &amp; 역순 예산:</strong> 1위 KIA(전력 78 / 예산 300억)부터 10위 키움(전력 67 / 예산 437.5억)까지 역순 예산이 배정됩니다. <span class="tiny">※ 실제 KBO와 달리 하위권 구단에 더 많은 예산을 주어 전력 균형(리빌딩 자금)을 만드는 게임적 장치입니다.</span></div>
             <div><strong>3-1. 구단 재정 (난이도: 쉬움·보통·어려움):</strong> 예산은 한 해 운영 봉투이고 <strong>여유 예산 = 예산 − 연봉총액</strong>입니다. FA 계약금·첫해 연봉·시설 투자·현금 트레이드는 여유 예산 안에서만 가능합니다. 매 시즌 예산은 <strong>모기업 지원금(리그 평균 연봉 × 직전 순위 역순 배율: 1위 1.67배 ~ 10위 2.29배) + 이월금</strong>으로 정해지고, 정규시즌에는 매주 자체 수입과 운영비가 정산됩니다. 적자(여유 예산 마이너스)로 주간 정산을 맞으면 구단주 신임도가 깎이며, 상위권을 지키려면 구단주 증액 요청이 필요할 수 있습니다.</div>
-            <div><strong>3-2. 전력 평준화 제도:</strong> 신인 드래프트·2차 드래프트·외국인 선수 영입은 순위 역순으로 진행됩니다. 경쟁균형세 상한은 실제 KBO 고정액(2025년 137.12억, 연 5% 상향)이며, 초과 시 <strong>1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락</strong>(2025-09 이사회 개정)입니다. <span class="tiny">※ 상한액도 실제 KBO와 동일하게 이사회 고정액(2026년 143.97억, 연 5% 상향)을 사용합니다.</span> 스토브리그 업무를 직접 처리하지 않으면 마감일(12/1 연봉·FA 공시, 1/15 FA 시장, 1/31 외국인)에 자동 처리됩니다. FA 공시 후 7일은 원소속구단 우선협상 기간으로, 타 구단 FA는 기간이 끝나야 공개됩니다.</div>
+            <div><strong>3-2. 전력 평준화 제도:</strong> 신인 드래프트·2차 드래프트·외국인 선수 영입은 순위 역순으로 진행됩니다. 경쟁균형세 상한은 실제 KBO 고정액(2025년 137.12억, 연 5% 상향)이며, 초과 시 <strong>1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락</strong>(2025-09 이사회 개정)입니다. <span class="tiny">※ 상한액도 실제 KBO와 동일하게 이사회 고정액(2026년 143.97억, 연 5% 상향)을 사용합니다.</span> 비시즌 업무를 직접 처리하지 않으면 마감일(12/1 연봉·FA 공시, 1/15 FA 시장, 1/31 외국인)에 자동 처리됩니다. FA 공시 후 7일은 원소속구단 우선협상 기간으로, 타 구단 FA는 기간이 끝나야 공개됩니다.</div>
             <div><strong>3-3. 상무 · MLB 포스팅:</strong> 시작 시 만 25세 이상은 군필, 21~24세는 군필·미필이 섞여 있습니다. 상무는 구단당 4명까지이며 우리 구단 입대는 단장이 직접 결정합니다. MLB 포스팅 제안은 11월 1일~12월 5일에 KBO 7시즌 이상 · 만 31세 이하 · OVR 90+ 또는 단일 능력치 95+ 선수 중 구단당 1명에게만 들어옵니다. 선수는 매 시즌 나이·잠재력·출전 시간에 따라 성장하며, 가끔 각성 시즌이 찾아옵니다.</div>
             <div><strong>3-4. 신인 드래프트:</strong> 9월 23일~30일. 1~3라운드는 앞 순번 구단 지명 후 단장 차례에서 직접 고르고, 4~10라운드는 스카우트팀이 스카우트 추정치로 지명합니다(번복 불가). 유망주 잠재력은 스카우트 레벨·조사도·단장 직관에 따라 정확도가 달라지며, 청소년 국가대표 경기(대학 대표 선발전·U-18 평가전·U-18 아시아 선수권·U-16 대회)를 연 3회까지 직관할 수 있습니다.</div>
             <div><strong>3-5. 비FA 다년계약:</strong> 계약금 없이 보장 연봉 + 성과 옵션(시즌 WAR 2.0 이상 지급), 2~11년, 균등·앞쪽·뒤쪽 몰아주기. 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 여유 예산. 포스팅 허용 조항이 없으면 계약 중 포스팅 불가. 7시즌 이상 프랜차이즈 선수 1명은 경쟁균형세 산정 시 연봉 50% 제외. 32세 이상 5년+ 계약은 에이징 커브 파동 위험.</div>
@@ -6892,7 +6892,7 @@
           kicker: `${String(newCtx.currentDate).slice(0, 4)}년 1월 1일 · 신임 단장 부임`,
           title: `${gmName} 단장`,
           sub: newCtx.getUserTeam().name,
-          line: "3년 8억 계약 · 오늘부터 스토브리그가 시작됩니다. 계약과 스카우팅으로 첫 시즌을 준비하세요.",
+          line: "3년 8억 계약 · 오늘부터 비시즌이 시작됩니다. 계약과 스카우팅으로 첫 시즌을 준비하세요.",
           cta: "첫 화면 안내 받기",
           onClose: maybeStartTutorial
         });
@@ -7296,7 +7296,7 @@
           userPolicy: STATE.userSalaryPolicy
         });
         if (salReport && salReport.alreadyDone) {
-          showToast("이번 스토브리그 연봉 재계약은 이미 처리되었습니다. (반복 실행 방지)", "bad");
+          showToast("이번 비시즌 연봉 재계약은 이미 처리되었습니다. (반복 실행 방지)", "bad");
           return;
         }
         STATE.lastSalaryReport = salReport;
@@ -7454,7 +7454,7 @@
         }
         const targetYear = month >= 10 ? ctx.currentYear + 1 : ctx.currentYear;
         const target = `${targetYear}-03-22`;
-        if (!window.confirm(`${target.replace(/-/g, ".")} 개막일까지 날짜를 진행합니다. 그 사이 스토브리그 마감(연봉·FA·외국인)은 자동 처리됩니다. 계속할까요?`)) return;
+        if (!window.confirm(`${target.replace(/-/g, ".")} 개막일까지 날짜를 진행합니다. 그 사이 비시즌 마감(연봉·FA·외국인)은 자동 처리됩니다. 계속할까요?`)) return;
         let guard = 0;
         while (String(ctx.currentDate) < target && guard++ < 40) {
           const left = Math.round((Date.parse(target) - Date.parse(ctx.currentDate)) / 86400000);
@@ -8653,7 +8653,7 @@
         STATE.lastWeeklyReport = null;
         STATE.activeTab = "pennant";
         showToast(
-          `${gmName} 단장 부임! (${newCtx.getUserTeam().name} 고정 · 3년 총액 8억원 계약 · 2025년 1월 1일 스토브리그 시작)`,
+          `${gmName} 단장 부임! (${newCtx.getUserTeam().name} 고정 · 3년 총액 8억원 계약 · 2025년 1월 1일 비시즌 시작)`,
           "good"
         );
         renderAll();
