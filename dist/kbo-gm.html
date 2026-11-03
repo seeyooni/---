@@ -13567,12 +13567,14 @@
       const entryYears = p.draftInfo && Number.isFinite(Number(p.draftInfo.year)) ? curYear - Number(p.draftInfo.year) : Number(p.kboSeasons || 99);
       // 실제 KBO 규정(2025 개정): 입단 1~3년차 자동 보호 + 입단 4년차 중 군보류 이력 선수
       const isRecentRookie = entryYears <= 3 || (entryYears === 4 && Boolean(p.enlistedDate));
-      const isFaEligible = (p.faYears || 0) >= 8 || p.status === "FA_POOL";
+      // [규약·실규정 검증 2026-11-03] 자동 보호는 '당해 연도 FA 선언 선수'만 — FA 자격(faYears) 충족자 전원이 아니다.
+      //  FA 자격 충족 후 재계약한 선수는 일반 보류선수로 35인 보호 대상이며, 보호 밖이면 지명 대상(노출 풀 확대 — 이식계획서 §3-9)
+      const isCurrentYearFA = p.status === "FA_POOL";
       // 조사 반영(KBO 규약 제14장·제168조): 군 보류 선수는 복무 중·전역 후 정식 등록 전까지 자동 보호된다
       const isMilitary = Boolean(p.status === "MILITARY" || p.militaryStatus === "SERVING" || p.enlistedDate);
       // 비FA 다년계약 선수는 자동 보호가 아니다 → 35인 명단 한 자리를 차지한다 (실제 규정)
 
-      if (isForeign || isRecentRookie || isFaEligible || isMilitary) {
+      if (isForeign || isRecentRookie || isCurrentYearFA || isMilitary) {
         autoExemptIds.add(p.id);
         autoProtectedPlayers.push(p);
       } else {
