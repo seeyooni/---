@@ -189,6 +189,9 @@
       buyer.budget = clamp((buyer.budget || 3000000) - cash, -7500000, 10000000);
       seller.budget = clamp((seller.budget || 3000000) + cash, -7500000, 10000000);
     }
+    // [규약] 트레이드 이사비 — 양도·양수 구단 각 100만원 부담
+    buyer.budget = clamp((buyer.budget || 3000000) - 100, -7500000, 10000000);
+    seller.budget = clamp((seller.budget || 3000000) - 100, -7500000, 10000000);
 
     const rec = {
       date: context.currentDate,

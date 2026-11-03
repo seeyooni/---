@@ -18242,6 +18242,7 @@
     assert(round1PickDropVerified, `assert(round1PickDropVerified) 실패: 1라운드 지명 순서에 9단계 하락이 반영되지 않았습니다.`);
 
     // (10) 방출 시 현금 환급 없음: 예산은 그대로, 연봉총액만 감소 (방출-환급 반복 예산 증식 차단)
+    //  [규약] 예외 — 정규시즌 중 웨이버 클레임 시에만 이적료 300 수령 - 이사비 100 지출 = +200 정산
     let releaseNoCashRefundVerified = true;
     if (gm.Setup && typeof gm.Setup.releaseDomesticPlayer === "function") {
       const relTeam = context.getUserTeam();
@@ -18250,13 +18251,14 @@
         const budgetBefore = relTeam.budget;
         const payrollBefore = relTeam.getTotalPayroll();
         const relRes = gm.Setup.releaseDomesticPlayer(context, relTeam.id, relTarget.id);
+        const expectedBudget = relRes && relRes.waiverClaim ? budgetBefore + 200 : budgetBefore;
         releaseNoCashRefundVerified =
           Boolean(relRes && relRes.ok) &&
-          relTeam.budget === budgetBefore &&
+          relTeam.budget === expectedBudget &&
           relTeam.getTotalPayroll() === payrollBefore - (relTarget.salary || 0);
       }
     }
-    assert(releaseNoCashRefundVerified, `assert(releaseNoCashRefundVerified) 실패: 선수 방출 시 예산에 현금이 환급되었습니다.`);
+    assert(releaseNoCashRefundVerified, `assert(releaseNoCashRefundVerified) 실패: 선수 방출 시 예산 정산이 규정(무클레임 0 / 웨이버 클레임 +200)과 다릅니다.`);
 
     // (11) 스토브리그 마감일 자동 처리 (일간 진행 엔진): 12/1 연봉 재계약·FA 공시 → 1/15 FA 시장 마감 → 1/31 외국인 계약
     let stoveAutomationVerified = true;
@@ -20224,6 +20226,9 @@
 
     userTeam.budget -= cash;
     targetTeam.budget += cash;
+    // [규약] 트레이드 이사비 — 양도·양수 구단 각 100만원 부담
+    userTeam.budget = clamp(userTeam.budget - TRADE_RELOCATION_FEE, -7500000, 10000000);
+    targetTeam.budget = clamp(targetTeam.budget - TRADE_RELOCATION_FEE, -7500000, 10000000);
 
     myPlayer.teamId = targetTeam.id;
     myPlayer.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: myPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
@@ -20461,6 +20466,59 @@
    * - 2군(2GUN) 및 육성선수(YUKSEONG)는 시즌·스토브리그 언제나 제한 없이 즉시 방출 가능하며,
    *   방출 시 해당 선수의 연봉이 연봉총액에서 빠져 여유 예산(예산 - 연봉총액)이 그만큼 늘어납니다 (별도 환급 없음).
    */
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [규약] 웨이버 시스템 (리그 규정 — 트레이드·웨이버 장)
+   *  - 방출 공시된 현역 선수에 대해 성적 역순(최하위 구단 우선)으로 영유권 신청
+   *  - 양수 구단: 이적료 300만원 + 이사비 100만원 / 양도 구단: 이적료 300만원 수령 - 이사비 100만원
+   *  - 웨이버 신청 기간: 정규시즌(3/22~9/30) / ponytail: 유저 구단 자동 클레임은 미구현(수동 영입만)
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const WAIVER_TRANSFER_FEE = 300;   // 만원
+  const WAIVER_RELOCATION_FEE = 100; // 만원
+  const TRADE_RELOCATION_FEE = 100;  // 만원 — 트레이드 시 양도·양수 구단 각각 부담
+
+  function isWaiverWindowDate(date) {
+    const d = String(date || "");
+    if (d.length < 10) return false;
+    const mmdd = d.slice(5);
+    return mmdd >= "03-22" && mmdd <= "09-30";
+  }
+
+  /**
+   * 웨이버 클레임 처리 — 성적 역순으로 AI 구단이 신청한다. 클레임 성공 시 선수를 이적시키고 정보를 반환.
+   *  rng: 클레임 관심도 판정용(기본 Math.random, probe에서 고정 가능)
+   */
+  function runWaiverClaims(context, fromTeam, player, prevStatus, rng = Math.random) {
+    if (!context || !fromTeam || !player) return null;
+    if (!isWaiverWindowDate(context.currentDate)) return null;
+    if (player.nationality && player.nationality !== "KOR") return null; // 외국인은 즉시 퇴출 경로
+    if (prevStatus === "YUKSEONG") return null; // 육성 방출은 전력 정리 — 클레임 대상 아님
+    const winPct = (t) => {
+      const r = t.record || { w: 0, l: 0, d: 0 };
+      const total = (r.w || 0) + (r.l || 0) + (r.d || 0);
+      return total > 0 ? (r.w || 0) / total : 0.5; // 무전적 시 중간 순위
+    };
+    const claimants = context.kboTeams
+      .filter((t) => t.id !== fromTeam.id && t.id !== context.userTeamId) // 유저 구단은 수동 영입 원칙
+      .sort((a, b) => winPct(a) - winPct(b)); // 성적 역순 = 최하위 우선
+    for (const t of claimants) {
+      const r2 = t.roster2G || [];
+      if (r2.length >= 30) continue; // 2군 정원(30명) 여유 없음
+      if (player.getTrueOvr() < 60) return null;                   // 저관심 — 신청 구단 없음
+      if (rng() >= 0.4) continue;                                  // 관심도 판정
+      // 클레임 확정 — 비용 정산 후 이적
+      t.budget = clamp((t.budget || 3000000) - WAIVER_TRANSFER_FEE - WAIVER_RELOCATION_FEE, -7500000, 10000000);
+      fromTeam.budget = clamp((fromTeam.budget || 3000000) + WAIVER_TRANSFER_FEE - WAIVER_RELOCATION_FEE, -7500000, 10000000);
+      player.teamId = t.id;
+      player.teamSinceYear = context.currentYear || 2025;
+      player.acquiredVia = { type: "WAIVER", date: context.currentDate || null, fromTeamId: fromTeam.id };
+      player.status = "2GUN";
+      if (!Array.isArray(t.roster2G)) t.roster2G = [];
+      t.roster2G.push(player);
+      return { claimedByTeamId: t.id, claimedByTeamName: t.name, transferFeeManwon: WAIVER_TRANSFER_FEE, relocationFeeManwon: WAIVER_RELOCATION_FEE };
+    }
+    return null;
+  }
+
   function releaseDomesticPlayer(context, teamId, playerId) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
@@ -20500,11 +20558,15 @@
     target.teamId = null;
     target.status = "RELEASED";
     // 자유계약 선수 시장: 방출된 국내 선수는 다음 해 2월 1일까지 다른 구단과 계약할 수 있다
-    if (!Array.isArray(context.releasedPool)) context.releasedPool = [];
-    target.formerTeamId = team.id;
-    target.releasedDate = context.currentDate;
-    context.releasedPool.push(target);
-    if (context.releasedPool.length > 80) context.releasedPool.splice(0, context.releasedPool.length - 80);
+    // [규약] 웨이버 — 정규시즌 중 방출 시 성적 역순 구단이 클레임하면 시장에 내려가지 않는다
+    const waiverClaim = runWaiverClaims(context, team, target, prevStatus);
+    if (!waiverClaim) {
+      if (!Array.isArray(context.releasedPool)) context.releasedPool = [];
+      target.formerTeamId = team.id;
+      target.releasedDate = context.currentDate;
+      context.releasedPool.push(target);
+      if (context.releasedPool.length > 80) context.releasedPool.splice(0, context.releasedPool.length - 80);
+    }
     if (team.id === context.userTeamId) {
       context.releasedCountThisYear = (Number(context.releasedCountThisYear) || 0) + 1;
       context.totalSavedBudgetThisYear = (Number(context.totalSavedBudgetThisYear) || 0) + savedBudgetManwon;
@@ -20512,13 +20574,17 @@
 
     const statusInfo = getRosterReleaseStatus(context, team.id);
     const tierLabel = prevStatus === "YUKSEONG" ? "육성선수" : prevStatus === "2GUN" ? "2군 선수" : "1군 선수";
+    const claimNote = waiverClaim
+      ? ` [웨이버 클레임] ${waiverClaim.claimedByTeamName}이 이적료 ${WAIVER_TRANSFER_FEE}만원·이사비 ${WAIVER_RELOCATION_FEE}만원을 부담하고 영유 — 자유계약 시장 미등재`
+      : "";
     return {
       ok: true,
       releasedPlayer: target,
       savedBudgetManwon,
       budgetDelta: savedBudgetManwon,
       statusInfo,
-      summary: `[${tierLabel} 방출 · 예산 절감] ${target.name}(${target.pos} · ${target.age}세, 연봉 ${(playerSal / 10000).toFixed(2)}억) 선수를 방출하여 연봉총액에서 ${(savedBudgetManwon / 10000).toFixed(2)}억 원이 빠져 여유 예산이 늘었습니다! (현재 총 로스터 ${statusInfo.totalRosterSize}명)`
+      waiverClaim,
+      summary: `[${tierLabel} 방출 · 예산 절감] ${target.name}(${target.pos} · ${target.age}세, 연봉 ${(playerSal / 10000).toFixed(2)}억) 선수를 방출하여 연봉총액에서 ${(savedBudgetManwon / 10000).toFixed(2)}억 원이 빠져 여유 예산이 늘었습니다! (현재 총 로스터 ${statusInfo.totalRosterSize}명)${claimNote}`
     };
   }
 
@@ -21074,6 +21140,9 @@
     // 3) 현금 이체
     userTeam.budget = clamp((userTeam.budget || 3000000) - cash, -7500000, 10000000);
     targetTeam.budget = clamp((targetTeam.budget || 3000000) + cash, -7500000, 10000000);
+    // [규약] 트레이드 이사비 — 양도·양수 구단 각 100만원 부담
+    userTeam.budget = clamp(userTeam.budget - TRADE_RELOCATION_FEE, -7500000, 10000000);
+    targetTeam.budget = clamp(targetTeam.budget - TRADE_RELOCATION_FEE, -7500000, 10000000);
 
     const mySideDesc = [
       ...ev.myPlayers.map((p) => `${p.name}(${p.pos})`),
@@ -23220,6 +23289,53 @@
       }
       recordCheck("04-H. 국가대표 포상 포인트·병역혜택", ntOk, ntDetail);
 
+      // [Step 4-B4] [규약] 웨이버·이사비 — 트레이드 이사비 각 100만원 + 웨이버 클레임(성적 역순·이적료 300만원)
+      let waiverOk = false;
+      let waiverDetail = "API 없음";
+      if (gm.Setup && gm.Setup.runWaiverClaims && typeof gm.Setup.executePlayerTrade === "function") {
+        ctx.currentDate = "2026-06-10"; // 04-H가 10월로 이동시켰음 — 트레이드·웨이버 모두 정규시즌 내로
+        // 1) 트레이드 이사비 — 가치 균형 쌍(기각 회피)으로 현금 0 트레이드, 양 구단 예산이 정확히 -100씩
+        const myT = ctx.getUserTeam();
+        const other = ctx.kboTeams.find((t) => t.id !== myT.id && t.id !== ctx.userTeamId);
+        const pairs = [];
+        myT.roster2G.filter((p) => p.type === "batter").forEach((mp) => {
+          other.roster2G.filter((p) => p.type === "batter").forEach((op) => pairs.push([mp, op, Math.abs(mp.getTrueOvr() - op.getTrueOvr())]));
+        });
+        pairs.sort((a, b) => a[2] - b[2]);
+        let feeOk = false;
+        for (const [myP, otP] of pairs.slice(0, 5)) {
+          const b1 = myT.budget;
+          const b2 = other.budget;
+          const tRes = gm.Setup.executePlayerTrade(ctx, other.id, myP.id, otP.id, 0);
+          if (tRes.ok) {
+            feeOk = myT.budget === b1 - 100 && other.budget === b2 - 100;
+            break;
+          }
+        }
+        // 2) 웨이버 클레임 — 정규시즌 중 최하위 구단이 이적료 300+이사비 100으로 영유
+        //   (releaseDomesticPlayer의 제거→클레임 순서를 재현: 로스터에서 먼저 제거 후 클레임)
+        ctx.currentDate = "2025-06-10";
+        const releasable = myT.roster2G.find((p) => p.type === "batter" && p.getTrueOvr() >= 60);
+        if (releasable) {
+          myT.roster2G = myT.roster2G.filter((p) => p.id !== releasable.id);
+          releasable.teamId = null;
+          const claim = gm.Setup.runWaiverClaims(ctx, myT, releasable, "2GUN", () => 0.1);
+          const claimTeam = claim ? ctx.getTeam(claim.claimedByTeamId) : null;
+          waiverOk =
+            feeOk &&
+            claim &&
+            claim.transferFeeManwon === 300 &&
+            claimTeam.roster2G.includes(releasable) &&
+            releasable.status === "2GUN" &&
+            releasable.acquiredVia.type === "WAIVER" &&
+            releasable.teamId === claimTeam.id;
+          waiverDetail = `이사비 각 100만원=${feeOk}, 클레임=${claim ? claim.claimedByTeamName : "없음"}(300+100만원)`;
+        } else {
+          waiverDetail = `이사비 각 100만원=${feeOk}, 클레임 대상 없음`;
+        }
+      }
+      recordCheck("04-I. 웨이버·이사비 정합", waiverOk, waiverDetail);
+
       // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
       const coachFx = userTeam.getCoachEffect
         ? {
@@ -23987,6 +24103,12 @@
     requestBudgetIncrease,
     getRosterReleaseStatus,
     releaseDomesticPlayer,
+    // [규약] 웨이버·이사비
+    WAIVER_TRANSFER_FEE,
+    WAIVER_RELOCATION_FEE,
+    TRADE_RELOCATION_FEE,
+    isWaiverWindowDate,
+    runWaiverClaims,
     autoTrimRosterForDraftees,
     checkKBOTradeDeadline,
     startSpringCampSchedule,
@@ -27346,6 +27468,9 @@
       buyer.budget = clamp((buyer.budget || 3000000) - cash, -7500000, 10000000);
       seller.budget = clamp((seller.budget || 3000000) + cash, -7500000, 10000000);
     }
+    // [규약] 트레이드 이사비 — 양도·양수 구단 각 100만원 부담
+    buyer.budget = clamp((buyer.budget || 3000000) - 100, -7500000, 10000000);
+    seller.budget = clamp((seller.budget || 3000000) - 100, -7500000, 10000000);
 
     const rec = {
       date: context.currentDate,

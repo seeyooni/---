@@ -5208,6 +5208,7 @@
     assert(round1PickDropVerified, `assert(round1PickDropVerified) 실패: 1라운드 지명 순서에 9단계 하락이 반영되지 않았습니다.`);
 
     // (10) 방출 시 현금 환급 없음: 예산은 그대로, 연봉총액만 감소 (방출-환급 반복 예산 증식 차단)
+    //  [규약] 예외 — 정규시즌 중 웨이버 클레임 시에만 이적료 300 수령 - 이사비 100 지출 = +200 정산
     let releaseNoCashRefundVerified = true;
     if (gm.Setup && typeof gm.Setup.releaseDomesticPlayer === "function") {
       const relTeam = context.getUserTeam();
@@ -5216,13 +5217,14 @@
         const budgetBefore = relTeam.budget;
         const payrollBefore = relTeam.getTotalPayroll();
         const relRes = gm.Setup.releaseDomesticPlayer(context, relTeam.id, relTarget.id);
+        const expectedBudget = relRes && relRes.waiverClaim ? budgetBefore + 200 : budgetBefore;
         releaseNoCashRefundVerified =
           Boolean(relRes && relRes.ok) &&
-          relTeam.budget === budgetBefore &&
+          relTeam.budget === expectedBudget &&
           relTeam.getTotalPayroll() === payrollBefore - (relTarget.salary || 0);
       }
     }
-    assert(releaseNoCashRefundVerified, `assert(releaseNoCashRefundVerified) 실패: 선수 방출 시 예산에 현금이 환급되었습니다.`);
+    assert(releaseNoCashRefundVerified, `assert(releaseNoCashRefundVerified) 실패: 선수 방출 시 예산 정산이 규정(무클레임 0 / 웨이버 클레임 +200)과 다릅니다.`);
 
     // (11) 스토브리그 마감일 자동 처리 (일간 진행 엔진): 12/1 연봉 재계약·FA 공시 → 1/15 FA 시장 마감 → 1/31 외국인 계약
     let stoveAutomationVerified = true;
