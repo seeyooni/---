@@ -15,12 +15,21 @@
 | `kbo_gameparams.txt` | KBO 게임 파라미터 데이터 분석 | 에이징 커브, 성장 정지, 노쇠 계수, 드래프트 라운드별 잠재력 |
 | `kbo_names.txt` | KBO 선수 이름 데이터 분석 | 가중 성씨, 세대별 이름, 외국인 국적 분포 |
 | `kbo_validation.txt` | 시뮬레이션 검증 데이터 | **검증 목표표**(리그 OPS/ERA/K9 등) + **2026 구단별 초기 로스터(E1/E2)** |
+| `paper_leader_change.txt` | 박지현 외(2017) 리더의 교체와 조직 성과 (스캔본 — 요약 노트) | **감독 교체 논문 정합형**(시즌 중 혼란·시즌 간 무효 — 구현 fe98dad) |
+| `paper_minors_prediction.txt` | 김지완(2026) KBO 2군 기록 기반 1군 성적 예측 모델 개발 | **투수 스카우팅 오차 비대칭 ×1.4**(전이 예측력 투수 WHIP 0.11 vs 타자 OPS 0.94 — 구현 faffba4) · 기구현 적응 페널티(0.82/0.80)의 연구 근거 |
+| `paper_crowd_demand.txt` | 허태성·오민석(2025) KBO 리그 관중 수 예측을 위한 앙상블 학습 모델 비교 | **팀 팬 베이스**(LG 64.8%·SSG 64.2% vs NC 42.8% — 구현 ee7596c) + **최근 폼(연승/연패) 관중 항**(중요도 8.60% — 구현 6e09cec) |
+
+> 제외 논문: 한정섭·정다현·김성준(2022) KBO 타자 OPS 예측(XGBoost R² 0.997) — OPS를 구성요소로 예측한
+> 순환 논리라 수치 미사용(참고문헌만). `docs/superpowers/specs/2026-11-03-paper-integration-design.md` §2.
 
 ## raw/ — 원본 문서
 
 - `KBO 게임 엔진 캘리브레이션.pdf`
 - `KBO 시뮬레이션 데이터 조사.pdf`
 - `KBO 선수 이름 데이터 분석.docx`
+- `paper_leader_change.pdf` — 야구 논문(스캔본, 2026-11-03 반영 트랙)
+- `paper_minors_prediction.pdf` — 야구 논문(2026-11-03 반영 트랙)
+- `paper_crowd_demand.pdf` — 야구 논문(2026-11-03 반영 트랙)
 
 > 참고: 조사 문서 일부는 원본 파일이 남아 있지 않고 `extracted/` 텍스트만 남아 있습니다.
 > 텍스트 추출본에는 원본 파일 경로가 머리말로 기록되어 있어 출처 추적이 가능합니다.
