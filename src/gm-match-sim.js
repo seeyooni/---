@@ -373,7 +373,7 @@
    * 1경기 즉시 시뮬레이션 함수
    * @param {Object} homeTeam - Step 1-1 Team 인스턴스
    * @param {Object} awayTeam - Step 1-1 Team 인스턴스
-   * @param {Object} options - { park, weather, rng, updateSeasonRecord = true }
+   * @param {Object} options - { park, weather, rng, updateSeasonRecord = true, isPostseason = false, maxInnings }
    */
   function simulateMatch(homeTeam, awayTeam, options = {}) {
     const rng = options.rng || Math.random;
@@ -655,8 +655,13 @@
       }
     }
 
-    // ── 9이닝(연장 최대 12이닝) 루프 ──
-    const MAX_INNINGS = 12;
+    // ── 9이닝 + 연장 루프 ── [규약] 정규시즌 11회(무승부 가능) · 포스트시즌 15회
+    const MAX_INNINGS =
+      Number.isFinite(options.maxInnings) && options.maxInnings >= 9
+        ? Math.floor(options.maxInnings)
+        : options.isPostseason
+          ? 15
+          : 11;
     let totalInnings = 9;
     for (let inn = 1; inn <= MAX_INNINGS; inn++) {
       if (inn > 9 && home.score !== away.score) break;
