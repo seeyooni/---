@@ -1063,15 +1063,15 @@
   function renderPennantTab() {
     const ctx = STATE.ctx;
     if (!ctx) return;
-    applyPennantSub();
-    renderOfficeTimeline();
-    renderLeagueHealth();
-    renderGmReportBox(); // [T3 조각 6] GM 직무 보고서 5대 메카닉 (front5 섹션 12 이관)
+    const sub = applyPennantSub(); // 활성 면만 렌더링 — 숨긴 면은 서브탭 전환 시 클릭 핸들러가 채운다
+    if (sub === "schedule") renderOfficeTimeline();
+    if (sub === "status") renderLeagueHealth();
+    if (sub === "home") renderGmReportBox(); // [T3 조각 6] GM 직무 보고서 5대 메카닉 (front5 섹션 12 이관)
     const userTeam = ctx.getUserTeam();
     const standings = ctx.standings && ctx.standings.length ? ctx.standings : GM.calculateKBOStandings(ctx);
 
     // 1) KBO 10개 구단 순위표
-    const stBody = $("pennantStandingsBody");
+    const stBody = sub === "rank" ? $("pennantStandingsBody") : null;
     if (stBody) {
       stBody.innerHTML = standings
         .map((r) => {
@@ -1124,7 +1124,7 @@
     const teamObp = totPA > 0 ? ((totH + totBB) / totPA).toFixed(3) : ".000";
     const teamEra = totIP > 0 ? ((totER * 9) / totIP).toFixed(2) : "0.00";
 
-    const statSummaryEl = $("pennantTeamStatSummary");
+    const statSummaryEl = sub === "status" ? $("pennantTeamStatSummary") : null;
     if (statSummaryEl) {
       const injuredCnt = allMy.filter((p) => p.injury && p.injury.active).length;
       const fRecK = userTeam.futuresRecord || { w: 0, l: 0, d: 0 };
@@ -1139,7 +1139,7 @@
     }
 
     // 3) 주간 경기 결과 (내 구단 6경기 상세 + 전체 경기)
-    const matchBoxEl = $("pennantWeeklyMatches");
+    const matchBoxEl = sub === "week" ? $("pennantWeeklyMatches") : null;
     const rep = STATE.lastWeeklyReport;
     if (matchBoxEl) {
       if (!rep || !rep.kbo || !Array.isArray(rep.kbo.matchResults)) {
@@ -1200,7 +1200,7 @@
 
     // 4) 받은 보고: 출처(누가 보고했나)와 정보 유형(확정/추정/의견)을 붙여서 보여준다
     //    src: 의무팀 · 2군 코치 · 스카우트팀 · 해외 스카우트 · 리그 소식 / scope: MINE · SCOUT · LEAGUE
-    const newsEl = $("pennantWeeklyNews");
+    const newsEl = sub === "week" ? $("pennantWeeklyNews") : null;
     if (newsEl) {
       const items = [];
       const push = (src, type, scope, text, tone) => items.push({ src, type, scope, text, tone });
@@ -1286,7 +1286,7 @@
     }
 
     // 5) [PART 4-1] KBO 포스트시즌(가을야구) 계단식 토너먼트 현황 패널 (가을야구 기간 10월 10일 개막 시 발동)
-    const psPanel = $("pennantPostseasonPanel");
+    const psPanel = sub === "rank" ? $("pennantPostseasonPanel") : null;
     if (psPanel && GM.Extensions) {
       const psHist = Array.isArray(ctx.postseasonHistory) ? ctx.postseasonHistory : [];
       const thisYearPs = psHist.find((h) => Number(h.year) === Number(ctx.currentYear)) || null;
@@ -7611,6 +7611,7 @@
       if (pennantSubBtn) {
         STATE.pennantSubTab = pennantSubBtn.dataset.pennantSub;
         applyPennantSub();
+        renderPennantTab(); // 활성 면만 렌더하므로 전환 시 새 면을 채운다
         return;
       }
       // 신인 드래프트 3면 서브탭 [T3 조각 2]
