@@ -168,48 +168,56 @@
       subs: [{ key: "home", label: "브리핑", tab: "pennant" }]
     },
     {
-      key: "squad",
-      label: "선수단",
-      desc: "1군·2군·육성군 엔트리와 보호명단",
+      key: "roster1g",
+      label: "선수단 1군",
+      desc: "1군 엔트리와 라인업",
+      subs: [{ key: "roster1g", label: "1군 엔트리", tab: "roster1g" }]
+    },
+    {
+      key: "roster2g",
+      label: "선수단 2군·육성",
+      desc: "2군·육성군·상무·재활 명단",
+      subs: [{ key: "roster2g", label: "2군·육성", tab: "roster2g" }]
+    },
+    {
+      key: "contracts",
+      label: "계약·연봉",
+      desc: "연봉 재계약 · FA 시장 · 비FA 다년계약",
       subs: [
-        { key: "roster", label: "로스터", tab: "roster" },
-        { key: "protect", label: "보호명단", tab: "offseason", off: "protect" } // [T3 조각 6] 전용 패널
+        { key: "salary", label: "연봉 재계약", tab: "contracts", off: "salary" },
+        { key: "fa", label: "FA 시장", tab: "contracts", off: "fa" },
+        { key: "nonfa", label: "비FA 다년계약 · 예산 상한", tab: "contracts", off: "nonfa" }
       ]
+    },
+    {
+      key: "trade",
+      label: "트레이드",
+      desc: "단장 간 트레이드 협상 · 지명권 · 현금",
+      subs: [{ key: "trade", label: "트레이드", tab: "trade", off: "trade" }]
     },
     {
       key: "scouting",
       label: "스카우팅",
       desc: "아마추어·해외 선수 능력은 모두 추정치입니다. 스카우트 수준과 조사도에 따라 오차가 줄어듭니다.",
       subs: [
-        // [T3 조각 2] 신인 드래프트 3면 분리 — 같은 탭·패널을 draftFace로 구분
-        { key: "dispatch", label: "파견 · 조사", tab: "offseason", off: "draft", draftFace: "dispatch" },
-        { key: "board", label: "유망주 보드", tab: "offseason", off: "draft", draftFace: "board" },
-        { key: "draftops", label: "드래프트 운영", tab: "offseason", off: "draft", draftFace: "ops" },
-        { key: "foreign", label: "외국인 · 아시아쿼터", tab: "offseason", off: "foreign" },
-        { key: "draft2", label: "2차 드래프트", tab: "offseason", off: "draft2" }
+        { key: "dispatch", label: "파견 · 조사", tab: "scouting", off: "draft", draftFace: "dispatch" },
+        { key: "board", label: "유망주 보드", tab: "scouting", off: "draft", draftFace: "board" },
+        { key: "draftops", label: "드래프트 운영", tab: "scouting", off: "draft", draftFace: "ops" },
+        { key: "foreign", label: "외국인 · 아시아쿼터", tab: "scouting", off: "foreign" },
+        { key: "draft2", label: "2차 드래프트", tab: "scouting", off: "draft2" }
       ]
     },
     {
-      key: "contracts",
-      label: "계약·이적",
-      desc: "돈이 나가는 결정. 쓸 수 있는 예산과 예산 상한을 함께 보세요.",
-      subs: [
-        { key: "salary", label: "연봉 재계약", tab: "offseason", off: "salary" },
-        { key: "fa", label: "FA 시장", tab: "offseason", off: "fa" },
-        { key: "nonfa", label: "비FA 다년계약 · 예산 상한", tab: "offseason", off: "nonfa" }, // [T3 조각 6] 전용 패널
-        { key: "trade", label: "트레이드", tab: "offseason", off: "trade" },
-        { key: "posting", label: "해외 구단 이적 (MLB)", tab: "offseason", off: "posting" } // [T3 조각 6] 전용 패널
-      ]
+      key: "manager",
+      label: "코칭스태프",
+      desc: "감독 · 코치 인선 · 스프링캠프",
+      subs: [{ key: "manager", label: "코칭스태프", tab: "manager" }]
     },
     {
       key: "ops",
       label: "구단 운영",
-      desc: "시설 투자 · 구장 · 감독과의 관계 (2군 육성·상무는 선수단)",
-      subs: [
-        { key: "facilities", label: "시설 · 2군 · 상무", tab: "facilities" },
-        { key: "manager", label: "감독 · 선수단 사기", tab: "manager" },
-        { key: "camp", label: "코치진 · 스프링캠프", tab: "offseason", off: "camp" }
-      ]
+      desc: "시설 투자 · 구장 · 구단 재정",
+      subs: [{ key: "facilities", label: "시설 · 구장", tab: "ops", off: "facilities" }]
     },
     {
       key: "records",
@@ -2669,9 +2677,12 @@
     // 전체 유망주 테이블 (상위 45명 — 고교/대학/독립리그 포함)
     const poolBody = $("draftPoolTableBody");
     if (poolBody) {
-      poolBody.innerHTML = ctx.draftPool
-        .slice(0, 45)
-        .map((p, idx) => {
+      if (!ctx.draftPool || ctx.draftPool.length === 0) {
+        poolBody.innerHTML = `<tr><td colspan="7" class="empty-cell">아직 스카우트한 유망주가 없습니다. 좌측 '파견 · 조사' 면에서 스카우트를 보내 유망주를 조사하세요.</td></tr>`;
+      } else {
+        poolBody.innerHTML = ctx.draftPool
+          .slice(0, 45)
+          .map((p, idx) => {
           const se = p.scoutError || { ovrMin: 50, ovrMax: 65 };
           const proj = p.draftProjection ? p.draftProjection.tierLabel : `${idx + 1}순위권 유망주`;
           const grpText =
@@ -2704,6 +2715,7 @@
           `;
         })
         .join("");
+      }
     }
 
     // [T3 조각 10] 유망주 보드 — 기록실에서 승격된 아마추어 랭킹·해외 풀 (공용 빌더 재사용 — 마크업 중복 0)
@@ -6204,16 +6216,20 @@
     renderHeader();
 
     // 탭 표시/숨김은 이 목록으로만 제어된다 — 새 탭을 추가하면 반드시 여기에도 넣어야 한다.
-    const tabs = ["pennant", "roster", "offseason", "facilities", "manager", "records", "news", "storage"];
+    const tabs = ["pennant", "roster1g", "roster2g", "contracts", "trade", "scouting", "offseason", "facilities", "manager", "records", "news", "storage"];
+    const offseasonGroup = ["contracts", "trade", "scouting"];
     tabs.forEach((t) => {
       const sec = $(`tab_${t}`);
-      const btn = document.querySelector(`[data-main-tab="${t}"]`);
-      if (sec) sec.hidden = STATE.activeTab !== t;
-      if (btn) btn.classList.toggle("active", STATE.activeTab === t);
+      const btn = document.querySelector(`[data-area="${t}"]`);
+      const isActiveTab = STATE.activeTab === t;
+      const isOffseasonGroup = offseasonGroup.includes(STATE.activeTab) && t === "offseason";
+      if (sec) sec.hidden = !(isActiveTab || isOffseasonGroup);
+      if (btn) btn.classList.toggle("active", isActiveTab);
     });
 
     if (STATE.activeTab === "pennant") renderPennantTab();
-    else if (STATE.activeTab === "roster") renderRosterTab();
+    else if (STATE.activeTab === "roster1g" || STATE.activeTab === "roster2g") renderRosterTab();
+    else if (STATE.activeTab === "contracts" || STATE.activeTab === "trade" || STATE.activeTab === "scouting") renderOffseasonTab();
     else if (STATE.activeTab === "offseason") renderOffseasonTab();
     else if (STATE.activeTab === "facilities") renderFacilitiesTab();
     else if (STATE.activeTab === "manager") renderManagerTab();
@@ -6784,16 +6800,26 @@
     });
 
     // Esc: 설정 메뉴 → 모달 순서로 닫기
+    // 숫자 단축키: 1=+1일, 7=+1주, 4=+4주, S=저장
     document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
-      const menuEl = $("systemMenu");
-      if (menuEl && !menuEl.hidden) {
-        closeSystemMenu();
-        if (menuBtn) menuBtn.focus();
+      if (e.key === "Escape") {
+        const menuEl = $("systemMenu");
+        if (menuEl && !menuEl.hidden) {
+          closeSystemMenu();
+          if (menuBtn) menuBtn.focus();
+          return;
+        }
+        const bd = $("gmModalBackdrop");
+        if (bd && !bd.hidden) bd.hidden = true;
         return;
       }
+      if (e.target && e.target.tagName === "INPUT") return; // 입력 중에는 단축키 무효
       const bd = $("gmModalBackdrop");
-      if (bd && !bd.hidden) bd.hidden = true;
+      if (bd && !bd.hidden) return; // 모달 열려 있으면 단축키 무효
+      if (e.key === "1") { $("btnNextDay")?.click(); return; }
+      if (e.key === "7") { $("btnNextWeek")?.click(); return; }
+      if (e.key === "4") { $("btnNext4Weeks")?.click(); return; }
+      if (e.key === "s" || e.key === "S") { $("btnQuickAutoSave")?.click(); return; }
     });
 
     // 정렬 가능한 표 머리글: 키보드(Enter/Space)로도 정렬
@@ -7244,6 +7270,7 @@
     const btnDraftPassRound = $("btnDraftPassRound");
     if (btnDraftPassRound) {
       btnDraftPassRound.addEventListener("click", () => {
+        if (!confirm("이 라운드의 지명권을 포기하시겠습니까? 한 번 포기하면 되돌릴 수 없습니다.")) return;
         const ctx = STATE.ctx;
         if (GM.Setup && typeof GM.Setup.canPickRookieDraftNow === "function") {
           const chk = GM.Setup.canPickRookieDraftNow(ctx.currentDate, ctx);
@@ -7353,6 +7380,7 @@
     const btnForClearKeep = $("btnForeignClearAllKeep");
     if (btnForClearKeep) {
       btnForClearKeep.addEventListener("click", () => {
+        if (!confirm("현재 보유 외국인 3명을 모두 재계약 제외(전원 교체)하시겠습니까?")) return;
         STATE.foreignKeepInitializedYear = STATE.ctx.currentYear;
         STATE.userForeignKeepIds.clear();
         showToast("현재 보유 외국인 3명 전원을 재계약 제외(전원 교체)로 설정했습니다.", "info");
@@ -9459,8 +9487,13 @@
         dashboard: "pennant",
         pennant: "pennant",
         roster: "roster",
+        roster1g: "roster1g",
+        roster2g: "roster2g",
         stove: "offseason",
         offseason: "offseason",
+        contracts: "contracts",
+        trade: "trade",
+        scouting: "scouting",
         facilities: "facilities",
         manager: "manager",
         records: "records",
@@ -9471,6 +9504,15 @@
       STATE.activeTab = resolved;
       if (tabId === "stove") {
         STATE.offseasonSubTab = "fa";
+      }
+      if (tabId === "contracts") {
+        STATE.offseasonSubTab = "salary";
+      }
+      if (tabId === "trade") {
+        STATE.offseasonSubTab = "trade";
+      }
+      if (tabId === "scouting") {
+        STATE.offseasonSubTab = "draft";
       }
       renderAll();
     },

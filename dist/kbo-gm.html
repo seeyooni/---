@@ -1090,6 +1090,11 @@
       gap: 3px;
       transition: all 0.15s ease;
     }
+    .create-team-box:hover {
+      background: var(--team-hover);
+      border-color: var(--team-hover);
+      color: #FFFFFF;
+    }
     .create-team-box.active {
       background: var(--team-soft);
       border-color: var(--team);
@@ -1192,17 +1197,51 @@
          상태색(의미 층: fact/est/opinion/action)과 불가침. 실존 KBO 색 복제 없이 가상 마스코트에서 파생. */
       --team: var(--border-strong);
       --team-soft: transparent;
+      --team-hover: var(--team);
+      /* 시각적 계층 구조: 중요도별 카드 */
+      --card-important-bg: #FFFFFF;
+      --card-important-border: var(--accent);
+      --card-important-shadow: var(--e2);
+      --card-muted-bg: #F4F5F7;
+      --card-muted-border: #E4E9EE;
+      --menu-group-gap: 14px;
     }
-    [data-team="KIA"] { --team: #94795A; --team-soft: rgba(148, 121, 90, 0.14); }  /* 고양이 털빛(캐멀) */
-    [data-team="SAM"] { --team: #A68A2E; --team-soft: rgba(166, 138, 46, 0.14); }  /* 표범 황금 */
-    [data-team="LG"]  { --team: #8A5A86; --team-soft: rgba(138, 90, 134, 0.14); }  /* 쌍둥이자리 모브 */
-    [data-team="DOO"] { --team: #5F6875; --team-soft: rgba(95, 104, 117, 0.14); }  /* 판다 흑백 슬레이트 */
-    [data-team="KT"]  { --team: #427E76; --team-soft: rgba(66, 126, 118, 0.14); }  /* 도깨비불 청록 */
-    [data-team="SSG"] { --team: #4E7BA6; --team-soft: rgba(78, 123, 166, 0.14); }  /* 물범 강청 */
-    [data-team="LOT"] { --team: #3E8CA6; --team-soft: rgba(62, 140, 166, 0.14); }  /* 갈매기 하늘청 */
-    [data-team="HAN"] { --team: #7E4A38; --team-soft: rgba(126, 74, 56, 0.14); }   /* 송골매 깃털 적갈 */
-    [data-team="NC"]  { --team: #6E8F5A; --team-soft: rgba(110, 143, 90, 0.14); }  /* 도마뱀 세이지 */
-    [data-team="KIW"] { --team: #8F4A5E; --team-soft: rgba(143, 74, 94, 0.14); }   /* 용사 와인 */
+    /* 메뉴 그룹 라벨 — 두 영역의 목적 차이를 시각적으로 분리 */
+    .menu-group-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-faint);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      padding-left: 2px;
+    }
+    /* 시각적 계층 구조: 중요 카드 */
+    .card-important {
+      background: var(--card-important-bg);
+      border: 1px solid var(--card-important-border);
+      box-shadow: var(--card-important-shadow);
+    }
+    /* 시각적 계층 구조: 보조/ muted 카드 */
+    .card-muted {
+      background: var(--card-muted-bg);
+      border: 1px solid var(--card-muted-border);
+    }
+    .card-muted .panel-title,
+    .card-muted .fo-card-title {
+      color: var(--text-muted);
+    }
+    [data-team="KIA"] { --team: #94795A; --team-soft: rgba(148, 121, 90, 0.14); --team-hover: #A88E72; }  /* 고양이 털빛(캐멀) */
+    [data-team="SAM"] { --team: #A68A2E; --team-soft: rgba(166, 138, 46, 0.14); --team-hover: #BA9F44; }  /* 표범 황금 */
+    [data-team="LG"]  { --team: #8A5A86; --team-soft: rgba(138, 90, 134, 0.14); --team-hover: #9E709A; }  /* 쌍둥이자리 모브 */
+    [data-team="DOO"] { --team: #5F6875; --team-soft: rgba(95, 104, 117, 0.14); --team-hover: #727C88; }  /* 판다 흑백 슬레이트 */
+    [data-team="KT"]  { --team: #427E76; --team-soft: rgba(66, 126, 118, 0.14); --team-hover: #54928A; }  /* 도깨비불 청록 */
+    [data-team="SSG"] { --team: #4E7BA6; --team-soft: rgba(78, 123, 166, 0.14); --team-hover: #628FBA; }  /* 물범 강청 */
+    [data-team="LOT"] { --team: #3E8CA6; --team-soft: rgba(62, 140, 166, 0.14); --team-hover: #52A0BA; }  /* 갈매기 하늘청 */
+    [data-team="HAN"] { --team: #7E4A38; --team-soft: rgba(126, 74, 56, 0.14); --team-hover: #925E4C; }   /* 송골매 깃털 적갈 */
+    [data-team="NC"]  { --team: #6E8F5A; --team-soft: rgba(110, 143, 90, 0.14); --team-hover: #82A36E; }  /* 도마뱀 세이지 */
+    [data-team="KIW"] { --team: #8F4A5E; --team-soft: rgba(143, 74, 94, 0.14); --team-hover: #A35E72; }   /* 용사 와인 */
     html[data-theme="dark"] {
       --bg: #0E1117;
       --surface: #161B23;
@@ -2963,15 +3002,20 @@
 
     <nav class="area-nav" aria-label="업무 영역">
       <div class="area-layer area-layer-core">
+        <span class="menu-group-label">오늘의 업무</span>
         <button type="button" class="area-link" data-area="office" aria-current="page">단장실</button>
-        <button type="button" class="area-link" data-area="squad">선수단</button>
-        <button type="button" class="area-link" data-area="contracts">계약·이적</button>
+        <button type="button" class="area-link" data-area="roster1g">선수단 1군</button>
+        <button type="button" class="area-link" data-area="roster2g">선수단 2군·육성</button>
+        <button type="button" class="area-link" data-area="contracts" title="연봉 재계약 · FA 시장 · 비FA 다년계약을 관리합니다.">계약·연봉</button>
+        <button type="button" class="area-link" data-area="trade" title="다른 구단과 선수를 교환하는 트레이드를 협상합니다.">트레이드</button>
       </div>
       <div class="area-layer area-layer-support">
-        <button type="button" class="area-link" data-area="scouting">스카우팅</button>
-        <button type="button" class="area-link" data-area="ops">구단 운영</button>
-        <button type="button" class="area-link" data-area="records">기록실</button>
-        <button type="button" class="area-link" data-area="news">리그 뉴스</button>
+        <span class="menu-group-label">주간·월간 확인</span>
+        <button type="button" class="area-link" data-area="scouting" title="신인 드래프트 · 유망주 조사 · 해외 스카우트를 수행합니다.">스카우팅</button>
+        <button type="button" class="area-link" data-area="manager" title="감독 · 코치진을 선임하고 스프링캠프를 준비합니다.">코칭스태프</button>
+        <button type="button" class="area-link" data-area="ops" title="시설 투자 · 구장 운영 · 구단 재정을 관리합니다.">구단 운영</button>
+        <button type="button" class="area-link" data-area="records" title="통산 기록 · 어워드 · 마일스톤 · 역대 시즌을 조회합니다.">기록실</button>
+        <button type="button" class="area-link" data-area="news" title="FA 이적 · 트레이드 · 드래프트 · 포스트시즌 소식을 확인합니다.">리그 뉴스</button>
       </div>
     </nav>
 
@@ -3080,7 +3124,7 @@
       <div id="pennantPanel_home">
         <div class="fo-grid">
           <div>
-            <section class="fo-card" aria-labelledby="foDecisionTitle">
+            <section class="fo-card card-important" aria-labelledby="foDecisionTitle">
               <div class="fo-card-head">
                 <h2 class="fo-card-title" id="foDecisionTitle">결정 대기함 <span class="tiny muted">한 번 처리하면 끝나는 일</span></h2>
                 <span class="fo-card-note" id="foDecisionNote"></span>
@@ -3089,7 +3133,7 @@
             </section>
           </div>
           <div>
-            <section class="fo-card" aria-labelledby="foAdviceTitle">
+            <section class="fo-card card-muted" aria-labelledby="foAdviceTitle">
               <div class="fo-card-head">
                 <h2 class="fo-card-title" id="foAdviceTitle">비서 추천 <span class="it it-opinion">의견</span></h2>
                 <span class="fo-card-note" id="foAdviceNote"></span>
@@ -3214,11 +3258,11 @@
     <!-- ═══════════════════════════════════════════════════════════════════════
          [탭 2] 로스터 & 1군/2군/육성군 관리 (Fog of War 적용)
          ═══════════════════════════════════════════════════════════════════════ -->
-    <section id="tab_roster" hidden="">
+    <section id="tab_roster1g" hidden="">
       <div class="panel">
         <div class="panel-head">
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-            <h2 class="panel-title">로스터 · 엔트리</h2>
+            <h2 class="panel-title">선수단 1군</h2>
             <select id="rosterTeamSelect" class="gm-select" aria-label="조회 구단 선택"></select>
           </div>
           <button type="button" class="btn-secondary" id="btnUpgradeScout">스카우트 Lv.3 증설</button>
@@ -3227,7 +3271,67 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:10px">
           <div class="subtab-bar">
             <button type="button" class="subtab-btn active" data-roster-sub="1GUN">1군 엔트리 (<span id="cntRoster1G" class="tnum">28/28</span>)</button>
-            <button type="button" class="subtab-btn" data-roster-sub="2GUN">2군 (<span id="cntRoster2G" class="tnum">22/30</span>)</button>
+            <button type="button" class="subtab-btn" data-roster-sub="2GUN" hidden>2군 (<span id="cntRoster2G" class="tnum">22/30</span>)</button>
+            <button type="button" class="subtab-btn" data-roster-sub="YUKSEONG" hidden>육성군 (<span id="cntRosterDev" class="tnum">10</span>)</button>
+            <button type="button" class="subtab-btn" data-roster-sub="MILITARY" hidden>상무 군보류 (<span id="cntRosterMil" class="tnum">0/4</span>)</button>
+            <button type="button" class="subtab-btn" data-roster-sub="REHAB" hidden>재활군 (<span id="cntRosterRehab" class="tnum">0</span>)</button>
+          </div>
+
+          <div class="subtab-bar">
+            <button type="button" class="subtab-btn active" data-pos-filter="ALL">전체 포지션</button>
+            <button type="button" class="subtab-btn" data-pos-filter="pitcher">투수진 (SP/RP/CP)</button>
+            <button type="button" class="subtab-btn" data-pos-filter="C">포수 (C)</button>
+            <button type="button" class="subtab-btn" data-pos-filter="IF">내야수 (IF/DH)</button>
+            <button type="button" class="subtab-btn" data-pos-filter="OF">외야수 (OF)</button>
+          </div>
+        </div>
+
+        <div id="rosterReleaseBanner" class="weekly-summary-banner" style="margin-bottom:10px"></div>
+        <div id="futuresTeamSummaryBanner" style="margin-bottom:10px"></div>
+        <div id="rosterInjuryBox" style="margin-bottom:10px"></div>
+        <!-- [T3 조각 4] 병역 — front5 섹션 3에서 선수단으로 이관(이동만 — 해당 서브탭에서만 표시) -->
+        <div id="militaryServiceBox" style="margin-bottom:10px" hidden></div>
+
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead>
+              <tr>
+                <th data-roster-sort="pos" style="cursor:pointer" title="클릭하여 보직순 정렬">보직 <span id="sortInd_pos"></span></th>
+                <th data-roster-sort="name" style="cursor:pointer" title="클릭하여 이름순 정렬">선수명 <span id="sortInd_name"></span></th>
+                <th class="num" data-roster-sort="age" style="cursor:pointer" title="클릭하여 나이순 정렬">나이 <span id="sortInd_age"></span></th>
+                <th>투타</th>
+                <th class="num" data-roster-sort="ovr" style="cursor:pointer" title="클릭하여 OVR순 정렬">OVR <span id="sortInd_ovr"></span></th>
+                <th class="num" data-roster-sort="potential" style="cursor:pointer" title="클릭하여 포텐셜순 정렬">포텐셜 <span id="sortInd_potential"></span></th>
+                <th colspan="4" class="num" id="rosterRecHead">이번 시즌 기록</th>
+                <th class="num" data-roster-sort="war" style="cursor:pointer" title="클릭하여 WAR순 정렬">WAR <span id="sortInd_war"></span></th>
+                <th class="num" data-roster-sort="salary" style="cursor:pointer" title="클릭하여 연봉순 정렬">연봉 <span id="sortInd_salary"></span></th>
+                <th data-roster-sort="fatigue" style="cursor:pointer" title="클릭하여 피로도순 정렬">상태/피로도 <span id="sortInd_fatigue"></span></th>
+                <th>동작</th>
+              </tr>
+            </thead>
+            <tbody id="rosterTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════════════════════════════════════
+         [탭 3] 선수단 2군·육성
+         ══════════════════════════════════════════════════════════════════════════ -->
+    <section id="tab_roster2g" hidden="">
+      <div class="panel">
+        <div class="panel-head">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <h2 class="panel-title">선수단 2군·육성</h2>
+            <select id="rosterTeamSelect" class="gm-select" aria-label="조회 구단 선택"></select>
+          </div>
+          <button type="button" class="btn-secondary" id="btnUpgradeScout">스카우트 Lv.3 증설</button>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:10px">
+          <div class="subtab-bar">
+            <button type="button" class="subtab-btn" data-roster-sub="1GUN" hidden>1군 엔트리 (<span id="cntRoster1G" class="tnum">28/28</span>)</button>
+            <button type="button" class="subtab-btn active" data-roster-sub="2GUN">2군 (<span id="cntRoster2G" class="tnum">22/30</span>)</button>
             <button type="button" class="subtab-btn" data-roster-sub="YUKSEONG">육성군 (<span id="cntRosterDev" class="tnum">10</span>)</button>
             <button type="button" class="subtab-btn" data-roster-sub="MILITARY">상무 군보류 (<span id="cntRosterMil" class="tnum">0/4</span>)</button>
             <button type="button" class="subtab-btn" data-roster-sub="REHAB">재활군 (<span id="cntRosterRehab" class="tnum">0</span>)</button>
@@ -3366,7 +3470,7 @@
       <!-- (3-2A) 연봉 재계약 패널 — 2면 서브탭 [T3 조각 7] 재계약 요약 / 정책·일괄 (블록 이동만) -->
       <div id="offPanel_salary" class="panel" hidden="">
         <div class="panel-head">
-          <h2 class="panel-title">선수단 연봉 재계약 및 연봉 조정 위원회</h2>
+          <h2 class="panel-title">선수단 연봉 재계약 및 연봉 조정 위원회 <span class="it it-est" title="연봉 조정 위원회: 구단과 선수가 연봉 합의에 이르지 못한 경우 제3자가 적정 연봉을 결정하는 제도">조정위</span></h2>
           <div class="subtab-bar" role="group" aria-label="연봉 재계약 화면 전환">
             <button type="button" class="subtab-btn active" data-salary-face="summary">재계약 요약</button>
             <button type="button" class="subtab-btn" data-salary-face="policy">정책 · 일괄</button>
@@ -3409,7 +3513,7 @@
       <!-- (3-2B) FA 시장 패널 — 3면 서브탭 [T3 조각 7] 시장 / 협상함 / 결과 (블록 이동만) -->
       <div id="offPanel_fa" class="panel" hidden="">
         <div class="panel-head">
-          <h2 class="panel-title">KBO FA 시장 (A/B/C 등급제 &amp; 20인 외 보상선수)</h2>
+          <h2 class="panel-title">KBO FA 시장 <span class="it it-est" title="자유계약선수: 일정 연차 이상 선수가 다른 구단과 자유롭게 계약할 수 있는 제도">FA</span> (A/B/C 등급제 &amp; 20인 외 보상선수)</h2>
           <div class="subtab-bar" role="group" aria-label="FA 시장 화면 전환">
             <button type="button" class="subtab-btn active" data-fa-face="market">시장</button>
             <button type="button" class="subtab-btn" data-fa-face="negotiation">협상함</button>
@@ -3564,7 +3668,7 @@
       <div id="offPanel_trade" class="panel" hidden="">
         <div class="panel-head">
           <div>
-            <h2 class="panel-title">KBO 단장 간 트레이드 협상 테이블 (상대 구단 선택 · 직접 카드 제안 · 지명권 · 현금)</h2>
+            <h2 class="panel-title">KBO 단장 간 트레이드 협상 테이블 <span class="it it-est" title="지명권: 신인 드래프트에서 선수를 지명할 권리. 트레이드로 양도받거나 양도할 수 있습니다.">지명권</span> (상대 구단 선택 · 직접 카드 제안 · 현금)</h2>
             <div class="tiny">상대 구단을 선택한 뒤 우리 선수와 상대 선수를 체크하여 <strong>내가 직접 트레이드를 제안</strong>하거나, AI 단장의 역제안을 받아볼 수 있습니다. (매년 7월 31일 마감)</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -28305,48 +28409,56 @@
       subs: [{ key: "home", label: "브리핑", tab: "pennant" }]
     },
     {
-      key: "squad",
-      label: "선수단",
-      desc: "1군·2군·육성군 엔트리와 보호명단",
+      key: "roster1g",
+      label: "선수단 1군",
+      desc: "1군 엔트리와 라인업",
+      subs: [{ key: "roster1g", label: "1군 엔트리", tab: "roster1g" }]
+    },
+    {
+      key: "roster2g",
+      label: "선수단 2군·육성",
+      desc: "2군·육성군·상무·재활 명단",
+      subs: [{ key: "roster2g", label: "2군·육성", tab: "roster2g" }]
+    },
+    {
+      key: "contracts",
+      label: "계약·연봉",
+      desc: "연봉 재계약 · FA 시장 · 비FA 다년계약",
       subs: [
-        { key: "roster", label: "로스터", tab: "roster" },
-        { key: "protect", label: "보호명단", tab: "offseason", off: "protect" } // [T3 조각 6] 전용 패널
+        { key: "salary", label: "연봉 재계약", tab: "contracts", off: "salary" },
+        { key: "fa", label: "FA 시장", tab: "contracts", off: "fa" },
+        { key: "nonfa", label: "비FA 다년계약 · 예산 상한", tab: "contracts", off: "nonfa" }
       ]
+    },
+    {
+      key: "trade",
+      label: "트레이드",
+      desc: "단장 간 트레이드 협상 · 지명권 · 현금",
+      subs: [{ key: "trade", label: "트레이드", tab: "trade", off: "trade" }]
     },
     {
       key: "scouting",
       label: "스카우팅",
       desc: "아마추어·해외 선수 능력은 모두 추정치입니다. 스카우트 수준과 조사도에 따라 오차가 줄어듭니다.",
       subs: [
-        // [T3 조각 2] 신인 드래프트 3면 분리 — 같은 탭·패널을 draftFace로 구분
-        { key: "dispatch", label: "파견 · 조사", tab: "offseason", off: "draft", draftFace: "dispatch" },
-        { key: "board", label: "유망주 보드", tab: "offseason", off: "draft", draftFace: "board" },
-        { key: "draftops", label: "드래프트 운영", tab: "offseason", off: "draft", draftFace: "ops" },
-        { key: "foreign", label: "외국인 · 아시아쿼터", tab: "offseason", off: "foreign" },
-        { key: "draft2", label: "2차 드래프트", tab: "offseason", off: "draft2" }
+        { key: "dispatch", label: "파견 · 조사", tab: "scouting", off: "draft", draftFace: "dispatch" },
+        { key: "board", label: "유망주 보드", tab: "scouting", off: "draft", draftFace: "board" },
+        { key: "draftops", label: "드래프트 운영", tab: "scouting", off: "draft", draftFace: "ops" },
+        { key: "foreign", label: "외국인 · 아시아쿼터", tab: "scouting", off: "foreign" },
+        { key: "draft2", label: "2차 드래프트", tab: "scouting", off: "draft2" }
       ]
     },
     {
-      key: "contracts",
-      label: "계약·이적",
-      desc: "돈이 나가는 결정. 쓸 수 있는 예산과 예산 상한을 함께 보세요.",
-      subs: [
-        { key: "salary", label: "연봉 재계약", tab: "offseason", off: "salary" },
-        { key: "fa", label: "FA 시장", tab: "offseason", off: "fa" },
-        { key: "nonfa", label: "비FA 다년계약 · 예산 상한", tab: "offseason", off: "nonfa" }, // [T3 조각 6] 전용 패널
-        { key: "trade", label: "트레이드", tab: "offseason", off: "trade" },
-        { key: "posting", label: "해외 구단 이적 (MLB)", tab: "offseason", off: "posting" } // [T3 조각 6] 전용 패널
-      ]
+      key: "manager",
+      label: "코칭스태프",
+      desc: "감독 · 코치 인선 · 스프링캠프",
+      subs: [{ key: "manager", label: "코칭스태프", tab: "manager" }]
     },
     {
       key: "ops",
       label: "구단 운영",
-      desc: "시설 투자 · 구장 · 감독과의 관계 (2군 육성·상무는 선수단)",
-      subs: [
-        { key: "facilities", label: "시설 · 2군 · 상무", tab: "facilities" },
-        { key: "manager", label: "감독 · 선수단 사기", tab: "manager" },
-        { key: "camp", label: "코치진 · 스프링캠프", tab: "offseason", off: "camp" }
-      ]
+      desc: "시설 투자 · 구장 · 구단 재정",
+      subs: [{ key: "facilities", label: "시설 · 구장", tab: "ops", off: "facilities" }]
     },
     {
       key: "records",
@@ -30806,9 +30918,12 @@
     // 전체 유망주 테이블 (상위 45명 — 고교/대학/독립리그 포함)
     const poolBody = $("draftPoolTableBody");
     if (poolBody) {
-      poolBody.innerHTML = ctx.draftPool
-        .slice(0, 45)
-        .map((p, idx) => {
+      if (!ctx.draftPool || ctx.draftPool.length === 0) {
+        poolBody.innerHTML = `<tr><td colspan="7" class="empty-cell">아직 스카우트한 유망주가 없습니다. 좌측 '파견 · 조사' 면에서 스카우트를 보내 유망주를 조사하세요.</td></tr>`;
+      } else {
+        poolBody.innerHTML = ctx.draftPool
+          .slice(0, 45)
+          .map((p, idx) => {
           const se = p.scoutError || { ovrMin: 50, ovrMax: 65 };
           const proj = p.draftProjection ? p.draftProjection.tierLabel : `${idx + 1}순위권 유망주`;
           const grpText =
@@ -30841,6 +30956,7 @@
           `;
         })
         .join("");
+      }
     }
 
     // [T3 조각 10] 유망주 보드 — 기록실에서 승격된 아마추어 랭킹·해외 풀 (공용 빌더 재사용 — 마크업 중복 0)
@@ -34341,16 +34457,20 @@
     renderHeader();
 
     // 탭 표시/숨김은 이 목록으로만 제어된다 — 새 탭을 추가하면 반드시 여기에도 넣어야 한다.
-    const tabs = ["pennant", "roster", "offseason", "facilities", "manager", "records", "news", "storage"];
+    const tabs = ["pennant", "roster1g", "roster2g", "contracts", "trade", "scouting", "offseason", "facilities", "manager", "records", "news", "storage"];
+    const offseasonGroup = ["contracts", "trade", "scouting"];
     tabs.forEach((t) => {
       const sec = $(`tab_${t}`);
-      const btn = document.querySelector(`[data-main-tab="${t}"]`);
-      if (sec) sec.hidden = STATE.activeTab !== t;
-      if (btn) btn.classList.toggle("active", STATE.activeTab === t);
+      const btn = document.querySelector(`[data-area="${t}"]`);
+      const isActiveTab = STATE.activeTab === t;
+      const isOffseasonGroup = offseasonGroup.includes(STATE.activeTab) && t === "offseason";
+      if (sec) sec.hidden = !(isActiveTab || isOffseasonGroup);
+      if (btn) btn.classList.toggle("active", isActiveTab);
     });
 
     if (STATE.activeTab === "pennant") renderPennantTab();
-    else if (STATE.activeTab === "roster") renderRosterTab();
+    else if (STATE.activeTab === "roster1g" || STATE.activeTab === "roster2g") renderRosterTab();
+    else if (STATE.activeTab === "contracts" || STATE.activeTab === "trade" || STATE.activeTab === "scouting") renderOffseasonTab();
     else if (STATE.activeTab === "offseason") renderOffseasonTab();
     else if (STATE.activeTab === "facilities") renderFacilitiesTab();
     else if (STATE.activeTab === "manager") renderManagerTab();
@@ -34921,16 +35041,26 @@
     });
 
     // Esc: 설정 메뉴 → 모달 순서로 닫기
+    // 숫자 단축키: 1=+1일, 7=+1주, 4=+4주, S=저장
     document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
-      const menuEl = $("systemMenu");
-      if (menuEl && !menuEl.hidden) {
-        closeSystemMenu();
-        if (menuBtn) menuBtn.focus();
+      if (e.key === "Escape") {
+        const menuEl = $("systemMenu");
+        if (menuEl && !menuEl.hidden) {
+          closeSystemMenu();
+          if (menuBtn) menuBtn.focus();
+          return;
+        }
+        const bd = $("gmModalBackdrop");
+        if (bd && !bd.hidden) bd.hidden = true;
         return;
       }
+      if (e.target && e.target.tagName === "INPUT") return; // 입력 중에는 단축키 무효
       const bd = $("gmModalBackdrop");
-      if (bd && !bd.hidden) bd.hidden = true;
+      if (bd && !bd.hidden) return; // 모달 열려 있으면 단축키 무효
+      if (e.key === "1") { $("btnNextDay")?.click(); return; }
+      if (e.key === "7") { $("btnNextWeek")?.click(); return; }
+      if (e.key === "4") { $("btnNext4Weeks")?.click(); return; }
+      if (e.key === "s" || e.key === "S") { $("btnQuickAutoSave")?.click(); return; }
     });
 
     // 정렬 가능한 표 머리글: 키보드(Enter/Space)로도 정렬
@@ -35381,6 +35511,7 @@
     const btnDraftPassRound = $("btnDraftPassRound");
     if (btnDraftPassRound) {
       btnDraftPassRound.addEventListener("click", () => {
+        if (!confirm("이 라운드의 지명권을 포기하시겠습니까? 한 번 포기하면 되돌릴 수 없습니다.")) return;
         const ctx = STATE.ctx;
         if (GM.Setup && typeof GM.Setup.canPickRookieDraftNow === "function") {
           const chk = GM.Setup.canPickRookieDraftNow(ctx.currentDate, ctx);
@@ -35490,6 +35621,7 @@
     const btnForClearKeep = $("btnForeignClearAllKeep");
     if (btnForClearKeep) {
       btnForClearKeep.addEventListener("click", () => {
+        if (!confirm("현재 보유 외국인 3명을 모두 재계약 제외(전원 교체)하시겠습니까?")) return;
         STATE.foreignKeepInitializedYear = STATE.ctx.currentYear;
         STATE.userForeignKeepIds.clear();
         showToast("현재 보유 외국인 3명 전원을 재계약 제외(전원 교체)로 설정했습니다.", "info");
@@ -37596,8 +37728,13 @@
         dashboard: "pennant",
         pennant: "pennant",
         roster: "roster",
+        roster1g: "roster1g",
+        roster2g: "roster2g",
         stove: "offseason",
         offseason: "offseason",
+        contracts: "contracts",
+        trade: "trade",
+        scouting: "scouting",
         facilities: "facilities",
         manager: "manager",
         records: "records",
@@ -37608,6 +37745,15 @@
       STATE.activeTab = resolved;
       if (tabId === "stove") {
         STATE.offseasonSubTab = "fa";
+      }
+      if (tabId === "contracts") {
+        STATE.offseasonSubTab = "salary";
+      }
+      if (tabId === "trade") {
+        STATE.offseasonSubTab = "trade";
+      }
+      if (tabId === "scouting") {
+        STATE.offseasonSubTab = "draft";
       }
       renderAll();
     },
