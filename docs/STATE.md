@@ -601,6 +601,14 @@ gmReportBox 등의 가로 넘침은 `overflow-x:auto` 스크롤형(의도된 동
 - 참고: 레전드 빈도 변동이 큼(30시즌에 19명 vs 5명 — 슈퍼스타 궤적 의존 꼬리 분산) · 65.7 WAR/15시즌 초대형 사례 관측(밸런스 트랙 참고용).
 - 재측정 시: verify.mjs 로더를 복사한 헤드리스 스크립트로 충분(브라우저·EGO 불필요).
 
+**디자인 개편 2차 추가 (2026-11-04 · 커밋 4c7eff6)** — gm-ui.js(index.html 동반):
+1. **키보드 단축키 추가** — Escape(메뉴 닫기), 1(+1일), 7(+1주), 4(+4주), S(빠른 자동 저장) · INPUT 입력 중 단축키 무효화.
+2. **확인 다이얼로그 추가** — 드래프트 패스, 외국인 보호 전체 해제 시 confirm.
+3. **딥링크 타입 추가** — roster1g, roster2g, contracts, trade, scouting.
+4. **디자인 토큰 수렴** — --team-hover(호버), --card-important-bg/border/shadow(중요 카드), --card-muted-bg/border(보조 카드), .menu-group-label(구분 라벨), .card-important/.card-muted 클래스.
+5. **영역 내비 재구성** — 상층: 단장실·선수단 1군·선수단 2군·육성·계약·연봉·트레이드 / 하층: 스카우팅·코칭스태프·구단 운영(+title 속성 툴팁).
+- 검증: node --check 0오류 · build:check PASS · verify 전체 PASS 7.67/9(회차 8·9·6) · 기준선 전 항목 OK · FA 잔류율 66.1% OK.
+
 ---
 
 ### EGO 브라우저 UI 점검 기록 (2026-10-22)
