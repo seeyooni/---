@@ -223,7 +223,8 @@
    * 2. 구단별 포지션 약점(Need) 분석 및 AI 유망주 평가(BPA + Need + Fog of War)
    * ═══════════════════════════════════════════════════════════════════════ */
   /**
-   * 특정 구단의 포지션별 뎁스·평균 능력치·고령화도를 분석하여 포지션별 보강 필요도(Need Score: 0~18) 산출
+   * 특정 구단의 포지션별 뎁스·평균 능력치·고령화도를 분석하여 포지션별 보강 필요도(Need Score: 0~40) 산출
+   * - 40점 만점: 머릿수 15점 + 능력치 열세 15점 + 고령화 10점 (단일 포지션 기준)
    */
   function analyzeTeamNeeds(team) {
     const allPlayers = team.getAllPlayers ? team.getAllPlayers() : [...(team.roster1G || []), ...(team.roster2G || []), ...(team.rosterDev || [])];
@@ -246,14 +247,14 @@
         ? topGroup.reduce((sum, p) => sum + (p.age || 26), 0) / topGroup.length
         : 30;
 
-      // 1) 머릿수 부족분 점수
-      const depthShortage = Math.max(0, targetCount - count) * 2.2;
-      // 2) 주전 능력치 열세 점수 (기준 74점 대비)
-      const qualityGap = Math.max(0, 74 - avgTopOvr) * 0.65;
-      // 3) 주전 고령화 점수 (평균 30세 초과 시 세대교체 필요)
-      const agingUrgency = Math.max(0, avgTopAge - 30) * 1.1;
+      // 1) 머릿수 부족분 점수 (40점 만점 중 15점)
+      const depthShortage = Math.min(Math.max(0, targetCount - count) * 5.0, 15.0);
+      // 2) 주전 능력치 열세 점수 (40점 만점 중 15점, 기준 74점 대비)
+      const qualityGap = Math.min(Math.max(0, 74 - avgTopOvr) * 1.0, 15.0);
+      // 3) 주전 고령화 점수 (40점 만점 중 10점, 평균 30세 초과 시 세대교체 필요)
+      const agingUrgency = Math.min(Math.max(0, avgTopAge - 30) * 1.0, 10.0);
 
-      needs[pos] = +clamp(depthShortage + qualityGap + agingUrgency, 0, 18).toFixed(2);
+      needs[pos] = +(depthShortage + qualityGap + agingUrgency).toFixed(2);
     });
 
     return needs;
@@ -261,6 +262,7 @@
 
   /**
    * 특정 구단 관점에서 드래프트 후보 유망주 1명의 지명 매력도(Draft Value Score) 계산
+   * - 40점 만점: BPA(체감 능력치+잠재력) 30점 + 포지션 필요도(Need) 10점
    * - Fog of War(스카우팅 오차) 반영
    * - 라운드별 BPA(최고 유망주) vs 포지션 보강(Need) 가중치 차등 적용
    */
@@ -309,11 +311,11 @@
     const projRank = (prospect.draftProjection && prospect.draftProjection.rank) || 100;
     const tourneyMomentum = clamp((100 - projRank) * 0.06, 0, 6.0);
 
-    const bpaScore = perceivedOvr * ovrWeight + perceivedPot * potWeight + originBonus + tourneyMomentum;
+    const bpaScore = (perceivedOvr * ovrWeight + perceivedPot * potWeight) * 0.30 + originBonus * 0.4 + tourneyMomentum * 0.4;
 
     // 3. 라운드별 포지션 보강(Need) 반영 비율: 1~2R은 BPA 중심(45%), 중하위 라운드는 포지션 구멍 보강(110%)
     const needMultiplier = roundNumber <= 2 ? 0.45 : roundNumber <= 5 ? 0.80 : 1.15;
-    const posNeedScore = (needs[prospect.pos] || 0) * needMultiplier;
+    const posNeedScore = (needs[prospect.pos] || 0) * needMultiplier * 0.25;
 
     const totalScore = +(bpaScore + posNeedScore).toFixed(2);
 
@@ -354,7 +356,7 @@
       return {
         ...ev,
         reason:
-          ev.posNeedScore >= 6
+          ev.posNeedScore >= 3
             ? `팀 ${p.pos} 포지션 보강 1순위 + 스카우트 추정 OVR ${ev.ovrRange}`
             : `현 시점 최고 유망주(BPA) · 스카우트 추정 OVR ${ev.ovrRange}`,
         playerRef: p
