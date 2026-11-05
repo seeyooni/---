@@ -350,6 +350,71 @@
     };
   }
 
+  /* ── 예외 세분 규칙 — 기본안이라도 '지출·한도' 위험이 있으면 팀장이 결정하지 않고 단장에게 올린다 ── */
+  function riskFlags(context, team) {
+    const ext = gm().Extensions || {};
+    const payroll = typeof team.getTotalPayroll === "function" ? team.getTotalPayroll() : 0;
+    const room = (Number(team.budget) || 0) - payroll;
+    let capPct = null;
+    if (typeof ext.getTop40DomesticPayroll === "function" && typeof ext.getSalaryCapLimit === "function") {
+      const cap = ext.getSalaryCapLimit(context);
+      if (cap > 0) capPct = Math.round((ext.getTop40DomesticPayroll(team, context) / cap) * 100);
+    }
+    // 92%는 '주의'(관찰 지표), 예외로 올릴 기준은 '이미 상한 초과'(제재 확정 위험)로 둔다
+    return { room, capPct, deficit: room < 0, capWarning: capPct != null && capPct > 100 };
+  }
+
+  function escalationReason(dept, taskId, risks) {
+    // 비시즌 연봉·FA 일괄 처리는 지출 규모가 큰 기본안 — 적자/상한 초과면 팀장이 결정하지 않고 단장에게 올린다
+    if (dept !== "contracts" || taskId !== "STOVE_LEAGUE_RENEWAL_FA") return null;
+    if (risks.deficit) return "여유 예산 적자 — 지출 규모는 단장이 판단";
+    if (risks.capWarning) return `경쟁균형세 상한 초과(${risks.capPct}%) — 제재 위험`;
+    return null;
+  }
+
+  // 팀장의 협상력이 낮으면 '후한 제시'(오버페이), 높으면 '정가'(오버페이 억제) — 스펙 §6
+  function salaryPolicyFor(head) {
+    return head && head.skill >= 68 ? "FAIR" : "GENEROUS";
+  }
+
+  /* ── 트레이드 팀장: '성사'는 자동 결정하지 않는다(되돌릴 수 없는 행동 = 예외).
+        대신 보류 오퍼의 손익을 계산해 검토 우선순위만 매긴다 — 단장의 판단 부담을 줄인다. ── */
+  function tradePlayerValue(p) {
+    if (!p) return 0;
+    const ovr = typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr) || 70;
+    const pot = Number(p.potential) || ovr;
+    const age = Number(p.age) || 28;
+    const youth = age <= 25 ? 1.12 : age >= 32 ? 0.88 : 1.0; // 어린 선수의 미래 가치 가중
+    return (ovr * 0.75 + pot * 0.25) * youth;
+  }
+
+  function adviseTradeOffers(context, team, head) {
+    if (!context || !team) return { offers: [], best: null };
+    const pending = (context.pendingEvents || []).filter(
+      (e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved && e.teamId === team.id
+    );
+    const offers = pending
+      .map((e) => {
+        const want = team.getAllPlayers().find((p) => p.id === e.wantPlayerId) || null;
+        const buyer = typeof context.getTeam === "function" ? context.getTeam(e.fromTeamId) : null;
+        const give = buyer && e.givePlayerId ? buyer.getAllPlayers().find((p) => p.id === e.givePlayerId) || null : null;
+        // 현금 8000만원 ≈ 가치 1점(AI 오퍼 생성기의 환산과 동일 계열)
+        const netVal = tradePlayerValue(give) + (Number(e.cashGiveManwon) || 0) / 8000 - tradePlayerValue(want);
+        const verdict = netVal >= 0.5 ? "추천" : netVal <= -0.5 ? "비추천" : "보통";
+        return {
+          id: e.id,
+          fromTeamName: e.fromTeamName || (buyer && buyer.name) || e.fromTeamId,
+          wantName: e.wantPlayerName,
+          giveName: give ? give.name : e.givePlayerName || "현금",
+          cash: Number(e.cashGiveManwon) || 0,
+          netVal: Math.round(netVal * 10) / 10,
+          verdict
+        };
+      })
+      .sort((a, b) => b.netVal - a.netVal);
+    return { offers, best: offers[0] || null, network: head ? head.skill : null };
+  }
+
   /* ── 위임 실행 / 보고 ── */
   function deptRows(context, execute) {
     const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
@@ -376,16 +441,26 @@
         seenIds.add(t.id);
         pending.push(t);
       });
+      // 예외로 올릴 기본안(지출 위험)을 먼저 가려낸다 — 팀장이 있어도 이건 단장이 판단한다
+      const risks = riskFlags(context, team);
+      const escalated = head
+        ? pending
+            .filter((t) => AUTO_IDS.has(t.id))
+            .map((t) => ({ id: t.id, reason: escalationReason(dept, t.id, risks) }))
+            .filter((x) => x.reason)
+        : [];
+      const escalatedIds = new Set(escalated.map((x) => x.id));
+
       let handled = 0;
       const handledIds = [];
 
       if (execute && head && A && typeof A.executeAssistantQuickAction === "function") {
         pending
-          .filter((t) => AUTO_IDS.has(t.id))
+          .filter((t) => AUTO_IDS.has(t.id) && !escalatedIds.has(t.id))
           .forEach((t) => {
             let res = null;
             try {
-              res = A.executeAssistantQuickAction(context, t.id);
+              res = A.executeAssistantQuickAction(context, t.id, { salaryPolicy: salaryPolicyFor(head) });
             } catch (e) {
               res = null;
             }
@@ -400,9 +475,20 @@
         head.stats.handled += handled;
       }
 
-      // 미임명 부서는 그 부서의 반복 업무가 전부 단장 몫(=예외)이다
+      // 미임명 부서는 그 부서의 반복 업무가 전부 단장 몫(=예외)이다. 예외로 올린 기본안도 예외에 포함된다.
       const exceptions = head ? Math.max(0, pending.length - handled) : pending.length;
       if (execute && head) head.stats.exceptions += exceptions;
+
+      let note = meta.noteByArchetype[arch] || "";
+      let offers = null;
+      if (dept === "trade" && head) {
+        const adv = adviseTradeOffers(context, team, head);
+        offers = adv.offers;
+        if (adv.best) {
+          note = `보류 오퍼 ${adv.offers.length}건 · 최우선 ${adv.best.fromTeamName} ${adv.best.netVal >= 0 ? "+" : ""}${adv.best.netVal} → ${adv.best.verdict} (성사는 단장 결정)`;
+        }
+      }
+
       return {
         dept,
         label: meta.label,
@@ -410,8 +496,10 @@
         handled,
         exceptions,
         handledIds,
+        escalations: escalated,
+        offers,
         totalHandled: head && head.stats ? head.stats.handled : 0,
-        note: meta.noteByArchetype[arch] || ""
+        note
       };
     });
   }
@@ -486,6 +574,23 @@
 
       // 7) fast mode(헤드리스) 위임은 no-op
       if (runDelegatedWeek(ctx).totalHandled !== 0) errors.push("fast mode 에서 위임이 실행됐습니다.");
+
+      // 8) 협상력 → 계약 정책 (낮으면 후한 제시 = 오버페이, 높으면 정가)
+      if (salaryPolicyFor({ skill: 90 }) !== "FAIR") errors.push("협상력 90 인데 정가(FAIR)가 아닙니다.");
+      if (salaryPolicyFor({ skill: 40 }) !== "GENEROUS") errors.push("협상력 40 인데 후한 제시(GENEROUS)가 아닙니다.");
+
+      // 9) 예외 세분 — 적자·상한 임박이면 기본안도 단장이 판단한다
+      if (!escalationReason("contracts", "STOVE_LEAGUE_RENEWAL_FA", { deficit: true, capPct: 80, capWarning: false }))
+        errors.push("여유 예산 적자인데 예외로 올리지 않았습니다.");
+      if (!escalationReason("contracts", "STOVE_LEAGUE_RENEWAL_FA", { deficit: false, capPct: 104, capWarning: true }))
+        errors.push("경쟁균형세 상한 초과인데 예외로 올리지 않았습니다.");
+      if (escalationReason("contracts", "STOVE_LEAGUE_RENEWAL_FA", { deficit: false, capPct: 70, capWarning: false }))
+        errors.push("위험이 없는데 예외로 올렸습니다.");
+      if (escalationReason("scouting", "DRAFT_WEEK", { deficit: true, capWarning: true, capPct: 99 }))
+        errors.push("스카우팅 기본안을 계약 예외 규칙으로 올렸습니다.");
+
+      // 10) 오퍼가 없으면 트레이드 조언도 비어 있어야 한다
+      if (adviseTradeOffers(ctx, team, null).offers.length !== 0) errors.push("보류 오퍼가 없는데 조언이 생성됐습니다.");
     } catch (e) {
       errors.push("예외: " + (e && e.message ? e.message : String(e)));
     }
@@ -509,6 +614,10 @@
     runDelegatedWeek,
     handledIdsFor,
     isHandled,
+    salaryPolicyFor,
+    escalationReason,
+    riskFlags,
+    adviseTradeOffers,
     selfCheck
   };
 });

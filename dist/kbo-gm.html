@@ -4,6 +4,7 @@
 
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="data:,"> <!-- 파비콘 자동 요청(/favicon.ico 404)로 콘솔 오류가 남지 않게 -->
   <title>나만의 야구 단장 만들기 — KBO 프런트 오피스</title>
   <meta name="description" content="KBO 구단 단장이 되어 드래프트·FA·연봉·트레이드·재정을 결정하는 프런트 오피스 시뮬레이션">
   <meta property="og:title" content="나만의 야구 단장 만들기">
@@ -2988,7 +2989,7 @@
 
     <!-- (A-1) 슬롯 목록 뷰 -->
     <div id="lobbySlotView">
-      <div class="lobby-sec-title">단장 세이브 슬롯 — 최대 3개 (+ 빠른 저장(수동))</div>
+      <div class="lobby-sec-title">단장 세이브 슬롯 — 최대 5개 (+ 빠른 저장(수동))</div>
       <div id="lobbySlotCards" class="lobby-slot-list">
           <div class="lobby-slot-card">
             <div class="lobby-slot-left">
@@ -18329,7 +18330,7 @@
   /**
    * '오늘의 할 일' 원클릭 자동 해결 실행기
    */
-  function executeAssistantQuickAction(context, taskId) {
+  function executeAssistantQuickAction(context, taskId, options = {}) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const gm = getGM();
     const userTeam = context.getUserTeam();
@@ -18349,7 +18350,8 @@
 
     if (taskId === "STOVE_LEAGUE_RENEWAL_FA") {
       if (gm && gm.Offseason) {
-        gm.Offseason.processSalaryRenewals(context, { userPolicy: "FAIR" });
+        // 기본은 '적정(FAIR)'. 부서 팀장 위임 시에는 팀장의 협상력에 따라 정책이 달라진다(예외 관리형).
+        gm.Offseason.processSalaryRenewals(context, { userPolicy: options.salaryPolicy || "FAIR" });
         if (!context.faPool || context.faPool.length === 0) {
           gm.Offseason.declareEligibleFAPlayers(context);
         }
@@ -23495,11 +23497,15 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 슬롯 요약 목록 조회 헬퍼 (getSlotMetadataList)
    * ═══════════════════════════════════════════════════════════════════════ */
+  // 슬롯 단일 출처 — 로비·저장/불러오기 UI 가 모두 이 목록을 쓴다(개수 하드코딩 금지).
+  // 2026-11-05: 3 → 5개 (여러 구단 동시 운영 요청)
   const STANDARD_SLOTS = [
     { slotId: "auto_save", slotTitle: "빠른 저장 (수동)" },
     { slotId: "slot_1",    slotTitle: "세이브 슬롯 1" },
     { slotId: "slot_2",    slotTitle: "세이브 슬롯 2" },
-    { slotId: "slot_3",    slotTitle: "세이브 슬롯 3" }
+    { slotId: "slot_3",    slotTitle: "세이브 슬롯 3" },
+    { slotId: "slot_4",    slotTitle: "세이브 슬롯 4" },
+    { slotId: "slot_5",    slotTitle: "세이브 슬롯 5" }
   ];
 
   async function getSlotMetadataList() {
@@ -24760,6 +24766,7 @@
     createNewGameContext: createGameContextSync,
     initNewGameSession,
     getSlotMetadataList,
+    STANDARD_SLOTS,
     auditLeagueInvariants,
     runSelfDiagnosticTest,
     run5YearSimulation,
@@ -28269,6 +28276,71 @@
     };
   }
 
+  /* ── 예외 세분 규칙 — 기본안이라도 '지출·한도' 위험이 있으면 팀장이 결정하지 않고 단장에게 올린다 ── */
+  function riskFlags(context, team) {
+    const ext = gm().Extensions || {};
+    const payroll = typeof team.getTotalPayroll === "function" ? team.getTotalPayroll() : 0;
+    const room = (Number(team.budget) || 0) - payroll;
+    let capPct = null;
+    if (typeof ext.getTop40DomesticPayroll === "function" && typeof ext.getSalaryCapLimit === "function") {
+      const cap = ext.getSalaryCapLimit(context);
+      if (cap > 0) capPct = Math.round((ext.getTop40DomesticPayroll(team, context) / cap) * 100);
+    }
+    // 92%는 '주의'(관찰 지표), 예외로 올릴 기준은 '이미 상한 초과'(제재 확정 위험)로 둔다
+    return { room, capPct, deficit: room < 0, capWarning: capPct != null && capPct > 100 };
+  }
+
+  function escalationReason(dept, taskId, risks) {
+    // 비시즌 연봉·FA 일괄 처리는 지출 규모가 큰 기본안 — 적자/상한 초과면 팀장이 결정하지 않고 단장에게 올린다
+    if (dept !== "contracts" || taskId !== "STOVE_LEAGUE_RENEWAL_FA") return null;
+    if (risks.deficit) return "여유 예산 적자 — 지출 규모는 단장이 판단";
+    if (risks.capWarning) return `경쟁균형세 상한 초과(${risks.capPct}%) — 제재 위험`;
+    return null;
+  }
+
+  // 팀장의 협상력이 낮으면 '후한 제시'(오버페이), 높으면 '정가'(오버페이 억제) — 스펙 §6
+  function salaryPolicyFor(head) {
+    return head && head.skill >= 68 ? "FAIR" : "GENEROUS";
+  }
+
+  /* ── 트레이드 팀장: '성사'는 자동 결정하지 않는다(되돌릴 수 없는 행동 = 예외).
+        대신 보류 오퍼의 손익을 계산해 검토 우선순위만 매긴다 — 단장의 판단 부담을 줄인다. ── */
+  function tradePlayerValue(p) {
+    if (!p) return 0;
+    const ovr = typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr) || 70;
+    const pot = Number(p.potential) || ovr;
+    const age = Number(p.age) || 28;
+    const youth = age <= 25 ? 1.12 : age >= 32 ? 0.88 : 1.0; // 어린 선수의 미래 가치 가중
+    return (ovr * 0.75 + pot * 0.25) * youth;
+  }
+
+  function adviseTradeOffers(context, team, head) {
+    if (!context || !team) return { offers: [], best: null };
+    const pending = (context.pendingEvents || []).filter(
+      (e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved && e.teamId === team.id
+    );
+    const offers = pending
+      .map((e) => {
+        const want = team.getAllPlayers().find((p) => p.id === e.wantPlayerId) || null;
+        const buyer = typeof context.getTeam === "function" ? context.getTeam(e.fromTeamId) : null;
+        const give = buyer && e.givePlayerId ? buyer.getAllPlayers().find((p) => p.id === e.givePlayerId) || null : null;
+        // 현금 8000만원 ≈ 가치 1점(AI 오퍼 생성기의 환산과 동일 계열)
+        const netVal = tradePlayerValue(give) + (Number(e.cashGiveManwon) || 0) / 8000 - tradePlayerValue(want);
+        const verdict = netVal >= 0.5 ? "추천" : netVal <= -0.5 ? "비추천" : "보통";
+        return {
+          id: e.id,
+          fromTeamName: e.fromTeamName || (buyer && buyer.name) || e.fromTeamId,
+          wantName: e.wantPlayerName,
+          giveName: give ? give.name : e.givePlayerName || "현금",
+          cash: Number(e.cashGiveManwon) || 0,
+          netVal: Math.round(netVal * 10) / 10,
+          verdict
+        };
+      })
+      .sort((a, b) => b.netVal - a.netVal);
+    return { offers, best: offers[0] || null, network: head ? head.skill : null };
+  }
+
   /* ── 위임 실행 / 보고 ── */
   function deptRows(context, execute) {
     const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
@@ -28295,16 +28367,26 @@
         seenIds.add(t.id);
         pending.push(t);
       });
+      // 예외로 올릴 기본안(지출 위험)을 먼저 가려낸다 — 팀장이 있어도 이건 단장이 판단한다
+      const risks = riskFlags(context, team);
+      const escalated = head
+        ? pending
+            .filter((t) => AUTO_IDS.has(t.id))
+            .map((t) => ({ id: t.id, reason: escalationReason(dept, t.id, risks) }))
+            .filter((x) => x.reason)
+        : [];
+      const escalatedIds = new Set(escalated.map((x) => x.id));
+
       let handled = 0;
       const handledIds = [];
 
       if (execute && head && A && typeof A.executeAssistantQuickAction === "function") {
         pending
-          .filter((t) => AUTO_IDS.has(t.id))
+          .filter((t) => AUTO_IDS.has(t.id) && !escalatedIds.has(t.id))
           .forEach((t) => {
             let res = null;
             try {
-              res = A.executeAssistantQuickAction(context, t.id);
+              res = A.executeAssistantQuickAction(context, t.id, { salaryPolicy: salaryPolicyFor(head) });
             } catch (e) {
               res = null;
             }
@@ -28319,9 +28401,20 @@
         head.stats.handled += handled;
       }
 
-      // 미임명 부서는 그 부서의 반복 업무가 전부 단장 몫(=예외)이다
+      // 미임명 부서는 그 부서의 반복 업무가 전부 단장 몫(=예외)이다. 예외로 올린 기본안도 예외에 포함된다.
       const exceptions = head ? Math.max(0, pending.length - handled) : pending.length;
       if (execute && head) head.stats.exceptions += exceptions;
+
+      let note = meta.noteByArchetype[arch] || "";
+      let offers = null;
+      if (dept === "trade" && head) {
+        const adv = adviseTradeOffers(context, team, head);
+        offers = adv.offers;
+        if (adv.best) {
+          note = `보류 오퍼 ${adv.offers.length}건 · 최우선 ${adv.best.fromTeamName} ${adv.best.netVal >= 0 ? "+" : ""}${adv.best.netVal} → ${adv.best.verdict} (성사는 단장 결정)`;
+        }
+      }
+
       return {
         dept,
         label: meta.label,
@@ -28329,8 +28422,10 @@
         handled,
         exceptions,
         handledIds,
+        escalations: escalated,
+        offers,
         totalHandled: head && head.stats ? head.stats.handled : 0,
-        note: meta.noteByArchetype[arch] || ""
+        note
       };
     });
   }
@@ -28405,6 +28500,23 @@
 
       // 7) fast mode(헤드리스) 위임은 no-op
       if (runDelegatedWeek(ctx).totalHandled !== 0) errors.push("fast mode 에서 위임이 실행됐습니다.");
+
+      // 8) 협상력 → 계약 정책 (낮으면 후한 제시 = 오버페이, 높으면 정가)
+      if (salaryPolicyFor({ skill: 90 }) !== "FAIR") errors.push("협상력 90 인데 정가(FAIR)가 아닙니다.");
+      if (salaryPolicyFor({ skill: 40 }) !== "GENEROUS") errors.push("협상력 40 인데 후한 제시(GENEROUS)가 아닙니다.");
+
+      // 9) 예외 세분 — 적자·상한 임박이면 기본안도 단장이 판단한다
+      if (!escalationReason("contracts", "STOVE_LEAGUE_RENEWAL_FA", { deficit: true, capPct: 80, capWarning: false }))
+        errors.push("여유 예산 적자인데 예외로 올리지 않았습니다.");
+      if (!escalationReason("contracts", "STOVE_LEAGUE_RENEWAL_FA", { deficit: false, capPct: 104, capWarning: true }))
+        errors.push("경쟁균형세 상한 초과인데 예외로 올리지 않았습니다.");
+      if (escalationReason("contracts", "STOVE_LEAGUE_RENEWAL_FA", { deficit: false, capPct: 70, capWarning: false }))
+        errors.push("위험이 없는데 예외로 올렸습니다.");
+      if (escalationReason("scouting", "DRAFT_WEEK", { deficit: true, capWarning: true, capPct: 99 }))
+        errors.push("스카우팅 기본안을 계약 예외 규칙으로 올렸습니다.");
+
+      // 10) 오퍼가 없으면 트레이드 조언도 비어 있어야 한다
+      if (adviseTradeOffers(ctx, team, null).offers.length !== 0) errors.push("보류 오퍼가 없는데 조언이 생성됐습니다.");
     } catch (e) {
       errors.push("예외: " + (e && e.message ? e.message : String(e)));
     }
@@ -28428,6 +28540,10 @@
     runDelegatedWeek,
     handledIdsFor,
     isHandled,
+    salaryPolicyFor,
+    escalationReason,
+    riskFlags,
+    adviseTradeOffers,
     selfCheck
   };
 });
@@ -29678,16 +29794,16 @@
       ? await GM.Setup.getSlotMetadataList()
       : [];
 
-    const ordered = [
-      slots.find((s) => s.slotId === "slot_1") || { slotId: "slot_1", slotTitle: "단장 슬롯 1", isEmpty: true },
-      slots.find((s) => s.slotId === "slot_2") || { slotId: "slot_2", slotTitle: "단장 슬롯 2", isEmpty: true },
-      slots.find((s) => s.slotId === "slot_3") || { slotId: "slot_3", slotTitle: "단장 슬롯 3", isEmpty: true },
-      slots.find((s) => s.slotId === "auto_save") || { slotId: "auto_save", slotTitle: "자동 저장 슬롯", isEmpty: true }
-    ];
+    // 단장 슬롯 → 자동 저장 순. 목록은 메타데이터(getSlotMetadataList ← gm-setup STANDARD_SLOTS)가 단일 출처 —
+    //   슬롯 개수를 늘려도 이 화면은 고치지 않는다.
+    const ordered = slots.length
+      ? slots.filter((s) => s.slotId !== "auto_save").concat(slots.filter((s) => s.slotId === "auto_save"))
+      : [{ slotId: "slot_1", isEmpty: true }];
 
     container.innerHTML = ordered
-      .map((s, idx) => {
-        const slotLabel = s.slotId === "auto_save" ? "자동 저장 슬롯" : `단장 ${idx + 1}`;
+      .map((s) => {
+        const slotNum = (String(s.slotId).match(/(\d+)$/) || [])[1];
+        const slotLabel = s.slotId === "auto_save" ? "자동 저장 슬롯" : `단장 ${slotNum || ""}`.trim();
         if (s.isEmpty || !s.hasSave) {
           return `
             <div class="lobby-slot-card empty">
@@ -30033,7 +30149,11 @@
           <p class="decision-title">${
             r.head ? esc(r.head) : "미임명 — 단장 몫"
           } · 누적 처리 <strong>${r.totalHandled || 0}</strong>건 · 남은 예외 <strong>${r.exceptions}</strong>건</p>
-          <div class="decision-desc">${esc(r.note || "")}</div>
+          <div class="decision-desc">${esc(r.note || "")}${
+            r.escalations && r.escalations.length
+              ? ` · <strong>단장 판단</strong> ${esc(r.escalations.map((x) => x.reason).join(" / "))}`
+              : ""
+          }</div>
         </div>
         <div class="decision-actions">
           <button type="button" class="btn-xs ghost" data-goto-tab="manager" data-goto-sub="heads">부서장 면</button>
@@ -34281,12 +34401,13 @@
     const savedList = await GM.Storage.getSaveList();
     const savedMap = new Map(savedList.map((s) => [s.slotId, s]));
 
-    const standardSlots = [
-      { id: "auto_save", title: "빠른 저장 슬롯 (수동 저장)" },
-      { id: "slot_1",    title: "저장 슬롯 1" },
-      { id: "slot_2",    title: "저장 슬롯 2" },
-      { id: "slot_3",    title: "저장 슬롯 3" }
-    ];
+    // 슬롯 단일 출처(gm-setup STANDARD_SLOTS) 재사용 — 개수 변경이 여기로 전파된다
+    const standardSlots = ((GM.Setup && GM.Setup.STANDARD_SLOTS) || [
+      { slotId: "auto_save", slotTitle: "빠른 저장 (수동)" },
+      { slotId: "slot_1", slotTitle: "세이브 슬롯 1" },
+      { slotId: "slot_2", slotTitle: "세이브 슬롯 2" },
+      { slotId: "slot_3", slotTitle: "세이브 슬롯 3" }
+    ]).map((s) => ({ id: s.slotId, title: s.slotTitle }));
 
     listEl.innerHTML = standardSlots
       .map((slot) => {
@@ -35950,6 +36071,11 @@
       title: "업무 영역 두 줄",
       body: "위 줄 <strong>오늘의 업무</strong>(단장실 · 선수단 1군 · 2군·육성 · 계약·연봉 · 트레이드)와 아래 줄 <strong>주간·월간 확인</strong>(스카우팅 · 코칭스태프 · 구단 운영 · 기록실 · 리그 뉴스)로 나뉩니다. 이름 옆 빨간 숫자는 그 영역에서 <strong>꼭 결정해야 할 일</strong>의 개수입니다.",
       target: ".area-nav"
+    },
+    {
+      title: "프런트 부서장 — 인선이 단장의 첫 일",
+      body: "매 시즌 첫 업무는 <strong>부서 팀장 선임</strong>입니다. 계약·연봉 / 스카우팅 / 트레이드 팀장을 직접 고르세요.<br>선임한 부서의 반복 업무(연봉 재계약·스카우트 파견·드래프트 지명 등)는 팀장이 기본안으로 처리하고, <strong>되돌릴 수 없거나 큰 결정만 예외로</strong> 단장에게 보고됩니다. <strong>코칭스태프 → 프런트 부서장</strong> 면에서 언제든 교체할 수 있습니다.",
+      target: '[data-area="manager"]'
     },
     {
       title: "결정 대기함 — 한 번 처리하면 끝나는 일",

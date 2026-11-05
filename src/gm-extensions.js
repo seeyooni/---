@@ -4848,7 +4848,7 @@
   /**
    * '오늘의 할 일' 원클릭 자동 해결 실행기
    */
-  function executeAssistantQuickAction(context, taskId) {
+  function executeAssistantQuickAction(context, taskId, options = {}) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const gm = getGM();
     const userTeam = context.getUserTeam();
@@ -4868,7 +4868,8 @@
 
     if (taskId === "STOVE_LEAGUE_RENEWAL_FA") {
       if (gm && gm.Offseason) {
-        gm.Offseason.processSalaryRenewals(context, { userPolicy: "FAIR" });
+        // 기본은 '적정(FAIR)'. 부서 팀장 위임 시에는 팀장의 협상력에 따라 정책이 달라진다(예외 관리형).
+        gm.Offseason.processSalaryRenewals(context, { userPolicy: options.salaryPolicy || "FAIR" });
         if (!context.faPool || context.faPool.length === 0) {
           gm.Offseason.declareEligibleFAPlayers(context);
         }

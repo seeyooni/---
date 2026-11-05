@@ -4356,11 +4356,15 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 슬롯 요약 목록 조회 헬퍼 (getSlotMetadataList)
    * ═══════════════════════════════════════════════════════════════════════ */
+  // 슬롯 단일 출처 — 로비·저장/불러오기 UI 가 모두 이 목록을 쓴다(개수 하드코딩 금지).
+  // 2026-11-05: 3 → 5개 (여러 구단 동시 운영 요청)
   const STANDARD_SLOTS = [
     { slotId: "auto_save", slotTitle: "빠른 저장 (수동)" },
     { slotId: "slot_1",    slotTitle: "세이브 슬롯 1" },
     { slotId: "slot_2",    slotTitle: "세이브 슬롯 2" },
-    { slotId: "slot_3",    slotTitle: "세이브 슬롯 3" }
+    { slotId: "slot_3",    slotTitle: "세이브 슬롯 3" },
+    { slotId: "slot_4",    slotTitle: "세이브 슬롯 4" },
+    { slotId: "slot_5",    slotTitle: "세이브 슬롯 5" }
   ];
 
   async function getSlotMetadataList() {
@@ -5621,6 +5625,7 @@
     createNewGameContext: createGameContextSync,
     initNewGameSession,
     getSlotMetadataList,
+    STANDARD_SLOTS,
     auditLeagueInvariants,
     runSelfDiagnosticTest,
     run5YearSimulation,

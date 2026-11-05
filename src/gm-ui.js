@@ -654,16 +654,16 @@
       ? await GM.Setup.getSlotMetadataList()
       : [];
 
-    const ordered = [
-      slots.find((s) => s.slotId === "slot_1") || { slotId: "slot_1", slotTitle: "단장 슬롯 1", isEmpty: true },
-      slots.find((s) => s.slotId === "slot_2") || { slotId: "slot_2", slotTitle: "단장 슬롯 2", isEmpty: true },
-      slots.find((s) => s.slotId === "slot_3") || { slotId: "slot_3", slotTitle: "단장 슬롯 3", isEmpty: true },
-      slots.find((s) => s.slotId === "auto_save") || { slotId: "auto_save", slotTitle: "자동 저장 슬롯", isEmpty: true }
-    ];
+    // 단장 슬롯 → 자동 저장 순. 목록은 메타데이터(getSlotMetadataList ← gm-setup STANDARD_SLOTS)가 단일 출처 —
+    //   슬롯 개수를 늘려도 이 화면은 고치지 않는다.
+    const ordered = slots.length
+      ? slots.filter((s) => s.slotId !== "auto_save").concat(slots.filter((s) => s.slotId === "auto_save"))
+      : [{ slotId: "slot_1", isEmpty: true }];
 
     container.innerHTML = ordered
-      .map((s, idx) => {
-        const slotLabel = s.slotId === "auto_save" ? "자동 저장 슬롯" : `단장 ${idx + 1}`;
+      .map((s) => {
+        const slotNum = (String(s.slotId).match(/(\d+)$/) || [])[1];
+        const slotLabel = s.slotId === "auto_save" ? "자동 저장 슬롯" : `단장 ${slotNum || ""}`.trim();
         if (s.isEmpty || !s.hasSave) {
           return `
             <div class="lobby-slot-card empty">
@@ -1009,7 +1009,11 @@
           <p class="decision-title">${
             r.head ? esc(r.head) : "미임명 — 단장 몫"
           } · 누적 처리 <strong>${r.totalHandled || 0}</strong>건 · 남은 예외 <strong>${r.exceptions}</strong>건</p>
-          <div class="decision-desc">${esc(r.note || "")}</div>
+          <div class="decision-desc">${esc(r.note || "")}${
+            r.escalations && r.escalations.length
+              ? ` · <strong>단장 판단</strong> ${esc(r.escalations.map((x) => x.reason).join(" / "))}`
+              : ""
+          }</div>
         </div>
         <div class="decision-actions">
           <button type="button" class="btn-xs ghost" data-goto-tab="manager" data-goto-sub="heads">부서장 면</button>
@@ -5257,12 +5261,13 @@
     const savedList = await GM.Storage.getSaveList();
     const savedMap = new Map(savedList.map((s) => [s.slotId, s]));
 
-    const standardSlots = [
-      { id: "auto_save", title: "빠른 저장 슬롯 (수동 저장)" },
-      { id: "slot_1",    title: "저장 슬롯 1" },
-      { id: "slot_2",    title: "저장 슬롯 2" },
-      { id: "slot_3",    title: "저장 슬롯 3" }
-    ];
+    // 슬롯 단일 출처(gm-setup STANDARD_SLOTS) 재사용 — 개수 변경이 여기로 전파된다
+    const standardSlots = ((GM.Setup && GM.Setup.STANDARD_SLOTS) || [
+      { slotId: "auto_save", slotTitle: "빠른 저장 (수동)" },
+      { slotId: "slot_1", slotTitle: "세이브 슬롯 1" },
+      { slotId: "slot_2", slotTitle: "세이브 슬롯 2" },
+      { slotId: "slot_3", slotTitle: "세이브 슬롯 3" }
+    ]).map((s) => ({ id: s.slotId, title: s.slotTitle }));
 
     listEl.innerHTML = standardSlots
       .map((slot) => {
@@ -6926,6 +6931,11 @@
       title: "업무 영역 두 줄",
       body: "위 줄 <strong>오늘의 업무</strong>(단장실 · 선수단 1군 · 2군·육성 · 계약·연봉 · 트레이드)와 아래 줄 <strong>주간·월간 확인</strong>(스카우팅 · 코칭스태프 · 구단 운영 · 기록실 · 리그 뉴스)로 나뉩니다. 이름 옆 빨간 숫자는 그 영역에서 <strong>꼭 결정해야 할 일</strong>의 개수입니다.",
       target: ".area-nav"
+    },
+    {
+      title: "프런트 부서장 — 인선이 단장의 첫 일",
+      body: "매 시즌 첫 업무는 <strong>부서 팀장 선임</strong>입니다. 계약·연봉 / 스카우팅 / 트레이드 팀장을 직접 고르세요.<br>선임한 부서의 반복 업무(연봉 재계약·스카우트 파견·드래프트 지명 등)는 팀장이 기본안으로 처리하고, <strong>되돌릴 수 없거나 큰 결정만 예외로</strong> 단장에게 보고됩니다. <strong>코칭스태프 → 프런트 부서장</strong> 면에서 언제든 교체할 수 있습니다.",
+      target: '[data-area="manager"]'
     },
     {
       title: "결정 대기함 — 한 번 처리하면 끝나는 일",
