@@ -3,7 +3,7 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **17개 모듈 / 33,848줄 / 789개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 34,844줄 / 825개 최상위 심볼**.
 
 ## 요약
 
@@ -13,10 +13,10 @@
 | 2 | `src/gm-match-sim.js` | 874 | `KBO_GM.*` | 14 |
 | 3 | `src/gm-weekly-sim.js` | 1,564 | `KBO_GM.* + KBO_GM.WeeklySim` | 21 |
 | 4 | `src/gm-storage.js` | 622 | `KBO_GM.Storage` | 29 |
-| 5 | `src/gm-draft.js` | 882 | `KBO_GM.Draft` | 34 |
+| 5 | `src/gm-draft.js` | 884 | `KBO_GM.Draft` | 34 |
 | 6 | `src/gm-offseason.js` | 3,203 | `KBO_GM.Offseason + KBO_GM.FA` | 50 |
 | 7 | `src/gm-spring-camp.js` | 976 | `KBO_GM.SpringCamp` | 17 |
-| 8 | `src/gm-extensions.js` | 5,636 | `KBO_GM.Extensions` | 121 |
+| 8 | `src/gm-extensions.js` | 5,657 | `KBO_GM.Extensions` | 121 |
 | 9 | `src/gm-setup.js` | 5,631 | `KBO_GM.Setup + KBO_GM.Rules` | 97 |
 | 10 | `src/gm-economy.js` | 539 | `KBO_GM.Economy` | 47 |
 | 11 | `src/gm-nonfa.js` | 512 | `KBO_GM.NonFA` | 30 |
@@ -24,8 +24,9 @@
 | 13 | `src/gm-legacy.js` | 750 | `KBO_GM.Legacy` | 36 |
 | 14 | `src/gm-balance.js` | 316 | `KBO_GM.Balance` | 13 |
 | 15 | `src/gm-frontoffice.js` | 637 | `KBO_GM.FrontOffice` | 29 |
-| 16 | `src/gm-ai-gm.js` | 588 | `— (전역 노출 없음)` | 36 |
-| 17 | `src/gm-ui.js` | 9,524 | `KBO_GM.UI` | 149 |
+| 16 | `src/gm-dept-heads.js` | 515 | `KBO_GM.DeptHeads` | 32 |
+| 17 | `src/gm-ai-gm.js` | 588 | `— (전역 노출 없음)` | 36 |
+| 18 | `src/gm-ui.js` | 9,982 | `KBO_GM.UI` | 153 |
 
 ## 모듈별 심볼
 
@@ -51,7 +52,7 @@
 - **const**: `storageModule`, `DB_NAME`, `DB_VERSION`, `STORE_SAVES`, `STORE_LOGS`, `LS_SAVE_PREFIX`, `LS_LOG_KEY`, `memorySaves`
 - **let**: `memoryLogs`, `memoryLogAutoId`, `dbInstance`, `useFallbackMode`
 
-### `src/gm-draft.js`  (882줄 · `KBO_GM.Draft`)
+### `src/gm-draft.js`  (884줄 · `KBO_GM.Draft`)
 
 - **function**: `getDraftPolicy`, `setDraftPolicy`, `policyBonus`, `getDraftOrder`, `getTeamShortName`, `getPickOwnerTeamId`, `calculateSigningBonus`, `analyzeTeamNeeds`, `evaluateProspectForTeam`, `getRecommendedPicks`, `executeSinglePick`, `initDraftSession`, `runDraftRound`, `signUndraftedProspect`, `buildDraftSummaryReport`, `dayDiff`, `ensureYouthViewingState`, `getYouthViewingEvents`, `attendYouthEvent`, `prepareUserDraftTurn`, `runDelegatedRounds`, `runFullDraft`
 - **const**: `draftModule`, `clamp`, `TOTAL_ROUNDS`, `DELEGATE_FROM_ROUND`, `DRAFT_POLICY_OPTIONS`, `POS_GROUP_OF`, `ROUND_BONUS_TABLE`, `TARGET_POS_DEPTH`, `MASCOT_FALLBACK_MAP`, `YOUTH_VIEWING_LIMIT`, `YOUTH_VIEWING_WINDOW_DAYS`, `YOUTH_EVENTS`
@@ -66,7 +67,7 @@
 - **function**: `runSpringCamp`, `getCoachingCandidates`, `manageCoachingStaff`, `setupOwnerExpectations`, `finalizeOffseasonAndStartSeason`
 - **const**: `springModule`, `clamp`, `randInt`, `pick`, `round100`, `CAMP_LOCATIONS`, `MANAGER_STYLES`, `MANAGER_CANDIDATES`, `PITCHING_COACH_CANDIDATES`, `HITTING_COACH_CANDIDATES`, `TEAM_OWNER_ARCHETYPE`, `LEARNABLE_PITCHES`
 
-### `src/gm-extensions.js`  (5,636줄 · `KBO_GM.Extensions`)
+### `src/gm-extensions.js`  (5,657줄 · `KBO_GM.Extensions`)
 
 - **function**: `getGM`, `ensureAuditMetrics`, `preparePostseasonRotation`, `applyPostseasonRoster`, `simulatePostseasonSeries`, `runPostseasonTournament`, `entryRegLimit`, `isBiennialDraftYear`, `buildTeam35ManProtection`, `getSecondaryDraftExposedCandidates`, `runBiennialSecondaryDraft`, `accumulateFAServiceDays`, `processSecondaryDraftObligations`, `assignInitialMilitaryStatus`, `ensurePlayerMilitaryStatus`, `getEligibleSangmuCandidates`, `enlistPlayerToSangmu`, `processDailyMilitaryService`, `autoManageDecemberSangmuEnlistment`, `ensureTeamFacilities`, `getTeamFacilityEffects`, `upgradeTeamFacility`, `getNonFAExtensionCandidates`, `offerNonFAMultiYearExtension`, `getTop40DomesticPayroll`, `cbtGrowFrom`, `getSalaryCapLimit`, `getSalaryCapFloor`, `countPriorOverCapStreak`, `evaluateLuxuryTaxAndPenalties`, `isPostingWindowOpen`, `getPostingQualification`, `getMLBPostingCandidates`, `runAIPostingDecisions`, `executeMLBPosting`, `remodelHomePark`, `setPlayerFuturesTraining`, `autoAssignFuturesTraining`, `ensurePlayerMorale`, `updateWeeklyTeamMorale`, `getMoraleIssuePlayers`, `resolvePlayerMoraleIssue`, `ensureCustomProtectionStore`, `autoFillProtectedPlayers`, `getTeamProtectionState`, `toggleProtectedPlayer`, `ensureManagerConflictState`, `applyTeamMoraleDelta`, `evaluateConflictCrisis`, `triggerProtectionMandate`, `resolveProtectionMandate`, `checkManagerTradeVeto`, `resolveTradeVeto`, `generateMidseasonTradeDirective`, `fulfillTradeDirective`, `resolveTradeDirectiveAction`, `resolveBoardHearing`, `fireManagerWithSeverance`, `ensureRealisticGMState`, `setManagerArchetype`, `checkPlayerUsageRefusal`, `resolveUsageRefusalDilemma`, `negotiateMultiIssueSalary`, `runSalaryArbitrationHearing`, `getPreemptiveFABumpCandidates`, `applyPreemptiveFASalaryBump`, `evaluateDeadlineMarketStances`, `generateDeadlineTradeProposals`, `executeDeadlineStanceDeal`, `evaluateSquadRebellion`, `handleRebellionMediaResponse`, `generateDailyBriefing`, `getTodayTasks`, `getTodaysTasks`, `checkMustDoBlocking`, `executeAssistantQuickAction`, `runWiringAudit1000`, `isNationalTeamTournamentDay`, `selectNationalTeamSquad`, `awardNationalTeamPoints`, `runNationalTeamTournament`
 - **const**: `extModule`, `clamp`, `round100`, `randInt`, `pick`, `POSTSEASON_POOL_MANWON`, `psShare`, `POSTSEASON_REWARDS`, `SECONDARY_DRAFT_FEES`, `SANGMU_SERVICE_DAYS`, `SANGMU_MAX_PER_TEAM`, `FACILITY_SPECS`, `KBO_SALARY_CAP_LIMIT`, `CBT_CAP_BY_YEAR`, `SALARY_CAP_RATIO`, `LUXURY_TAX_TIERS`, `SALARY_CAP_FLOOR_LIMIT`, `CBT_FLOOR_BY_YEAR`, `MLB_DESTINATION_TEAMS`, `POSTING_MIN_OVR`, `POSTING_ELITE_STAT`, `POSTING_MAX_AGE`, `POSTING_MIN_SEASONS`, `POSTING_MAX_OFFERS`, `POSTING_WINDOW`, `STAT_LABEL_KO`, `PARK_REMODEL_PRESETS`, `FUTURES_TRAINING_PROGRAMS`, `PROTECTION_MODE_LIMITS`, `REPLACEMENT_MANAGER_CANDIDATES`, `MANAGER_ARCHETYPES`, `SALARY_AGENDA_OPTIONS`, `ManagerConflict`, `RealisticGM`, `Assistant`, `Auditor`, `Advanced`, `NT_SQUAD_SIZE`, `NATIONAL_TOURNAMENTS`, `NT_BANNED_TYPES`
@@ -106,13 +107,18 @@
 - **function**: `gm`, `getUpcomingCalendar`, `getStovePhases`, `isStovePeriod`, `buildStoveRumors`, `pickStoveRumorForWeek`, `addDays`, `ensureFOState`, `isSnoozed`, `snooze`, `buildWatchlist`, `seasonalAdvice`, `organizeBriefing`, `seededRoll`, `addPeriod`, `penaltyText`, `applyDiscipline`, `consumeDisciplineGame`, `processDailyDiscipline`, `isPlayerSuspended`
 - **const**: `foModule`, `INFO_TYPES`, `dayDiff`, `NEED_LABEL`, `ONE_OFF_TASKS`, `SNOOZE_DAYS`, `DISCIPLINE_RULES`, `INCIDENT_DAILY_CHANCE`, `INCIDENT_WEIGHTS`
 
+### `src/gm-dept-heads.js`  (515줄 · `KBO_GM.DeptHeads`)
+
+- **function**: `gm`, `seededRoll`, `ownerArchetype`, `ensureFrontOffice`, `handledList`, `isHandled`, `markHandled`, `handledIdsFor`, `applyHandledSideEffects`, `refreshCandidates`, `getHeads`, `appointHead`, `dismissHead`, `buildAppointTask`, `autoAppointDefaults`, `buildTeamStateAdvice`, `deptRows`, `getDeptReport`, `runDelegatedWeek`, `selfCheck`
+- **const**: `dhModule`, `clamp`, `DEPTS`, `DEPT_META`, `AUTO_IDS`, `DISMISS_RATE`, `DISMISS_TRUST`, `SKILL_MIN`, `SKILL_SPAN`, `SURNAMES`, `GIVEN`, `STATE_ADVICE`
+
 ### `src/gm-ai-gm.js`  (588줄 · `— (전역 노출 없음)`)
 
 - **function**: `groupOfPos`, `ensureSeasonObjectives`, `groupBestOvr`, `teamNeeds`, `sellList`, `tradesThisYearByTeam`, `movePlayerOut`, `movePlayerIn`, `executeTeamTrade`, `monthlyTradeTarget`, `attemptLeagueTrade`, `activeUserOffer`, `maybeGenerateUserOffer`, `resolveUserOffer`, `runWeeklyLeagueActivity`, `nextFAWindowEnd`, `reactionStrength`, `reactionEventFromPlayers`, `registerUserActionReaction`, `reactionOverpayFor`, `consumeReaction`, `activeReactions`
 - **const**: `mod`, `clamp`, `AI_TRADE_CAP`, `ALL_GROUPS`, `isForeign`, `healthy`, `basePlayerVal`, `playerVal`, `marketHeat`, `prospectPremium`, `REACT_MIN_STRENGTH`, `REACT_MAX_TEAMS`, `REACT_BUDGET_FULL`, `REACT_ASYM_DAMP`
 
-### `src/gm-ui.js`  (9,524줄 · `KBO_GM.UI`)
+### `src/gm-ui.js`  (9,982줄 · `KBO_GM.UI`)
 
-- **function**: `toEokNum`, `fromEokInput`, `fmtMoney`, `statusLabel`, `fmtHand`, `fmtMascot`, `sameList`, `findAreaSub`, `currentAreaSub`, `resolveTaskTarget`, `navigateTo`, `renderAreaNav`, `renderStovePhaseStrip`, `alignNumericColumns`, `stripTitleDecor`, `pushNotif`, `showToast`, `recordUnexpectedError`, `renderNotifBadge`, `showMoment`, `openingCrossed`, `openingMomentPayload`, `championMomentPayload`, `openNotifInbox`, `applyTheme`, `toggleTheme`, `renderLobbySlots`, `renderCreateTeamGrid`, `openCreateGmForm`, `closeCreateGmForm`, `enterDashboardWithContext`, `returnToLobby`, `renderHeader`, `ddayBadge`, `renderTodaysTodoPanel`, `renderOfficeTimeline`, `fmtRange`, `clamp`, `renderLeagueHealth`, `applyPennantSub`, `renderPennantTab`, `renderMilitaryServiceBox`, `renderFuturesTrainingBox`, `renderRosterTab`, `renderOffseasonTab`, `renderStoveDynamics`, `applyDraftFace`, `applyPanelFace`, `applySalaryFace`, `applyFaFace`, `applyForeignFace`, `applyFacilitiesFace`, `applyManagerFace`, `applyCareerFace`, `renderNonFaSubPanel`, `renderPostingSubPanel`, `renderProtectSubPanel`, `renderGmReportBox`, `renderDraft2SubPanel`, `renderDraftSubPanel`, `salaryGapBarHtml`, `renderSalarySubPanel`, `faWindowOpenNow`, `renderFASubPanel`, `foreignReportSummary`, `renderForeignSubPanel`, `renderTradeSubPanel`, `financeSparkHtml`, `openBudgetRequestModal`, `renderCampSubPanel`, `seasonMomentsHtml`, `renderSeasonRetroHtml`, `collectLeagueNews`, `renderLeagueNews`, `recordSortHeadHtml`, `buildNpbPoolHtml`, `buildAmateurRankingHtml`, `renderRecordsTab`, `renderStorageTab`, `openPlayerModal`, `openMatchBoxModal`, `openProtectionMandateModal`, `openTradeVetoModal`, `facilityLevelBandHtml`, `renderFacilitiesTab`, `buildManagerConflictTowerHtml`, `buildCoachStaffTableHtml`, `renderManagerTab`, `openBalanceCheckModal`, `startBalanceCheck`, `renderBalanceResultHtml`, `renderNonFAContractSectionHtml`, `renderReleasedMarketHtml`, `openNonFANegotiationModal`, `runDelegatedDraftIfReady`, `runWiringAuditModal`, `renderAll`, `buildEcho`, `archiveEcho`, `archiveBestWeek`, `archiveMilestones`, `renderEchoStrip`, `openEchoDecisionSheet`, `upcomingDeadlines`, `renderSimHints`, `advanceDaysUI`, `advanceWeeks`, `bindModalA11y`, `tutorialEls`, `showTutorialStep`, `startTutorial`, `endTutorial`, `maybeStartTutorial`, `closeSystemMenu`, `bindFrontOfficeNav`, `bindEvents`, `bootGMDashboard`
+- **function**: `toEokNum`, `fromEokInput`, `fmtMoney`, `statusLabel`, `fmtHand`, `fmtMascot`, `sameList`, `findAreaSub`, `currentAreaSub`, `resolveTaskTarget`, `navigateTo`, `renderAreaNav`, `renderStovePhaseStrip`, `alignNumericColumns`, `stripTitleDecor`, `pushNotif`, `showToast`, `recordUnexpectedError`, `renderNotifBadge`, `showMoment`, `openingCrossed`, `openingMomentPayload`, `championMomentPayload`, `openNotifInbox`, `applyTheme`, `toggleTheme`, `renderLobbySlots`, `renderCreateTeamGrid`, `openCreateGmForm`, `closeCreateGmForm`, `enterDashboardWithContext`, `returnToLobby`, `renderHeader`, `ddayBadge`, `renderTodaysTodoPanel`, `renderDeptReportStrip`, `renderOfficeTimeline`, `fmtRange`, `clamp`, `renderLeagueHealth`, `applyPennantSub`, `renderPennantTab`, `renderMilitaryServiceBox`, `renderFuturesTrainingBox`, `renderMyOfficeCards`, `renderRosterTab`, `renderOffseasonTab`, `renderStoveDynamics`, `applyDraftFace`, `applyPanelFace`, `applySalaryFace`, `applyFaFace`, `applyForeignFace`, `applyFacilitiesFace`, `applyManagerFace`, `applyCareerFace`, `renderNonFaSubPanel`, `renderPostingSubPanel`, `renderProtectSubPanel`, `renderGmReportBox`, `renderDraft2SubPanel`, `renderDraftSubPanel`, `salaryGapBarHtml`, `renderSalarySubPanel`, `faWindowOpenNow`, `renderFASubPanel`, `foreignReportSummary`, `renderForeignSubPanel`, `renderTradeSubPanel`, `financeSparkHtml`, `openBudgetRequestModal`, `renderCampSubPanel`, `seasonMomentsHtml`, `renderSeasonRetroHtml`, `collectLeagueNews`, `renderLeagueNews`, `recordSortHeadHtml`, `buildNpbPoolHtml`, `buildAmateurRankingHtml`, `renderRecordsTab`, `renderStorageTab`, `openPlayerModal`, `openMatchBoxModal`, `openProtectionMandateModal`, `openTradeVetoModal`, `facilityLevelBandHtml`, `renderFacilitiesTab`, `buildManagerConflictTowerHtml`, `buildCoachStaffTableHtml`, `renderManagerTab`, `renderDeptHeadsPanel`, `openBalanceCheckModal`, `startBalanceCheck`, `renderBalanceResultHtml`, `renderNonFAContractSectionHtml`, `renderReleasedMarketHtml`, `openNonFANegotiationModal`, `runDelegatedDraftIfReady`, `runWiringAuditModal`, `syncRosterBlock`, `renderAll`, `buildEcho`, `archiveEcho`, `archiveBestWeek`, `archiveMilestones`, `renderEchoStrip`, `openEchoDecisionSheet`, `upcomingDeadlines`, `renderSimHints`, `advanceDaysUI`, `advanceWeeks`, `bindModalA11y`, `tutorialEls`, `showTutorialStep`, `startTutorial`, `endTutorial`, `maybeStartTutorial`, `closeSystemMenu`, `bindFrontOfficeNav`, `bindEvents`, `bootGMDashboard`
 - **const**: `GM`, `$`, `esc`, `STATUS_LABEL`, `STATE`, `AREAS`, `NUMERIC_CELL`, `LEADING_DECOR`, `EMOJI_RE`, `plainText`, `errorLog`, `PENNANT_SUBS`, `DRAFT_FACES`, `SALARY_FACES`, `FA_FACES`, `FOREIGN_FACES`, `FACILITIES_FACES`, `MANAGER_FACES`, `CAREER_FACES`, `ECHO_TARGET`, `ECHO_ARCHIVE_CAP`, `ECHO_MILESTONE_KEYWORDS`, `TUTORIAL_STEPS`
 - **let**: `toastTimer`, `createTargetSlotId`, `createSelectedTrait`, `createSelectedDifficulty`, `createSelectedTeamId`, `balanceRunToken`, `modalReturnFocus`, `tutorialIdx`, `tutorialReturnFocus`

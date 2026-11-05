@@ -31,8 +31,8 @@ const built = html.replace(tagRe, (_full, name) => {
   return "<script>" + "/* " + name + " */" + "\n" + code + "\n" + "</script>";
 });
 
-if (count !== 17) {
-  console.error(`script 태그를 ${count}개 찾았습니다 (17개 기대). index.html 을 확인하세요.`);
+if (count !== 18) {
+  console.error(`script 태그를 ${count}개 찾았습니다 (18개 기대). index.html 을 확인하세요.`);
   process.exit(1);
 }
 

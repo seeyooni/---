@@ -113,6 +113,10 @@
       color: var(--accent);
       border-bottom-color: var(--accent);
       font-weight: 700;
+      background: var(--surface);
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      box-shadow: var(--shadow-sm);
     }
 
     .top-actions {
@@ -298,6 +302,18 @@
       opacity: 0.45;
       cursor: not-allowed;
     }
+    .btn-loading {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: var(--fs-xs);
+      font-weight: 600;
+      animation: btnPulse 1.5s infinite ease-in-out;
+    }
+    @keyframes btnPulse {
+      0%, 100% { opacity: 0.6; }
+      50% { opacity: 1; }
+    }
 
     /* ── Panels & Grid Layout ── */
     .grid-2col {
@@ -384,9 +400,24 @@
       border-collapse: collapse;
       font-size: 13px;
     }
+    .ovr-bar {
+      width: 60px;
+      height: 6px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .ovr-bar-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+    .ovr-bar-fill.high { background: var(--good); }
     .gm-table th {
       text-align: left;
-      padding: 9px 10px;
+      padding: 11px 12px;
       font-size: 11.5px;
       font-weight: 700;
       color: var(--text-muted);
@@ -395,10 +426,11 @@
       white-space: nowrap;
     }
     .gm-table td {
-      padding: 9px 10px;
+      padding: 11px 12px;
       border-bottom: 1px solid var(--border);
       vertical-align: middle;
       white-space: nowrap;
+      line-height: 1.5;
     }
     .gm-table.compact th,
     .gm-table.compact td {
@@ -407,6 +439,9 @@
     }
     .gm-table tbody tr:hover {
       background: var(--surface-hover);
+    }
+    .gm-table tbody tr:nth-child(even) {
+      background: var(--surface-subtle);
     }
     .gm-table tbody tr.my-team-row {
       background: var(--team-soft);
@@ -466,6 +501,10 @@
       color: var(--accent);
       font-weight: 700;
       box-shadow: var(--shadow-sm);
+    }
+    .subtab-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
     }
 
     /* ── Weekly Match Result Cards ── */
@@ -1217,6 +1256,12 @@
       margin-bottom: 6px;
       padding-left: 2px;
     }
+    /* 전폭 밴드 안에서는 라벨을 링크 줄 왼쪽에 정렬 */
+    .area-layer .menu-group-label {
+      margin-bottom: 0;
+      margin-right: 8px;
+      white-space: nowrap;
+    }
     /* 시각적 계층 구조: 중요 카드 */
     .card-important {
       background: var(--card-important-bg);
@@ -1398,6 +1443,27 @@
     }
     h3.panel-title {
       font-size: 15px !important;
+    }
+    /* 홈·탭의 스펙성 대형 패널은 접어 둔다 (한 눈에 파악) */
+    .front-deep {
+      margin-top: var(--sp-4);
+    }
+    .front-deep > summary {
+      cursor: pointer;
+      list-style-position: inside;
+      padding: 10px 2px;
+      font-size: var(--fs-md);
+      font-weight: 800;
+      color: var(--text-main);
+      border-radius: var(--radius-sm);
+    }
+    .front-deep > summary:hover,
+    .front-deep > summary:focus-visible {
+      color: var(--accent);
+    }
+    .front-deep[open] > summary {
+      border-bottom: 1px solid var(--border);
+      margin-bottom: var(--sp-3);
     }
     .stat-tile {
       background: var(--surface);
@@ -1624,20 +1690,23 @@
       margin-right: 7px;
       vertical-align: -1px;
     }
+    /* 전폭 업무 영역 밴드 — 상단바 밖에서 화면 폭 전체를 쓴다 (짤림 제거) */
     .area-nav {
+      position: sticky;
+      top: 56px; /* .top-bar 높이 바로 아래에 고정 */
+      z-index: 29;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       gap: 0;
-      height: auto;
-      overflow-x: visible;
-    }
-    .area-nav::-webkit-scrollbar {
-      display: none;
     }
     .area-layer {
       display: flex;
+      align-items: center;
+      flex-wrap: wrap;
       gap: 4px;
-      padding: 0 12px;
+      padding: 5px var(--sp-6);
       border-bottom: 1px solid var(--border);
     }
     .area-layer:last-child {
@@ -1648,9 +1717,9 @@
       background: none;
       border: none;
       border-bottom: 2px solid transparent;
-      padding: 6px 10px;
+      padding: 5px 8px;
       font: inherit;
-      font-size: var(--fs-md);
+      font-size: var(--fs-sm);
       font-weight: 600;
       color: var(--text-muted);
       cursor: pointer;
@@ -1663,6 +1732,12 @@
       color: var(--accent);
       border-bottom-color: var(--accent);
       font-weight: 700;
+    }
+    .area-link:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-hover);
     }
     .area-link .nav-count {
       display: inline-block;
@@ -1873,7 +1948,7 @@
     }
     .sb-gauges .gauge-fill,
     .sb-gauges .gauge-fill.good {
-      background: var(--text-muted);
+      background: var(--team);
     }
     .sb-gauges .gauge-fill.low {
       background: var(--bad);
@@ -2000,6 +2075,134 @@
     .echo-restored {
       font-size: var(--fs-xs);
       color: var(--text-faint);
+    }
+
+    /* 나만의 사무실 — 사용자 맞춤 대시보드 */
+    .my-office {
+      margin-bottom: var(--sp-4);
+    }
+    .my-office-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: var(--sp-3);
+      flex-wrap: wrap;
+    }
+    .my-office-title {
+      font-size: var(--fs-lg);
+      font-weight: 800;
+      color: var(--text-main);
+      margin: 0;
+    }
+    .my-office-sub {
+      font-size: var(--fs-xs);
+      color: var(--text-muted);
+    }
+    .my-office-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: var(--sp-3);
+    }
+    @media (max-width: 768px) {
+      .my-office-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .my-office-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: var(--sp-3);
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-2);
+    }
+    .my-office-card::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 4px;
+      background: var(--team);
+      border-radius: var(--radius-md) 0 0 var(--radius-md);
+    }
+    .my-office-card.card-important::before {
+      background: var(--card-important-border);
+    }
+    .my-office-card.card-important {
+      border-color: var(--card-important-border);
+      box-shadow: var(--card-important-shadow);
+    }
+    .my-office-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .my-office-card-header .my-office-card-label::before {
+      content: "";
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--team);
+      margin-right: 6px;
+    }
+    .my-office-card-label {
+      font-size: var(--fs-sm);
+      font-weight: 700;
+      color: var(--text-main);
+    }
+    .my-office-card-value {
+      font-size: var(--fs-xl);
+      font-weight: 800;
+      color: var(--text-main);
+      font-variant-numeric: tabular-nums;
+    }
+    .my-office-card-note {
+      font-size: var(--fs-xs);
+      color: var(--text-muted);
+      margin-top: auto;
+    }
+    .my-office-select {
+      width: 100%;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--text-main);
+      font: inherit;
+      font-size: var(--fs-sm);
+      cursor: pointer;
+    }
+    .my-office-gauge {
+      margin-top: var(--sp-1);
+    }
+    .my-office-gauge-track {
+      width: 100%;
+      height: 6px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .my-office-gauge-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.5s ease;
+    }
+    .my-office-gauge-text {
+      font-size: var(--fs-xs);
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .my-office-select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
     }
 
     /* §3-16 스토브 동향 패널 — 루머 목록 (시즌 밖 전용, echo-item 재사용) */
@@ -2367,17 +2570,10 @@
 
     @media (max-width: 760px) {
       .top-bar {
-        height: auto;
-        flex-wrap: wrap;
-        padding: 8px var(--sp-4) 0;
-        gap: 8px;
+        padding: 0 var(--sp-4);
       }
-      .area-nav {
-        order: 3;
-        width: 100%;
-        height: 44px;
-        mask-image: linear-gradient(90deg, #000 85%, transparent);
-        -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+      .area-layer {
+        padding: 5px var(--sp-4);
       }
       /* 좁은 폭: 메아리 줄은 생략(은닉) 대신 줄바꿈 — 한 줄 이벤트가 페이지 최소폭(469)을 밀어올려
          375 에서 축소-fit(0.8×)이 되던 문제 제거 (2026-10-27 접힘 재론 A) */
@@ -2412,23 +2608,6 @@
       }
       .brand-title .brand-team {
         display: none;
-      }
-    }
-
-    /* ── 761~980px: 업무 영역 7탭이 한 줄에 안 들어가 숨겨지는 구간.
-       스크롤바를 숨겨 놨으므로(위 .area-nav 참조) 잘림의 시각적 단서가 없다 →
-       760px 모바일 레이아웃과 같은 wrap 처리로 7탭을 전부 보여준다 ── */
-    @media (min-width: 761px) and (max-width: 980px) {
-      .top-bar {
-        height: auto;
-        flex-wrap: wrap;
-        padding: 8px var(--sp-4) 0;
-        gap: 8px;
-      }
-      .area-nav {
-        order: 3;
-        width: 100%;
-        height: 44px;
       }
     }
 
@@ -2889,27 +3068,27 @@
       <label class="create-field-label" for="createGmName">단장 이름</label>
       <input type="text" id="createGmName" class="create-text-input" placeholder="이름을 적어 주세요" value="백승수">
 
-      <label class="create-field-label">단장 출신 배경 (특성 선택)</label>
+      <div class="create-field-label">단장 출신 배경 (특성 선택)</div>
       <div class="create-pill-row" id="createTraitGroup">
         <button type="button" class="create-choice-pill active" data-create-trait="DATA_ANALYST">데이터 분석가 (스카우트 +1)</button>
         <button type="button" class="create-choice-pill" data-create-trait="FIELD_EXPERT">현장 출신 (신임도 +10)</button>
         <button type="button" class="create-choice-pill" data-create-trait="NEGOTIATOR">협상의 달인 (요구액 -5%)</button>
       </div>
 
-      <label class="create-field-label">경제 난이도 (모기업 지원금 · 자체 수입 · 적자 페널티)</label>
+      <div class="create-field-label">경제 난이도 (모기업 지원금 · 자체 수입 · 적자 페널티)</div>
       <div class="create-pill-row" id="createDifficultyGroup">
         <button type="button" class="create-choice-pill" data-create-difficulty="EASY" title="모기업 지원 +37.5억 · 초기 예산 +25억 · 수입 ×1.25 · 증액 승인 +15%p · 적자 페널티 없음">쉬움 (지원 넉넉)</button>
         <button type="button" class="create-choice-pill active" data-create-difficulty="NORMAL" title="상위권을 지키려면 구단주 추가 지원이 필요한 수준">보통 (권장)</button>
         <button type="button" class="create-choice-pill" data-create-difficulty="HARD" title="모기업 지원 -25억 · 초기 예산 -20억 · 수입 ×0.8 · 증액 승인 -12%p · 적자 시 신임도 급락">어려움 (긴축 경영)</button>
       </div>
 
-      <label class="create-field-label">단장 첫 계약 조건 (고정)</label>
+      <div class="create-field-label">단장 첫 계약 조건 (고정)</div>
       <div class="create-pill-row" style="grid-template-columns: 1fr 1fr;">
         <div class="create-choice-pill active" style="cursor:default">3년 계약 · 총액 8억 원</div>
         <div class="create-choice-pill active" style="cursor:default">계약금 2억 원 + 연봉 2억 원</div>
       </div>
 
-      <label class="create-field-label">담당 구단 선택 (한 번 정해지면 변경 불가 · 2024 순위 역순 예산)</label>
+      <div class="create-field-label">담당 구단 선택 (한 번 정해지면 변경 불가 · 2024 순위 역순 예산)</div>
       <div class="create-team-grid" id="createTeamGrid">
           <button type="button" class="create-team-box active" data-select-create-team="KIA">
             <span class="t-name">KIA (광주)</span>
@@ -3000,33 +3179,15 @@
   <header class="top-bar">
     <a href="#top" class="brand-title"><span>프런트 오피스</span><span class="brand-team" id="hdrLockedTeamName">광주 고양이즈</span></a>
 
-    <nav class="area-nav" aria-label="업무 영역">
-      <div class="area-layer area-layer-core">
-        <span class="menu-group-label">오늘의 업무</span>
-        <button type="button" class="area-link" data-area="office" aria-current="page">단장실</button>
-        <button type="button" class="area-link" data-area="roster1g">선수단 1군</button>
-        <button type="button" class="area-link" data-area="roster2g">선수단 2군·육성</button>
-        <button type="button" class="area-link" data-area="contracts" title="연봉 재계약 · FA 시장 · 비FA 다년계약을 관리합니다.">계약·연봉</button>
-        <button type="button" class="area-link" data-area="trade" title="다른 구단과 선수를 교환하는 트레이드를 협상합니다.">트레이드</button>
-      </div>
-      <div class="area-layer area-layer-support">
-        <span class="menu-group-label">주간·월간 확인</span>
-        <button type="button" class="area-link" data-area="scouting" title="신인 드래프트 · 유망주 조사 · 해외 스카우트를 수행합니다.">스카우팅</button>
-        <button type="button" class="area-link" data-area="manager" title="감독 · 코치진을 선임하고 스프링캠프를 준비합니다.">코칭스태프</button>
-        <button type="button" class="area-link" data-area="ops" title="시설 투자 · 구장 운영 · 구단 재정을 관리합니다.">구단 운영</button>
-        <button type="button" class="area-link" data-area="records" title="통산 기록 · 어워드 · 마일스톤 · 역대 시즌을 조회합니다.">기록실</button>
-        <button type="button" class="area-link" data-area="news" title="FA 이적 · 트레이드 · 드래프트 · 포스트시즌 소식을 확인합니다.">리그 뉴스</button>
-      </div>
-    </nav>
-
     <div class="top-actions">
       <button type="button" class="icon-btn" id="btnNotifInbox" aria-label="알림함 열기">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
         <span class="badge-dot" id="notifCount" hidden>0</span>
       </button>
-      <button type="button" class="icon-btn" id="btnQuickAutoSave" aria-label="저장">
+      <button type="button" class="icon-btn" id="btnQuickAutoSave" aria-label="저장" title="현재 게임을 저장합니다 (키보드: S)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
         <span>저장</span>
+        <span id="btnQuickAutoSaveLoading" class="btn-loading" hidden>저장 중…</span>
       </button>
       <div class="menu-wrap">
         <button type="button" class="icon-btn" id="btnSystemMenu" aria-haspopup="true" aria-expanded="false" aria-controls="systemMenu" aria-label="설정 메뉴">
@@ -3038,6 +3199,7 @@
           <button type="button" role="menuitem" id="btnThemeToggle">어두운 화면</button>
           <button type="button" role="menuitem" id="btnReplayTutorial">튜토리얼 다시 보기</button>
           <button type="button" role="menuitem" id="btnOpenGuideInGame">게임 설명</button>
+          <button type="button" role="menuitem" id="btnHelpGuide">도움말 · 야구 용어사전</button>
           <button type="button" role="menuitem" id="btnBackToLobby">슬롯 화면으로 나가기</button>
           <hr>
           <div class="menu-label">개발 도구</div>
@@ -3047,6 +3209,26 @@
       </div>
     </div>
   </header>
+
+  <!-- 업무 영역 전폭 밴드 — 상단바 밖. 화면 폭 전체를 써서 짤림 없이 두 줄(오늘의 업무 / 주간·월간 확인)을 편다 -->
+  <nav class="area-nav" aria-label="업무 영역">
+    <div class="area-layer area-layer-core">
+      <span class="menu-group-label">오늘의 업무</span>
+      <button type="button" class="area-link" data-area="office" aria-current="page">단장실</button>
+      <button type="button" class="area-link" data-area="roster1g">선수단 1군</button>
+      <button type="button" class="area-link" data-area="roster2g">선수단 2군·육성</button>
+      <button type="button" class="area-link" data-area="contracts" title="연봉 재계약 · FA 시장 · 비FA 다년계약을 관리합니다.">계약·연봉</button>
+      <button type="button" class="area-link" data-area="trade" title="다른 구단과 선수를 교환하는 트레이드를 협상합니다.">트레이드</button>
+    </div>
+    <div class="area-layer area-layer-support">
+      <span class="menu-group-label">주간·월간 확인</span>
+      <button type="button" class="area-link" data-area="scouting" title="신인 드래프트 · 유망주 조사 · 해외 스카우트를 수행합니다.">스카우팅</button>
+      <button type="button" class="area-link" data-area="manager" title="감독 · 코치진을 선임하고 스프링캠프를 준비합니다.">코칭스태프</button>
+      <button type="button" class="area-link" data-area="ops" title="시설 투자 · 구장 운영 · 구단 재정을 관리합니다.">구단 운영</button>
+      <button type="button" class="area-link" data-area="records" title="통산 기록 · 어워드 · 마일스톤 · 역대 시즌을 조회합니다.">기록실</button>
+      <button type="button" class="area-link" data-area="news" title="FA 이적 · 트레이드 · 드래프트 · 포스트시즌 소식을 확인합니다.">리그 뉴스</button>
+    </div>
+  </nav>
 
   <main class="gm-container" id="top">
     <!-- 상태 바: 단장이 매일 확인하는 숫자만 (날짜 · 순위 · 돈 · 신임 · 다음 마감 · 진행) -->
@@ -3087,9 +3269,9 @@
       </div>
       <div class="sb-cell sb-sim">
         <div class="sb-sim-btns">
-          <button type="button" class="btn-primary" id="btnNextDay">+1일</button>
-          <button type="button" class="btn-secondary" id="btnNextWeek">+1주</button>
-          <button type="button" class="btn-secondary" id="btnNext4Weeks">+4주</button>
+          <button type="button" class="btn-primary" id="btnNextDay" title="하루 단위로 경기를 진행합니다 (키보드: 1)">+1일</button>
+          <button type="button" class="btn-secondary" id="btnNextWeek" title="일주일 단위로 경기를 진행합니다 (키보드: 7)">+1주</button>
+          <button type="button" class="btn-secondary" id="btnNext4Weeks" title="네 주 단위로 경기를 진행합니다 (키보드: 4)">+4주</button>
         </div>
         <div class="sb-sim-hints" aria-live="polite">
           <span class="sim-hint" id="hintNextWeek"></span>
@@ -3122,6 +3304,115 @@
       </div>
 
       <div id="pennantPanel_home">
+        <!-- 나만의 사무실 — 사용자가 자주 보는 3개 항목 + 비서 제안 -->
+        <section class="my-office" aria-label="나만의 사무실">
+          <div class="my-office-head">
+            <div>
+              <h2 class="my-office-title">나만의 사무실</h2>
+              <p class="my-office-sub">자주 보는 항목을 3개까지 선택해 한 곳에서 진행 상황을 확인하세요.</p>
+            </div>
+          </div>
+
+          <!-- 사용자 맞춤 선택자 -->
+          <div style="display:flex;gap:var(--sp-3);flex-wrap:wrap;margin-bottom:var(--sp-3)">
+            <select class="my-office-select" id="myOfficeSlot1" aria-label="1번 카드에 표시할 항목 선택">
+              <option value="">1번 카드 선택</option>
+              <option value="roster1g">선수단 1군 현황</option>
+              <option value="contracts">계약·연봉 현황</option>
+              <option value="trade">트레이드 진행 상황</option>
+              <option value="scouting">스카우팅 요약</option>
+              <option value="records">기록실 주요 기록</option>
+              <option value="news">최신 리그 뉴스</option>
+            </select>
+            <select class="my-office-select" id="myOfficeSlot2" aria-label="2번 카드에 표시할 항목 선택">
+              <option value="">2번 카드 선택</option>
+              <option value="roster1g">선수단 1군 현황</option>
+              <option value="contracts">계약·연봉 현황</option>
+              <option value="trade">트레이드 진행 상황</option>
+              <option value="scouting">스카우팅 요약</option>
+              <option value="records">기록실 주요 기록</option>
+              <option value="news">최신 리그 뉴스</option>
+            </select>
+            <select class="my-office-select" id="myOfficeSlot3" aria-label="3번 카드에 표시할 항목 선택">
+              <option value="">3번 카드 선택</option>
+              <option value="roster1g">선수단 1군 현황</option>
+              <option value="contracts">계약·연봉 현황</option>
+              <option value="trade">트레이드 진행 상황</option>
+              <option value="scouting">스카우팅 요약</option>
+              <option value="records">기록실 주요 기록</option>
+              <option value="news">최신 리그 뉴스</option>
+            </select>
+          </div>
+
+          <!-- 카드 그리드: 사용자 선택 3개 + 비서 제안 1개 -->
+          <div class="my-office-grid">
+            <div id="myOfficeCard1" class="my-office-card card-important">
+              <div class="my-office-card-header">
+                <span class="my-office-card-label" id="myOfficeCard1Label">선택 대기 중</span>
+                <span class="my-office-card-note">1번 카드</span>
+              </div>
+              <div class="my-office-card-value" id="myOfficeCard1Value">—</div>
+              <div class="my-office-gauge">
+                <div class="my-office-gauge-track">
+                  <div class="my-office-gauge-fill" id="myOfficeCard1Gauge" style="width: 0%"></div>
+                </div>
+                <span class="my-office-gauge-text" id="myOfficeCard1GaugeText">0%</span>
+              </div>
+              <div class="my-office-card-note" id="myOfficeCard1Note">1번 드롭다운에서 항목을 선택하세요.</div>
+            </div>
+            <div id="myOfficeCard2" class="my-office-card">
+              <div class="my-office-card-header">
+                <span class="my-office-card-label" id="myOfficeCard2Label">선택 대기 중</span>
+                <span class="my-office-card-note">2번 카드</span>
+              </div>
+              <div class="my-office-card-value" id="myOfficeCard2Value">—</div>
+              <div class="my-office-gauge">
+                <div class="my-office-gauge-track">
+                  <div class="my-office-gauge-fill" id="myOfficeCard2Gauge" style="width: 0%"></div>
+                </div>
+                <span class="my-office-gauge-text" id="myOfficeCard2GaugeText">0%</span>
+              </div>
+              <div class="my-office-card-note" id="myOfficeCard2Note">2번 드롭다운에서 항목을 선택하세요.</div>
+            </div>
+            <div id="myOfficeCard3" class="my-office-card">
+              <div class="my-office-card-header">
+                <span class="my-office-card-label" id="myOfficeCard3Label">선택 대기 중</span>
+                <span class="my-office-card-note">3번 카드</span>
+              </div>
+              <div class="my-office-card-value" id="myOfficeCard3Value">—</div>
+              <div class="my-office-gauge">
+                <div class="my-office-gauge-track">
+                  <div class="my-office-gauge-fill" id="myOfficeCard3Gauge" style="width: 0%"></div>
+                </div>
+                <span class="my-office-gauge-text" id="myOfficeCard3GaugeText">0%</span>
+              </div>
+              <div class="my-office-card-note" id="myOfficeCard3Note">3번 드롭다운에서 항목을 선택하세요.</div>
+            </div>
+            <div id="myOfficeCardAdvice" class="my-office-card card-muted">
+              <div class="my-office-card-header">
+                <span class="my-office-card-label">비서 제안</span>
+                <span class="my-office-card-note">비서 추천</span>
+              </div>
+              <div class="my-office-card-value" id="myOfficeCardAdviceValue">—</div>
+              <div class="my-office-gauge">
+                <div class="my-office-gauge-track">
+                  <div class="my-office-gauge-fill" id="myOfficeCardAdviceGauge" style="width: 0%"></div>
+                </div>
+                <span class="my-office-gauge-text" id="myOfficeCardAdviceGaugeText">0%</span>
+              </div>
+              <div class="my-office-card-note" id="myOfficeCardAdviceNote">비서가 추천하는 항목이 여기에 표시됩니다.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- [부서 팀장] 부서 보고 스트립 — 팀장이 처리한 일 · 예외만 단장에게 (KBO_GM.DeptHeads) -->
+        <section class="fo-card" aria-labelledby="deptReportTitle" style="margin-bottom:var(--sp-4)">
+          <div class="fo-card-head">
+            <h2 class="fo-card-title" id="deptReportTitle">부서 보고 <span class="tiny muted">팀장이 처리한 기본안 · 예외만 단장에게</span></h2>
+          </div>
+          <ul id="deptReportStrip" class="decision-list"></ul>
+        </section>
+
         <div class="fo-grid">
           <div>
             <section class="fo-card card-important" aria-labelledby="foDecisionTitle">
@@ -3149,7 +3440,7 @@
       <div id="pennantPanel_week" hidden>
         <div class="fo-grid">
           <div>
-            <section class="fo-card" aria-labelledby="foWeekMatchesTitle">
+            <section class="fo-card card-important" aria-labelledby="foWeekMatchesTitle">
               <div class="fo-card-head">
                 <h2 class="fo-card-title" id="foWeekMatchesTitle">이번 주 경기 결과</h2>
                 <span class="fo-card-note">카드를 누르면 박스스코어</span>
@@ -3158,7 +3449,7 @@
             </section>
           </div>
           <div>
-            <section class="fo-card" aria-labelledby="foInboxTitle">
+            <section class="fo-card card-muted" aria-labelledby="foInboxTitle">
               <div class="fo-card-head">
                 <h2 class="fo-card-title" id="foInboxTitle">받은 보고</h2>
                 <div class="legend" aria-label="정보 유형 범례">
@@ -3258,14 +3549,16 @@
     <!-- ═══════════════════════════════════════════════════════════════════════
          [탭 2] 로스터 & 1군/2군/육성군 관리 (Fog of War 적용)
          ═══════════════════════════════════════════════════════════════════════ -->
+    <!-- 이 블록은 1군·2군 두 영역이 공유한다(중복 id 방지) — JS(syncRosterBlock)가 활성 영역으로 옮긴다.
+         마크업을 복제하지 말 것. -->
     <section id="tab_roster1g" hidden="">
-      <div class="panel">
+      <div class="panel card-important roster-shared">
         <div class="panel-head">
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
             <h2 class="panel-title">선수단 1군</h2>
             <select id="rosterTeamSelect" class="gm-select" aria-label="조회 구단 선택"></select>
           </div>
-          <button type="button" class="btn-secondary" id="btnUpgradeScout">스카우트 Lv.3 증설</button>
+          <button type="button" class="btn-secondary" id="btnUpgradeScout" aria-label="스카우트 Lv.3 증설">스카우트 Lv.3 증설</button>
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:10px">
@@ -3312,70 +3605,15 @@
             <tbody id="rosterTableBody"></tbody>
           </table>
         </div>
+        <!-- [T3 조각 9] 육성 과제 카드 — 2군/육성 서브탭의 표 다음에 표시 (공유 블록이므로 1군 쪽에 둔다) -->
+        <div id="futuresTrainingBox" style="margin-top:12px" hidden></div>
       </div>
     </section>
 
     <!-- ════════════════════════════════════════════════════════════════════════
-         [탭 3] 선수단 2군·육성
+         [탭 3] 선수단 2군·육성 — 내용은 위 1군 블록(.roster-shared)을 JS가 옮겨 쓴다(중복 id 방지)
          ══════════════════════════════════════════════════════════════════════════ -->
-    <section id="tab_roster2g" hidden="">
-      <div class="panel">
-        <div class="panel-head">
-          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-            <h2 class="panel-title">선수단 2군·육성</h2>
-            <select id="rosterTeamSelect" class="gm-select" aria-label="조회 구단 선택"></select>
-          </div>
-          <button type="button" class="btn-secondary" id="btnUpgradeScout">스카우트 Lv.3 증설</button>
-        </div>
-
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:10px">
-          <div class="subtab-bar">
-            <button type="button" class="subtab-btn" data-roster-sub="1GUN" hidden>1군 엔트리 (<span id="cntRoster1G" class="tnum">28/28</span>)</button>
-            <button type="button" class="subtab-btn active" data-roster-sub="2GUN">2군 (<span id="cntRoster2G" class="tnum">22/30</span>)</button>
-            <button type="button" class="subtab-btn" data-roster-sub="YUKSEONG">육성군 (<span id="cntRosterDev" class="tnum">10</span>)</button>
-            <button type="button" class="subtab-btn" data-roster-sub="MILITARY">상무 군보류 (<span id="cntRosterMil" class="tnum">0/4</span>)</button>
-            <button type="button" class="subtab-btn" data-roster-sub="REHAB">재활군 (<span id="cntRosterRehab" class="tnum">0</span>)</button>
-          </div>
-
-          <div class="subtab-bar">
-            <button type="button" class="subtab-btn active" data-pos-filter="ALL">전체 포지션</button>
-            <button type="button" class="subtab-btn" data-pos-filter="pitcher">투수진 (SP/RP/CP)</button>
-            <button type="button" class="subtab-btn" data-pos-filter="C">포수 (C)</button>
-            <button type="button" class="subtab-btn" data-pos-filter="IF">내야수 (IF/DH)</button>
-            <button type="button" class="subtab-btn" data-pos-filter="OF">외야수 (OF)</button>
-          </div>
-        </div>
-
-        <div id="rosterReleaseBanner" class="weekly-summary-banner" style="margin-bottom:10px"></div>
-        <div id="futuresTeamSummaryBanner" style="margin-bottom:10px"></div>
-        <div id="rosterInjuryBox" style="margin-bottom:10px"></div>
-        <!-- [T3 조각 4] 병역 — front5 섹션 3에서 선수단으로 이관(이동만 — 해당 서브탭에서만 표시) -->
-        <div id="militaryServiceBox" style="margin-bottom:10px" hidden></div>
-
-        <div class="table-wrap">
-          <table class="gm-table">
-            <thead>
-              <tr>
-                <th data-roster-sort="pos" style="cursor:pointer" title="클릭하여 보직순 정렬">보직 <span id="sortInd_pos"></span></th>
-                <th data-roster-sort="name" style="cursor:pointer" title="클릭하여 이름순 정렬">선수명 <span id="sortInd_name"></span></th>
-                <th class="num" data-roster-sort="age" style="cursor:pointer" title="클릭하여 나이순 정렬">나이 <span id="sortInd_age"></span></th>
-                <th>투타</th>
-                <th class="num" data-roster-sort="ovr" style="cursor:pointer" title="클릭하여 OVR순 정렬">OVR <span id="sortInd_ovr"></span></th>
-                <th class="num" data-roster-sort="potential" style="cursor:pointer" title="클릭하여 포텐셜순 정렬">포텐셜 <span id="sortInd_potential"></span></th>
-                <th colspan="4" class="num" id="rosterRecHead">이번 시즌 기록</th>
-                <th class="num" data-roster-sort="war" style="cursor:pointer" title="클릭하여 WAR순 정렬">WAR <span id="sortInd_war"></span></th>
-                <th class="num" data-roster-sort="salary" style="cursor:pointer" title="클릭하여 연봉순 정렬">연봉 <span id="sortInd_salary"></span></th>
-                <th data-roster-sort="fatigue" style="cursor:pointer" title="클릭하여 피로도순 정렬">상태/피로도 <span id="sortInd_fatigue"></span></th>
-                <th>동작</th>
-              </tr>
-            </thead>
-            <tbody id="rosterTableBody"></tbody>
-          </table>
-        </div>
-        <!-- [T3 조각 9] 육성 과제 카드(조각 4 이관분) — 표(명단) 다음으로 정돈: 2군/육성 서브탭의 표 우선 흐름 (이동만) -->
-        <div id="futuresTrainingBox" style="margin-top:12px" hidden></div>
-      </div>
-    </section>
+    <section id="tab_roster2g" hidden=""></section>
 
     <!-- ═══════════════════════════════════════════════════════════════════════
          [탭 3] 스토브리그 / 프런트 오피스 업무 (드래프트 · 연봉 · FA · 외국인 · 캠프)
@@ -3404,7 +3642,7 @@
       </div>
 
       <!-- (3-1) 신인 드래프트 패널 — 3면 서브탭 [T3 조각 2] 파견·조사 / 유망주 보드 / 드래프트 운영 (블록 이동만) -->
-      <div id="offPanel_draft" class="panel">
+      <div id="offPanel_draft" class="panel card-important">
         <div class="panel-head">
           <h2 class="panel-title">신인 드래프트 <span class="tiny">1~3라운드 직접 지명 · 4라운드부터 스카우트팀 위임</span></h2>
           <div class="subtab-bar" role="group" aria-label="드래프트 화면 전환">
@@ -3452,9 +3690,9 @@
         <div id="draftFace_ops" hidden>
           <div id="draftStatusBanner" class="weekly-summary-banner"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-            <button type="button" class="btn-primary" id="btnDraftAutoRound">현재 라운드 스카우트 추천 지명</button>
+            <button type="button" class="btn-primary" id="btnDraftAutoRound" title="스카우트 팀이 추천하는 유망주를 현재 라운드에 지명합니다">현재 라운드 스카우트 추천 지명</button>
             <button type="button" class="btn-secondary" id="btnDraftPassRound">지명권 포기 (PASS)</button>
-            <button type="button" class="btn-secondary" id="btnDraftRunAll">1~11R 전 구단 자동 완료</button>
+            <button type="button" class="btn-secondary" id="btnDraftRunAll" title="1라운드부터 11라운드까지 전 구단의 지명을 자동으로 완료합니다">1~11R 전 구단 자동 완료</button>
           </div>
           <div id="draftPolicyBox"></div>
           <h3 style="font-size:14px;margin:14px 0 8px">우리 구단 지명 결과 리포트</h3>
@@ -3468,7 +3706,7 @@
       </div>
 
       <!-- (3-2A) 연봉 재계약 패널 — 2면 서브탭 [T3 조각 7] 재계약 요약 / 정책·일괄 (블록 이동만) -->
-      <div id="offPanel_salary" class="panel" hidden="">
+      <div id="offPanel_salary" class="panel card-important" hidden="">
         <div class="panel-head">
           <h2 class="panel-title">선수단 연봉 재계약 및 연봉 조정 위원회 <span class="it it-est" title="연봉 조정 위원회: 구단과 선수가 연봉 합의에 이르지 못한 경우 제3자가 적정 연봉을 결정하는 제도">조정위</span></h2>
           <div class="subtab-bar" role="group" aria-label="연봉 재계약 화면 전환">
@@ -3511,13 +3749,13 @@
       </div>
 
       <!-- (3-2B) FA 시장 패널 — 3면 서브탭 [T3 조각 7] 시장 / 협상함 / 결과 (블록 이동만) -->
-      <div id="offPanel_fa" class="panel" hidden="">
+      <div id="offPanel_fa" class="panel card-important" hidden="">
         <div class="panel-head">
           <h2 class="panel-title">KBO FA 시장 <span class="it it-est" title="자유계약선수: 일정 연차 이상 선수가 다른 구단과 자유롭게 계약할 수 있는 제도">FA</span> (A/B/C 등급제 &amp; 20인 외 보상선수)</h2>
           <div class="subtab-bar" role="group" aria-label="FA 시장 화면 전환">
-            <button type="button" class="subtab-btn active" data-fa-face="market">시장</button>
-            <button type="button" class="subtab-btn" data-fa-face="negotiation">협상함</button>
-            <button type="button" class="subtab-btn" data-fa-face="result">결과</button>
+            <button type="button" class="subtab-btn active" data-fa-face="market" title="현재 공개된 FA 선수 목록과 입찰 현황">시장</button>
+            <button type="button" class="subtab-btn" data-fa-face="negotiation" title="진행 중인 FA 협상 내용과 제안서">협상함</button>
+            <button type="button" class="subtab-btn" data-fa-face="result" title="FA 시장 마감 결과와 타결 내역">결과</button>
           </div>
         </div>
 
@@ -3576,7 +3814,7 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
             <button type="button" class="btn-secondary" id="btnForeignSelectAllKeep">3인 전원 유지 선택</button>
             <button type="button" class="btn-secondary" id="btnForeignClearAllKeep">3인 전원 제외(교체)</button>
-            <button type="button" class="btn-primary" id="btnRunForeignContracts">외국인 재계약 및 신규 영입 확정</button>
+            <button type="button" class="btn-primary" id="btnRunForeignContracts" title="선택한 외국인 선수를 재계약하거나 새로운 선수를 영입합니다">외국인 재계약 및 신규 영입 확정</button>
           </div>
         <div id="foreignResultReport" style="margin-bottom:12px"></div>
 
@@ -3612,7 +3850,7 @@
       <div id="offPanel_camp" class="panel" hidden="">
         <div class="panel-head">
           <h2 class="panel-title">코칭스태프 인선 · 스프링캠프 · 새 시즌 개막</h2>
-          <button type="button" class="btn-primary" id="btnStartNewSeason">개막일(3월 22일)까지 진행</button>
+          <button type="button" class="btn-primary" id="btnStartNewSeason" title="스프링캠프를 마치고 개막일(3월 22일)까지 시즌을 진행합니다">개막일(3월 22일)까지 진행</button>
         </div>
 
         <div id="currentStaffSummary" class="weekly-summary-banner"></div>
@@ -3633,7 +3871,7 @@
                 <label for="campHitSelect" class="metric-block-label">타격코치 선임</label>
                 <select id="campHitSelect" class="gm-select" style="width:100%"></select>
               </div>
-              <button type="button" class="btn-secondary" id="btnConfirmStaff">코칭스태프 계약 확정</button>
+              <button type="button" class="btn-secondary" id="btnConfirmStaff" title="선임한 감독과 코치와의 계약을 확정합니다">코칭스태프 계약 확정</button>
             </div>
           </div>
 
@@ -3656,7 +3894,7 @@
                   <option value="HITTING">타선 장타력·컨택·선구안 집중 강화</option>
                 </select>
               </div>
-              <button type="button" class="btn-primary" id="btnRunSpringCamp">스프링캠프 출발 (14일 전지훈련 시작)</button>
+              <button type="button" class="btn-primary" id="btnRunSpringCamp" title="선택한 캠프지 중점에서 14일간 전지훈련을 시작합니다">스프링캠프 출발 (14일 전지훈련 시작)</button>
             </div>
           </div>
         </div>
@@ -3665,16 +3903,16 @@
       </div>
 
       <!-- (3-4) [신규 요청 8 & 9] 단장 간 트레이드 협상실 (다대다 선수 + 드래프트 지명권 양도 + 현금 트레이드 + 7월 31일 마감 시한) -->
-      <div id="offPanel_trade" class="panel" hidden="">
+      <div id="offPanel_trade" class="panel card-important" hidden="">
         <div class="panel-head">
           <div>
             <h2 class="panel-title">KBO 단장 간 트레이드 협상 테이블 <span class="it it-est" title="지명권: 신인 드래프트에서 선수를 지명할 권리. 트레이드로 양도받거나 양도할 수 있습니다.">지명권</span> (상대 구단 선택 · 직접 카드 제안 · 현금)</h2>
             <div class="tiny">상대 구단을 선택한 뒤 우리 선수와 상대 선수를 체크하여 <strong>내가 직접 트레이드를 제안</strong>하거나, AI 단장의 역제안을 받아볼 수 있습니다. (매년 7월 31일 마감)</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn-secondary" id="btnFindTradeOffers">선택한 우리 선수로 타구단 오퍼 탐색</button>
-            <button type="button" class="btn-secondary" id="btnTradeAutoBalance">AI 단장 조건 자동 조율 (지명권·현금)</button>
-            <button type="button" class="btn-primary" id="btnExecutePackageTrade">내가 구성한 카드로 직접 트레이드 제안</button>
+            <button type="button" class="btn-secondary" id="btnFindTradeOffers" title="선택한 우리 선수로 다른 구단의 트레이드 오퍼를 탐색합니다">선택한 우리 선수로 타구단 오퍼 탐색</button>
+            <button type="button" class="btn-secondary" id="btnTradeAutoBalance" title="AI 단장이 조건을 자동으로 조율하여 트레이드를 제안합니다">AI 단장 조건 자동 조율 (지명권·현금)</button>
+            <button type="button" class="btn-primary" id="btnExecutePackageTrade" title="구성한 선수와 지명권 카드로 직접 트레이드를 제안합니다">내가 구성한 카드로 직접 트레이드 제안</button>
           </div>
         </div>
 
@@ -3701,7 +3939,7 @@
     <!-- ═══════════════════════════════════════════════════════════════════════
          [탭 4-A] R&D 시설 & 2군 육성 (스포츠 사이언스 재활센터 · 2군 바이오메카닉스 랩 · 데이터 스카우트 본부 · 2군 맞춤 훈련 · 상무 병역)
          ═══════════════════════════════════════════════════════════════════════ -->
-    <section id="tab_facilities" hidden="">
+    <section id="tab_facilities" class="card-muted" hidden="">
       <!-- [T3 조각 8] 구단 운영 소분 — 2면 서브탭 구장 운영 / R&D 시설 (블록 이동만) -->
       <div class="subtab-bar" role="group" aria-label="시설 화면 전환" style="margin-bottom:12px">
         <button type="button" class="subtab-btn active" data-facilities-face="stadium">구장 운영</button>
@@ -3740,12 +3978,13 @@
     <!-- ═══════════════════════════════════════════════════════════════════════
          [탭 4-B] 감독 & 미디어 인터뷰 (현장 감독 성향/갈등 수치 · 기용 거부 면담 · 감봉 집단 항명 미디어 여론전 · 연봉조정위)
          ═══════════════════════════════════════════════════════════════════════ -->
-    <section id="tab_manager" hidden="">
+    <section id="tab_manager" class="card-muted" hidden="">
       <!-- [T3 조각 8] 구단 운영 소분 — 3면 서브탭 성향·갈등 / 사기·면담 / 외압·파국 (블록 이동만) -->
       <div class="subtab-bar" role="group" aria-label="감독 화면 전환" style="margin-bottom:12px">
         <button type="button" class="subtab-btn active" data-manager-face="style">성향 · 갈등</button>
         <button type="button" class="subtab-btn" data-manager-face="morale">사기 · 면담</button>
         <button type="button" class="subtab-btn" data-manager-face="tower">외압 · 파국</button>
+        <button type="button" class="subtab-btn" data-manager-face="heads">프런트 부서장</button>
       </div>
 
       <div id="managerFace_style">
@@ -3759,12 +3998,17 @@
       <div id="managerFace_tower" hidden>
       <div id="managerTowerBox"></div>
       </div>
+
+      <!-- [부서 팀장] 프런트 부서장 면 — 부서별 팀장 선임/교체 (KBO_GM.DeptHeads) -->
+      <div id="managerFace_heads" hidden>
+      <div id="deptHeadsBox"></div>
+      </div>
     </section>
 
     <!-- ═══════════════════════════════════════════════════════════════════════
          [탭 4] 데이터 기록실 (KBO 타자/투수 WAR 리더 · NPB · 고교/대학 유망주 · 역대 시즌)
          ═══════════════════════════════════════════════════════════════════════ -->
-    <section id="tab_records" hidden="">
+    <section id="tab_records" class="card-muted" hidden="">
       <div class="panel">
         <div class="panel-head">
           <h2 class="panel-title">기록</h2>
@@ -3785,7 +4029,7 @@
          [탭 4-B] 리그 뉴스 — FA 이적·트레이드·드래프트·포스트시즌 등 리그 소식 피드
          출처는 세이브에 남는 이력 배열(faSignedHistory·tradeLedger·biennialDraftHistory 등)이다.
          ═══════════════════════════════════════════════════════════════════════ -->
-    <section id="tab_news" hidden="">
+    <section id="tab_news" class="card-muted" hidden="">
       <div class="panel">
         <div class="panel-head">
           <h2 class="panel-title">리그 뉴스</h2>
@@ -3814,7 +4058,7 @@
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="tab_storage" hidden="">
       <!-- 새 단장 시작은 슬롯 화면에서만 한다 (진행 중인 게임을 실수로 덮어쓰지 않도록 숨김) -->
-      <div class="panel" hidden>
+      <div class="panel card-important" hidden>
         <div class="panel-head">
           <div>
             <h2 class="panel-title">신임 단장 프로필 생성 및 2025년 1월 1일 새 시즌 시작 (KBO_GM.Setup)</h2>
@@ -3913,6 +4157,7 @@
   <script src="src/gm-legacy.js"></script>
   <script src="src/gm-balance.js"></script>
   <script src="src/gm-frontoffice.js"></script>
+  <script src="src/gm-dept-heads.js"></script>
   <script src="src/gm-ai-gm.js"></script>
   <script src="src/gm-ui.js"></script>
 </body>

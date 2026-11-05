@@ -17,6 +17,10 @@
       out.push('검증 스위트          : ' + r4.passed + '/' + r4.total + ' PASS');
       r4.targets.forEach(function (t) { out.push('    ' + (t.pass ? '[PASS]' : '[FAIL]') + ' ' + t.name + ' = ' + t.value + '  (목표 ' + t.ref + ')'); });
     } catch (e) { out.push('검증 스위트   : ERROR ' + e.message); }
+    try {
+      var r5 = KBO_GM.DeptHeads.selfCheck();
+      out.push('부서 팀장 자가점검    : ' + (r5.ok ? 'PASS' : 'FAIL ' + r5.errors.join(' | ')));
+    } catch (e) { out.push('부서 팀장 자가점검    : ERROR ' + e.message); }
     out.forEach(line);
     console.log('[VERIFY]\n' + out.join('\n'));
   });

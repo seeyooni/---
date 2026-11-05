@@ -186,7 +186,8 @@
       subs: [
         { key: "salary", label: "연봉 재계약", tab: "contracts", off: "salary" },
         { key: "fa", label: "FA 시장", tab: "contracts", off: "fa" },
-        { key: "nonfa", label: "비FA 다년계약 · 예산 상한", tab: "contracts", off: "nonfa" }
+        { key: "nonfa", label: "비FA 다년계약 · 예산 상한", tab: "contracts", off: "nonfa" },
+        { key: "protect", label: "보호명단", tab: "contracts", off: "protect" }
       ]
     },
     {
@@ -217,7 +218,7 @@
       key: "ops",
       label: "구단 운영",
       desc: "시설 투자 · 구장 · 구단 재정",
-      subs: [{ key: "facilities", label: "시설 · 구장", tab: "ops", off: "facilities" }]
+      subs: [{ key: "facilities", label: "시설 · 구장", tab: "facilities", off: "facilities" }]
     },
     {
       key: "records",
@@ -261,21 +262,42 @@
     return findAreaSub(STATE.activeTab, STATE.offseasonSubTab, null, STATE.draftFace);
   }
 
-  // 업무 지시(assistant task)·일정 항목이 가리키는 화면
+  // 업무 지시(assistant task)·일정 항목이 가리키는 화면.
+  //   공유 컨테이너 탭(offseason·roster·facilities)을 실제 영역 탭으로 변환한다
+  //   (contracts/trade/scouting · roster1g/roster2g · facilities) — 영역 배지 집계와 딥링크가
+  //   같은 매핑을 쓰게 해서, data-goto-* 로 되돌아와도 같은 결과가 나오게(멱등) 한다.
   function resolveTaskTarget(taskId, tab, sub) {
     const byId = {
-      PROTECTION_LIST_SUBMIT: { tab: "offseason", off: "protect" }, // [T3 조각 6] 보호명단 전용 패널
-      FUTURES_DEV_ASSIGN: { tab: "roster", rosterSub: "2GUN" }, // [T3 조각 4] 2군 육성은 선수단으로
-      FACILITY_INVEST_REC: { tab: "facilities", facFace: "rnd" }, // [T3 조각 8] 시설 투자 추천 → R&D 면
-      MORALE_TRADE_DEMAND: { tab: "manager", managerFace: "morale" }, // [T3 조각 8] 사기 면담 → 사기 면
-      DRAFT_WEEK: { tab: "offseason", off: "draft", draftFace: "ops" }, // [T3] 지명일 → 드래프트 운영
-      SCOUT_DISPATCH_CHECK: { tab: "offseason", off: "draft", draftFace: "dispatch" } // [T3] 파견 권장 → 파견·조사
+      PROTECTION_LIST_SUBMIT: { tab: "contracts", off: "protect" }, // 보호명단 전용 패널
+      FUTURES_DEV_ASSIGN: { tab: "roster2g", rosterSub: "2GUN" }, // 2군 육성은 선수단 2군으로
+      FACILITY_INVEST_REC: { tab: "facilities", facFace: "rnd" }, // 시설 투자 추천 → R&D 면
+      MORALE_TRADE_DEMAND: { tab: "manager", managerFace: "morale" }, // 사기 면담 → 사기 면
+      DRAFT_WEEK: { tab: "scouting", off: "draft", draftFace: "ops" }, // 지명일 → 드래프트 운영
+      SCOUT_DISPATCH_CHECK: { tab: "scouting", off: "draft", draftFace: "dispatch" }, // 파견 권장 → 파견·조사
+      AI_TRADE_OFFER: { tab: "trade", off: "trade" }, // AI 트레이드 오퍼 → 협상실
+      APPOINT_HEADS: { tab: "manager", managerFace: "heads" } // 부서장 인선 → 프런트 부서장 면
     };
     if (taskId && byId[taskId]) return byId[taskId];
-    if (tab === "roster") return { tab: "roster", rosterSub: sub || null };
+    if (tab === "roster" || tab === "roster1g" || tab === "roster2g") {
+      const rosterSub = sub || (tab === "roster2g" ? "2GUN" : "1GUN");
+      const areaTab = rosterSub === "2GUN" || rosterSub === "YUKSEONG" ? "roster2g" : "roster1g";
+      return { tab: areaTab, rosterSub };
+    }
     if (tab === "records") return { tab: "records", recSub: sub || null };
-    if (tab === "offseason") return { tab: "offseason", off: sub || "draft" };
-    if (tab === "pennant") return { tab: "pennant", pennantSub: sub || null }; // [T3 조각 1] 단장실 5면 딥링크
+    if (tab === "pennant") return { tab: "pennant", pennantSub: sub || null }; // 단장실 5면 딥링크
+    // 스토브리그 공유 패널(offseason) → 영역 탭: 트레이드=trade · 드래프트/외국인=scouting · 연봉/FA/보호=contracts
+    if (tab === "offseason" || tab === "contracts" || tab === "trade" || tab === "scouting") {
+      const off = sub || (tab === "offseason" ? "draft" : "");
+      const areaTab =
+        tab === "trade" || off === "trade"
+          ? "trade"
+          : tab === "scouting" || ["draft", "draft2", "foreign"].includes(off)
+            ? "scouting"
+            : "contracts";
+      return { tab: areaTab, off: off || undefined };
+    }
+    if (tab === "manager") return { tab: "manager", managerFace: sub || undefined }; // 코칭스태프 면 딥링크(성향/사기/외압/부서장)
+    if (tab === "facilities" || tab === "ops") return { tab: "facilities" };
     return { tab: tab || "pennant" };
   }
 
@@ -284,9 +306,11 @@
     const tab = target.tab || "pennant";
     STATE.activeTab = tab;
     if (target.off) STATE.offseasonSubTab = target.off;
-    if (target.rosterSub) {
-      STATE.rosterSubTab = target.rosterSub;
-      document.querySelectorAll("[data-roster-sub]").forEach((b) => b.classList.toggle("active", b.dataset.rosterSub === target.rosterSub));
+    // 로스터 두 영역(1군/2군·육성)은 서브탭 상태로 구분 — 영역 이동 시 해당 서브탭으로 맞춘다
+    const rosterSub = target.rosterSub || (tab === "roster2g" ? "2GUN" : tab === "roster1g" ? "1GUN" : null);
+    if (rosterSub) {
+      STATE.rosterSubTab = rosterSub;
+      document.querySelectorAll("[data-roster-sub]").forEach((b) => b.classList.toggle("active", b.dataset.rosterSub === rosterSub));
     }
     if (target.recSub) STATE.recordsSubTab = target.recSub;
     if (target.pennantSub) STATE.pennantSubTab = target.pennantSub;
@@ -885,6 +909,8 @@
     const doneIds = STATE.quickDoneIds || (STATE.quickDoneIds = new Set());
     org.oneOff = (org.oneOff || []).filter((t) => !doneIds.has(t.id));
     org.advice = (org.advice || []).filter((t) => !doneIds.has(t.id));
+    // 구단 상태(성향) 조언은 회전에 밀리지 않고 항상 첫 줄 — "이 구단의 단장" 감각 (KBO_GM.DeptHeads)
+    org.advice.sort((a, b) => (a.id === "TEAM_STATE_BRIEF" ? -1 : b.id === "TEAM_STATE_BRIEF" ? 1 : 0));
     const cleanTitle = (t) => String(t || "").replace(/^\[[^\]]*\]\s*/, "");
     // 조언·할 일 객체의 탭 정보를 target / targetTab / tab 어느 형태로 담아도 해석한다 (보기 버튼 무반응 방지)
     const targetAttrs = (t) => {
@@ -962,6 +988,35 @@
         )
         .join("");
     }
+  }
+
+  /* [부서 팀장] 단장실 홈 「부서 보고」 스트립 — 팀장이 처리한 기본안 / 예외만 단장에게 (KBO_GM.DeptHeads) */
+  function renderDeptReportStrip() {
+    const el = $("deptReportStrip");
+    const ctx = STATE.ctx;
+    if (!el || !ctx || !GM.DeptHeads) return;
+    const rows = GM.DeptHeads.getDeptReport(ctx) || [];
+    if (!rows.length) {
+      el.innerHTML = `<li class="empty-box">부서 정보를 불러올 수 없습니다.</li>`;
+      return;
+    }
+    el.innerHTML = rows
+      .map(
+        (r) => `
+      <li class="decision ${r.head ? "is-rec" : "is-must"}">
+        <span class="it ${r.head ? "it-opinion" : "it-warn"}">${esc(r.label)}</span>
+        <div>
+          <p class="decision-title">${
+            r.head ? esc(r.head) : "미임명 — 단장 몫"
+          } · 누적 처리 <strong>${r.totalHandled || 0}</strong>건 · 남은 예외 <strong>${r.exceptions}</strong>건</p>
+          <div class="decision-desc">${esc(r.note || "")}</div>
+        </div>
+        <div class="decision-actions">
+          <button type="button" class="btn-xs ghost" data-goto-tab="manager" data-goto-sub="heads">부서장 면</button>
+        </div>
+      </li>`
+      )
+      .join("");
   }
 
   // 단장실: 앞으로 60일 일정·마감
@@ -1074,7 +1129,11 @@
     const sub = applyPennantSub(); // 활성 면만 렌더링 — 숨긴 면은 서브탭 전환 시 클릭 핸들러가 채운다
     if (sub === "schedule") renderOfficeTimeline();
     if (sub === "status") renderLeagueHealth();
-    if (sub === "home") renderGmReportBox(); // [T3 조각 6] GM 직무 보고서 5대 메카닉 (front5 섹션 12 이관)
+    if (sub === "home") {
+      renderGmReportBox(); // [T3 조각 6] GM 직무 보고서 5대 메카닉 (front5 섹션 12 이관)
+      renderMyOfficeCards();
+      renderDeptReportStrip(); // [부서 팀장] 부서 보고 스트립
+    }
     const userTeam = ctx.getUserTeam();
     const standings = ctx.standings && ctx.standings.length ? ctx.standings : GM.calculateKBOStandings(ctx);
 
@@ -1372,8 +1431,7 @@
    * 4. 탭 [2] 선수단 관리 (Roster & Fog of War & 정렬 & 2군 경기/성장 & 신인 입단분 방출 정리)
    * ═══════════════════════════════════════════════════════════════════════ */
   // [T3 조각 4] 상무 피닉스 병역 관리 — front5 섹션 3에서 선수단 › (군 서브탭)으로 이관(이동만)
-  function renderMilitaryServiceBox() {
-    const box = $("militaryServiceBox");
+  function renderMilitaryServiceBox(box = $("militaryServiceBox")) {
     const ctx = STATE.ctx;
     if (!box || !ctx || !GM.Extensions) return;
     const userTeam = ctx.getUserTeam();
@@ -1432,8 +1490,7 @@
   }
 
   // [T3 조각 4] 2군 맞춤형 육성 — front5 섹션 8에서 선수단 › (2군/육성 서브탭)으로 이관(이동만)
-  function renderFuturesTrainingBox() {
-    const box = $("futuresTrainingBox");
+  function renderFuturesTrainingBox(box = $("futuresTrainingBox")) {
     const ctx = STATE.ctx;
     if (!box || !ctx || !GM.Extensions) return;
     const userTeam = ctx.getUserTeam();
@@ -1460,7 +1517,7 @@
                     <span class="muted">(${fp.age}세 · OVR ${fp.getTrueOvr()} / 포텐 ${fp.potential})</span>
                   </div>
                   <div style="margin-top:6px">
-                    <select class="gm-select" style="width:100%;font-size:12px" data-futures-training-select="${fp.id}">
+                    <select class="gm-select" style="width:100%;font-size:12px" name="futuresTraining" data-futures-training-select="${fp.id}" aria-label="${esc(fp.name)} 집중 육성 과제 선택">
                       <option value="">-- 집중 육성 과제 선택 --</option>
                       ${progs
                         .map(
@@ -1478,17 +1535,191 @@
       </div>
     `;
   }
+  
+  function renderMyOfficeCards() {
+    const ctx = STATE.ctx;
+    if (!ctx) return;
+    const userTeam = ctx.getUserTeam();
+    if (!userTeam) return;
+
+    // 첫 실행 기본값 시드 — 3칸을 비워 두지 않는다. 사용자가 고른 값(저장분)이 있으면 그대로 따른다.
+    const DEFAULT_MY_OFFICE = ["roster1g", "contracts", "trade"];
+    const slotEls = [1, 2, 3].map((i) => $(`myOfficeSlot${i}`));
+    if (!Array.isArray(ctx.myOfficeSlots)) {
+      const anyChosen = slotEls.some((s) => s && s.value);
+      ctx.myOfficeSlots = anyChosen ? slotEls.map((s) => (s && s.value) || "") : DEFAULT_MY_OFFICE.slice();
+    }
+    slotEls.forEach((s, i) => {
+      if (s) s.value = ctx.myOfficeSlots[i] || "";
+    });
+
+    const slotLabels = {
+      roster1g: "선수단 1군 현황",
+      contracts: "계약·연봉 현황",
+      trade: "트레이드 진행 상황",
+      scouting: "스카우팅 요약",
+      records: "기록실 주요 기록",
+      news: "최신 리그 뉴스"
+    };
+
+    const getCardData = (slotId) => {
+      const sel = $(`myOfficeSlot${slotId}`);
+      if (!sel || !sel.value) return null;
+      const label = slotLabels[sel.value] || sel.value;
+      const valEl = $(`myOfficeCard${slotId}Value`);
+      const noteEl = $(`myOfficeCard${slotId}Note`);
+      const labelEl = $(`myOfficeCard${slotId}Label`);
+
+      if (labelEl) labelEl.textContent = label;
+
+      switch (sel.value) {
+        case "roster1g": {
+          const roster = userTeam.roster1G || [];
+          const totalOVR = roster.reduce((sum, p) => sum + (p.getTrueOvr ? p.getTrueOvr() : p.ovr || 0), 0);
+          const avgOVR = roster.length ? (totalOVR / roster.length).toFixed(1) : "0.0";
+          if (valEl) valEl.textContent = avgOVR;
+          if (noteEl) noteEl.textContent = `평균 OVR · ${roster.length}명`;
+          const gaugeEl = $("myOfficeCard1Gauge");
+          const gaugeTextEl = $("myOfficeCard1GaugeText");
+          const pct = roster.length ? Math.round(avgOVR) : 0;
+          if (gaugeEl) {
+            gaugeEl.style.width = `${pct}%`;
+            gaugeEl.style.background = pct >= 80 ? "var(--good)" : pct >= 60 ? "var(--accent)" : "var(--text-muted)";
+          }
+          if (gaugeTextEl) gaugeTextEl.textContent = `${pct}%`;
+          return avgOVR;
+        }
+        case "contracts": {
+          const faPool = ctx.faPool || [];
+          if (valEl) valEl.textContent = faPool.length;
+          if (noteEl) noteEl.textContent = "FA 시장 선수";
+          const gaugeEl = $("myOfficeCard2Gauge");
+          const gaugeTextEl = $("myOfficeCard2GaugeText");
+          const pct = Math.min(100, Math.round((faPool.length / 20) * 100));
+          if (gaugeEl) {
+            gaugeEl.style.width = `${pct}%`;
+            gaugeEl.style.background = pct >= 80 ? "var(--bad)" : pct >= 50 ? "var(--warn)" : "var(--accent)";
+          }
+          if (gaugeTextEl) gaugeTextEl.textContent = `${pct}%`;
+          return faPool.length;
+        }
+        case "trade": {
+          const tradeHistory = ctx.tradeHistory || [];
+          if (valEl) valEl.textContent = tradeHistory.length;
+          if (noteEl) noteEl.textContent = "성사된 트레이드";
+          const gaugeEl = $("myOfficeCard3Gauge");
+          const gaugeTextEl = $("myOfficeCard3GaugeText");
+          const pct = Math.min(100, Math.round((tradeHistory.length / 10) * 100));
+          if (gaugeEl) {
+            gaugeEl.style.width = `${pct}%`;
+            gaugeEl.style.background = pct >= 80 ? "var(--good)" : pct >= 50 ? "var(--accent)" : "var(--text-muted)";
+          }
+          if (gaugeTextEl) gaugeTextEl.textContent = `${pct}%`;
+          return tradeHistory.length;
+        }
+        case "scouting": {
+          const draftPool = ctx.draftPool || [];
+          if (valEl) valEl.textContent = draftPool.length;
+          if (noteEl) noteEl.textContent = "조사된 유망주";
+          return draftPool.length;
+        }
+        case "records": {
+          const awards = (ctx.awardsHistory || []).length;
+          if (valEl) valEl.textContent = awards;
+          if (noteEl) noteEl.textContent = "시즌 어워드";
+          return awards;
+        }
+        case "news": {
+          const newsLen = (ctx.leagueNews || []).length;
+          if (valEl) valEl.textContent = newsLen;
+          if (noteEl) noteEl.textContent = "리그 뉴스";
+          return newsLen;
+        }
+        default:
+          return null;
+      }
+    };
+
+    for (let i = 1; i <= 3; i++) {
+      getCardData(i);
+    }
+
+    const adviceValue = $("myOfficeCardAdviceValue");
+    const adviceNote = $("myOfficeCardAdviceNote");
+    const adviceGaugeEl = $("myOfficeCardAdviceGauge");
+    const adviceGaugeTextEl = $("myOfficeCardAdviceGaugeText");
+
+    // 사용자 선택 슬롯 수에 비례한 게이지
+    let selectedCount = 0;
+    let firstSel = null;
+    for (let i = 1; i <= 3; i++) {
+      const sel = $(`myOfficeSlot${i}`);
+      if (sel && sel.value) {
+        selectedCount++;
+        if (!firstSel) firstSel = sel;
+      }
+    }
+    const pct = Math.round((selectedCount / 3) * 100);
+
+    if (adviceValue) adviceValue.textContent = selectedCount > 0 ? (slotLabels[firstSel.value] || firstSel.value) : "선택 대기 중";
+    if (adviceNote) adviceNote.textContent = "사용자 선택 항목과 연관된 항목을 제안합니다.";
+    if (adviceGaugeEl) {
+      adviceGaugeEl.style.width = `${pct}%`;
+      adviceGaugeEl.style.background = "var(--est)";
+    }
+    if (adviceGaugeTextEl) adviceGaugeTextEl.textContent = `${pct}%`;
+
+    // 비서 제안 메시지 동적 업데이트
+    if (adviceNote) {
+      if (selectedCount === 0) {
+        adviceNote.textContent = "왼쪽 드롭다운에서 자주 보는 항목을 3개까지 선택하세요.";
+      } else {
+        // 첫 번째 선택 항목에 따른 추천 메시지
+        const firstSel = $("myOfficeSlot1");
+        const firstLabel = firstSel && firstSel.value ? slotLabels[firstSel.value] || firstSel.value : "";
+        let advice = "";
+        switch (firstSel?.value) {
+          case "roster1g": advice = "선수단 1군 OVR을 확인하세요. 평균 OVR이 낮으면 트레이드나 스카우팅을 고려하세요."; break;
+          case "contracts": advice = "FA 시장과 연봉 재계약을 확인하세요. 예산 상한 초과를 주의하세요."; break;
+          case "trade": advice = "트레이드 진행 상황을 확인하세요. 팀 전력 보강을 위한 단장 간 협상을 검토하세요."; break;
+          case "scouting": advice = "스카우팅 요약을 확인하세요. 유망주 조사를 통해 미래 전력을 준비하세요."; break;
+          case "records": advice = "기록실 주요 기록을 확인하세요. 시즌 어워드와 마일스톤을 추적하세요."; break;
+          case "news": advice = "최신 리그 뉴스를 확인하세요. 다른 구단의 움직임을 주시하세요."; break;
+          default: advice = "선택한 항목의 진행 상황을 한눈에 확인하세요.";
+        }
+        adviceNote.textContent = selectedCount === 1 ? `${firstLabel} · ${advice}` : `${firstLabel} 외 ${selectedCount - 1}개 항목 · ${advice}`;
+      }
+    }
+  }
+
+  if (!window.__myOfficeListenersRegistered) {
+    window.__myOfficeListenersRegistered = true;
+    for (let i = 1; i <= 3; i++) {
+      const sel = $(`myOfficeSlot${i}`);
+      if (sel) {
+        sel.addEventListener("change", () => {
+          if (STATE.ctx) STATE.ctx.myOfficeSlots = [1, 2, 3].map((i) => (($(`myOfficeSlot${i}`) || {}).value || ""));
+          renderMyOfficeCards();
+        });
+      }
+    }
+  }
 
   function renderRosterTab() {
     const ctx = STATE.ctx;
     if (!ctx) return;
+
+    // 1군(tab_roster1g)·2군(tab_roster2g) 섹션은 같은 id 집합을 가진 별도 DOM 이다.
+    // getElementById 는 항상 문서 첫 번째(1군) 요소만 잡으므로, 활성 섹션으로 조회를 한정한다.
+    const scope = $(`tab_${STATE.activeTab}`) || document;
+    const $r = (id) => (scope ? scope.querySelector(`[id="${id}"]`) : null) || $(id);
 
     const viewTeamId = STATE.rosterViewTeamId || ctx.userTeamId;
     const viewTeam = ctx.getTeam(viewTeamId) || ctx.getUserTeam();
     const isOwnTeam = viewTeam.id === ctx.userTeamId;
 
     // 구단 조회 셀렉터
-    const teamSel = $("rosterTeamSelect");
+    const teamSel = $r("rosterTeamSelect");
     if (teamSel) {
       if (!teamSel.options.length) {
         ctx.kboTeams.forEach((t) => {
@@ -1502,33 +1733,38 @@
     }
 
     // 엔트리 인원수 카운트 표시
-    $("cntRoster1G").textContent = `${viewTeam.roster1G.length} / ${(viewTeam.entryLimits && viewTeam.entryLimits.register) || 29}명`;
-    $("cntRoster2G").textContent = `${viewTeam.roster2G.filter((p) => !p.ilActive).length} / 30명${
+    const cnt1G = $r("cntRoster1G");
+    const cnt2G = $r("cntRoster2G");
+    const cntDev = $r("cntRosterDev");
+    if (cnt1G) cnt1G.textContent = `${viewTeam.roster1G.length} / ${(viewTeam.entryLimits && viewTeam.entryLimits.register) || 29}명`;
+    if (cnt2G) cnt2G.textContent = `${viewTeam.roster2G.filter((p) => !p.ilActive).length} / 30명${
       viewTeam.roster2G.some((p) => p.ilActive) ? ` (+IL ${viewTeam.roster2G.filter((p) => p.ilActive).length})` : ""
     }`;
-    $("cntRosterDev").textContent = `${viewTeam.rosterDev.length}명`;
-    if ($("cntRosterRehab")) {
+    if (cntDev) cntDev.textContent = `${viewTeam.rosterDev.length}명`;
+    const cntRehab = $r("cntRosterRehab");
+    if (cntRehab) {
       // [요청 18] 재활군 = 부상 회복 전념 선수 (치료·재활선수 명단)
-      $("cntRosterRehab").textContent = `${viewTeam.getAllPlayers().filter((p) => p.inRehab).length}명`;
+      cntRehab.textContent = `${viewTeam.getAllPlayers().filter((p) => p.inRehab).length}명`;
     }
-    if ($("cntRosterMil")) {
-      $("cntRosterMil").textContent = `${(viewTeam.militaryList || []).length} / 4명`;
+    const cntMil = $r("cntRosterMil");
+    if (cntMil) {
+      cntMil.textContent = `${(viewTeam.militaryList || []).length} / 4명`;
     }
 
     // [T3 조각 4] 병역·2군 육성 카드 — 해당 서브탭에서만 표시(밀도 관리), 내 구단 전용. front5 섹션 3·8 이관(이동만)
-    const milBox4 = $("militaryServiceBox");
+    const milBox4 = $r("militaryServiceBox");
     if (milBox4) {
       milBox4.hidden = STATE.rosterSubTab !== "MILITARY" || !isOwnTeam;
-      if (!milBox4.hidden) renderMilitaryServiceBox();
+      if (!milBox4.hidden) renderMilitaryServiceBox(milBox4);
     }
-    const devBox4 = $("futuresTrainingBox");
+    const devBox4 = $r("futuresTrainingBox");
     if (devBox4) {
       devBox4.hidden = !(STATE.rosterSubTab === "2GUN" || STATE.rosterSubTab === "YUKSEONG") || !isOwnTeam;
-      if (!devBox4.hidden) renderFuturesTrainingBox();
+      if (!devBox4.hidden) renderFuturesTrainingBox(devBox4);
     }
 
     // [요청 1 & 요청 2] 선수단 방출 정리 배너 (2군 및 육성선수 상시 방출 + 예산 절감 안내)
-    const relBannerEl = $("rosterReleaseBanner");
+    const relBannerEl = $r("rosterReleaseBanner");
     if (relBannerEl && GM.Setup && typeof GM.Setup.getRosterReleaseStatus === "function") {
       if (isOwnTeam) {
         const relStat = GM.Setup.getRosterReleaseStatus(ctx, viewTeam.id);
@@ -1561,7 +1797,7 @@
     }
 
     // [요청 7] 2군 퓨처스리그 경기 전적 및 유망주 실전 성장 현황 배너
-    const futBannerEl = $("futuresTeamSummaryBanner");
+    const futBannerEl = $r("futuresTeamSummaryBanner");
     if (futBannerEl) {
       const fRec = viewTeam.futuresRecord || { w: 0, l: 0, d: 0, g: 0, rs: 0, ra: 0, lastWeekGrowths: [], lastWeekSummary: "" };
       const fTot = (fRec.w || 0) + (fRec.l || 0);
@@ -1589,7 +1825,7 @@
     }
 
     // 스카우트 팀 업그레이드 버튼 상태
-    const btnUpgradeScout = $("btnUpgradeScout");
+    const btnUpgradeScout = $r("btnUpgradeScout");
     if (btnUpgradeScout) {
       const nextLv = ctx.scoutLevel + 1;
       const upgCost = nextLv * 12000; // 24000 ~ 60000만원
@@ -1628,7 +1864,7 @@
     }
 
     // 부상자 명단 (누가 부상인지 바로 보이게)
-    const injuryBox = $("rosterInjuryBox");
+    const injuryBox = $r("rosterInjuryBox");
     if (injuryBox) {
       const injured = subTabRoster.filter((p) => p.injury && p.injury.active);
       const ilUnlisted = injured.filter((p) => p.status === "1GUN" && !p.ilActive).length;
@@ -1681,14 +1917,14 @@
 
     // 정렬 화살표 인디케이터 업데이트
     ["pos", "name", "age", "ovr", "potential", "war", "salary", "fatigue"].forEach((col) => {
-      const ind = $(`sortInd_${col}`);
+      const ind = $r(`sortInd_${col}`);
       if (ind) {
         ind.textContent = sf === col ? (STATE.rosterSortAsc ? "▲" : "▼") : "↕";
         ind.style.opacity = sf === col ? "1" : "0.35";
       }
     });
 
-    const tbody = $("rosterTableBody");
+    const tbody = $r("rosterTableBody");
     if (!tbody) return;
 
     if (!list.length) {
@@ -1713,8 +1949,9 @@
     function renderRosterRow(p) {
         const m = p.metrics || {};
         const se = p.scoutError || { ovrMin: 60, ovrMax: 70 };
+        const ovrVal = isOwnTeam ? p.getTrueOvr() : (se.ovrMin + se.ovrMax) / 2;
         const ovrDisplay = isOwnTeam
-          ? `<strong class="tnum">${p.getTrueOvr()}</strong> <span class="muted">(${GM.grade(p.getTrueOvr())})</span>`
+          ? `<div class="ovr-bar"><div class="ovr-bar-fill ${ovrVal >= 80 ? 'high' : ''}" style="width: ${ovrVal}%"></div></div> <strong class="tnum">${p.getTrueOvr()}</strong> <span class="muted">(${GM.grade(p.getTrueOvr())})</span>`
           : `<span class="tnum est-val" title="스카우트 추정치">${se.ovrMin}~${se.ovrMax}</span>`;
         const potDisplay = isOwnTeam
           ? `<span class="tnum">${p.potential}</span>`
@@ -1930,7 +2167,7 @@
   function applyForeignFace() { STATE.foreignFace = applyPanelFace("foreign", FOREIGN_FACES, STATE.foreignFace); }
   // [T3 조각 8] 구단 운영 2탭(시설/감독) 면 서브탭
   const FACILITIES_FACES = ["stadium", "rnd"];
-  const MANAGER_FACES = ["style", "morale", "tower"];
+  const MANAGER_FACES = ["style", "morale", "tower", "heads"];
   function applyFacilitiesFace() { STATE.facilitiesFace = applyPanelFace("facilities", FACILITIES_FACES, STATE.facilitiesFace); }
   function applyManagerFace() { STATE.managerFace = applyPanelFace("manager", MANAGER_FACES, STATE.managerFace); }
   // [T3 조각 10] 기록실 통산 3면(통산 기록 서브 안 — 컨테이너는 렌더 시 생성)
@@ -2117,7 +2354,8 @@
     if (!container || !ctx) return;
     const userTeam = ctx.getUserTeam();
     const ext = GM.Extensions;
-    container.innerHTML = (() => {
+    // 홈은 '한 눈에' — 스펙성 대형 패널은 접어 두고 필요할 때 펼친다
+    const gmReportHtml = (() => {
 
           const rgmMod = GM.RealisticGM || ext;
           if (!rgmMod || typeof rgmMod.ensureRealisticGMState !== "function") return "";
@@ -2138,11 +2376,11 @@
             userTeam.roster1G[0];
 
           return `
-            <div class="panel" style="margin-bottom:0;border:1px solid var(--est)">
+            <div class="panel card-important" style="margin-bottom:0;border:1px solid var(--est)">
               <div class="panel-head">
                 <div>
-                  <h3 class="panel-title" style="font-size:15px">12. 단장(GM) 직무 보고서 기반 5대 리얼리즘 메카닉 (KBO_GM.RealisticGM)</h3>
-                  <div class="tiny">① '지시완/허문회' 기용 거부 딜레마 · ② BATNA 다안건 협상 &amp; 연봉조정위(-50 락바텀) · ③ 예비 FA(faYears=7) 보상금 뻥튀기 방어 · ④ 7/31 Buyer/Seller 마감일 스탠스 · ⑤ 감봉 집단 항명 &amp; 미디어 여론전</div>
+                  <h3 class="panel-title" style="font-size:15px">프런트 심화 운영 — 단장(GM) 5대 운영 메커닉</h3>
+                  <div class="tiny">① 감독 기용 거부 딜레마 · ② 다안건 연봉 협상 &amp; 연봉조정위 · ③ 예비 FA 보상금 방어 · ④ 7/31 Buyer/Seller 마감일 스탠스 · ⑤ 감봉 집단 항명 &amp; 미디어 여론전</div>
                 </div>
               </div>
 
@@ -2165,7 +2403,7 @@
                       <div class="tiny muted" style="margin-top:2px">단장이 올린 2군 유망주/트레이드 영입 선수를 감독이 벤치에 방치할 때 [기용권 경고(감독 사퇴·사기 급락)] vs [감독 수용(미래 팜 파괴)] 딜레마 결단</div>
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                      <select id="rgmArchetypeSelect" class="gm-select" style="font-size:12px">
+                      <select id="rgmArchetypeSelect" class="gm-select" style="font-size:12px" aria-label="감독 아키타입 선택">
                         ${Object.values(archMap)
                           .map(
                             (a) =>
@@ -2269,7 +2507,7 @@
                       <div class="tiny muted" style="margin-top:2px">고강도 연봉 삭감 시 선수단 집단 항명(팀 컨디션 -0.12 · 팬 민심 -15) 발동! 미디어 인터뷰 대처에 따라 구단주 신임도 및 언론 여론이 변동됩니다.</div>
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="btn-xs text-bad" data-rgm-trigger-rebellion="1">감봉 집단 항명 발동 테스트</button>
+                      <button type="button" class="btn-xs text-bad" data-rgm-trigger-rebellion="1">감봉 집단 항명 발생 시뮬레이션</button>
                       <button type="button" class="btn-xs ghost" data-rgm-media-response="HARDLINE_PRINCIPLE">강경 원칙론 (구단주+10 / 여론-18)</button>
                       <button type="button" class="btn-xs primary" data-rgm-media-response="CONCILIATORY_BONUS">유화책·보너스 신설 (여론+22 / 사기+20)</button>
                       <button type="button" class="btn-xs" data-rgm-media-response="TRANSPARENT_REBUILD_PR">리빌딩 재투자 브리핑 (구단주+6 / 여론+16)</button>
@@ -2281,6 +2519,9 @@
           `;
         
     })();
+    container.innerHTML = gmReportHtml
+      ? `<details class="front-deep"><summary><span class="front-deep-title">프런트 심화 운영</span> <span class="tiny muted">감독 갈등 · 연봉 협상 · 마감일 전략 · 선수단 관리</span></summary>${gmReportHtml}</details>`
+      : "";
   }
 
   // [T3 조각 3] KBO 2차 드래프트 — front5 섹션 2에서 승격(이동만 — 문구·버튼·표 동일)
@@ -2656,7 +2897,7 @@
                 <span class="sep">·</span>
                 <span>포텐셜 <strong class="est-val">${r.perceivedPot}</strong></span>
                 <span class="sep">·</span>
-                <span>종합점수: <strong>${r.totalScore}</strong></span>
+                <span>종합점수: <strong>${r.totalScore}</strong> / 40</span>
               </div>
               <div class="scout-reason">${esc(r.reason)}</div>
               <div class="scout-actions">
@@ -3641,7 +3882,10 @@
         : [];
       const activeDirective = pendingDirectives[0] || null;
 
-      boxEl.innerHTML = `
+      if (!mySelectedNames.length && !targetSelectedNames.length) {
+        boxEl.innerHTML = `<div class="empty-box">아직 트레이드 카드를 선택하지 않았습니다. 상대 구단을 고른 뒤 우리 선수와 상대 선수를 체크하고, <strong>'내가 구성한 카드로 직접 트레이드 제안'</strong> 버튼을 눌러 제안하세요.</div>`;
+      } else {
+        boxEl.innerHTML = `
         <!-- [감독 요구 및 프런트 갈등 외압] 정규시즌 핀포인트 베테랑 수혈 공식 요청 문서 (TRADE_DIRECTIVE) -->
         <div class="report-box" style="margin-bottom:12px;border-left:4px solid ${activeDirective ? "var(--warn)" : "var(--est)"}">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
@@ -3806,7 +4050,7 @@
         (e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved && e.teamId === ctx.userTeamId
       );
       if (!offers.length) {
-        aiOfferEl.innerHTML = "";
+        aiOfferEl.innerHTML = `<div class="empty-box">아직 도착한 AI 단장 트레이드 오퍼가 없습니다. AI 구단이 먼저 제안할 때까지 기다리거나, 트레이드 협상 테이블에서 직접 오퍼를 제안하세요.</div>`;
       } else {
         aiOfferEl.innerHTML = `
           <div class="report-box" style="border-left:4px solid var(--accent)">
@@ -3846,7 +4090,7 @@
     if (expEl) {
       const offers = STATE.exploredTradeOffers || [];
       if (!offers.length) {
-        expEl.innerHTML = "";
+        expEl.innerHTML = `<div class="empty-box">아직 탐색된 타구단 단장 역제안이 없습니다. '선택한 우리 선수로 타구단 오퍼 탐색' 버튼을 눌러 역제안을 찾아보세요.</div>`;
       } else {
         expEl.innerHTML = `
           <div class="report-box" style="border-left:4px solid var(--est)">
@@ -3879,6 +4123,7 @@
           </div>
         `;
       }
+    }
     }
 
     // 3) 트레이드 성사 내역 및 양도된 지명권 현황 로그
@@ -4656,6 +4901,9 @@
     const rDir = STATE.recordsSortAsc ? 1 : -1;
     const amGet = (x) => (x.scoutError ? x.scoutError.ovrMin : 0) * 1000 + (x.potential || 0);
     const topAmateur = ctx.draftPool.slice().sort((a, b) => (amGet(a) - amGet(b)) * rDir).slice(0, 30);
+    if (!topAmateur.length) {
+      return `<div class="empty-box">아직 스카우트한 아마추어 유망주가 없습니다. '스카우팅 › 파견 · 조사' 면에서 스카우트를 보내 유망주를 조사하세요.</div>`;
+    }
     return `
         <div class="weekly-summary-banner" style="margin-bottom:12px">
           <strong>전국대회 일정:</strong> 4주차(이마트배) · 8주차(황금사자기) · 12주차(청룡기) · 16주차(대통령배) · 20주차(봉황대기) · 22주차(드래프트 트라이아웃)
@@ -5580,13 +5828,13 @@
             <div class="panel" style="margin-bottom:0;border:1px solid ${st.managerTrust <= 20 ? "var(--bad)" : "var(--border)"}">
               <div class="panel-head">
                 <div>
-                  <h3 class="panel-title" style="font-size:15px">11. 감독 요구 및 프런트 갈등 외압 시스템 (KBO_GM.RealisticGM · KBO_GM.ManagerConflict)</h3>
+                  <h3 class="panel-title" style="font-size:15px">감독 요구 및 프런트 갈등 외압 시스템</h3>
                   <div class="tiny">보호선수 명단 감독 외압(PROTECTION_MANDATE) · 핵심선수 트레이드 거부권 및 핀포인트 수혈 요청(TRADE_DIRECTIVE) · 갈등 게이지 및 1~3단계 파국 처리</div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
                   <button type="button" class="btn-xs primary" data-open-protection-mandate="${STATE.protectionMode || "FA_20"}">보호명단 감독 외압 모달</button>
                   <button type="button" class="btn-xs" data-issue-trade-directive="1">약점포지션 수혈 공문 발행</button>
-                  <button type="button" class="btn-xs ghost" data-sim-manager-crisis="1">갈등 파국(신임도≤20) 단계 테스트</button>
+                  <button type="button" class="btn-xs ghost" data-sim-manager-crisis="1">갈등 파국(신임도≤20) 시뮬레이션</button>
                 </div>
               </div>
 
@@ -5645,7 +5893,7 @@
                     </div>
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                    <select id="fireMgrReplacementSelect" class="gm-select" style="font-size:12px">
+                    <select id="fireMgrReplacementSelect" class="gm-select" style="font-size:12px" aria-label="신임 감독 후보 선택">
                       ${cands
                         .map(
                           (c) =>
@@ -5790,7 +6038,7 @@
               <div class="tiny">감독 신임도: <strong>${mc.managerTrust} / 100</strong> · 갈등 게이지: <strong>${mc.conflictGauge} / 100</strong> · 위기 단계: <strong>${mc.crisisStage}단계</strong> · 언론 여론 지수: <strong>${rgm.mediaSentiment} / 100</strong></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-              <select id="rgmArchetypeSelect" class="gm-select" style="font-size:12.5px">
+              <select id="rgmArchetypeSelect" class="gm-select" style="font-size:12.5px" aria-label="감독 아키타입 선택">
                 ${Object.values(archMap)
                   .map(
                     (a) =>
@@ -5878,9 +6126,85 @@
       </div>
     `;
 
-    if (towerBox) towerBox.innerHTML = towerHtml ? `
-      <div style="display:grid;gap:16px">${towerHtml}</div>
-    ` : "";
+    if (towerBox) towerBox.innerHTML = towerHtml
+      ? `<details class="front-deep"><summary><span class="front-deep-title">외압 · 파국 관리</span> <span class="tiny muted">감독 요구 · 트레이드 거부권 · 갈등 게이지 · 경질</span></summary><div style="display:grid;gap:16px">${towerHtml}</div></details>`
+      : "";
+
+    renderDeptHeadsPanel(); // [부서 팀장] 프런트 부서장 면 (KBO_GM.DeptHeads)
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [부서 팀장] 코칭스태프 「프런트 부서장」 면 — 부서별 팀장 선임/교체 (KBO_GM.DeptHeads)
+   *   위임 = 예외 관리형: 팀장이 담당 부서의 기본안을 자동 처리하고, 되돌릴 수 없는 결정만 단장에게 올린다.
+   * ═══════════════════════════════════════════════════════════════════════ */
+  function renderDeptHeadsPanel() {
+    const box = $("deptHeadsBox");
+    const ctx = STATE.ctx;
+    if (!box || !ctx || !GM.DeptHeads) return;
+    const team = ctx.getUserTeam();
+    const DH = GM.DeptHeads;
+    const fo = DH.ensureFrontOffice(ctx, team);
+    if (!fo) {
+      box.innerHTML = "";
+      return;
+    }
+    const arch = DH.ownerArchetype(team);
+    const heads = DH.getHeads(team);
+
+    box.innerHTML = `
+      <div style="display:grid;gap:12px">
+        <div class="weekly-summary-banner">
+          <strong>부서 팀장에게 반복 업무를 위임합니다.</strong> 선임한 부서의 정형 업무는 팀장이 기본안으로 자동 처리하고,
+          되돌릴 수 없거나 큰 가치의 결정(트레이드 성사·선수 방출 등)만 단장에게 보고됩니다.
+          계약은 1시즌 단위이며 <strong>매 시즌 첫 업무</strong>로 재인선합니다.
+        </div>
+        ${DH.DEPTS.map((dept) => {
+          const meta = DH.DEPT_META[dept];
+          const head = heads[dept];
+          const cands = (fo.candidates && fo.candidates[dept]) || [];
+          const recommendKey = meta.recByArchetype[arch];
+          const headArch = head ? meta.archetypes.find((a) => a.key === head.archetype) || {} : null;
+          const recLabel = ((meta.archetypes.find((a) => a.key === recommendKey) || {}).label) || "";
+          const headLine = head
+            ? `${esc(headArch.label || head.archetype)} · ${esc(meta.skillLabel)} <strong>${head.skill}</strong> · 연봉 ${fmtMoney(
+                head.salaryManwon
+              )} · 누적 처리 <strong>${(head.stats && head.stats.handled) || 0}</strong>건 · 예외 <strong>${
+                (head.stats && head.stats.exceptions) || 0
+              }</strong>건`
+            : `이 부서의 반복 업무가 전부 단장에게 남아 있습니다. 구단 성향에는 <strong>${esc(recLabel)}</strong> 을 추천합니다.`;
+          const cards = cands
+            .map((c) => {
+              const a = meta.archetypes.find((x) => x.key === c.archetype) || { label: c.archetype, desc: "" };
+              const isRec = c.archetype === recommendKey;
+              return `
+                <div class="scout-card" style="border-left:4px solid ${isRec ? "var(--est)" : "var(--border)"}">
+                  <div class="scout-card-head">
+                    <strong>${esc(c.name)}</strong>
+                    <span class="scout-rank-tag">${esc(a.label)}${isRec ? " · 추천" : ""}</span>
+                  </div>
+                  <div class="tiny" style="margin:6px 0">${esc(a.desc || "")}</div>
+                  <div class="tiny">${esc(meta.skillLabel)} <strong>${c.skill}</strong> · 연봉 ${fmtMoney(c.salaryManwon)}</div>
+                  <div class="scout-actions" style="display:flex;gap:6px;margin-top:8px">
+                    <button type="button" class="btn-xs ${isRec ? "primary" : ""}" data-dept-appoint="${dept}:${c.id}">${
+                head ? "교체 선임" : "선임"
+              }</button>
+                  </div>
+                </div>`;
+            })
+            .join("");
+          return `
+            <div class="panel" style="margin-bottom:0">
+              <div class="panel-head">
+                <div>
+                  <h3 class="panel-title">${esc(meta.label)} 팀장${head ? ` — ${esc(head.name)}` : " — 미임명"}</h3>
+                  <div class="tiny">${headLine}</div>
+                </div>
+                ${head ? `<button type="button" class="btn-xs text-bad" data-dept-dismiss="${dept}">해임</button>` : ""}
+              </div>
+              <div class="scout-grid">${cards}</div>
+            </div>`;
+        }).join("")}
+      </div>`;
   }
 
   /**
@@ -6209,6 +6533,27 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 9. 전체 화면 갱신 및 이벤트 바인딩
    * ═══════════════════════════════════════════════════════════════════════ */
+  /* [구조 정리] 선수단 1군(tab_roster1g)·2군(tab_roster2g) 섹션이 같은 로스터 블록을 통째로 복제해
+     중복 id(sortInd_*, cntRoster*, rosterTableBody, rosterTeamSelect …)를 만들고 있었다.
+     이제 블록은 하나(.roster-shared)만 존재하고, 활성 영역으로 옮겨 쓴다(중복 id 0). */
+  function syncRosterBlock() {
+    const b1 = $("tab_roster1g");
+    const b2 = $("tab_roster2g");
+    if (!b1 || !b2) return;
+    const shared = b1.querySelector(".roster-shared") || b2.querySelector(".roster-shared");
+    if (!shared) return;
+    const is2G = STATE.activeTab === "roster2g";
+    const host = is2G ? b2 : b1;
+    if (shared.parentElement !== host) host.appendChild(shared);
+    const title = shared.querySelector(".panel-title");
+    if (title) title.textContent = is2G ? "선수단 2군·육성" : "선수단 1군";
+    // 공유 블록이므로 서브탭 버튼 가시성도 활성 영역에 맞춘다
+    //   (원래는 1군 섹션=1군만, 2군 섹션=2군·육성·군보류·재활만 보이도록 정적 마크업이 나눠 갖고 있었다)
+    shared.querySelectorAll("[data-roster-sub]").forEach((b) => {
+      b.hidden = is2G ? b.dataset.rosterSub === "1GUN" : b.dataset.rosterSub !== "1GUN";
+    });
+  }
+
   function renderAll() {
     if (STATE.ctx) {
       GM.context = STATE.ctx;
@@ -6226,6 +6571,7 @@
       if (sec) sec.hidden = !(isActiveTab || isOffseasonGroup);
       if (btn) btn.classList.toggle("active", isActiveTab);
     });
+    syncRosterBlock(); // [구조 정리] 1군/2군 중복 로스터 블록 제거 + 활성 영역으로 이동
 
     if (STATE.activeTab === "pennant") renderPennantTab();
     else if (STATE.activeTab === "roster1g" || STATE.activeTab === "roster2g") renderRosterTab();
@@ -6440,6 +6786,12 @@
       const beforeIds = new Set(((beforeBrief && beforeBrief.mustDo) || []).map((t) => t.id));
       const beforeDate = String(ctx.currentDate || "");
       const res = GM.Setup.advanceDays(ctx, days);
+      // [부서 팀장 위임] 선임된 부서는 이번 진행에서 기본안 태스크를 팀장이 자동 처리한다.
+      //   처리된 항목은 quickDoneIds 로 넘겨 결정 대기함·배지에서 퇴장시킨다(기존 '비서에게 맡기기'와 같은 메커니즘).
+      if (GM.DeptHeads && typeof GM.DeptHeads.runDelegatedWeek === "function") {
+        const dh = GM.DeptHeads.runDelegatedWeek(ctx);
+        if (dh && dh.handledIds) dh.handledIds.forEach((id) => STATE.quickDoneIds.add(id));
+      }
       const afterDate = String(ctx.currentDate || "");
       if (res.latestWeeklyReport) {
         STATE.lastWeeklyReport = res.latestWeeklyReport;
@@ -6479,7 +6831,7 @@
       // 그 밖의 일반 진행은 토스트 없이 조용히 — 회신은 주간 메아리 스트립이 맡는다 (2026-10-23 디자인 개편)
       renderAll();
       const afterBrief = res.todaysBriefing;
-      const newItems = afterBrief && Array.isArray(afterBrief.mustDo) ? afterBrief.mustDo.filter((t) => !beforeIds.has(t.id)) : [];
+      const newItems = afterBrief && Array.isArray(afterBrief.mustDo) ? afterBrief.mustDo.filter((t) => !beforeIds.has(t.id) && !STATE.quickDoneIds.has(t.id)) : [];
       // 순간 톤-3 우승(자동 결산 경로 판독) → 순간 톤-2 개막(3/22 크로스) → P1.5 시트 — 시트는 모먼트가 닫힌 뒤에
       const championEvent = (res.dailyEvents || []).find(
         (ev) => ev && ev.type === "POSTSEASON_COMPLETED" && ev.report && ev.report.championTeamId === ctx.userTeamId
@@ -6571,8 +6923,8 @@
       target: "#hdrNextDeadline"
     },
     {
-      title: "6개 업무 영역",
-      body: "단장실(브리핑) · 선수단 · 스카우팅 · 계약·이적 · 구단 운영 · 기록실. 이름 옆 빨간 숫자는 그 영역에서 <strong>꼭 결정해야 할 일</strong>의 개수입니다.",
+      title: "업무 영역 두 줄",
+      body: "위 줄 <strong>오늘의 업무</strong>(단장실 · 선수단 1군 · 2군·육성 · 계약·연봉 · 트레이드)와 아래 줄 <strong>주간·월간 확인</strong>(스카우팅 · 코칭스태프 · 구단 운영 · 기록실 · 리그 뉴스)로 나뉩니다. 이름 옆 빨간 숫자는 그 영역에서 <strong>꼭 결정해야 할 일</strong>의 개수입니다.",
       target: ".area-nav"
     },
     {
@@ -6617,7 +6969,7 @@
     },
     {
       title: "첫 할 일",
-      body: "1) 계약·이적 → 연봉 재계약과 FA 시장을 살펴보세요.<br>2) 스카우팅 → 외국인 · 아시아쿼터 계약을 확인하세요.<br>3) 구단 운영 → 코치진과 스프링캠프를 정하세요.<br>준비가 끝나면 +1주로 날짜를 넘기며 3월 22일 개막을 맞이하세요. 행운을 빕니다, 단장님.",
+      body: "1) 계약·연봉 → 연봉 재계약과 FA 시장을 살펴보세요.<br>2) 스카우팅 → 외국인 · 아시아쿼터 계약을 확인하세요.<br>3) 코칭스태프 → 코치진과 스프링캠프를 정하세요.<br>준비가 끝나면 +1주로 날짜를 넘기며 3월 22일 개막을 맞이하세요. 행운을 빕니다, 단장님.",
       target: null
     }
   ];
@@ -6799,9 +7151,44 @@
       if (lobbyGuide) lobbyGuide.click();
     });
 
+    const helpBtn = $("btnHelpGuide");
+    if (helpBtn) helpBtn.addEventListener("click", () => {
+      const titleEl = $("gmModalTitle");
+      const bodyEl = $("gmModalBody");
+      if (titleEl) titleEl.textContent = "도움말 · 야구 용어사전";
+      if (bodyEl) bodyEl.innerHTML = `
+        <div style="line-height:1.7;font-size:13px">
+          <p><strong>FA (자유계약선수)</strong>: 일정 연차(8년 이상) 이상 선수가 다른 구단과 자유롭게 계약할 수 있는 제도입니다.</p>
+          <p><strong>연봉 조정 위원회</strong>: 구단과 선수가 연봉 합의에 이르지 못한 경우, 제3자가 적정 연봉을 결정하는 제도입니다.</p>
+          <p><strong>지명권</strong>: 신인 드래프트에서 선수를 지명할 권리입니다. 트레이드로 양도받거나 양도할 수 있습니다.</p>
+          <p><strong>포스팅</strong>: KBO 선수가 MLB 등 해외 구단으로 이적할 때 적용되는 이적 제도입니다.</p>
+          <p><strong>CBT (경쟁균형세 / 예산 상한)</strong>: 구단 연봉 총액이 상한을 초과하면 초과분에 대해 세금을 납부하는 제도입니다.</p>
+          <p><strong>비FA 다년계약</strong>: FA 자격이 없는 선수와 구단 간의 다년계약입니다.</p>
+          <p><strong>2차 드래프트</strong>: 보호명단에 들지 못한 선수를 다른 구단이 지명할 수 있는 드래프트입니다.</p>
+        </div>
+      `;
+      const bd = $("gmModalBackdrop");
+      if (bd) bd.hidden = false;
+    });
+
     // Esc: 설정 메뉴 → 모달 순서로 닫기
     // 숫자 단축키: 1=+1일, 7=+1주, 4=+4주, S=저장
     document.addEventListener("keydown", (e) => {
+      const modalBd = $("gmModalBackdrop");
+      // 모달 내부 Tab 순환 (포커스 트랩): 모달 내에서만 Tab/Shift+Tab 순환
+      if (modalBd && !modalBd.hidden && e.key === "Tab") {
+        e.preventDefault();
+        const focusable = modalBd.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
+        const focusableArr = Array.from(focusable).filter((el) => el.offsetParent !== null);
+        if (!focusableArr.length) return;
+        const current = document.activeElement;
+        const idx = focusableArr.indexOf(current);
+        let nextIdx;
+        if (e.shiftKey) nextIdx = idx <= 0 ? focusableArr.length - 1 : idx - 1;
+        else nextIdx = idx >= focusableArr.length - 1 ? 0 : idx + 1;
+        focusableArr[nextIdx].focus();
+        return;
+      }
       if (e.key === "Escape") {
         const menuEl = $("systemMenu");
         if (menuEl && !menuEl.hidden) {
@@ -6971,12 +7358,20 @@
 
     // 상단 자동 저장 버튼
     const btnAutoSave = $("btnQuickAutoSave");
+    const btnAutoSaveLoading = $("btnQuickAutoSaveLoading");
     if (btnAutoSave) {
       btnAutoSave.addEventListener("click", async () => {
-        const res = await GM.Storage.saveGame("auto_save", STATE.ctx, { label: "상단 빠른 자동저장" });
-        if (res && res.ok) {
-          showToast(`IndexedDB 'auto_save' 슬롯에 저장되었습니다.`, "good");
-          if (STATE.activeTab === "storage") renderStorageTab();
+        btnAutoSave.disabled = true;
+        if (btnAutoSaveLoading) btnAutoSaveLoading.hidden = false;
+        try {
+          const res = await GM.Storage.saveGame("auto_save", STATE.ctx, { label: "상단 빠른 자동저장" });
+          if (res && res.ok) {
+            showToast(`IndexedDB 'auto_save' 슬롯에 저장되었습니다.`, "good");
+            if (STATE.activeTab === "storage") renderStorageTab();
+          }
+        } finally {
+          btnAutoSave.disabled = false;
+          if (btnAutoSaveLoading) btnAutoSaveLoading.hidden = true;
         }
       });
     }
@@ -7217,16 +7612,15 @@
       });
     });
 
-    const rosterTeamSel = $("rosterTeamSelect");
-    if (rosterTeamSel) {
-      rosterTeamSel.addEventListener("change", (e) => {
+    // 1군·2군 두 섹션이 같은 id 를 쓰므로 id 선택자로 모두 바인딩한다
+    document.querySelectorAll('[id="rosterTeamSelect"]').forEach((sel) => {
+      sel.addEventListener("change", (e) => {
         STATE.rosterViewTeamId = e.target.value;
         renderRosterTab();
       });
-    }
+    });
 
-    const btnUpgradeScout = $("btnUpgradeScout");
-    if (btnUpgradeScout) {
+    document.querySelectorAll('[id="btnUpgradeScout"]').forEach((btnUpgradeScout) => {
       btnUpgradeScout.addEventListener("click", () => {
         const ctx = STATE.ctx;
         if (ctx.scoutLevel >= 5) return;
@@ -7238,7 +7632,7 @@
         showToast(`스카우트 팀이 Lv.${ctx.scoutLevel}(으)로 증설되어 타구단/유망주 오차 범위가 축소되었습니다!`, "good");
         renderAll();
       });
-    }
+    });
 
     // 오프시즌 서브탭
     document.querySelectorAll("[data-off-sub]").forEach((btn) => {
@@ -7679,6 +8073,23 @@
       if (mgrFaceBtn) {
         STATE.managerFace = mgrFaceBtn.dataset.managerFace;
         applyManagerFace();
+        return;
+      }
+      // [부서 팀장] 부서장 선임 / 교체(해임) — KBO_GM.DeptHeads
+      const deptAppointBtn = e.target.closest("[data-dept-appoint]");
+      if (deptAppointBtn && GM.DeptHeads && STATE.ctx) {
+        const parts = String(deptAppointBtn.dataset.deptAppoint).split(":");
+        const res = GM.DeptHeads.appointHead(STATE.ctx, STATE.ctx.getUserTeam(), parts[0], parts[1]);
+        showToast(res.ok ? res.summary : res.reason, res.ok ? "good" : "bad");
+        if (res.ok) renderAll();
+        return;
+      }
+      const deptDismissBtn = e.target.closest("[data-dept-dismiss]");
+      if (deptDismissBtn && GM.DeptHeads && STATE.ctx) {
+        if (typeof window.confirm === "function" && !window.confirm("이 팀장을 해임합니다. 위약금 차감과 구단주 신임 하락이 발생합니다. 계속할까요?")) return;
+        const res = GM.DeptHeads.dismissHead(STATE.ctx, STATE.ctx.getUserTeam(), deptDismissBtn.dataset.deptDismiss);
+        showToast(res.ok ? res.summary : res.reason, res.ok ? "info" : "bad");
+        if (res.ok) renderAll();
         return;
       }
       // 통산 기록 3면 서브탭 [T3 조각 10] (컨테이너는 기록실 통산 렌더 시 생성)
@@ -9514,7 +9925,10 @@
       if (tabId === "scouting") {
         STATE.offseasonSubTab = "draft";
       }
+      const simOverlay = $("simOverlay");
+      if (simOverlay) simOverlay.hidden = false;
       renderAll();
+      if (simOverlay) simOverlay.hidden = true;
     },
     advanceDay: function () {
       advanceDaysUI(1);
@@ -9547,6 +9961,7 @@
     closeModal: function () {
       const bd = $("gmModalBackdrop");
       if (bd) bd.hidden = true;
+      document.body.focus();
     },
     submitFAOffer: function () {
       const btn = document.querySelector("[data-exec-fa-direct-neg]");

@@ -4798,6 +4798,22 @@
       });
     }
 
+    // ── 프런트 부서장 인선(KBO_GM.DeptHeads) ──
+    //   매 시즌 첫 업무를 결정 대기함 최상단 필수로 올리고, 구단주 성향별 추천 1줄을 더한다.
+    //   _fastAuditMode(배선감사 52,000주)는 위에서 조기 반환하므로 헤드리스 궤적에 영향이 없다.
+    if (gm && gm.DeptHeads) {
+      // 위임이 이미 처리한 태스크는 브리핑 조건이 남아 있어도 단장 목록에서 내린다(매주 재처리 방지).
+      const handled = gm.DeptHeads.handledIdsFor(context, userTeam);
+      if (handled.size > 0) {
+        for (let i = mustDo.length - 1; i >= 0; i--) if (handled.has(mustDo[i].id)) mustDo.splice(i, 1);
+        for (let i = recommended.length - 1; i >= 0; i--) if (handled.has(recommended[i].id)) recommended.splice(i, 1);
+      }
+      const appointment = gm.DeptHeads.buildAppointTask(context, userTeam);
+      if (appointment) mustDo.unshift(appointment);
+      const stateAdvice = gm.DeptHeads.buildTeamStateAdvice(context, userTeam);
+      if (stateAdvice) recommended.unshift(stateAdvice);
+    }
+
     return {
       date: curDate,
       koreanDate: gm && gm.Setup && typeof gm.Setup.formatKoreanDate === "function" ? gm.Setup.formatKoreanDate(curDate) : curDate,
@@ -4954,6 +4970,11 @@
       if (issues.length > 0) {
         return resolvePlayerMoraleIssue(context, userTeam.id, issues[0].id, "PEP_TALK");
       }
+    }
+
+    // 프런트 부서장 기본 인선 — 미임명 부서를 구단주 성향에 맞는 후보로 자동 선임 (KBO_GM.DeptHeads)
+    if (taskId === "APPOINT_HEADS") {
+      if (gm && gm.DeptHeads) return gm.DeptHeads.autoAppointDefaults(context);
     }
 
     return { ok: false, reason: "처리할 항목이 없거나 이미 완료되었습니다." };
