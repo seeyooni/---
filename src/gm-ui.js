@@ -2403,7 +2403,7 @@
                       <div class="tiny muted" style="margin-top:2px">단장이 올린 2군 유망주/트레이드 영입 선수를 감독이 벤치에 방치할 때 [기용권 경고(감독 사퇴·사기 급락)] vs [감독 수용(미래 팜 파괴)] 딜레마 결단</div>
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                      <select id="rgmArchetypeSelect" class="gm-select" style="font-size:12px" aria-label="감독 아키타입 선택">
+                      <select id="rgmArchetypeSelectHome" class="gm-select" style="font-size:12px" aria-label="감독 아키타입 선택">
                         ${Object.values(archMap)
                           .map(
                             (a) =>
@@ -3042,7 +3042,7 @@
               <td class="tnum">${fmtMoney(p.salary)}</td>
               <td class="tnum">${fmtMoney(fair)}</td>
               <td>
-                <input type="number" class="num-input tnum" step="0.1" min="0.3" value="${toEokNum(curOffer)}" data-salary-input="${p.id}"> 억
+                <input type="number" class="num-input tnum" step="0.1" min="0.3" value="${toEokNum(curOffer)}" data-salary-input="${p.id}" id="salaryOffer_${esc(p.id)}" name="salaryOffer" aria-label="${esc(p.name)} 연봉 제시액(억)"> 억
               </td>
               <td class="tnum ${diff >= 0 ? "text-good" : "text-bad"}">${diff >= 0 ? "+" : ""}${fmtMoney(diff)}${salaryGapBarHtml(p.salary, fair)}</td>
             </tr>
@@ -9535,7 +9535,9 @@
       // [KBO_GM.RealisticGM 5대 직무 보고서 메카닉 이벤트 핸들러]
       if (e.target.closest("[data-rgm-set-archetype]")) {
         const rgmMod = GM.RealisticGM || GM.Extensions;
-        const selEl = $("rgmArchetypeSelect");
+        // 같은 컨트롤이 코칭스태프 탭과 단장실 홈 '프런트 심화 운영'에 각각 있다 — 누른 버튼의 형제 select 를 읽는다
+        const archBtn = e.target.closest("[data-rgm-set-archetype]");
+        const selEl = (archBtn && archBtn.parentElement && archBtn.parentElement.querySelector("select")) || $("rgmArchetypeSelect");
         const archKey = selEl ? selEl.value : "FIELD_STUBBORN";
         if (rgmMod && typeof rgmMod.setManagerArchetype === "function") {
           const res = rgmMod.setManagerArchetype(STATE.ctx, STATE.ctx.userTeamId, archKey);
