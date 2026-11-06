@@ -3149,6 +3149,15 @@
     const grade = r.probabilityPct >= 80 ? "text-good" : r.probabilityPct <= 20 ? "text-bad" : "";
     const neg = p.faNegotiationState || null;
     const counter = neg && neg.lastCounterOffer;
+    // 결렬된 협상은 확률을 보여주지 않는다 — "95% 수용" 처럼 보이면 이미 끝난 협상에 미련을 갖게 된다
+    if (neg && neg.status === "WALKED_AWAY") {
+      box.innerHTML = `
+        <div style="border-left:4px solid var(--bad);padding-left:10px">
+          <strong class="text-bad">협상 종결</strong> — 에이전트가 협상 테이블을 떠났습니다.
+          <div class="tiny muted" style="margin-top:4px">이 선수와는 이번 겨울에 더 협상할 수 없습니다. 다른 FA로 방향을 돌리거나 다음 시즌을 기다리세요.</div>
+        </div>`;
+      return;
+    }
     box.innerHTML = `
       <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:baseline">
         <div><span class="tiny muted">제안 총액</span> <strong class="tnum">${fmtMoney(r.offer.totalOfferManwon)}</strong> <span class="tiny muted">연평균 보장 ${fmtMoney(r.offer.annualBaseSalaryManwon)}</span></div>
@@ -6857,18 +6866,29 @@
     const ctx = STATE.ctx;
     if (!ctx) return;
 
+    // [부서 팀장 위임] 선임된 부서의 기본안 태스크를 팀장이 처리한다.
+    //   - 처리된 항목은 quickDoneIds 로 넘겨 결정 대기함·배지에서 퇴장(기존 '비서에게 맡기기'와 같은 메커니즘)
+    //   - 미처리 인선은 기본안으로 채운다(스펙 §5) — 방치해도 팀장 없는 시즌이 흘러가지 않게
+    const runDelegation = () => {
+      if (!(GM.DeptHeads && typeof GM.DeptHeads.runDelegatedWeek === "function")) return;
+      const dh = GM.DeptHeads.runDelegatedWeek(ctx);
+      if (dh && dh.handledIds) dh.handledIds.forEach((id) => STATE.quickDoneIds.add(id));
+      if (dh && dh.appointed && dh.appointed.length) {
+        const labels = dh.appointed.map((d) => (GM.DeptHeads.DEPT_META[d] || {}).label || d).join(" / ");
+        pushNotif(`[부서장 자동 인선] 미처리된 인선을 기본안으로 채웠습니다 — ${labels}`, "info");
+      }
+    };
+
     if (GM.Setup && typeof GM.Setup.advanceDays === "function") {
+      // 진행 전에 팀장이 오늘 마감된 일을 먼저 처리한다 — 그래야 4주 진행 중 엔진의 마감 자동처리가
+      // 가로채지 않고 팀장의 기본안(성향·능력치 반영)이 실제로 쓰인다.
+      runDelegation();
       // 조건부 메아리 시트(P1.5) 트리거 준비: 진행 전 필수 결정 id 스냅샷 — "새로 생긴" 결정만 시트로 알린다
       const beforeBrief = ctx.todaysBriefing || (GM.Assistant && typeof GM.Assistant.generateDailyBriefing === "function" ? GM.Assistant.generateDailyBriefing(ctx) : null);
       const beforeIds = new Set(((beforeBrief && beforeBrief.mustDo) || []).map((t) => t.id));
       const beforeDate = String(ctx.currentDate || "");
       const res = GM.Setup.advanceDays(ctx, days);
-      // [부서 팀장 위임] 선임된 부서는 이번 진행에서 기본안 태스크를 팀장이 자동 처리한다.
-      //   처리된 항목은 quickDoneIds 로 넘겨 결정 대기함·배지에서 퇴장시킨다(기존 '비서에게 맡기기'와 같은 메커니즘).
-      if (GM.DeptHeads && typeof GM.DeptHeads.runDelegatedWeek === "function") {
-        const dh = GM.DeptHeads.runDelegatedWeek(ctx);
-        if (dh && dh.handledIds) dh.handledIds.forEach((id) => STATE.quickDoneIds.add(id));
-      }
+      runDelegation(); // 진행 중 새로 생긴 일도 이어서 처리
       const afterDate = String(ctx.currentDate || "");
       if (res.latestWeeklyReport) {
         STATE.lastWeeklyReport = res.latestWeeklyReport;

@@ -398,20 +398,22 @@
         const want = team.getAllPlayers().find((p) => p.id === e.wantPlayerId) || null;
         const buyer = typeof context.getTeam === "function" ? context.getTeam(e.fromTeamId) : null;
         const give = buyer && e.givePlayerId ? buyer.getAllPlayers().find((p) => p.id === e.givePlayerId) || null : null;
+        const resolveFailed = !want || Boolean(e.givePlayerId && !give);
         // 현금 8000만원 ≈ 가치 1점(AI 오퍼 생성기의 환산과 동일 계열)
-        const netVal = tradePlayerValue(give) + (Number(e.cashGiveManwon) || 0) / 8000 - tradePlayerValue(want);
-        const verdict = netVal >= 0.5 ? "추천" : netVal <= -0.5 ? "비추천" : "보통";
+        const netVal = resolveFailed ? null : tradePlayerValue(give) + (Number(e.cashGiveManwon) || 0) / 8000 - tradePlayerValue(want);
+        // 대상/제공 선수를 못 찾으면(이적·은퇴 등) 값을 0으로 눕혀 잘못된 판정을 내리지 않는다 — '판단 보류'
+        const verdict = resolveFailed ? "판단 보류" : netVal >= 0.5 ? "추천" : netVal <= -0.5 ? "비추천" : "보통";
         return {
           id: e.id,
           fromTeamName: e.fromTeamName || (buyer && buyer.name) || e.fromTeamId,
           wantName: e.wantPlayerName,
           giveName: give ? give.name : e.givePlayerName || "현금",
           cash: Number(e.cashGiveManwon) || 0,
-          netVal: Math.round(netVal * 10) / 10,
+          netVal: resolveFailed ? null : Math.round(netVal * 10) / 10,
           verdict
         };
       })
-      .sort((a, b) => b.netVal - a.netVal);
+      .sort((a, b) => (b.netVal == null ? -Infinity : b.netVal) - (a.netVal == null ? -Infinity : a.netVal));
     return { offers, best: offers[0] || null, network: head ? head.skill : null };
   }
 
@@ -486,8 +488,10 @@
       if (dept === "trade" && head) {
         const adv = adviseTradeOffers(context, team, head);
         offers = adv.offers;
-        if (adv.best) {
+        if (adv.best && adv.best.netVal != null) {
           note = `보류 오퍼 ${adv.offers.length}건 · 최우선 ${adv.best.fromTeamName} ${adv.best.netVal >= 0 ? "+" : ""}${adv.best.netVal} → ${adv.best.verdict} (성사는 단장 결정)`;
+        } else if (adv.offers.length) {
+          note = `보류 오퍼 ${adv.offers.length}건 — 선수 식별 불가로 손익 판단 보류 (성사는 단장 결정)`;
         }
       }
 
@@ -556,17 +560,30 @@
     };
   }
 
+  /** 시즌 첫 인선을 미처리로 넘겼으면 기본 인선으로 채운다 (스펙 §5: 최상단 필수 + 미처리 시 자동, 소프트락 없음).
+      진행을 막지 않되, 방치하면 팀장이 없는 채로 시즌이 흘러가지 않게 한다. */
+  function autoFillOpenHeads(context) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    if (!team) return [];
+    const fo = ensureFrontOffice(context, team);
+    if (!fo) return [];
+    if (!DEPTS.some((d) => !fo.heads[d])) return [];
+    const res = autoAppointDefaults(context);
+    return res && res.ok && Array.isArray(res.appointed) ? res.appointed : [];
+  }
+
   function runDelegatedWeek(context) {
-    const empty = { totalHandled: 0, handledIds: [], exceptions: 0, rows: [], reports: [] };
+    const empty = { totalHandled: 0, handledIds: [], exceptions: 0, rows: [], reports: [], appointed: [] };
     if (!context || context._fastAuditMode) return empty;
+    // 미처리 인선 자동 보충 → 같은 진행에서 새 팀장이 바로 일을 맡는다
+    const appointed = autoFillOpenHeads(context);
     const rows = deptRows(context, true);
     const handledIds = [];
     rows.forEach((r) => (r.handledIds || []).forEach((id) => handledIds.push(id)));
 
-    // 일을 마친 팀장의 보고만 적재한다 (처리 0 · 예외 0 · 보류 오퍼 0 이면 조용히 넘어간다)
-    const reports = rows
-      .filter((r) => r.handled > 0 || r.exceptions > 0 || (r.offers && r.offers.length))
-      .map((r) => buildReportEntry(context, r));
+    // '일을 마친' 팀장만 보고한다 — 예외·보류 오퍼는 상시 상태라 매 진행마다 보고로 쌓이면 소음이 된다
+    //   (그 상태는 단장실 '부서 보고' 스트립이 계속 보여준다)
+    const reports = rows.filter((r) => r.handled > 0).map((r) => buildReportEntry(context, r));
     if (reports.length) {
       if (!Array.isArray(context.deptReports)) context.deptReports = [];
       context.deptReports = context.deptReports.concat(reports).slice(-REPORT_CAP);
@@ -577,7 +594,8 @@
       handledIds,
       exceptions: rows.reduce((s, r) => s + r.exceptions, 0),
       rows,
-      reports
+      reports,
+      appointed
     };
   }
 
@@ -651,6 +669,26 @@
 
       // 10) 오퍼가 없으면 트레이드 조언도 비어 있어야 한다
       if (adviseTradeOffers(ctx, team, null).offers.length !== 0) errors.push("보류 오퍼가 없는데 조언이 생성됐습니다.");
+
+      // 11) 미처리 인선 자동 보충 (스펙 §5) — 방치해도 팀장 없는 시즌이 흘러가지 않는다
+      const teamF = { id: "T2", budget: 3000000, ownerTrust: 60, ownerExpectation: { archetype: "REBUILD" } };
+      const ctxF = { currentYear: 2025, currentDate: "2025-01-01", _fastAuditMode: true, getUserTeam: () => teamF };
+      if (autoFillOpenHeads(ctxF).length !== 3) errors.push("미임명 3부서를 자동 인선하지 않았습니다.");
+      if (autoFillOpenHeads(ctxF).length !== 0) errors.push("이미 선임된 부서를 다시 인선했습니다.");
+
+      // 12) 대상 선수를 찾지 못한 오퍼는 값을 0으로 눕히지 않고 '판단 보류'
+      const teamG = { id: "T3", budget: 3000000, ownerTrust: 60, ownerExpectation: {}, getAllPlayers: () => [] };
+      const ctxG = {
+        currentYear: 2025,
+        currentDate: "2025-01-01",
+        _fastAuditMode: true,
+        getUserTeam: () => teamG,
+        getTeam: () => ({ getAllPlayers: () => [] }),
+        pendingEvents: [{ id: "X", type: "AI_TRADE_OFFER", teamId: "T3", fromTeamId: "T9", wantPlayerId: "p1", givePlayerId: "p2", cashGiveManwon: 0, resolved: false }]
+      };
+      const advG = adviseTradeOffers(ctxG, teamG, null);
+      if (!(advG.offers[0] && advG.offers[0].verdict === "판단 보류" && advG.offers[0].netVal === null))
+        errors.push("선수 식별 실패 오퍼를 '판단 보류'로 처리하지 않았습니다.");
     } catch (e) {
       errors.push("예외: " + (e && e.message ? e.message : String(e)));
     }
@@ -672,6 +710,7 @@
     buildTeamStateAdvice,
     getDeptReport,
     getDeptReports,
+    autoFillOpenHeads,
     runDelegatedWeek,
     handledIdsFor,
     isHandled,

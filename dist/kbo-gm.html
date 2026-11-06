@@ -28331,20 +28331,22 @@
         const want = team.getAllPlayers().find((p) => p.id === e.wantPlayerId) || null;
         const buyer = typeof context.getTeam === "function" ? context.getTeam(e.fromTeamId) : null;
         const give = buyer && e.givePlayerId ? buyer.getAllPlayers().find((p) => p.id === e.givePlayerId) || null : null;
+        const resolveFailed = !want || Boolean(e.givePlayerId && !give);
         // 현금 8000만원 ≈ 가치 1점(AI 오퍼 생성기의 환산과 동일 계열)
-        const netVal = tradePlayerValue(give) + (Number(e.cashGiveManwon) || 0) / 8000 - tradePlayerValue(want);
-        const verdict = netVal >= 0.5 ? "추천" : netVal <= -0.5 ? "비추천" : "보통";
+        const netVal = resolveFailed ? null : tradePlayerValue(give) + (Number(e.cashGiveManwon) || 0) / 8000 - tradePlayerValue(want);
+        // 대상/제공 선수를 못 찾으면(이적·은퇴 등) 값을 0으로 눕혀 잘못된 판정을 내리지 않는다 — '판단 보류'
+        const verdict = resolveFailed ? "판단 보류" : netVal >= 0.5 ? "추천" : netVal <= -0.5 ? "비추천" : "보통";
         return {
           id: e.id,
           fromTeamName: e.fromTeamName || (buyer && buyer.name) || e.fromTeamId,
           wantName: e.wantPlayerName,
           giveName: give ? give.name : e.givePlayerName || "현금",
           cash: Number(e.cashGiveManwon) || 0,
-          netVal: Math.round(netVal * 10) / 10,
+          netVal: resolveFailed ? null : Math.round(netVal * 10) / 10,
           verdict
         };
       })
-      .sort((a, b) => b.netVal - a.netVal);
+      .sort((a, b) => (b.netVal == null ? -Infinity : b.netVal) - (a.netVal == null ? -Infinity : a.netVal));
     return { offers, best: offers[0] || null, network: head ? head.skill : null };
   }
 
@@ -28419,8 +28421,10 @@
       if (dept === "trade" && head) {
         const adv = adviseTradeOffers(context, team, head);
         offers = adv.offers;
-        if (adv.best) {
+        if (adv.best && adv.best.netVal != null) {
           note = `보류 오퍼 ${adv.offers.length}건 · 최우선 ${adv.best.fromTeamName} ${adv.best.netVal >= 0 ? "+" : ""}${adv.best.netVal} → ${adv.best.verdict} (성사는 단장 결정)`;
+        } else if (adv.offers.length) {
+          note = `보류 오퍼 ${adv.offers.length}건 — 선수 식별 불가로 손익 판단 보류 (성사는 단장 결정)`;
         }
       }
 
@@ -28489,17 +28493,30 @@
     };
   }
 
+  /** 시즌 첫 인선을 미처리로 넘겼으면 기본 인선으로 채운다 (스펙 §5: 최상단 필수 + 미처리 시 자동, 소프트락 없음).
+      진행을 막지 않되, 방치하면 팀장이 없는 채로 시즌이 흘러가지 않게 한다. */
+  function autoFillOpenHeads(context) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    if (!team) return [];
+    const fo = ensureFrontOffice(context, team);
+    if (!fo) return [];
+    if (!DEPTS.some((d) => !fo.heads[d])) return [];
+    const res = autoAppointDefaults(context);
+    return res && res.ok && Array.isArray(res.appointed) ? res.appointed : [];
+  }
+
   function runDelegatedWeek(context) {
-    const empty = { totalHandled: 0, handledIds: [], exceptions: 0, rows: [], reports: [] };
+    const empty = { totalHandled: 0, handledIds: [], exceptions: 0, rows: [], reports: [], appointed: [] };
     if (!context || context._fastAuditMode) return empty;
+    // 미처리 인선 자동 보충 → 같은 진행에서 새 팀장이 바로 일을 맡는다
+    const appointed = autoFillOpenHeads(context);
     const rows = deptRows(context, true);
     const handledIds = [];
     rows.forEach((r) => (r.handledIds || []).forEach((id) => handledIds.push(id)));
 
-    // 일을 마친 팀장의 보고만 적재한다 (처리 0 · 예외 0 · 보류 오퍼 0 이면 조용히 넘어간다)
-    const reports = rows
-      .filter((r) => r.handled > 0 || r.exceptions > 0 || (r.offers && r.offers.length))
-      .map((r) => buildReportEntry(context, r));
+    // '일을 마친' 팀장만 보고한다 — 예외·보류 오퍼는 상시 상태라 매 진행마다 보고로 쌓이면 소음이 된다
+    //   (그 상태는 단장실 '부서 보고' 스트립이 계속 보여준다)
+    const reports = rows.filter((r) => r.handled > 0).map((r) => buildReportEntry(context, r));
     if (reports.length) {
       if (!Array.isArray(context.deptReports)) context.deptReports = [];
       context.deptReports = context.deptReports.concat(reports).slice(-REPORT_CAP);
@@ -28510,7 +28527,8 @@
       handledIds,
       exceptions: rows.reduce((s, r) => s + r.exceptions, 0),
       rows,
-      reports
+      reports,
+      appointed
     };
   }
 
@@ -28584,6 +28602,26 @@
 
       // 10) 오퍼가 없으면 트레이드 조언도 비어 있어야 한다
       if (adviseTradeOffers(ctx, team, null).offers.length !== 0) errors.push("보류 오퍼가 없는데 조언이 생성됐습니다.");
+
+      // 11) 미처리 인선 자동 보충 (스펙 §5) — 방치해도 팀장 없는 시즌이 흘러가지 않는다
+      const teamF = { id: "T2", budget: 3000000, ownerTrust: 60, ownerExpectation: { archetype: "REBUILD" } };
+      const ctxF = { currentYear: 2025, currentDate: "2025-01-01", _fastAuditMode: true, getUserTeam: () => teamF };
+      if (autoFillOpenHeads(ctxF).length !== 3) errors.push("미임명 3부서를 자동 인선하지 않았습니다.");
+      if (autoFillOpenHeads(ctxF).length !== 0) errors.push("이미 선임된 부서를 다시 인선했습니다.");
+
+      // 12) 대상 선수를 찾지 못한 오퍼는 값을 0으로 눕히지 않고 '판단 보류'
+      const teamG = { id: "T3", budget: 3000000, ownerTrust: 60, ownerExpectation: {}, getAllPlayers: () => [] };
+      const ctxG = {
+        currentYear: 2025,
+        currentDate: "2025-01-01",
+        _fastAuditMode: true,
+        getUserTeam: () => teamG,
+        getTeam: () => ({ getAllPlayers: () => [] }),
+        pendingEvents: [{ id: "X", type: "AI_TRADE_OFFER", teamId: "T3", fromTeamId: "T9", wantPlayerId: "p1", givePlayerId: "p2", cashGiveManwon: 0, resolved: false }]
+      };
+      const advG = adviseTradeOffers(ctxG, teamG, null);
+      if (!(advG.offers[0] && advG.offers[0].verdict === "판단 보류" && advG.offers[0].netVal === null))
+        errors.push("선수 식별 실패 오퍼를 '판단 보류'로 처리하지 않았습니다.");
     } catch (e) {
       errors.push("예외: " + (e && e.message ? e.message : String(e)));
     }
@@ -28605,6 +28643,7 @@
     buildTeamStateAdvice,
     getDeptReport,
     getDeptReports,
+    autoFillOpenHeads,
     runDelegatedWeek,
     handledIdsFor,
     isHandled,
@@ -32357,6 +32396,15 @@
     const grade = r.probabilityPct >= 80 ? "text-good" : r.probabilityPct <= 20 ? "text-bad" : "";
     const neg = p.faNegotiationState || null;
     const counter = neg && neg.lastCounterOffer;
+    // 결렬된 협상은 확률을 보여주지 않는다 — "95% 수용" 처럼 보이면 이미 끝난 협상에 미련을 갖게 된다
+    if (neg && neg.status === "WALKED_AWAY") {
+      box.innerHTML = `
+        <div style="border-left:4px solid var(--bad);padding-left:10px">
+          <strong class="text-bad">협상 종결</strong> — 에이전트가 협상 테이블을 떠났습니다.
+          <div class="tiny muted" style="margin-top:4px">이 선수와는 이번 겨울에 더 협상할 수 없습니다. 다른 FA로 방향을 돌리거나 다음 시즌을 기다리세요.</div>
+        </div>`;
+      return;
+    }
     box.innerHTML = `
       <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:baseline">
         <div><span class="tiny muted">제안 총액</span> <strong class="tnum">${fmtMoney(r.offer.totalOfferManwon)}</strong> <span class="tiny muted">연평균 보장 ${fmtMoney(r.offer.annualBaseSalaryManwon)}</span></div>
@@ -36065,18 +36113,29 @@
     const ctx = STATE.ctx;
     if (!ctx) return;
 
+    // [부서 팀장 위임] 선임된 부서의 기본안 태스크를 팀장이 처리한다.
+    //   - 처리된 항목은 quickDoneIds 로 넘겨 결정 대기함·배지에서 퇴장(기존 '비서에게 맡기기'와 같은 메커니즘)
+    //   - 미처리 인선은 기본안으로 채운다(스펙 §5) — 방치해도 팀장 없는 시즌이 흘러가지 않게
+    const runDelegation = () => {
+      if (!(GM.DeptHeads && typeof GM.DeptHeads.runDelegatedWeek === "function")) return;
+      const dh = GM.DeptHeads.runDelegatedWeek(ctx);
+      if (dh && dh.handledIds) dh.handledIds.forEach((id) => STATE.quickDoneIds.add(id));
+      if (dh && dh.appointed && dh.appointed.length) {
+        const labels = dh.appointed.map((d) => (GM.DeptHeads.DEPT_META[d] || {}).label || d).join(" / ");
+        pushNotif(`[부서장 자동 인선] 미처리된 인선을 기본안으로 채웠습니다 — ${labels}`, "info");
+      }
+    };
+
     if (GM.Setup && typeof GM.Setup.advanceDays === "function") {
+      // 진행 전에 팀장이 오늘 마감된 일을 먼저 처리한다 — 그래야 4주 진행 중 엔진의 마감 자동처리가
+      // 가로채지 않고 팀장의 기본안(성향·능력치 반영)이 실제로 쓰인다.
+      runDelegation();
       // 조건부 메아리 시트(P1.5) 트리거 준비: 진행 전 필수 결정 id 스냅샷 — "새로 생긴" 결정만 시트로 알린다
       const beforeBrief = ctx.todaysBriefing || (GM.Assistant && typeof GM.Assistant.generateDailyBriefing === "function" ? GM.Assistant.generateDailyBriefing(ctx) : null);
       const beforeIds = new Set(((beforeBrief && beforeBrief.mustDo) || []).map((t) => t.id));
       const beforeDate = String(ctx.currentDate || "");
       const res = GM.Setup.advanceDays(ctx, days);
-      // [부서 팀장 위임] 선임된 부서는 이번 진행에서 기본안 태스크를 팀장이 자동 처리한다.
-      //   처리된 항목은 quickDoneIds 로 넘겨 결정 대기함·배지에서 퇴장시킨다(기존 '비서에게 맡기기'와 같은 메커니즘).
-      if (GM.DeptHeads && typeof GM.DeptHeads.runDelegatedWeek === "function") {
-        const dh = GM.DeptHeads.runDelegatedWeek(ctx);
-        if (dh && dh.handledIds) dh.handledIds.forEach((id) => STATE.quickDoneIds.add(id));
-      }
+      runDelegation(); // 진행 중 새로 생긴 일도 이어서 처리
       const afterDate = String(ctx.currentDate || "");
       if (res.latestWeeklyReport) {
         STATE.lastWeeklyReport = res.latestWeeklyReport;
