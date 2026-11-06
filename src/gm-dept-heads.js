@@ -284,8 +284,8 @@
       desc: `${open
         .map((d) => DEPT_META[d].label)
         .join(" / ")} 팀장을 선임하세요. 선임한 부서의 반복 업무는 팀장이 기본안으로 처리하고, 예외만 단장에게 보고합니다.`,
-      targetTab: "manager",
-      targetSubTab: "heads",
+      targetTab: "pennant",
+      targetSubTab: "heads", // 단장실 › 프런트 부서장 면
       quickActionLabel: "기본 인선 자동 임명"
     };
   }

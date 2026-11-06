@@ -275,7 +275,7 @@
       DRAFT_WEEK: { tab: "scouting", off: "draft", draftFace: "ops" }, // 지명일 → 드래프트 운영
       SCOUT_DISPATCH_CHECK: { tab: "scouting", off: "draft", draftFace: "dispatch" }, // 파견 권장 → 파견·조사
       AI_TRADE_OFFER: { tab: "trade", off: "trade" }, // AI 트레이드 오퍼 → 협상실
-      APPOINT_HEADS: { tab: "manager", managerFace: "heads" } // 부서장 인선 → 프런트 부서장 면
+      APPOINT_HEADS: { tab: "pennant", pennantSub: "heads" } // 부서장 인선 → 단장실 › 프런트 부서장 면
     };
     if (taskId && byId[taskId]) return byId[taskId];
     if (tab === "roster" || tab === "roster1g" || tab === "roster2g") {
@@ -296,7 +296,7 @@
             : "contracts";
       return { tab: areaTab, off: off || undefined };
     }
-    if (tab === "manager") return { tab: "manager", managerFace: sub || undefined }; // 코칭스태프 면 딥링크(성향/사기/외압/부서장)
+    if (tab === "manager") return { tab: "manager", managerFace: sub || undefined }; // 코칭스태프 면 딥링크(성향/사기/외압)
     if (tab === "facilities" || tab === "ops") return { tab: "facilities" };
     return { tab: tab || "pennant" };
   }
@@ -1016,7 +1016,7 @@
           }</div>
         </div>
         <div class="decision-actions">
-          <button type="button" class="btn-xs ghost" data-goto-tab="manager" data-goto-sub="heads">부서장 면</button>
+          <button type="button" class="btn-xs ghost" data-goto-tab="pennant" data-goto-sub="heads">부서장 면</button>
         </div>
       </li>`
       )
@@ -1110,7 +1110,7 @@
   }
 
   // [T3 조각 1] 단장실 5면 서브탭 — 패널 표시·버튼 활성만 담당(블록 이동만, 데이터 렌더는 기존 렌더러)
-  const PENNANT_SUBS = ["home", "week", "schedule", "status", "rank"];
+  const PENNANT_SUBS = ["home", "heads", "week", "schedule", "status", "rank"];
   function applyPennantSub() {
     const sub = PENNANT_SUBS.includes(STATE.pennantSubTab) ? STATE.pennantSubTab : "home";
     STATE.pennantSubTab = sub;
@@ -1138,6 +1138,7 @@
       renderMyOfficeCards();
       renderDeptReportStrip(); // [부서 팀장] 부서 보고 스트립
     }
+    if (sub === "heads") renderDeptHeadsPanel(); // [부서 팀장] 단장실 › 프런트 부서장 면
     const userTeam = ctx.getUserTeam();
     const standings = ctx.standings && ctx.standings.length ? ctx.standings : GM.calculateKBOStandings(ctx);
 
@@ -2171,7 +2172,7 @@
   function applyForeignFace() { STATE.foreignFace = applyPanelFace("foreign", FOREIGN_FACES, STATE.foreignFace); }
   // [T3 조각 8] 구단 운영 2탭(시설/감독) 면 서브탭
   const FACILITIES_FACES = ["stadium", "rnd"];
-  const MANAGER_FACES = ["style", "morale", "tower", "heads"];
+  const MANAGER_FACES = ["style", "morale", "tower"];
   function applyFacilitiesFace() { STATE.facilitiesFace = applyPanelFace("facilities", FACILITIES_FACES, STATE.facilitiesFace); }
   function applyManagerFace() { STATE.managerFace = applyPanelFace("manager", MANAGER_FACES, STATE.managerFace); }
   // [T3 조각 10] 기록실 통산 3면(통산 기록 서브 안 — 컨테이너는 렌더 시 생성)
@@ -6134,12 +6135,11 @@
     if (towerBox) towerBox.innerHTML = towerHtml
       ? `<details class="front-deep"><summary><span class="front-deep-title">외압 · 파국 관리</span> <span class="tiny muted">감독 요구 · 트레이드 거부권 · 갈등 게이지 · 경질</span></summary><div style="display:grid;gap:16px">${towerHtml}</div></details>`
       : "";
-
-    renderDeptHeadsPanel(); // [부서 팀장] 프런트 부서장 면 (KBO_GM.DeptHeads)
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
-   * [부서 팀장] 코칭스태프 「프런트 부서장」 면 — 부서별 팀장 선임/교체 (KBO_GM.DeptHeads)
+   * [부서 팀장] 단장실 › 「프런트 부서장」 면 — 부서별 팀장 선임/교체 (KBO_GM.DeptHeads)
+   *   인선은 단장이 먼저 하는 일이라 코칭스태프(현장)가 아니라 단장실에 둔다.
    *   위임 = 예외 관리형: 팀장이 담당 부서의 기본안을 자동 처리하고, 되돌릴 수 없는 결정만 단장에게 올린다.
    * ═══════════════════════════════════════════════════════════════════════ */
   function renderDeptHeadsPanel() {
@@ -6934,8 +6934,9 @@
     },
     {
       title: "프런트 부서장 — 인선이 단장의 첫 일",
-      body: "매 시즌 첫 업무는 <strong>부서 팀장 선임</strong>입니다. 계약·연봉 / 스카우팅 / 트레이드 팀장을 직접 고르세요.<br>선임한 부서의 반복 업무(연봉 재계약·스카우트 파견·드래프트 지명 등)는 팀장이 기본안으로 처리하고, <strong>되돌릴 수 없거나 큰 결정만 예외로</strong> 단장에게 보고됩니다. <strong>코칭스태프 → 프런트 부서장</strong> 면에서 언제든 교체할 수 있습니다.",
-      target: '[data-area="manager"]'
+      body: "매 시즌 첫 업무는 <strong>부서 팀장 선임</strong>입니다. 계약·연봉 / 스카우팅 / 트레이드 팀장을 직접 고르세요.<br>선임한 부서의 반복 업무(연봉 재계약·스카우트 파견·드래프트 지명 등)는 팀장이 기본안으로 처리하고, <strong>되돌릴 수 없거나 큰 결정만 예외로</strong> 단장에게 보고됩니다. <strong>단장실 → 프런트 부서장</strong> 면에서 언제든 교체할 수 있습니다.",
+      target: "#deptHeadsBox",
+      pennantSub: "heads"
     },
     {
       title: "결정 대기함 — 한 번 처리하면 끝나는 일",
@@ -7043,8 +7044,8 @@
     root.querySelector('[data-tut="prev"]').disabled = i === 0;
     root.querySelector('[data-tut="next"]').textContent = i === TUTORIAL_STEPS.length - 1 ? "시작하기" : "다음";
 
-    // 단장실 해당 면에서 안내 (대상이 보이도록)
-    if (step.target && step.target.startsWith("#fo")) navigateTo({ tab: "pennant", pennantSub: step.pennantSub || "home" }, { focus: false });
+    // 단장실 해당 면에서 안내 (대상이 보이도록) — pennantSub 를 지정한 단계는 그 면으로 전환한다
+    if (step.target && step.pennantSub) navigateTo({ tab: "pennant", pennantSub: step.pennantSub }, { focus: false });
     let el = step.target ? document.querySelector(step.target) : null;
     if (el && step.box) el = el.closest(step.box) || el;
     const spot = root.querySelector(".tut-spot");
