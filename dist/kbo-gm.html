@@ -32333,6 +32333,47 @@
     return !w.length || w.some((ph) => ph.status === "OPEN");
   }
 
+  /* FA 계약 제안서 요약(제시 총액·충족률·수용 확률·에이전트 소견)을 다시 그린다.
+     최초 렌더 · '조건 검토' 버튼 · 조건 입력 변경(실시간 협상)이 모두 이 함수를 쓴다. */
+  function renderFAProposalEval(pid) {
+    const ctx = STATE.ctx;
+    const box = $("faModEvalBox");
+    if (!ctx || !box || !GM.FA) return;
+    const p = (ctx.faPool || []).find((x) => x.id === pid);
+    if (!p) return;
+    const prof = p.faProfile || GM.Offseason.evaluateFAPlayerMarketProfile(p, ctx);
+    const bd = prof.breakdown || GM.FA.breakdownContract(prof.demandTotal, prof.faGrade, prof.demandYears);
+    const Y = clamp(Number($("faModY") && $("faModY").value) || 4, 1, 6);
+    const DP = fromEokInput($("faModDP") && $("faModDP").value, 0);
+    const BS = fromEokInput($("faModBS") && $("faModBS").value, 3000 * Y);
+    const Opt = fromEokInput($("faModOpt") && $("faModOpt").value, 0);
+    const r = GM.FA.evaluateOfferAcceptance(p, { Y, DP, BS, Opt }, bd, {
+      isHomeTeam: p.formerTeamId === ctx.userTeamId,
+      isPriorityPhase: (ctx.faMarketPhase || "PRIORITY") === "PRIORITY",
+      context: ctx
+    });
+    const propTotal = $("faPropTotal");
+    if (propTotal) propTotal.textContent = toEokNum(r.offer.totalOfferManwon).toLocaleString("ko-KR");
+    const grade = r.probabilityPct >= 80 ? "text-good" : r.probabilityPct <= 20 ? "text-bad" : "";
+    const neg = p.faNegotiationState || null;
+    const counter = neg && neg.lastCounterOffer;
+    box.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:baseline">
+        <div><span class="tiny muted">제안 총액</span> <strong class="tnum">${fmtMoney(r.offer.totalOfferManwon)}</strong> <span class="tiny muted">연평균 보장 ${fmtMoney(r.offer.annualBaseSalaryManwon)}</span></div>
+        <div><span class="tiny muted">요구 대비</span> <strong class="tnum">${(r.ratio * 100).toFixed(1)}%</strong></div>
+        <div><span class="tiny muted">예상 수용 확률</span> <strong class="tnum ${grade}">${r.probabilityPct}%</strong> <span class="tiny muted">${esc(r.status)}</span></div>
+      </div>
+      <div class="tiny" style="margin-top:6px">에이전트 소견: ${esc(r.playerComment)}</div>
+      ${
+        counter
+          ? `<div class="tiny" style="margin-top:8px;padding:6px 8px;background:var(--warn-soft);border-radius:6px;color:var(--warn)">
+              <strong>직전 역제안:</strong> ${counter.Y}년 총액 ${fmtMoney(counter.totalManwon)} (계약금 ${fmtMoney(counter.DP)} · 연봉총액 ${fmtMoney(counter.BS)} · 옵션 ${fmtMoney(counter.Opt)})
+             </div>`
+          : ""
+      }
+    `;
+  }
+
   function renderFASubPanel() {
     applyFaFace();
     const ctx = STATE.ctx;
@@ -37756,85 +37797,123 @@
             context: STATE.ctx
           });
 
-          $("gmModalTitle").textContent = `[실전 FA 협상 테이블] ${p.name} (${p.pos}, ${p.age}세 · ${prof.faGrade}등급 · ${isHomeFA ? "원소속 우선협상 대상" : `${p.formerTeamName || p.formerTeamId} 출신 외부 FA`})`;
+          const docNo = `FA-${STATE.ctx.currentYear}-${String((STATE.ctx.faPool || []).indexOf(p) + 1).padStart(3, "0")}`;
+          const gradeTxt = `${prof.faGrade}등급 · 요구 ${fmtMoney(prof.demandTotal)} (${prof.demandYears}년)`;
+          $("gmModalTitle").textContent = `FA 계약 제안서 · ${p.name} (${p.pos}, ${p.age}세)`;
           $("gmModalBody").innerHTML = `
+            <!-- 문서 머리: 누가 누구에게 제안하는가 -->
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:2px solid var(--border);margin-bottom:12px">
+              <div>
+                <div class="tiny muted">수신</div>
+                <div style="font-size:15px;font-weight:700">${esc(p.name)} <span class="tiny muted">(${esc(p.pos)} · ${p.age}세 · ${esc(prof.faGrade)}등급)</span></div>
+                <div class="tiny">${isHomeFA ? `원소속 구단 소속 FA` : `${esc(p.formerTeamName || p.formerTeamId)} 출신 외부 FA`}</div>
+              </div>
+              <div style="text-align:right">
+                <div class="tiny muted">발신</div>
+                <div style="font-weight:700">${esc(STATE.ctx.getUserTeam().name)} 단장 ${esc((STATE.ctx.gmProfile || {}).name || "")}</div>
+                <div class="tiny muted tnum">제안일 ${esc(STATE.ctx.currentDate || "")} · 문서번호 ${esc(docNo)}</div>
+              </div>
+            </div>
+
             <div class="weekly-summary-banner" style="margin-bottom:12px;border-left:4px solid ${isPriorityRestricted ? "var(--bad)" : "var(--good)"}">
               <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
                 <div>
-                  <strong>현재 시장 단계: ${phase === "PRIORITY" ? "1단계 원소속구단 우선협상 기간" : "2단계 전 구단 완전 개방(Open Market)"}</strong>
+                  <strong>${phase === "PRIORITY" ? "1단계 · 원소속구단 우선협상" : "2단계 · 전 구단 완전 개방"}</strong>
                   <span class="sep">·</span>
-                  <span class="tnum">협상 라운드: <strong>${negState.round} / ${negState.maxRounds}차</strong> (에이전트 인내심: <strong>${negState.patience}%</strong>)</span>
+                  <span class="tnum">협상 <strong>${negState.round} / ${negState.maxRounds}차</strong></span>
+                  <span class="sep">·</span>
+                  <span class="tnum">에이전트 인내심 <strong>${negState.patience}%</strong></span>
                 </div>
                 ${
                   isPriorityRestricted
-                    ? `<button type="button" class="btn-xs primary" data-fa-unlock-and-reopen="${p.id}">지금 전 구단 자유협상(Open Market)으로 전환하고 협상 개시</button>`
+                    ? `<button type="button" class="btn-xs primary" data-fa-unlock-and-reopen="${p.id}">전 구단 자유협상으로 전환하고 협상 개시</button>`
                     : ""
                 }
               </div>
-              <div style="margin-top:6px">
-                <strong>선수 요구 총액(V_req): ${fmtMoney(prof.demandTotal)} (${prof.demandYears}년)</strong>
-                <span class="sep">·</span>
-                <span class="tnum">3년가중 WAR: <strong>${(prof.WAR_3yr || 2.5).toFixed(2)}</strong> × 8.5억 × 나이계수(${(prof.D_age || 1.0).toFixed(2)}) × 등급계수(${(prof.P_grade || 1.0).toFixed(2)})</span>
-              </div>
-              <div class="tiny muted" style="margin-top:4px">
-                표준 분할(Target): 계약금(DP) <strong>${fmtMoney(bd.DP)}</strong> · 보장연봉 총액(BS) <strong>${fmtMoney(bd.BS)}</strong> · 인센티브 옵션(Opt) <strong>${fmtMoney(bd.Opt)}</strong> (${esc(bd.optionClauseDesc || "")})
-              </div>
-              <div class="tiny ${isHomeFA ? "text-good" : "text-bad"}" style="margin-top:3px">
+              <div class="tiny ${isHomeFA ? "text-good" : "text-bad"}" style="margin-top:5px">
                 ${
                   isHomeFA
-                    ? `[원소속구단 프리미엄] 보상선수·보상금 전면 면제 + 우선협상 충성도 보너스(${phase === "PRIORITY" ? "+7%" : "+3%"}) 적용!`
-                    : `[외부 영입 보상 페널티] ${fmtMoney(prof.Penalty_comp || 0)} (${esc(prof.gradeReason || prof.rule.desc)})`
+                    ? `원소속 프리미엄 — 보상선수·보상금 면제 + 충성도 보너스(${phase === "PRIORITY" ? "+7%" : "+3%"})`
+                    : `외부 영입 보상 — ${fmtMoney(prof.Penalty_comp || 0)} (${esc(prof.gradeReason || prof.rule.desc)})`
                 }
               </div>
             </div>
 
+            <!-- 제안 조건 (요구 ↔ 제안) — 값을 고치면 아래 평가가 즉시 갱신된다 -->
             <div class="scout-card" style="margin-bottom:12px">
               <div class="scout-card-head">
-                <strong>구단 공식 오퍼 조건 입력 (단위: 억 원 · 계약금 가중치 1.15배, 옵션 계수 α=${evalRes.alpha_player})</strong>
+                <strong>제안 조건</strong>
+                <span class="tiny muted">단위: 억 원 · 값을 바꾸면 수용 확률이 바로 갱신됩니다</span>
               </div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:8px">
-                <label class="tiny">계약 기간 (Y, 1~6년)
-                  <input type="number" id="faModY" class="num-input tnum" min="1" max="6" value="${evalRes.offer.Y}" style="width:100%;margin-top:4px">
-                </label>
-                <label class="tiny">계약금 일시금 (DP, 억 원)
-                  <input type="number" id="faModDP" class="num-input tnum" step="0.5" min="0" value="${toEokNum(evalRes.offer.DP)}" style="width:100%;margin-top:4px">
-                </label>
-                <label class="tiny">보장연봉 총액 (BS, 억 원)
-                  <input type="number" id="faModBS" class="num-input tnum" step="0.5" min="0.3" value="${toEokNum(evalRes.offer.BS)}" style="width:100%;margin-top:4px">
-                </label>
-                <label class="tiny">인센티브 옵션 (Opt, 억 원)
-                  <input type="number" id="faModOpt" class="num-input tnum" step="0.2" min="0" value="${toEokNum(evalRes.offer.Opt)}" style="width:100%;margin-top:4px">
-                </label>
+              <div class="table-wrap" style="margin-top:8px">
+                <table class="gm-table">
+                  <thead>
+                    <tr><th>항목</th><th class="num">선수 요구</th><th class="num" style="width:38%">구단 제안</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>계약 기간 (년)</td>
+                      <td class="num tnum">${prof.demandYears}</td>
+                      <td class="num"><input type="number" id="faModY" class="num-input tnum" min="1" max="6" value="${evalRes.offer.Y}" aria-label="계약 기간(년)" style="width:100%"></td>
+                    </tr>
+                    <tr>
+                      <td>계약금 (억)</td>
+                      <td class="num tnum">${toEokNum(bd.DP)}</td>
+                      <td class="num"><input type="number" id="faModDP" class="num-input tnum" step="0.5" min="0" value="${toEokNum(evalRes.offer.DP)}" aria-label="계약금(억원)" style="width:100%"></td>
+                    </tr>
+                    <tr>
+                      <td>보장연봉 총액 (억)</td>
+                      <td class="num tnum">${toEokNum(bd.BS)}</td>
+                      <td class="num"><input type="number" id="faModBS" class="num-input tnum" step="0.5" min="0.3" value="${toEokNum(evalRes.offer.BS)}" aria-label="보장연봉 총액(억원)" style="width:100%"></td>
+                    </tr>
+                    <tr>
+                      <td>인센티브 옵션 (억)</td>
+                      <td class="num tnum">${toEokNum(bd.Opt)}</td>
+                      <td class="num"><input type="number" id="faModOpt" class="num-input tnum" step="0.2" min="0" value="${toEokNum(evalRes.offer.Opt)}" aria-label="인센티브 옵션(억원)" style="width:100%"></td>
+                    </tr>
+                    <tr>
+                      <th>제시 총액</th>
+                      <th class="num tnum">${toEokNum(prof.demandTotal)}</th>
+                      <th class="num tnum" id="faPropTotal">—</th>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
-              <div id="faModEvalBox" class="report-box" style="margin-top:10px">
-                <div><strong>제시 총액:</strong> ${fmtMoney(evalRes.offer.totalOfferManwon)} (연평균 보장 ${fmtMoney(evalRes.offer.annualBaseSalaryManwon)}) · <strong>효용 충족률(U_offer / U_target):</strong> <span class="tnum">${(evalRes.ratio * 100).toFixed(1)}% (${fmtMoney(evalRes.U_offer)} / ${fmtMoney(evalRes.U_target)})</span></div>
-                <div style="margin-top:4px"><strong>로지스틱 수용 확률 P(Accept):</strong> <strong class="${evalRes.probabilityPct >= 80 ? "text-good" : evalRes.probabilityPct <= 20 ? "text-bad" : ""}">${evalRes.probabilityPct}%</strong> (${esc(evalRes.status)})</div>
-                <div class="tiny muted" style="margin-top:4px">${esc(evalRes.playerComment)}</div>
-                ${
-                  negState.lastCounterOffer
-                    ? `<div class="tiny" style="margin-top:6px;padding:6px 8px;background:var(--warn-soft);border-radius:6px;color:var(--warn)">
-                        <strong>직전 에이전트 역제안 조건:</strong> ${negState.lastCounterOffer.Y}년 총액 <strong>${fmtMoney(negState.lastCounterOffer.totalManwon)}</strong> (계약금 ${fmtMoney(negState.lastCounterOffer.DP)} · 연봉총액 ${fmtMoney(negState.lastCounterOffer.BS)} · 옵션 ${fmtMoney(negState.lastCounterOffer.Opt)})
-                       </div>`
-                    : ""
-                }
-              </div>
+
+              <div id="faModEvalBox" class="report-box" style="margin-top:10px"></div>
+
               <div class="scout-actions" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px">
-                <button type="button" class="btn-sm ghost" data-fa-logistic-preview="${p.id}">수용 확률 미리보기</button>
                 <button type="button" class="btn-sm primary" data-fa-direct-negotiate="${p.id}" ${isPriorityRestricted || negState.status === "WALKED_AWAY" ? "disabled" : ""}>
-                  ${negState.round + 1}차 실전 오퍼 제시 (즉시 협상 담판)
+                  제안서 제출 — ${negState.round + 1}차 협상
                 </button>
                 ${
                   negState.lastCounterOffer && negState.status !== "WALKED_AWAY"
                     ? `<button type="button" class="btn-sm primary" style="background:var(--good)" data-fa-accept-counter="${p.id}">
-                        에이전트 역제안(${negState.lastCounterOffer.Y}년 ${fmtMoney(negState.lastCounterOffer.totalManwon)}) 즉시 수용·타결
+                        역제안 수용·타결 (${negState.lastCounterOffer.Y}년 ${fmtMoney(negState.lastCounterOffer.totalManwon)})
                        </button>`
                     : ""
                 }
-                <button type="button" class="btn-sm ghost" data-fa-logistic-submit="${p.id}">일괄 입찰서만 등록</button>
+                <button type="button" class="btn-sm ghost" data-fa-logistic-submit="${p.id}">입찰서만 등록</button>
               </div>
             </div>
+
+            <!-- 산출 근거·특약 — 필요할 때만 펼쳐 본다 -->
+            <details class="front-deep">
+              <summary><span class="front-deep-title">산출 근거 · 특약 조항</span> <span class="tiny muted">평가식 · 옵션 조건 · 표준 분할</span></summary>
+              <div class="tiny" style="line-height:1.8">
+                <div>선수 요구 총액 = 3년가중 WAR <strong>${(prof.WAR_3yr || 2.5).toFixed(2)}</strong> × 8.5억 × 나이계수 <strong>${(prof.D_age || 1.0).toFixed(2)}</strong> × 등급계수 <strong>${(prof.P_grade || 1.0).toFixed(2)}</strong> = <strong>${fmtMoney(prof.demandTotal)}</strong> (${prof.demandYears}년)</div>
+                <div>표준 분할 = 계약금 <strong>${fmtMoney(bd.DP)}</strong> · 보장연봉 총액 <strong>${fmtMoney(bd.BS)}</strong> · 옵션 <strong>${fmtMoney(bd.Opt)}</strong></div>
+                <div>옵션 조항: ${esc(bd.optionClauseDesc || "-")}</div>
+                <div>평가 계수: 계약금 가중치 1.15배 · 옵션 반영 계수 α = ${evalRes.alpha_player}</div>
+              </div>
+            </details>
           `;
           $("gmModalBackdrop").hidden = false;
+          renderFAProposalEval(p.id); // 제안서 요약(총액·충족률·수용 확률) 초기 산출
+          ["faModY", "faModDP", "faModBS", "faModOpt"].forEach((id) => {
+            const el = $(id);
+            if (el) el.addEventListener("input", () => renderFAProposalEval(p.id)); // 협상: 값을 고치면 즉시 재평가
+          });
         }
         return;
       }
@@ -37895,34 +37974,6 @@
           renderAll();
         } else if (res) {
           showToast(res.message || "역제안 수락 실패", "bad");
-        }
-        return;
-      }
-
-      const faLogPrevBtn = e.target.closest("[data-fa-logistic-preview]");
-      if (faLogPrevBtn && GM.FA) {
-        const pid = faLogPrevBtn.dataset.faLogisticPreview;
-        const p = (STATE.ctx.faPool || []).find((x) => x.id === pid);
-        if (p) {
-          const prof = p.faProfile || GM.Offseason.evaluateFAPlayerMarketProfile(p, STATE.ctx);
-          const Y = clamp(Number($("faModY") && $("faModY").value) || 4, 1, 6);
-          const DP = fromEokInput($("faModDP") && $("faModDP").value, 0);
-          const BS = fromEokInput($("faModBS") && $("faModBS").value, 3000 * Y);
-          const Opt = fromEokInput($("faModOpt") && $("faModOpt").value, 0);
-          const evalRes = GM.FA.evaluateOfferAcceptance(
-            p,
-            { Y, DP, BS, Opt },
-            prof.breakdown,
-            { isHomeTeam: p.formerTeamId === STATE.ctx.userTeamId, context: STATE.ctx }
-          );
-          const box = $("faModEvalBox");
-          if (box) {
-            box.innerHTML = `
-              <div><strong>제시 총액:</strong> ${fmtMoney(evalRes.offer.totalOfferManwon)} (연평균 보장 ${fmtMoney(evalRes.offer.annualBaseSalaryManwon)}) · <strong>효용 충족률(U_offer / U_target):</strong> <span class="tnum">${(evalRes.ratio * 100).toFixed(1)}% (${fmtMoney(evalRes.U_offer)} / ${fmtMoney(evalRes.U_target)})</span></div>
-              <div style="margin-top:4px"><strong>로지스틱 수용 확률 P(Accept):</strong> <strong class="${evalRes.probabilityPct >= 80 ? "text-good" : evalRes.probabilityPct <= 20 ? "text-bad" : ""}">${evalRes.probabilityPct}%</strong> (${esc(evalRes.status)})</div>
-              <div class="tiny muted" style="margin-top:4px">${esc(evalRes.playerComment)}</div>
-            `;
-          }
         }
         return;
       }
@@ -39213,7 +39264,9 @@
           ? pool[idxOrPlayerId]
           : pool.find((x) => x.id === idxOrPlayerId) || pool[0];
       if (p) {
-        openDirectFANegotiationModal(p.id);
+        // 제안서 모달은 FA 목록의 트리거 버튼이 연다 — 같은 경로로 열어 중복 구현을 두지 않는다
+        const trigger = document.querySelector(`[data-fa-logistic-modal="${p.id}"]`);
+        if (trigger) trigger.click();
       }
     },
     closeModal: function () {
