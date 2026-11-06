@@ -3103,8 +3103,10 @@
     // 공시는 스토브리그 연봉 재계약 기간(11/5~)부터 직접 할 수 있고, 시장 마감은 FA 기간 안에서만
     const stovePh = GM.FrontOffice && typeof GM.FrontOffice.getStovePhases === "function" ? GM.FrontOffice.getStovePhases(ctx) : [];
     const salaryOpen = stovePh.some((ph) => ph.key === "salary" && ph.status === "OPEN");
+    // 이미 이번 겨울에 공시를 마쳤으면 버튼을 잠근다 — 같은 공시를 반복할 수 없게
+    const faDeclared = typeof GM.Offseason.isStoveStepDone === "function" && GM.Offseason.isStoveStepDone(ctx, "declared");
     [
-      ["btnDeclareFA", faOpenNow || salaryOpen, "FA 공시는 비시즌(11월 5일~12월 1일)에 할 수 있습니다."],
+      ["btnDeclareFA", (faOpenNow || salaryOpen) && !faDeclared, faDeclared ? "이미 FA 공시가 완료되었습니다." : "FA 공시는 비시즌(11월 5일~12월 1일)에 할 수 있습니다."],
       ["btnRunFAMarket", faOpenNow, "FA 시장은 공시 후 1월 15일까지 열립니다."]
     ].forEach(([id, ok, why]) => {
       const b = $(id);
@@ -7741,9 +7743,15 @@
     const btnDeclareFA = $("btnDeclareFA");
     if (btnDeclareFA) {
       btnDeclareFA.addEventListener("click", () => {
-        const list = GM.Offseason.declareEligibleFAPlayers(STATE.ctx);
+        const ctx = STATE.ctx;
+        // 공시는 한 번만 — 이미 이번 겨울에 공시했으면 재생성하지 않는다(누를 때마다 명단이 바뀌던 문제)
+        const already = typeof GM.Offseason.isStoveStepDone === "function" && GM.Offseason.isStoveStepDone(ctx, "declared");
+        const added = already ? [] : GM.Offseason.declareEligibleFAPlayers(ctx) || [];
+        const total = (ctx.faPool || []).length;
         showToast(
-          `KBO FA 자격 선수 ${STATE.ctx.faPool.length}명이 공시되었습니다! ${STATE.ctx.faPriorityEndsDate}까지 원소속구단 우선협상 기간입니다.`,
+          added.length
+            ? `KBO FA 자격 선수 ${added.length}명이 새로 공시되었습니다 (총 ${total}명). ${ctx.faPriorityEndsDate}까지 원소속구단 우선협상 기간입니다.`
+            : `이미 공시된 FA 선수 ${total}명이 그대로 유지됩니다. ${ctx.faPriorityEndsDate || "-"}까지 원소속구단 우선협상 기간입니다.`,
           "info"
         );
         renderAll();

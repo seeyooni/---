@@ -1282,6 +1282,9 @@
       candidates.slice(maxPerTeam).forEach((stayer) => {
         stayer.salary = calculateFairSalary(stayer);
         stayer.contractYears = 1;
+        // 이번 겨울 재계약을 마쳤다는 표시 — 같은 겨울에 다시 공시를 돌려도 이 선수가 또 FA 로 나가지 않는다(멱등).
+        //   (자격 판정이 underContractFor !== 이번 스토브 시즌키 를 보므로, 재스캔 시 후보에서 제외된다)
+        stayer.underContractFor = stoveKeyNow;
       });
 
       const moveToFAPool = (p) => {
