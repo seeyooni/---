@@ -1021,6 +1021,35 @@
       </li>`
       )
       .join("");
+
+    renderDeptReportLog(ctx);
+  }
+
+  /* [부서 팀장] 팀장 업무 보고 — 일을 마친 팀장이 날짜 진행마다 올리는 보고서 (KBO_GM.DeptHeads) */
+  function renderDeptReportLog(ctx) {
+    const logEl = $("deptReportLog");
+    if (!logEl) return;
+    const reports = GM.DeptHeads && typeof GM.DeptHeads.getDeptReports === "function" ? GM.DeptHeads.getDeptReports(ctx, 8) : [];
+    if (!reports.length) {
+      logEl.innerHTML = `<div class="tiny muted">아직 도착한 팀장 보고가 없습니다. 부서장을 선임한 뒤 날짜를 진행하면, 팀장이 일을 마칠 때마다(매일·매주) 보고서가 올라옵니다.</div>`;
+      return;
+    }
+    logEl.innerHTML = `
+      <h3 class="panel-title" style="font-size:14px;margin:2px 0 6px">팀장 업무 보고 <span class="tiny muted">최근 ${reports.length}건</span></h3>
+      <ul class="decision-list">
+        ${reports
+          .map(
+            (r) => `
+        <li class="decision is-rec">
+          <span class="it it-fact">${esc(String(r.date || "").slice(5).replace("-", "/"))}</span>
+          <div>
+            <p class="decision-title">${esc(r.label)}팀 ${esc(r.head || "-")} 팀장</p>
+            <div class="decision-desc">${(r.lines || []).map((l) => esc(l)).join("<br>")}</div>
+          </div>
+        </li>`
+          )
+          .join("")}
+      </ul>`;
   }
 
   // 단장실: 앞으로 60일 일정·마감

@@ -453,6 +453,7 @@
 
       let handled = 0;
       const handledIds = [];
+      const handledTitles = [];
 
       if (execute && head && A && typeof A.executeAssistantQuickAction === "function") {
         pending
@@ -467,6 +468,7 @@
             if (res && res.ok) {
               handled += 1;
               handledIds.push(t.id);
+              handledTitles.push(stripTitle(t.title));
               markHandled(context, team, t.id);
               applyHandledSideEffects(context, t.id);
             }
@@ -496,6 +498,7 @@
         handled,
         exceptions,
         handledIds,
+        handledTitles,
         escalations: escalated,
         offers,
         totalHandled: head && head.stats ? head.stats.handled : 0,
@@ -513,18 +516,75 @@
    * 처리된 태스크는 브리핑 조건에서 사라지므로 마감 자동처리(백스톱)와 겹치지 않는다.
    * UI 진행 경로에서만 호출된다(헤드리스 검증 궤적 불변).
    */
+  /* ── 부서 업무 보고 — 팀장이 일을 마치면 단장실로 보내는 '보고서' ──
+     날짜 진행(=위임 실행)마다, 일이 있었던 부서만 보고를 한 건 남긴다. (하루씩 넘기면 일일, 주 단위로 넘기면 주간 보고) */
+  const REPORT_CAP = 30;
+
+  function stripTitle(title) {
+    return String(title == null ? "" : title)
+      .replace(/^\[[^\]]*\]\s*/, "")
+      .trim();
+  }
+
+  function buildReportEntry(context, row) {
+    const lines = [];
+    if (row.handled > 0) {
+      lines.push(`처리 ${row.handled}건${row.handledTitles && row.handledTitles.length ? ` — ${row.handledTitles.join(" · ")}` : ""}`);
+    }
+    if (row.exceptions > 0) {
+      const why = (row.escalations || []).map((x) => x.reason).join(" / ");
+      lines.push(`예외 ${row.exceptions}건 — ${why || "단장 판단 대기"}`);
+    } else {
+      lines.push("예외 없음");
+    }
+    if (row.offers && row.offers.length) {
+      const best = row.offers[0];
+      lines.push(`보류 오퍼 ${row.offers.length}건 — 최우선 ${best.fromTeamName} ${best.netVal >= 0 ? "+" : ""}${best.netVal} (${best.verdict})`);
+    } else if (row.note) {
+      lines.push(`소견: ${row.note}`);
+    }
+    return {
+      date: context.currentDate || null,
+      year: Number(context.currentYear) || null,
+      week: Number(context.currentWeek) || null,
+      dept: row.dept,
+      label: row.label,
+      head: row.head,
+      handled: row.handled,
+      exceptions: row.exceptions,
+      lines
+    };
+  }
+
   function runDelegatedWeek(context) {
-    const empty = { totalHandled: 0, handledIds: [], exceptions: 0, rows: [] };
+    const empty = { totalHandled: 0, handledIds: [], exceptions: 0, rows: [], reports: [] };
     if (!context || context._fastAuditMode) return empty;
     const rows = deptRows(context, true);
     const handledIds = [];
     rows.forEach((r) => (r.handledIds || []).forEach((id) => handledIds.push(id)));
+
+    // 일을 마친 팀장의 보고만 적재한다 (처리 0 · 예외 0 · 보류 오퍼 0 이면 조용히 넘어간다)
+    const reports = rows
+      .filter((r) => r.handled > 0 || r.exceptions > 0 || (r.offers && r.offers.length))
+      .map((r) => buildReportEntry(context, r));
+    if (reports.length) {
+      if (!Array.isArray(context.deptReports)) context.deptReports = [];
+      context.deptReports = context.deptReports.concat(reports).slice(-REPORT_CAP);
+    }
+
     return {
       totalHandled: handledIds.length,
       handledIds,
       exceptions: rows.reduce((s, r) => s + r.exceptions, 0),
-      rows
+      rows,
+      reports
     };
+  }
+
+  /** 최근 부서 업무 보고 (최신순) */
+  function getDeptReports(context, limit = 8) {
+    const list = (context && Array.isArray(context.deptReports) ? context.deptReports : []).slice();
+    return list.reverse().slice(0, limit);
   }
 
   /* ── 자가점검 (assert 기반 · 외부 프레임워크 없음) ── */
@@ -611,6 +671,7 @@
     autoAppointDefaults,
     buildTeamStateAdvice,
     getDeptReport,
+    getDeptReports,
     runDelegatedWeek,
     handledIdsFor,
     isHandled,
