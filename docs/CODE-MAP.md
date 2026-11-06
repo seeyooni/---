@@ -3,7 +3,7 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 34,972줄 / 830개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 34,974줄 / 830개 최상위 심볼**.
 
 ## 요약
 
@@ -23,7 +23,7 @@
 | 12 | `src/gm-retro.js` | 388 | `KBO_GM.Retro` | 18 |
 | 13 | `src/gm-legacy.js` | 750 | `KBO_GM.Legacy` | 36 |
 | 14 | `src/gm-balance.js` | 316 | `KBO_GM.Balance` | 13 |
-| 15 | `src/gm-frontoffice.js` | 637 | `KBO_GM.FrontOffice` | 29 |
+| 15 | `src/gm-frontoffice.js` | 639 | `KBO_GM.FrontOffice` | 29 |
 | 16 | `src/gm-dept-heads.js` | 624 | `KBO_GM.DeptHeads` | 37 |
 | 17 | `src/gm-ai-gm.js` | 588 | `— (전역 노출 없음)` | 36 |
 | 18 | `src/gm-ui.js` | 9,995 | `KBO_GM.UI` | 153 |
@@ -102,7 +102,7 @@
 - **function**: `spearman`, `snapshotSeason`, `runOnce`, `summarize`, `runBalanceCheck`, `computeLeagueStats`, `runValidationSuite`
 - **const**: `balanceModule`, `KBO_REFERENCE`, `eok`, `isDomestic`, `maxStat`, `nextTick`
 
-### `src/gm-frontoffice.js`  (637줄 · `KBO_GM.FrontOffice`)
+### `src/gm-frontoffice.js`  (639줄 · `KBO_GM.FrontOffice`)
 
 - **function**: `gm`, `getUpcomingCalendar`, `getStovePhases`, `isStovePeriod`, `buildStoveRumors`, `pickStoveRumorForWeek`, `addDays`, `ensureFOState`, `isSnoozed`, `snooze`, `buildWatchlist`, `seasonalAdvice`, `organizeBriefing`, `seededRoll`, `addPeriod`, `penaltyText`, `applyDiscipline`, `consumeDisciplineGame`, `processDailyDiscipline`, `isPlayerSuspended`
 - **const**: `foModule`, `INFO_TYPES`, `dayDiff`, `NEED_LABEL`, `ONE_OFF_TASKS`, `SNOOZE_DAYS`, `DISCIPLINE_RULES`, `INCIDENT_DAILY_CHANCE`, `INCIDENT_WEIGHTS`

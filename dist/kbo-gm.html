@@ -27456,9 +27456,11 @@
         const group = AIGM.groupOfPos(p.pos, p.type);
         const interested = aiTeams.filter((t) => needsOf.get(t.id).includes(group));
         if (interested.length >= 2) {
+          // 어떤 구단인지 바로 알 수 있게 구단명을 앞세운다
+          const names = interested.map((t) => t.name).join("·");
           candidates.push({
-            text: `복수 구단(${interested.length}곳)이 FA ${p.name}(${p.pos}) 영입전에 참전할 전망입니다`,
-            teamIds: interested.slice(0, 3).map((t) => t.id),
+            text: `${names} ${interested.length}개 구단이 FA ${p.name}(${p.pos}) 영입전에 참전할 전망입니다`,
+            teamIds: interested.map((t) => t.id),
             weight: 4 + interested.length,
             target: { tab: "offseason", sub: "fa" }
           });
