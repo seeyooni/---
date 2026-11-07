@@ -39,12 +39,17 @@
    * 1군 로스터에서 선발 라인업(1~9번 타순)과 투수진(SP 1명 + RP/CP 불펜)을 자동 구성
    */
   function buildMatchLineup(team) {
-    const roster = (team.roster1G && team.roster1G.length ? team.roster1G : team.getAllPlayers()).filter(
-      (p) => !(p.injury && p.injury.active) && !(p.discipline && p.discipline.active) // [규약 §151] 출장정지·실격 제외
-    );
+    const available = (p) => !(p.injury && p.injury.active) && !(p.discipline && p.discipline.active); // [규약 §151]
+    let roster = (team.roster1G && team.roster1G.length ? team.roster1G : team.getAllPlayers()).filter(available);
 
+    // 장기 세이브에서 1군 가용 투수가 0명이 되면(부상·출장정지 누적) 선발이 undefined 가 되어 시뮬이 멈춘다.
+    //   구단 전체(2군·육성 포함)에서 가용 투수를 끌어와 경기를 편성한다 — 긴급 등판 개념.
+    let pitchers = roster.filter((p) => p.type === "pitcher");
+    if (!pitchers.length) {
+      roster = team.getAllPlayers().filter(available);
+      pitchers = roster.filter((p) => p.type === "pitcher");
+    }
     const batters = roster.filter((p) => p.type === "batter");
-    const pitchers = roster.filter((p) => p.type === "pitcher");
 
     // 1. 야수 9명 포지션 배정 (C, 1B, 2B, 3B, SS, LF, CF, RF, DH)
     const usedIds = new Set();
@@ -174,7 +179,11 @@
   }
 
   function createPitcherBox(player, isStarter) {
+    // 최후 방어선: 투수 풀이 완전히 빈 구단이라도 경기가 편성되게 한다(크래시로 세이브가 멈추는 것보다 낫다)
     const stamina = (player && player.st && player.st.stamina) || 50;
+    if (!player) {
+      player = { id: "__emergency_pitcher__", name: "(긴급 등판)", pos: "RP", type: "pitcher", st: { stamina, stuff: 45, velo: 45, control: 45 } };
+    }
     // 선발 한계 투구 수: 체력 70 -> 90구, 체력 90 -> 99구 수준 / 불펜: 25~35구
     const pitchLimit = isStarter ? Math.round(58 + stamina * 0.45) : Math.round(18 + stamina * 0.18);
     return {
@@ -416,7 +425,7 @@
         middleRelievers: plan.middleRelievers,
         pitcherBoxes: [starterBox],
         currentPitcherBox: starterBox,
-        usedPitcherIds: new Set([plan.starter.id]),
+        usedPitcherIds: new Set([starterBox.playerId]), // 긴급 등판(plan.starter 없음)도 안전하게
         holdCandidates: [],
         staffBonus: {
           hitBonus:
@@ -482,6 +491,9 @@
       let outs = 0;
       // bases: [1루, 2루, 3루], 각 원소는 null 또는 { batterBox, responsiblePitcherBox }
       let bases = [null, null, null];
+
+      // 가용 야수가 0명이면 공격을 구성할 수 없다 — 반이닝을 0점으로 닫고 진행(시뮬 중단 방지)
+      if (!offState.batterBoxes.length) return;
 
       while (outs < 3) {
         // 9회말 이후 홈팀이 리드 잡으면 즉시 끝내기(Walk-off) 종료

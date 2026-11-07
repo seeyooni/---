@@ -379,13 +379,22 @@
 
   /* ── 트레이드 팀장: '성사'는 자동 결정하지 않는다(되돌릴 수 없는 행동 = 예외).
         대신 보류 오퍼의 손익을 계산해 검토 우선순위만 매긴다 — 단장의 판단 부담을 줄인다. ── */
-  function tradePlayerValue(p) {
+  /* 선수 가치는 엔진과 같은 단일 출처를 쓴다 — AI 오퍼 생성기(KBO_GM.AIGM.playerVal)와
+     같은 함수라 '우리 평가'와 '상대 평가'가 어긋나지 않는다. 없을 때만 같은 공식으로 폴백. */
+  function tradePlayerValue(context, p) {
     if (!p) return 0;
+    const AIGM = gm().AIGM;
+    if (AIGM && typeof AIGM.playerVal === "function") {
+      try {
+        return AIGM.playerVal(context, p);
+      } catch (e) {
+        /* 폴백 */
+      }
+    }
     const ovr = typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr) || 70;
-    const pot = Number(p.potential) || ovr;
-    const age = Number(p.age) || 28;
-    const youth = age <= 25 ? 1.12 : age >= 32 ? 0.88 : 1.0; // 어린 선수의 미래 가치 가중
-    return (ovr * 0.75 + pot * 0.25) * youth;
+    const pot = Number(p.potential) || 70;
+    const age = Number(p.age) || 24;
+    return ovr * 0.65 + pot * 0.35 - Math.max(0, age - 30) * 1.5; // gm-ai-gm.basePlayerVal 과 동일
   }
 
   function adviseTradeOffers(context, team, head) {
@@ -399,8 +408,10 @@
         const buyer = typeof context.getTeam === "function" ? context.getTeam(e.fromTeamId) : null;
         const give = buyer && e.givePlayerId ? buyer.getAllPlayers().find((p) => p.id === e.givePlayerId) || null : null;
         const resolveFailed = !want || Boolean(e.givePlayerId && !give);
-        // 현금 8000만원 ≈ 가치 1점(AI 오퍼 생성기의 환산과 동일 계열)
-        const netVal = resolveFailed ? null : tradePlayerValue(give) + (Number(e.cashGiveManwon) || 0) / 8000 - tradePlayerValue(want);
+        // 현금 8000만원 ≈ 가치 1점(AI 오퍼 생성기와 동일 환산)
+        const netVal = resolveFailed
+          ? null
+          : tradePlayerValue(context, give) + (Number(e.cashGiveManwon) || 0) / 8000 - tradePlayerValue(context, want);
         // 대상/제공 선수를 못 찾으면(이적·은퇴 등) 값을 0으로 눕혀 잘못된 판정을 내리지 않는다 — '판단 보류'
         const verdict = resolveFailed ? "판단 보류" : netVal >= 0.5 ? "추천" : netVal <= -0.5 ? "비추천" : "보통";
         return {

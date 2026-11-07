@@ -3,14 +3,14 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 35,187줄 / 837개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 35,210줄 / 837개 최상위 심볼**.
 
 ## 요약
 
 | # | 모듈 | 줄 수 | KBO_GM 네임스페이스 | 심볼 수 |
 |---|---|---|---|---|
 | 1 | `src/gm-schema.js` | 1,206 | `KBO_GM.*` | 48 |
-| 2 | `src/gm-match-sim.js` | 874 | `KBO_GM.*` | 14 |
+| 2 | `src/gm-match-sim.js` | 886 | `KBO_GM.*` | 14 |
 | 3 | `src/gm-weekly-sim.js` | 1,564 | `KBO_GM.* + KBO_GM.WeeklySim` | 21 |
 | 4 | `src/gm-storage.js` | 622 | `KBO_GM.Storage` | 29 |
 | 5 | `src/gm-draft.js` | 884 | `KBO_GM.Draft` | 34 |
@@ -24,7 +24,7 @@
 | 13 | `src/gm-legacy.js` | 750 | `KBO_GM.Legacy` | 36 |
 | 14 | `src/gm-balance.js` | 316 | `KBO_GM.Balance` | 13 |
 | 15 | `src/gm-frontoffice.js` | 639 | `KBO_GM.FrontOffice` | 29 |
-| 16 | `src/gm-dept-heads.js` | 724 | `KBO_GM.DeptHeads` | 42 |
+| 16 | `src/gm-dept-heads.js` | 735 | `KBO_GM.DeptHeads` | 42 |
 | 17 | `src/gm-ai-gm.js` | 588 | `— (전역 노출 없음)` | 36 |
 | 18 | `src/gm-ui.js` | 10,105 | `KBO_GM.UI` | 155 |
 
@@ -36,7 +36,7 @@
 - **function**: `getGrowthPreset`, `grade`, `kmh`, `costFor`, `getMinSalary`, `ageCoef`, `decayAccel`, `decayAt`, `createEmptySeasonRecord`, `normalizeTeamId`, `pickWeightedRng`, `genKoreanName`, `randomName`, `generatePitches`, `generatePlayer`, `initGMGameContext`
 - **const**: `api`, `SALARY_SCALE`, `BUDGET_SCALE`, `GROWTH_BY_DIFFICULTY`, `GROWTH`, `P_KEYS`, `B_KEYS`, `LABEL`, `PITCHES`, `POSITIONS`, `DECAY`, `DECAYP`, `KBO_TEAM_META`, `clamp`, `pick`, `randInt`, `hashCode`, `TEAM_ID_ALIASES`, `KOR_SUR_W`, `KOR_SUR_RARE`, `KOR_GIV`, `EXCLUDED_NAMES`, `JPN_SUR`, `JPN_GIV`, `TWN_SUR`, `TWN_GIV`, `WEST_FIRST`, `WEST_LAST`, `SECONDARY_PITCH_POOL`
 
-### `src/gm-match-sim.js`  (874줄 · `KBO_GM.*`)
+### `src/gm-match-sim.js`  (886줄 · `KBO_GM.*`)
 
 - **function**: `buildMatchLineup`, `lgAdaptMul`, `createBatterBox`, `createPitcherBox`, `isSaveSituation`, `maybeChangePitcher`, `resolvePlateAppearance`, `simulateMatch`
 - **const**: `simApi`, `clamp`, `kmh`, `fmtIP`, `WEATHER_PRESETS`, `FIELD_POSITIONS`
@@ -107,7 +107,7 @@
 - **function**: `gm`, `getUpcomingCalendar`, `getStovePhases`, `isStovePeriod`, `buildStoveRumors`, `pickStoveRumorForWeek`, `addDays`, `ensureFOState`, `isSnoozed`, `snooze`, `buildWatchlist`, `seasonalAdvice`, `organizeBriefing`, `seededRoll`, `addPeriod`, `penaltyText`, `applyDiscipline`, `consumeDisciplineGame`, `processDailyDiscipline`, `isPlayerSuspended`
 - **const**: `foModule`, `INFO_TYPES`, `dayDiff`, `NEED_LABEL`, `ONE_OFF_TASKS`, `SNOOZE_DAYS`, `DISCIPLINE_RULES`, `INCIDENT_DAILY_CHANCE`, `INCIDENT_WEIGHTS`
 
-### `src/gm-dept-heads.js`  (724줄 · `KBO_GM.DeptHeads`)
+### `src/gm-dept-heads.js`  (735줄 · `KBO_GM.DeptHeads`)
 
 - **function**: `gm`, `seededRoll`, `ownerArchetype`, `ensureFrontOffice`, `handledList`, `isHandled`, `markHandled`, `handledIdsFor`, `applyHandledSideEffects`, `refreshCandidates`, `getHeads`, `appointHead`, `dismissHead`, `buildAppointTask`, `autoAppointDefaults`, `buildTeamStateAdvice`, `riskFlags`, `escalationReason`, `salaryPolicyFor`, `tradePlayerValue`, `adviseTradeOffers`, `deptRows`, `getDeptReport`, `stripTitle`, `buildReportEntry`, `autoFillOpenHeads`, `runDelegatedWeek`, `getDeptReports`, `selfCheck`
 - **const**: `dhModule`, `clamp`, `DEPTS`, `DEPT_META`, `AUTO_IDS`, `DISMISS_RATE`, `DISMISS_TRUST`, `SKILL_MIN`, `SKILL_SPAN`, `SURNAMES`, `GIVEN`, `STATE_ADVICE`, `REPORT_CAP`
