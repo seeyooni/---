@@ -4869,7 +4869,10 @@
     if (taskId === "STOVE_LEAGUE_RENEWAL_FA") {
       if (gm && gm.Offseason) {
         // 기본은 '적정(FAIR)'. 부서 팀장 위임 시에는 팀장의 협상력에 따라 정책이 달라진다(예외 관리형).
-        gm.Offseason.processSalaryRenewals(context, { userPolicy: options.salaryPolicy || "FAIR" });
+        gm.Offseason.processSalaryRenewals(context, {
+          userPolicy: options.salaryPolicy || "FAIR",
+          negotiationDiscount: options.negotiationDiscount // 팀장 협상력 계수(위임 시) — 없으면 undefined 로 기존 경로
+        });
         if (!context.faPool || context.faPool.length === 0) {
           gm.Offseason.declareEligibleFAPlayers(context);
         }

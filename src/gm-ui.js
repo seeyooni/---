@@ -6869,10 +6869,12 @@
     // [부서 팀장 위임] 선임된 부서의 기본안 태스크를 팀장이 처리한다.
     //   - 처리된 항목은 quickDoneIds 로 넘겨 결정 대기함·배지에서 퇴장(기존 '비서에게 맡기기'와 같은 메커니즘)
     //   - 미처리 인선은 기본안으로 채운다(스펙 §5) — 방치해도 팀장 없는 시즌이 흘러가지 않게
+    const weekReports = []; // 이번 진행에서 팀장이 마친 일 — 끝에 알림함 1줄로 요약한다(스펙 §7)
     const runDelegation = () => {
       if (!(GM.DeptHeads && typeof GM.DeptHeads.runDelegatedWeek === "function")) return;
       const dh = GM.DeptHeads.runDelegatedWeek(ctx);
       if (dh && dh.handledIds) dh.handledIds.forEach((id) => STATE.quickDoneIds.add(id));
+      if (dh && dh.reports && dh.reports.length) dh.reports.forEach((r) => weekReports.push(r));
       if (dh && dh.appointed && dh.appointed.length) {
         const labels = dh.appointed.map((d) => (GM.DeptHeads.DEPT_META[d] || {}).label || d).join(" / ");
         pushNotif(`[부서장 자동 인선] 미처리된 인선을 기본안으로 채웠습니다 — ${labels}`, "info");
@@ -6889,6 +6891,14 @@
       const beforeDate = String(ctx.currentDate || "");
       const res = GM.Setup.advanceDays(ctx, days);
       runDelegation(); // 진행 중 새로 생긴 일도 이어서 처리
+      // 팀장이 마친 일을 알림함에 주간 요약 1줄로 적재(스펙 §7) — 부서별 처리 건수
+      if (weekReports.length) {
+        const byDept = {};
+        weekReports.forEach((r) => {
+          byDept[r.label] = (byDept[r.label] || 0) + (Number(r.handled) || 0);
+        });
+        pushNotif(`[부서 보고] 팀장 처리 — ${Object.keys(byDept).map((k) => `${k} ${byDept[k]}건`).join(" · ")}`, "info");
+      }
       const afterDate = String(ctx.currentDate || "");
       if (res.latestWeeklyReport) {
         STATE.lastWeeklyReport = res.latestWeeklyReport;

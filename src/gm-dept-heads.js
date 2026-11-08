@@ -360,21 +360,42 @@
       const cap = ext.getSalaryCapLimit(context);
       if (cap > 0) capPct = Math.round((ext.getTop40DomesticPayroll(team, context) / cap) * 100);
     }
-    // 92%는 '주의'(관찰 지표), 예외로 올릴 기준은 '이미 상한 초과'(제재 확정 위험)로 둔다
-    return { room, capPct, deficit: room < 0, capWarning: capPct != null && capPct > 100 };
+    // 92%+는 '상한 임박'(관찰 지표) — 예외로 올리되, 고능력 팀장은 흡수한다(아래 규칙표)
+    return {
+      room,
+      capPct,
+      deficit: room < 0,
+      capWarning: capPct != null && capPct > 100,
+      capNear: capPct != null && capPct >= 92 && capPct <= 100
+    };
   }
 
-  function escalationReason(dept, taskId, risks) {
-    // 비시즌 연봉·FA 일괄 처리는 지출 규모가 큰 기본안 — 적자/상한 초과면 팀장이 결정하지 않고 단장에게 올린다
+  /* 예외 규칙표 — (위험 플래그) → 단장에게 올릴 사유. minSkill 미만인 팀장만 올린다(높으면 흡수) → 스펙 §94.
+     적자·상한 초과는 누구도 자동 지출할 수 없다(항상 예외). 92~100% 구간만 능력치로 흡수 여부가 갈린다. */
+  const ESCALATION_RULES = [
+    { flag: "deficit", minSkill: Infinity, reason: () => "여유 예산 적자 — 지출 규모는 단장이 판단" },
+    { flag: "capWarning", minSkill: Infinity, reason: (r) => `경쟁균형세 상한 초과(${r.capPct}%) — 제재 위험` },
+    { flag: "capNear", minSkill: 80, reason: (r) => `경쟁균형세 상한 임박(${r.capPct}%) — 고능력 팀장만 흡수` }
+  ];
+
+  function escalationReason(dept, taskId, risks, head) {
+    // 지출 기본안(비시즌 연봉·FA 일괄)만 대상 — 다른 부서 기본안은 지출 위험이 없다
     if (dept !== "contracts" || taskId !== "STOVE_LEAGUE_RENEWAL_FA") return null;
-    if (risks.deficit) return "여유 예산 적자 — 지출 규모는 단장이 판단";
-    if (risks.capWarning) return `경쟁균형세 상한 초과(${risks.capPct}%) — 제재 위험`;
-    return null;
+    const skill = head && typeof head.skill === "number" ? head.skill : 0;
+    const rule = ESCALATION_RULES.find((x) => risks[x.flag] && skill < x.minSkill);
+    return rule ? rule.reason(risks) : null;
   }
 
   // 팀장의 협상력이 낮으면 '후한 제시'(오버페이), 높으면 '정가'(오버페이 억제) — 스펙 §6
   function salaryPolicyFor(head) {
     return head && head.skill >= 68 ? "FAIR" : "GENEROUS";
+  }
+
+  // 협상력에 비례한 계약금 절감(0~5%). 엔진의 '협상의 달인' 할인 훅(context.negotiationDiscount)을 그대로 쓴다 — 스펙 §93.
+  //   협상력 68 미만은 0(오버페이는 위 GENEROUS 정책이 담당), 68→0%, 92→5% 선형.
+  function contractDiscountFor(head) {
+    if (!head || typeof head.skill !== "number") return 0;
+    return clamp(((head.skill - 68) / (92 - 68)) * 0.05, 0, 0.05);
   }
 
   /* ── 트레이드 팀장: '성사'는 자동 결정하지 않는다(되돌릴 수 없는 행동 = 예외).
@@ -459,7 +480,7 @@
       const escalated = head
         ? pending
             .filter((t) => AUTO_IDS.has(t.id))
-            .map((t) => ({ id: t.id, reason: escalationReason(dept, t.id, risks) }))
+            .map((t) => ({ id: t.id, reason: escalationReason(dept, t.id, risks, head) }))
             .filter((x) => x.reason)
         : [];
       const escalatedIds = new Set(escalated.map((x) => x.id));
@@ -474,7 +495,10 @@
           .forEach((t) => {
             let res = null;
             try {
-              res = A.executeAssistantQuickAction(context, t.id, { salaryPolicy: salaryPolicyFor(head) });
+              res = A.executeAssistantQuickAction(context, t.id, {
+                salaryPolicy: salaryPolicyFor(head),
+                negotiationDiscount: contractDiscountFor(head)
+              });
             } catch (e) {
               res = null;
             }
@@ -506,6 +530,13 @@
         }
       }
 
+      // 이번 위임에서 실제로 쓴 계약 품질(능력치 계수) — 보고에 남긴다
+      let quality = null;
+      if (dept === "contracts" && head && handled > 0) {
+        const d = contractDiscountFor(head);
+        quality = d > 0 ? `협상력 ${head.skill} — 계약금 −${Math.round(d * 100)}% 교섭` : "정가 교섭";
+      }
+
       return {
         dept,
         label: meta.label,
@@ -516,6 +547,7 @@
         handledTitles,
         escalations: escalated,
         offers,
+        quality,
         totalHandled: head && head.stats ? head.stats.handled : 0,
         note
       };
@@ -552,6 +584,7 @@
     } else {
       lines.push("예외 없음");
     }
+    if (row.quality) lines.push(`품질: ${row.quality}`);
     if (row.offers && row.offers.length) {
       const best = row.offers[0];
       lines.push(`보류 오퍼 ${row.offers.length}건 — 최우선 ${best.fromTeamName} ${best.netVal >= 0 ? "+" : ""}${best.netVal} (${best.verdict})`);
@@ -678,6 +711,18 @@
       if (escalationReason("scouting", "DRAFT_WEEK", { deficit: true, capWarning: true, capPct: 99 }))
         errors.push("스카우팅 기본안을 계약 예외 규칙으로 올렸습니다.");
 
+      // 9b) 예외 임계값의 능력치 조건 — 92~100% 구간은 고능력 팀장(≥80)만 흡수한다(스펙 §94)
+      const near = { deficit: false, capWarning: false, capNear: true, capPct: 95 };
+      if (!escalationReason("contracts", "STOVE_LEAGUE_RENEWAL_FA", near, { skill: 60 }))
+        errors.push("상한 임박(95%)인데 저능력 팀장이 예외로 올리지 않았습니다.");
+      if (escalationReason("contracts", "STOVE_LEAGUE_RENEWAL_FA", near, { skill: 85 }))
+        errors.push("상한 임박(95%)을 고능력 팀장이 흡수하지 못했습니다.");
+
+      // 9c) 계약 품질 계수 — 협상력에 비례한 계약금 절감(0~5%, 68→0 / 92→5)
+      if (Math.abs(contractDiscountFor({ skill: 92 }) - 0.05) > 1e-9) errors.push("협상력 92 계수가 5%가 아닙니다.");
+      if (contractDiscountFor({ skill: 68 }) !== 0) errors.push("협상력 68 계수가 0이 아닙니다.");
+      if (contractDiscountFor({ skill: 40 }) !== 0) errors.push("협상력 40(하위) 계수가 0이 아닙니다.");
+
       // 10) 오퍼가 없으면 트레이드 조언도 비어 있어야 한다
       if (adviseTradeOffers(ctx, team, null).offers.length !== 0) errors.push("보류 오퍼가 없는데 조언이 생성됐습니다.");
 
@@ -726,6 +771,7 @@
     handledIdsFor,
     isHandled,
     salaryPolicyFor,
+    contractDiscountFor,
     escalationReason,
     riskFlags,
     adviseTradeOffers,

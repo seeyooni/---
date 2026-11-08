@@ -317,11 +317,14 @@
         // 단장 특성 'NEGOTIATOR'(협상의 달인) 보유 시 유저 구단 선수 요구액 5% 절감 보정
         const oldSalary = p.salary || MIN_SALARY;
         const rawFairSalary = calculateFairSalary(p);
+        // 부서 팀장 위임 시엔 팀장 협상력 계수(options.negotiationDiscount)를 우선한다(스펙 §93) — 없으면 기존 경로 그대로
         const negDiscount =
-          isUserTeam &&
-          ((context.gmProfile && context.gmProfile.trait === "NEGOTIATOR") || context.negotiationDiscount > 0)
-            ? context.negotiationDiscount || 0.05
-            : 0;
+          isUserTeam && options.negotiationDiscount > 0
+            ? options.negotiationDiscount
+            : isUserTeam &&
+                ((context.gmProfile && context.gmProfile.trait === "NEGOTIATOR") || context.negotiationDiscount > 0)
+              ? context.negotiationDiscount || 0.05
+              : 0;
         const fairSalary =
           negDiscount > 0 ? Math.max(minSalaryOf(context), round100(rawFairSalary * (1 - negDiscount))) : rawFairSalary;
 
