@@ -3288,12 +3288,25 @@
     const prevBudget = team.budget || 3000000;
     team.budget = Math.max(2250000, prevBudget - severancePayManwon);
 
-    const cand =
+    let cand =
       REPLACEMENT_MANAGER_CANDIDATES.find(
         (c) => c.name === replacementName && c.name !== dismissedManagerName
       ) ||
       REPLACEMENT_MANAGER_CANDIDATES.find((c) => c.name !== dismissedManagerName) ||
       REPLACEMENT_MANAGER_CANDIDATES[0];
+
+    // [보강 3안 조각 2] 구단주 지목형 인선 — 낮은 확률로 구단주가 개입해, 단장이 고른 후보 대신 지목 후보를 선임한다(하향식).
+    let ownerNomination = "";
+    {
+      const DH = getGM() && getGM().DeptHeads;
+      if (DH && typeof DH.ownerApproval === "function") {
+        const appr = DH.ownerApproval(context, "MANAGER_HIRE");
+        if (appr && appr.nominated) {
+          cand = REPLACEMENT_MANAGER_CANDIDATES.find((c) => c.name !== cand.name && c.name !== dismissedManagerName) || cand;
+          ownerNomination = ` · ${appr.reason}으로 지목 선임`;
+        }
+      }
+    }
 
     if (!team.coachingStaff) team.coachingStaff = {};
     team.coachingStaff.manager = {
@@ -3329,7 +3342,7 @@
       1
     )}억 원(${severancePayManwon.toLocaleString()}만 원)을 예산에서 지급했습니다. (잔여 예산 ${(team.budget / 10000).toFixed(
       1
-    )}억 원) → 신임 ${cand.name} 감독(${cand.style}) 부임 완료!`;
+    )}억 원) → 신임 ${cand.name} 감독(${cand.style}) 부임 완료${ownerNomination}!`;
 
     st.conflictLogs.unshift({
       date: curDate,

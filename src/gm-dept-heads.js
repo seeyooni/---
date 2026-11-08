@@ -464,6 +464,15 @@
   function ownerApproval(context, kind, amountManwon) {
     const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
     if (!team) return { ok: true };
+    // 감독·코치 인선은 '구단주 지목' 영역 — 낮은 확률로 구단주가 개입해 지목한다(하향식 인선 시나리오).
+    if (kind === "MANAGER_HIRE") {
+      const arch = ownerArchetype(team);
+      const trust = Number(team.ownerTrust) || 60;
+      const nomProb = clamp((arch === "PRESTIGE" ? 0.35 : arch === "MONEYBALL" ? 0.2 : 0.15) + (60 - trust) / 300, 0.05, 0.6);
+      const roll = seededRoll(`${context.currentYear}:${context.currentDate}:${team.id}:nominateManager`);
+      if (roll < nomProb) return { ok: true, nominated: true, reason: `구단주 지목(성향 ${arch} · 신임 ${trust})` };
+      return { ok: true, nominated: false };
+    }
     if (kind !== "BIG_CONTRACT") return { ok: true };
     const amt = Number(amountManwon) || 0;
     if (amt < CONTRACT_APPROVAL_THRESHOLD) return { ok: true };
@@ -817,6 +826,7 @@
       const apprCtx = { currentYear: 2025, currentDate: "2025-01-01", getUserTeam: () => apprTeam };
       if (ownerApproval(apprCtx, "BIG_CONTRACT", 100000).ok !== true) errors.push("임계 미만 계약을 승인 게이트가 막았습니다.");
       if (typeof ownerApproval(apprCtx, "BIG_CONTRACT", 800000).ok !== "boolean") errors.push("대형 계약 승인 판정 형식 오류.");
+      if (typeof ownerApproval(apprCtx, "MANAGER_HIRE").nominated !== "boolean") errors.push("감독 인선 게이트 판정 형식 오류.");
 
       // 10) 오퍼가 없으면 트레이드 조언도 비어 있어야 한다
       if (adviseTradeOffers(ctx, team, null).offers.length !== 0) errors.push("보류 오퍼가 없는데 조언이 생성됐습니다.");
