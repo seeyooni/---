@@ -838,6 +838,15 @@
       ? mcMod.ensureManagerConflictState(userTeam)
       : null;
     const mgrTrust = clamp(mcState ? mcState.managerTrust : (userTeam.managerTrust ?? 75), 0, 100);
+    // 선수단 민심 = 팀 사기(team.teamMorale). 없으면 전 선수 평균으로 폴백.
+    const allPlayers = typeof userTeam.getAllPlayers === "function" ? userTeam.getAllPlayers() : [];
+    const squadMorale = clamp(
+      Number.isFinite(Number(userTeam.teamMorale))
+        ? Number(userTeam.teamMorale)
+        : (allPlayers.length ? Math.round(allPlayers.reduce((s, p) => s + (Number(p.morale) || 68), 0) / allPlayers.length) : 68),
+      0,
+      100
+    );
 
     // 신임도 게이지: 단색, 40 미만일 때만 경고색
     const setGauge = (valId, barId, v) => {
@@ -855,6 +864,7 @@
     setGauge("hdrTrustVal", "hdrTrustBar", trust);
     setGauge("hdrMgrTrustVal", "hdrMgrTrustBar", mgrTrust);
     setGauge("hdrFanVal", "hdrFanBar", fan);
+    setGauge("hdrSquadVal", "hdrSquadBar", squadMorale);
 
     const curDate = ctx.currentDate || `${ctx.currentYear}-01-01`;
     const korDate = GM.Setup ? GM.Setup.formatKoreanDate(curDate) : curDate;
