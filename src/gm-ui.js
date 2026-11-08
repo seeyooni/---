@@ -6672,6 +6672,7 @@
     renderAreaNav();
     renderEchoStrip();
     renderSimHints();
+    renderStopPolicyPanel();
     stripTitleDecor($(`tab_${STATE.activeTab}`));
     alignNumericColumns($(`tab_${STATE.activeTab}`));
   }
@@ -6862,9 +6863,96 @@
     setHint(four, 28, "btnNext4Weeks");
   }
 
+  /* ── 자동 진행 정지 조건 (4안) ──
+     진행 중 멈출 이벤트를 정책으로 켜고 끈다. 정책은 세이브에 함께 저장된다(ctx.gmStopPolicy). */
+  const STOP_POLICY_DEFAULT = { severeInjury: true, tradeOffer: true, deadlineSoon: true, cbtNear: false };
+  const STOP_POLICY_META = {
+    severeInjury: { label: "심각 부상(4주+)", desc: "우리 구단 부상자 발생 시" },
+    tradeOffer: { label: "AI 트레이드 오퍼", desc: "보류 오퍼 도착 시" },
+    deadlineSoon: { label: "마감 임박(D-7)", desc: "다가오는 마감이 7일 이내일 때" },
+    cbtNear: { label: "경쟁균형세 임박(92%+)", desc: "CBT 상한 92% 도달 시" }
+  };
+  function stopPolicy(ctx) {
+    const p = ctx && ctx.gmStopPolicy;
+    return Object.assign({}, STOP_POLICY_DEFAULT, p && typeof p === "object" ? p : {});
+  }
+  function anyStopPolicyOn(ctx) {
+    const p = stopPolicy(ctx);
+    return Object.keys(p).some((k) => p[k]);
+  }
+  // 진행 1청크 결과에서 정지 조건 충족 여부를 판정한다(충족한 조건 설명 배열)
+  function evaluateStopConditions(res, ctx) {
+    if (!res || !ctx) return [];
+    const p = stopPolicy(ctx);
+    const teamId = ctx.userTeamId;
+    const hits = [];
+    if (p.severeInjury) {
+      const inj = (res.latestWeeklyReport && res.latestWeeklyReport.kbo && res.latestWeeklyReport.kbo.injuries) || [];
+      const mine = inj.filter((x) => x.teamId === teamId && (Number(x.weeksLeft) || 0) >= 4);
+      if (mine.length) hits.push(`심각 부상 ${mine.length}건(${mine[0].playerName} ${mine[0].weeksLeft}주)`);
+    }
+    if (p.tradeOffer) {
+      const offers = (ctx.pendingEvents || []).filter((e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved && e.teamId === teamId);
+      if (offers.length) hits.push(`AI 트레이드 오퍼 ${offers.length}건`);
+    }
+    if (p.deadlineSoon) {
+      const due = upcomingDeadlines(7);
+      if (due.length) hits.push(`마감 임박 ${due.length}건(${due[0].title})`);
+    }
+    if (p.cbtNear) {
+      const ext = GM.Extensions || {};
+      const team = typeof ctx.getUserTeam === "function" ? ctx.getUserTeam() : null;
+      if (team && typeof ext.getSalaryCapLimit === "function" && typeof ext.getTop40DomesticPayroll === "function") {
+        const cap = ext.getSalaryCapLimit(ctx);
+        if (cap > 0) {
+          const pct = Math.round((ext.getTop40DomesticPayroll(team, ctx) / cap) * 100);
+          if (pct >= 92) hits.push(`경쟁균형세 ${pct}%`);
+        }
+      }
+    }
+    return hits;
+  }
+  function renderStopPolicyPanel() {
+    const el = $("stopPolicyPanel");
+    const ctx = STATE.ctx;
+    if (!el || !ctx) return;
+    const p = stopPolicy(ctx);
+    el.innerHTML = Object.keys(STOP_POLICY_META)
+      .map((k) => {
+        const m = STOP_POLICY_META[k];
+        return `<label style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer"><input type="checkbox" data-stop-policy="${k}" ${
+          p[k] ? "checked" : ""
+        }> <span><strong>${esc(m.label)}</strong> <span class="tiny muted">${esc(m.desc)}</span></span></label>`;
+      })
+      .join("");
+    const note = $("stopPolicyNote");
+    if (note) {
+      const on = Object.keys(STOP_POLICY_META).filter((k) => p[k]).length;
+      note.textContent = on ? `${on}개 켜짐 · +4주 중 해당 시 정지` : "꺼짐 — 진행이 멈추지 않습니다";
+    }
+  }
+
   function advanceDaysUI(days = 1) {
     const ctx = STATE.ctx;
     if (!ctx) return;
+
+    // [정지 조건] 7일 초과 진행에서 정책이 켜져 있으면 7일씩 끊어 진행하고, 조건이 서면 남은 일수를 멈춘다.
+    //   advanceDays 는 1일 단위 스킵이 공식 경로(자가진단 365회)라 청크 분할은 결과가 동일하다.
+    if (days > 7 && GM.Setup && typeof GM.Setup.advanceDays === "function" && anyStopPolicyOn(ctx)) {
+      let remaining = days;
+      while (remaining > 0) {
+        const chunk = Math.min(7, remaining);
+        remaining -= chunk;
+        advanceDaysUI(chunk);
+        const hits = evaluateStopConditions(STATE.lastAdvanceResult, ctx);
+        if (hits.length) {
+          pushNotif(`[정지 조건] ${hits.join(" · ")} — ${ctx.currentDate} 진행을 멈췄습니다`, "info");
+          showToast(`정지 조건 충족 — ${hits[0]}`, "info");
+          break;
+        }
+      }
+      return;
+    }
 
     // [부서 팀장 위임] 선임된 부서의 기본안 태스크를 팀장이 처리한다.
     //   - 처리된 항목은 quickDoneIds 로 넘겨 결정 대기함·배지에서 퇴장(기존 '비서에게 맡기기'와 같은 메커니즘)
@@ -6890,6 +6978,7 @@
       const beforeIds = new Set(((beforeBrief && beforeBrief.mustDo) || []).map((t) => t.id));
       const beforeDate = String(ctx.currentDate || "");
       const res = GM.Setup.advanceDays(ctx, days);
+      STATE.lastAdvanceResult = res; // [정지 조건] 청크 결과를 정지 판정에 쓴다
       runDelegation(); // 진행 중 새로 생긴 일도 이어서 처리
       // 팀장이 마친 일을 알림함에 주간 요약 1줄로 적재(스펙 §7) — 부서별 처리 건수
       if (weekReports.length) {
@@ -8209,6 +8298,15 @@
         const res = GM.DeptHeads.dismissHead(STATE.ctx, STATE.ctx.getUserTeam(), deptDismissBtn.dataset.deptDismiss);
         showToast(res.ok ? res.summary : res.reason, res.ok ? "info" : "bad");
         if (res.ok) renderAll();
+        return;
+      }
+      // [정지 조건(4안)] 자동 진행 정지 조건 토글
+      const stopToggle = e.target.closest("[data-stop-policy]");
+      if (stopToggle && STATE.ctx) {
+        const p = stopPolicy(STATE.ctx);
+        p[stopToggle.dataset.stopPolicy] = !!stopToggle.checked;
+        STATE.ctx.gmStopPolicy = p;
+        renderStopPolicyPanel();
         return;
       }
       // 통산 기록 3면 서브탭 [T3 조각 10] (컨테이너는 기록실 통산 렌더 시 생성)
