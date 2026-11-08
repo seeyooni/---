@@ -8861,6 +8861,14 @@
         const BS = fromEokInput($("faModBS") && $("faModBS").value, 3000 * Y);
         const Opt = fromEokInput($("faModOpt") && $("faModOpt").value, 0);
 
+        // [보강 3안] 대형 계약은 사장·구단주 승인 게이트를 먼저 통과해야 한다(성향·신임으로 판정)
+        if (GM.DeptHeads && typeof GM.DeptHeads.ownerApproval === "function") {
+          const appr = GM.DeptHeads.ownerApproval(STATE.ctx, "BIG_CONTRACT", DP + BS + Opt);
+          if (!appr.ok) {
+            showToast(appr.reason, "bad");
+            return;
+          }
+        }
         const res = GM.Offseason.negotiateFAPlayerDirect(STATE.ctx, pid, { Y, DP, BS, Opt });
         if (!res.ok) {
           showToast(res.message || "협상 진행 불가", "bad");

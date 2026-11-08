@@ -28464,6 +28464,27 @@
     return clamp(((head.skill - 68) / (92 - 68)) * 0.05, 0, 0.05);
   }
 
+  /* ── 사장·구단주 승인 게이트 (3안) — 되돌릴 수 없고 규모가 큰 결정은 상위 계층 결재가 필요하다.
+        실제 KBO는 단장=실행, 사장·구단주=인선·대형 계약 승인(하향식). 승인 확률은 성향·신임으로 결정된다. ── */
+  const CONTRACT_APPROVAL_THRESHOLD = 300000; // 30억 원 이상 = 대형 계약(구단주 승인 대상)
+  function ownerApproval(context, kind, amountManwon) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    if (!team) return { ok: true };
+    if (kind !== "BIG_CONTRACT") return { ok: true };
+    const amt = Number(amountManwon) || 0;
+    if (amt < CONTRACT_APPROVAL_THRESHOLD) return { ok: true };
+    const trust = Number(team.ownerTrust) || 60;
+    const arch = ownerArchetype(team);
+    const base = arch === "PRESTIGE" ? 0.85 : arch === "MONEYBALL" ? 0.6 : 0.4; // 대형 영입 성향
+    const pr = clamp(base + (trust - 60) / 200 - (amt - CONTRACT_APPROVAL_THRESHOLD) / 2000000, 0.05, 0.95);
+    const roll = seededRoll(`${context.currentYear}:${context.currentDate}:${team.id}:approve:${Math.round(amt)}`);
+    if (roll <= pr) return { ok: true, line: `구단주 승인 — 성향 ${arch} · 신임 ${trust}` };
+    return {
+      ok: false,
+      reason: `구단주가 이 대형 계약(${(amt / 10000).toFixed(1)}억) 승인을 보류했습니다 — 성향 ${arch} · 신임 ${trust}. 규모를 줄이거나 신임을 올린 뒤 다시 요청하세요.`
+    };
+  }
+
   /* ── 트레이드 팀장: '성사'는 자동 결정하지 않는다(되돌릴 수 없는 행동 = 예외).
         대신 보류 오퍼의 손익을 계산해 검토 우선순위만 매긴다 — 단장의 판단 부담을 줄인다. ── */
   /* 선수 가치는 엔진과 같은 단일 출처를 쓴다 — AI 오퍼 생성기(KBO_GM.AIGM.playerVal)와
@@ -28794,6 +28815,12 @@
       if (contractDiscountFor({ skill: 68 }) !== 0) errors.push("협상력 68 계수가 0이 아닙니다.");
       if (contractDiscountFor({ skill: 40 }) !== 0) errors.push("협상력 40(하위) 계수가 0이 아닙니다.");
 
+      // 9d) 사장·구단주 승인 게이트 — 임계 미만은 통과, 초과는 성향·신임으로 판정(형태 확인)
+      const apprTeam = { id: "T4", ownerTrust: 60, ownerExpectation: { archetype: "REBUILD" } };
+      const apprCtx = { currentYear: 2025, currentDate: "2025-01-01", getUserTeam: () => apprTeam };
+      if (ownerApproval(apprCtx, "BIG_CONTRACT", 100000).ok !== true) errors.push("임계 미만 계약을 승인 게이트가 막았습니다.");
+      if (typeof ownerApproval(apprCtx, "BIG_CONTRACT", 800000).ok !== "boolean") errors.push("대형 계약 승인 판정 형식 오류.");
+
       // 10) 오퍼가 없으면 트레이드 조언도 비어 있어야 한다
       if (adviseTradeOffers(ctx, team, null).offers.length !== 0) errors.push("보류 오퍼가 없는데 조언이 생성됐습니다.");
 
@@ -28843,6 +28870,7 @@
     isHandled,
     salaryPolicyFor,
     contractDiscountFor,
+    ownerApproval,
     escalationReason,
     riskFlags,
     adviseTradeOffers,
@@ -38303,6 +38331,14 @@
         const BS = fromEokInput($("faModBS") && $("faModBS").value, 3000 * Y);
         const Opt = fromEokInput($("faModOpt") && $("faModOpt").value, 0);
 
+        // [보강 3안] 대형 계약은 사장·구단주 승인 게이트를 먼저 통과해야 한다(성향·신임으로 판정)
+        if (GM.DeptHeads && typeof GM.DeptHeads.ownerApproval === "function") {
+          const appr = GM.DeptHeads.ownerApproval(STATE.ctx, "BIG_CONTRACT", DP + BS + Opt);
+          if (!appr.ok) {
+            showToast(appr.reason, "bad");
+            return;
+          }
+        }
         const res = GM.Offseason.negotiateFAPlayerDirect(STATE.ctx, pid, { Y, DP, BS, Opt });
         if (!res.ok) {
           showToast(res.message || "협상 진행 불가", "bad");
