@@ -513,7 +513,8 @@
    * - PART 4. AI 선수의 오퍼 수용 확률 로지스틱 모델 (KBO_GM.FA.evaluateOfferAcceptance)
    * ═══════════════════════════════════════════════════════════════════════ */
 
-  const WAR_UNIT_VALUE_MANWON = 85000 * (KBO_GM.SALARY_SCALE || 1.8); // KBO 시장 1 WAR당 가치 = 8억 5,000만 원 (85,000만 원)
+  // [보강 1안] FA도 트레이드·AI와 같은 순잉여가치 단일 통화 상수를 공유한다 (gm-schema 정본, pre-scale 70,000만원).
+  const WAR_UNIT_VALUE_MANWON = (KBO_GM && KBO_GM.WAR_VALUE_MANWON) || 70000 * (KBO_GM.SALARY_SCALE || 1.8);
 
   const GRADE_PREMIUM_FACTORS = {
     A: 1.20, // A등급: 1.20 (프리미엄, 30억~150억 캡)

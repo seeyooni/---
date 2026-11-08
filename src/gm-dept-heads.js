@@ -493,10 +493,13 @@
         /* 폴백 */
       }
     }
+    // AIGM 미로드 시 폴백 — 같은 순잉여가치 정본식(gm-schema › playerSurplusManwon)을 직접 호출한다.
+    const schema = gm();
+    if (schema && typeof schema.playerSurplusManwon === "function") return schema.playerSurplusManwon(context, p);
     const ovr = typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr) || 70;
     const pot = Number(p.potential) || 70;
     const age = Number(p.age) || 24;
-    return ovr * 0.65 + pot * 0.35 - Math.max(0, age - 30) * 1.5; // gm-ai-gm.basePlayerVal 과 동일
+    return ovr * 0.65 + pot * 0.35 - Math.max(0, age - 30) * 1.5;
   }
 
   function adviseTradeOffers(context, team, head) {
@@ -510,12 +513,12 @@
         const buyer = typeof context.getTeam === "function" ? context.getTeam(e.fromTeamId) : null;
         const give = buyer && e.givePlayerId ? buyer.getAllPlayers().find((p) => p.id === e.givePlayerId) || null : null;
         const resolveFailed = !want || Boolean(e.givePlayerId && !give);
-        // 현금 8000만원 ≈ 가치 1점(AI 오퍼 생성기와 동일 환산)
+        // [보강 1안] 현금 = 가치 1:1(만원) — 단일 통화(순잉여가치)로 손익 계산
         const netVal = resolveFailed
           ? null
-          : tradePlayerValue(context, give) + (Number(e.cashGiveManwon) || 0) / 8000 - tradePlayerValue(context, want);
+          : tradePlayerValue(context, give) + (Number(e.cashGiveManwon) || 0) - tradePlayerValue(context, want);
         // 대상/제공 선수를 못 찾으면(이적·은퇴 등) 값을 0으로 눕혀 잘못된 판정을 내리지 않는다 — '판단 보류'
-        const verdict = resolveFailed ? "판단 보류" : netVal >= 0.5 ? "추천" : netVal <= -0.5 ? "비추천" : "보통";
+        const verdict = resolveFailed ? "판단 보류" : netVal >= 10000 ? "추천" : netVal <= -10000 ? "비추천" : "보통";
         return {
           id: e.id,
           fromTeamName: e.fromTeamName || (buyer && buyer.name) || e.fromTeamId,

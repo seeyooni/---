@@ -23,6 +23,38 @@
   const BUDGET_SCALE = 2.5;
 
   /* ═══════════════════════════════════════════════════════════════════════
+   * [보강 1안] 순잉여가치 단일 통화(만원) — 트레이드·FA·AI가 공유하는 정본.
+   *   surplus = 기대WAR × 1 WAR 가치 × 시장승수 − 지급 연봉
+   *   · 1 WAR 가치 = KBO 추정 7억 원(pre-scale 70,000만원) × SALARY_SCALE.
+   *     MLB의 비선형 $/WAR(2WAR+ $12.8M 등)는 KBO에 이식하지 않는다 —
+   *     KBO는 스타일수록 실질 단가가 낮은 평탄 구조(보강 자료 근거)라 단일 계수로 둔다.
+   *   · 시장승수(PSI·데드라인·슈퍼스타·언터처블·덤핑)는 gm-economy 단일 출처에서 호출 시점에 조회한다.
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const WAR_VALUE_MANWON = 70000 * SALARY_SCALE;
+
+  /** 기대WAR — 실측 시즌 WAR(getWar>0) 우선, 없으면 OVR/잠재력/나이로 추정. */
+  function expectedWar(p) {
+    if (!p) return 0;
+    const w = typeof p.getWar === "function" ? Number(p.getWar()) : 0;
+    if (Number.isFinite(w) && w > 0) return w;
+    const ovr = typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr) || 65;
+    const pot = Number(p.potential) || ovr;
+    const age = Number(p.age) || 25;
+    // 계수(과하지 않게): 대체수준 OVR 62 위 OVR 1당 0.18 · 잠재력 여유 1당 0.06 · 30세 초과 1세당 −0.15
+    const est = (ovr - 62) * 0.18 + Math.max(0, pot - ovr) * 0.06 - Math.max(0, age - 30) * 0.15;
+    // 상한 8.0 = KBO 단일시즌 실측 WAR 최상위 근사 — 추정치 과대평가가 전력 쏠림·평준화 훼손으로 번지지 않게 클램프.
+    return Math.max(0, Math.min(8.0, +est.toFixed(2)));
+  }
+
+  /** 순잉여가치(만원) — 음수면 지급 연봉이 기대가치를 초과(샐러리 덤프 대상). */
+  function playerSurplusManwon(context, p) {
+    if (!p) return 0;
+    const eco = typeof globalThis !== "undefined" && globalThis.KBO_GM ? globalThis.KBO_GM.Economy : null;
+    const mkt = context && eco && typeof eco.marketValueMultiplier === "function" ? eco.marketValueMultiplier(context, p) : 1;
+    return Math.round(expectedWar(p) * WAR_VALUE_MANWON * mkt - (Number(p.salary) || 0));
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════
    * 1. v16.8 코어 상수 및 연산 테이블 (계승)
    * ═══════════════════════════════════════════════════════════════════════ */
   // 연간 성장 튜닝 값 — 난이도별로 리그 전체의 성장 환경이 달라진다 (tools/balance-check.js 로 OVR 분포를 확인하며 조정)
@@ -1196,6 +1228,10 @@
     // [권고안2 경제 스케일업] 전 모듈 공용 스케일 상수
     SALARY_SCALE,
     BUDGET_SCALE,
+    // [보강 1안] 순잉여가치 단일 통화 정본 — 트레이드·FA·AI 공용
+    WAR_VALUE_MANWON,
+    expectedWar,
+    playerSurplusManwon,
     // [이름 조사 반영] 전 모듈 공용 이름 생성기 (+ 개명 이벤트가 재사용하는 금지어 집합)
     randomName,
     genKoreanName,

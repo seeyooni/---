@@ -1545,31 +1545,17 @@
       return { ok: false, reason: "구단 보유 예산이 부족하여 현금 트레이드를 진행할 수 없습니다." };
     }
 
-    // 가치 평가 (OVR + 잠재력 + 연령 가치 + 현금 보정, 협상의 달인 특성 시 +5% 우대)
-    // §구 트랙 A(2026-10-27): 시장 승수(gm-economy 단일 출처)를 양측 선수 값에 동일하게 곱한다 — 승수 없으면 기존 공식.
-    const mkt = (p) => {
-      const eco = KBO_GM.Economy;
-      return eco && typeof eco.marketValueMultiplier === "function" ? eco.marketValueMultiplier(context, p) : 1;
-    };
-    const myVal =
-      (myPlayer.getTrueOvr() * 0.65 +
-        (myPlayer.potential || 70) * 0.35 -
-        Math.max(0, myPlayer.age - 30) * 1.5) *
-        mkt(myPlayer) +
-      cash / 8000;
-    const targetVal =
-      (targetPlayer.getTrueOvr() * 0.65 +
-        (targetPlayer.potential || 70) * 0.35 -
-        Math.max(0, targetPlayer.age - 30) * 1.5) *
-      mkt(targetPlayer);
+    // [보강 1안] 가치 평가도 순잉여가치 단일 통화(만원)를 쓴다 (calcSinglePlayerTradeValue = gm-schema 정본식).
+    const myVal = calcSinglePlayerTradeValue(context, myPlayer) + cash; // 현금 = 가치 1:1
+    const targetVal = calcSinglePlayerTradeValue(context, targetPlayer);
 
-    const negBonus = context.gmProfile && context.gmProfile.trait === "NEGOTIATOR" ? 2.5 : 0;
-    if (myVal + negBonus < targetVal - 2.5) {
+    const negBonus = context.gmProfile && context.gmProfile.trait === "NEGOTIATOR" ? TRADE_NEGOTIATOR_BONUS_MANWON : 0;
+    if (myVal + negBonus < targetVal - TRADE_TOLERANCE_MIN_MANWON) {
       return {
         ok: false,
-        myVal: +myVal.toFixed(1),
-        targetVal: +targetVal.toFixed(1),
-        reason: `${targetTeam.name} 단장이 트레이드 카드의 가치 불균형(제시 ${myVal.toFixed(1)} vs 요구 ${targetVal.toFixed(1)})을 이유로 거절했습니다. 현금을 추가하거나 동급 카드를 제시하세요.`
+        myVal: +myVal.toFixed(0),
+        targetVal: +targetVal.toFixed(0),
+        reason: `${targetTeam.name} 단장이 트레이드 카드의 가치 불균형(제시 ${(myVal / 10000).toFixed(1)}억 vs 요구 ${(targetVal / 10000).toFixed(1)}억)을 이유로 거절했습니다. 현금을 추가하거나 동급 카드를 제시하세요.`
       };
     }
 
@@ -2001,31 +1987,32 @@
    * [신규 요청 8 & 9] 단장 간 다대다 트레이드 카드 협상실 (선수 + 신인 지명권 양도 + 현금 트레이드)
    * - KBO 공식 트레이드 마감 시한: 매년 7월 31일 (8월 1일 ~ 포스트시즌 종료까지 트레이드 불가)
    * ═══════════════════════════════════════════════════════════════════════ */
+  /* [보강 2안] 지명권 가치표(만원) — 상위 픽 급감·하위 완만(log/exponential, CUNY·FanGraphs 근거).
+     value(r) = 20,000 + 230,000·exp(−0.55·(r−1)) → 1R ≈ 25억(즉전급 정상), 10R ≈ 2.2억.
+     상위 픽 과가중은 리그 평준화를 해치므로 1R을 25억으로 클램프한다. */
   const DRAFT_PICK_TRADE_VALUES = {
-    1: 28,
-    2: 20,
-    3: 15,
-    4: 11,
-    5: 8,
-    6: 6,
-    7: 4.5,
-    8: 3.5,
-    9: 2.5,
-    10: 2.0
+    1: 250000,
+    2: 153000,
+    3: 97000,
+    4: 64000,
+    5: 45000,
+    6: 35000,
+    7: 28000,
+    8: 25000,
+    9: 23000,
+    10: 22000
   };
+
+  // [보강 1안] 트레이드 임계값도 순잉여가치 통화(만원)로 정렬 (기존 '점수' 환산과 유사한 관대함 유지).
+  const TRADE_NEED_BONUS_MANWON = 15000;       // 상대 취약 포지션 선수 1명당 +1.5억
+  const TRADE_NEGOTIATOR_BONUS_MANWON = 20000; // 협상의 달인 특성 +2억
+  const TRADE_TOLERANCE_MIN_MANWON = 10000;    // 최소 허용 오차 1억
+  const TRADE_TOLERANCE_RATIO = 0.03;          // 카드 규모의 3%
 
   function calcSinglePlayerTradeValue(context, p) {
     if (!p) return 0;
-    const ovr = p.getTrueOvr();
-    const pot = p.potential || 70;
-    const ageAdj = p.age <= 24 ? (25 - p.age) * 1.4 : -Math.max(0, p.age - 30) * 1.8;
-    const warBonus = Math.max(0, p.getWar ? p.getWar() : 0) * 2.2;
-    // [정리] 연봉 부담 반영: 4억 초과분 1억당 2.2점 감액 (고연봉 노장 덤핑·저가 영입 방지)
-    const salaryAdj = -Math.max(0, ((Number(p.salary) || 0) - 40000) / 10000) * 2.2;
-    // §구 트랙 A(2026-10-27): 시장 승수(gm-economy 단일 출처) — 승수 없으면 기존 공식.
-    const eco = KBO_GM.Economy;
-    const mkt = context && eco && typeof eco.marketValueMultiplier === "function" ? eco.marketValueMultiplier(context, p) : 1;
-    return +((ovr * 0.65 + pot * 0.35 + ageAdj + warBonus + salaryAdj) * mkt).toFixed(1);
+    // [보강 1안] 순잉여가치(만원) 단일 통화 — gm-schema 정본식(트레이드·FA·AI 공유).
+    return typeof KBO_GM.playerSurplusManwon === "function" ? KBO_GM.playerSurplusManwon(context, p) : 0;
   }
 
   /**
@@ -2192,28 +2179,32 @@
       }
     }
 
-    const needBonus = myPlayers.reduce((s, p) => s + (partnerNeeds.includes(p.pos) ? 3.5 : 0), 0);
+    const needBonus = myPlayers.reduce((s, p) => s + (partnerNeeds.includes(p.pos) ? TRADE_NEED_BONUS_MANWON : 0), 0);
     const myPlayerVal = myPlayers.reduce((s, p) => s + calcSinglePlayerTradeValue(context, p), 0) + needBonus;
     const targetPlayerVal = targetPlayers.reduce((s, p) => s + calcSinglePlayerTradeValue(context, p), 0);
 
-    const myPickVal = myPicks.reduce((s, r) => s + (DRAFT_PICK_TRADE_VALUES[r] || 3), 0);
-    const targetPickVal = targetPicks.reduce((s, r) => s + (DRAFT_PICK_TRADE_VALUES[r] || 3), 0);
+    const myPickVal = myPicks.reduce((s, r) => s + (DRAFT_PICK_TRADE_VALUES[r] || 22000), 0);
+    const targetPickVal = targetPicks.reduce((s, r) => s + (DRAFT_PICK_TRADE_VALUES[r] || 22000), 0);
 
-    // 현금 1억(10,000만원)당 가치 1.5점 환산 (상대 구단이 리빌딩/머니볼이면 현금·지명권 선호도 1.25배)
+    // 현금은 만원 그대로 가치 1:1 (상대 구단이 리빌딩/머니볼이면 현금·지명권 선호도 1.22배)
     const targetPhil = targetTeam.philosophy || "PRESTIGE";
     const pickCashPref = targetPhil === "MONEYBALL" || targetPhil === "REBUILDING" ? 1.22 : 1.0;
 
-    const cashVal = (cash / 10000) * 1.5 * pickCashPref;
-    const negTraitBonus = context.gmProfile && context.gmProfile.trait === "NEGOTIATOR" ? 3.5 : 0;
+    const cashVal = cash * pickCashPref;
+    const negTraitBonus = context.gmProfile && context.gmProfile.trait === "NEGOTIATOR" ? TRADE_NEGOTIATOR_BONUS_MANWON : 0;
 
     const myTotalVal = +(myPlayerVal + myPickVal * pickCashPref + cashVal + negTraitBonus).toFixed(1);
     const targetTotalVal = +(targetPlayerVal + targetPickVal).toFixed(1);
     const diff = +(myTotalVal - targetTotalVal).toFixed(1);
 
+    // 허용 오차 = max(1억, 카드 규모의 3%) — 작은 카드는 관대하게, 큰 카드는 비례적으로
+    const tolerance = -Math.max(TRADE_TOLERANCE_MIN_MANWON, myTotalVal * TRADE_TOLERANCE_RATIO);
+    const bigWin = Math.max(30000, myTotalVal * 0.07); // 이 이상 이득이면 상대가 대환영
+
     const hasAnyAsset =
       myPlayers.length > 0 || targetPlayers.length > 0 || myPicks.length > 0 || targetPicks.length > 0 || Math.abs(cash) > 0;
 
-    const isAcceptable = phase.canTrade && hasAnyAsset && !nationalityMismatch && diff >= -2.5;
+    const isAcceptable = phase.canTrade && hasAnyAsset && !nationalityMismatch && diff >= tolerance;
 
     let reactionLabel = "카드 선택 대기";
     let aiComment = "좌측(우리 구단)과 우측(상대 구단)에서 교환할 선수(내국인↔내국인 또는 외국인↔외국인), 신인 지명권(1~5R), 현금을 선택해 직접 트레이드를 제안하세요.";
@@ -2224,16 +2215,16 @@
       reactionLabel = "규정 위반 (내국인↔내국인 / 외국인↔외국인)";
       aiComment = nationalityErrorReason;
     } else if (hasAnyAsset) {
-      if (diff >= 5) {
+      if (diff >= bigWin) {
         reactionLabel = "즉시 수락 (대환영)";
         aiComment = `"${targetTeam.name} 단장: 아주 매력적인 제안입니다! 당장 합의서에 도장을 찍겠습니다."`;
-      } else if (diff >= -2.5) {
+      } else if (diff >= tolerance) {
         reactionLabel = "합의 가능 (긍정적)";
         aiComment = `"${targetTeam.name} 단장: 양 구단 모두 수지가 맞는 합리적인 트레이드 카드군요. 제안을 수락하겠습니다!"`;
       } else {
         reactionLabel = "거절 (조건 보강 필요)";
-        const neededCashEok = Math.ceil(Math.abs(diff + 1.5) / (1.5 * pickCashPref));
-        aiComment = `"${targetTeam.name} 단장: 카드의 무게감이 부족합니다 (가치 차이 ${diff}점). 현금 약 ${neededCashEok}억 원을 추가하거나 상위 지명권/선수를 더 얹어 주십시오."`;
+        const neededCashEok = Math.max(1, Math.ceil((Math.abs(diff) + tolerance) / (10000 * pickCashPref)));
+        aiComment = `"${targetTeam.name} 단장: 카드의 무게감이 부족합니다 (가치 차이 ${(diff / 10000).toFixed(1)}억 원). 현금 약 ${neededCashEok}억 원을 추가하거나 상위 지명권/선수를 더 얹어 주십시오."`;
       }
     }
 
@@ -2257,6 +2248,8 @@
       myTotalValue: myTotalVal,
       targetTotalValue: targetTotalVal,
       diff,
+      tolerance,
+      pickCashPref,
       isAcceptable,
       aiComment
     };
@@ -2311,28 +2304,29 @@
     let check = evaluateTradePackage(context, nextSpec);
     if (!check.ok) return check;
 
-    if (check.diff < -2.0) {
-      const deficit = Math.abs(check.diff) - 1.0;
+    const pref = check.pickCashPref || 1;
+    if (check.diff < -TRADE_TOLERANCE_MIN_MANWON) {
+      const deficit = Math.abs(check.diff) - Math.abs(check.tolerance || TRADE_TOLERANCE_MIN_MANWON);
       // 1순위: 보유 지명권으로 맞출 수 있고 현금 부담이 크면 지명권 추가
-      if (deficit >= 10 && nextSpec.myPickRounds.length === 0) {
-        const suggestedRound = deficit >= 22 ? 1 : deficit >= 16 ? 2 : deficit >= 11 ? 3 : 4;
+      if (deficit >= 60000 && nextSpec.myPickRounds.length === 0) {
+        const suggestedRound = deficit >= 150000 ? 1 : deficit >= 90000 ? 2 : deficit >= 40000 ? 3 : 4;
         nextSpec.myPickRounds = [suggestedRound];
         check = evaluateTradePackage(context, nextSpec);
       }
-      // 남은 차액은 현금 트레이드 금액으로 정확히 보정
-      if (check.diff < -1.5) {
-        const addCashManwon = Math.ceil(((Math.abs(check.diff) / 1.5) * 10000) / 5000) * 5000;
+      // 남은 차액은 현금 트레이드 금액으로 보정 (현금 = 가치 1:1 × pickCashPref)
+      if (check.diff < -5000) {
+        const addCashManwon = Math.ceil(Math.abs(check.diff) / pref / 5000) * 5000;
         const maxAffordable = Math.max(0, userTeam.getAvailableBudget());
         nextSpec.cashOfferManwon = clamp(nextSpec.cashOfferManwon + addCashManwon, -300000, maxAffordable);
       }
-    } else if (check.diff > 8.0) {
+    } else if (check.diff > 40000) {
       // 내가 너무 손해보는 카드면 상대에게 지명권 또는 현금을 요구하도록 보정
-      if (nextSpec.targetPickRounds.length === 0 && check.diff >= 12) {
-        nextSpec.targetPickRounds = [check.diff >= 20 ? 2 : 3];
+      if (nextSpec.targetPickRounds.length === 0 && check.diff >= 90000) {
+        nextSpec.targetPickRounds = [check.diff >= 180000 ? 2 : 3];
       } else if (nextSpec.cashOfferManwon > 0) {
         nextSpec.cashOfferManwon = Math.max(
           0,
-          nextSpec.cashOfferManwon - Math.floor(((check.diff / 1.5) * 10000) / 5000) * 5000
+          nextSpec.cashOfferManwon - Math.floor(check.diff / pref / 5000) * 5000
         );
       }
     }
@@ -4668,15 +4662,11 @@
       if (gm.Setup && gm.Setup.runWaiverClaims && typeof gm.Setup.executePlayerTrade === "function") {
         ctx.currentDate = "2026-06-10"; // 04-H가 10월로 이동시켰음 — 트레이드·웨이버 모두 정규시즌 내로
         // 1) 트레이드 이사비 — 가치 균형 쌍(기각 회피)으로 현금 0 트레이드, 양 구단 예산이 정확히 -100씩
-        //   executePlayerTrade 와 '같은' 가치식(OVR·잠재력·연령·시장승수)으로 최근접 쌍을 고르고 국적도 맞춘다.
+        //   executePlayerTrade 와 '같은' 가치식(순잉여가치 단일 통화)으로 최근접 쌍을 고르고 국적도 맞춘다.
         //   (OVR 최근접만 고르면 잠재력·국적·시장승수 때문에 5쌍이 모두 기각돼 ~1% 플레이크가 났다)
         const myT = ctx.getUserTeam();
         const other = ctx.kboTeams.find((t) => t.id !== myT.id && t.id !== ctx.userTeamId);
-        const mktMul = (p) => {
-          const eco = gm.Economy;
-          return eco && typeof eco.marketValueMultiplier === "function" ? eco.marketValueMultiplier(ctx, p) : 1;
-        };
-        const tradeVal = (p) => (p.getTrueOvr() * 0.65 + (p.potential || 70) * 0.35 - Math.max(0, p.age - 30) * 1.5) * mktMul(p);
+        const tradeVal = (p) => calcSinglePlayerTradeValue(ctx, p);
         const isForeign = (p) => Boolean(p.nationality && p.nationality !== "KOR");
         const pairs = [];
         myT.roster2G.filter((p) => p.type === "batter").forEach((mp) => {

@@ -42,15 +42,11 @@
   const isForeign = (p) => Boolean(p && p.nationality && p.nationality !== "KOR");
   const healthy = (p) => !p.injury || !p.injury.active;
 
-  /* ── 밸류: 유저 트레이드 공식과 동일 (gm-setup.js › executePlayerTrade 계열) ──
-     §구 트랙 A(2026-10-27): 여기에 '시장 승수'(PSI·슈퍼스타·언터처블·덤핑)를 곱한다 — 외국인은 승수 1.
-     승수는 gm-economy(단일 출처)에서 오고, 없으면 기존 정적 공식으로 폴백(롤백 용이). */
-  const basePlayerVal = (p) =>
-    p.getTrueOvr() * 0.65 + (p.potential || 70) * 0.35 - Math.max(0, (p.age || 24) - 30) * 1.5;
+  /* ── 밸류: [보강 1안] 트레이드·FA와 같은 순잉여가치 단일 통화(만원) ──
+     gm-schema › playerSurplusManwon 정본식 = 기대WAR × (1WAR 가치) × 시장승수 − 지급 연봉.
+     시장승수(PSI·슈퍼스타·언터처블·덤핑)는 gm-economy 단일 출처 — 식 안에서 호출 시점에 곱해진다. */
   const playerVal = (context, p) => {
-    const base = basePlayerVal(p);
-    const eco = KBO_GM && KBO_GM.Economy;
-    return eco && typeof eco.marketValueMultiplier === "function" ? base * eco.marketValueMultiplier(context, p) : base;
+    return KBO_GM && typeof KBO_GM.playerSurplusManwon === "function" ? KBO_GM.playerSurplusManwon(context, p) : 0;
   };
   const marketHeat = (context) => {
     const eco = KBO_GM && KBO_GM.Economy;
@@ -258,7 +254,7 @@
         const foreignCards = (buyer.roster1G || []).filter((p) => isForeign(p) && healthy(p) && playerVal(context, p) < playerVal(context, veteran) * 1.1 && p.id !== veteran.id);
         if (!foreignCards.length) continue;
         payPlayer = foreignCards.sort((a, b) => playerVal(context, b) - playerVal(context, a))[0];
-        cash = Math.round(clamp((playerVal(context, veteran) * 1.12 * mHeat - playerVal(context, payPlayer)) * 8000, 0, 40000));
+        cash = Math.round(clamp(playerVal(context, veteran) * 1.12 * mHeat - playerVal(context, payPlayer), 0, 40000));
       } else {
         // 국내 베테랑: 매수 구단의 유망주로 지불 (없으면 현금 단독)
         const prospects = sellList(buyer);
@@ -267,14 +263,15 @@
         } else {
           const avail = buyer.getAvailableBudget ? buyer.getAvailableBudget() : 0;
           if (avail < 80000) continue; // 유망주도 없고 현금 여력도 없으면 패스
-          cash = Math.round(clamp(playerVal(context, veteran) * 8000 * (0.9 + rng() * 0.2), 0, avail - 50000));
+          cash = Math.round(clamp(playerVal(context, veteran) * (0.9 + rng() * 0.2), 0, avail - 50000));
         }
       }
 
       // 양측 비대칭 밸류 판정 — 매수 니즈 보너스 ×1.12×데드라인 열기, 매도 리빌딩 유망주 프리미엄(1.15~1.25·군 보너스)
-      const buyerGain = playerVal(context, veteran) * 1.12 * mHeat - (payPlayer ? playerVal(context, payPlayer) : 0) - cash / 8000;
-      const sellerGain = (payPlayer ? playerVal(context, payPlayer) * prospectPremium(context, payPlayer) : 0) + cash / 8000 - playerVal(context, veteran);
-      if (buyerGain < 2 || sellerGain < 0) continue;
+      //   (현금은 만원 그대로 가치 1:1 — 예전 *8000 '점수→만원' 환산은 단일 통화 통일로 제거)
+      const buyerGain = playerVal(context, veteran) * 1.12 * mHeat - (payPlayer ? playerVal(context, payPlayer) : 0) - cash;
+      const sellerGain = (payPlayer ? playerVal(context, payPlayer) * prospectPremium(context, payPlayer) : 0) + cash - playerVal(context, veteran);
+      if (buyerGain < 8000 || sellerGain < 0) continue; // 매수 이득 최소 0.8억
 
       const res = executeTeamTrade(context, seller, buyer, veteran, payPlayer, cash);
       if (res.ok) {
@@ -326,12 +323,12 @@
     if (givePool.length) {
       give = givePool.sort((a, b) => Math.abs(playerVal(context, b) - playerVal(context, want)) - Math.abs(playerVal(context, a) - playerVal(context, want)))[0];
       const avail = buyer.getAvailableBudget ? buyer.getAvailableBudget() : 0;
-      const wantCash = Math.round(clamp((playerVal(context, want) * 1.12 * mHeat - playerVal(context, give)) * 8000 * (0.6 + rng() * 0.4), 0, 25000));
+      const wantCash = Math.round(clamp((playerVal(context, want) * 1.12 * mHeat - playerVal(context, give)) * (0.6 + rng() * 0.4), 0, 25000));
       cash = Math.min(wantCash, Math.max(0, avail - 60000));
     } else {
       const avail = buyer.getAvailableBudget ? buyer.getAvailableBudget() : 0;
-      cash = Math.round(clamp(playerVal(context, want) * 8000 * (0.85 + rng() * 0.25), 0, Math.max(0, avail - 60000)));
-      if (cash < playerVal(context, want) * 8000 * 0.6) return null; // 너무 저ball 오퍼는 보내지 않는다
+      cash = Math.round(clamp(playerVal(context, want) * (0.85 + rng() * 0.25), 0, Math.max(0, avail - 60000)));
+      if (cash < playerVal(context, want) * 0.6) return null; // 너무 저ball 오퍼는 보내지 않는다
     }
 
     const offer = {

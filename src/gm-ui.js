@@ -4057,8 +4057,8 @@
               </div>
               <div class="tnum tiny" style="margin-top:4px">
                 <strong>[AI 단장 판정: ${esc(evalRes.reactionLabel || "카드 선택 대기")}]</strong>
-                우리 제시 가치 <strong>${evalRes.myTotalValue || 0}pt</strong> vs 상대 요구 가치 <strong>${evalRes.targetTotalValue || 0}pt</strong>
-                (밸런스 격차: <strong class="${(evalRes.diff || 0) >= -1.5 ? "text-good" : "text-bad"}">${(evalRes.diff || 0) > 0 ? "+" : ""}${evalRes.diff || 0}pt</strong>)
+                우리 제시 가치 <strong>${fmtMoney(evalRes.myTotalValue || 0)}</strong> vs 상대 요구 가치 <strong>${fmtMoney(evalRes.targetTotalValue || 0)}</strong>
+                (밸런스 격차: <strong class="${(evalRes.diff || 0) >= -10000 ? "text-good" : "text-bad"}">${(evalRes.diff || 0) > 0 ? "+" : ""}${fmtMoney(evalRes.diff || 0)}</strong>)
                 — ${esc(evalRes.aiComment || "아래 좌·우 명단에서 교환할 선수를 체크한 뒤 직접 트레이드를 제안하세요.")}
               </div>
             </div>
@@ -4191,7 +4191,7 @@
                   <div class="scout-card">
                     <div class="scout-card-head">
                       <strong>${esc(of.partnerTeamName)} 단장 역제안</strong>
-                      <span class="scout-rank-tag tnum">가치차 ${of.diff > 0 ? "+" : ""}${of.diff}pt</span>
+                      <span class="scout-rank-tag tnum">가치차 ${fmtMoney(of.diff)}</span>
                     </div>
                     <div class="tiny" style="margin:6px 0">
                       <div>우리 제시: <strong>${esc(of.myDesc)}</strong></div>
@@ -7688,8 +7688,9 @@
               cashToPartner: 0,
               cashFromPartner: 0
             });
-            if (ev && ev.ok && ev.diff >= -6 && ev.diff <= 8) {
-              const cashAdj = ev.diff < -1.5 ? Math.min(ot.budget, Math.ceil(Math.abs(ev.diff + 1.0) / 0.00022 / 1000) * 1000) : 0;
+            if (ev && ev.ok && ev.diff >= -30000 && ev.diff <= 40000) {
+              // [보강 1안] 현금 = 가치 1:1(만원) — 부족분을 현금으로 반올림 보정
+              const cashAdj = ev.diff < -5000 ? Math.min(ot.budget, Math.ceil(Math.abs(ev.diff) / 1000) * 1000) : 0;
               const myNames = STATE.tradeMyPlayerIds
                 .map((id) => myAll.find((x) => x.id === id))
                 .filter(Boolean)
@@ -7703,7 +7704,7 @@
                 cashToPartner: cashAdj,
                 myDesc: `${myNames}${cashAdj > 0 ? ` + 현금 ${fmtMoney(cashAdj)}` : ""}`,
                 targetDesc: `${tp.name}(${tp.pos}, OVR ${tp.getTrueOvr()}, WAR ${tp.getWar().toFixed(1)})`,
-                diff: Number((ev.diff + cashAdj * 0.00022).toFixed(1))
+                diff: Number((ev.diff + cashAdj).toFixed(0))
               });
               break;
             }
@@ -7747,7 +7748,7 @@
         if (balEval && balEval.ok && !balEval.isAcceptable) {
           const affordable = Math.max(0, STATE.ctx.getUserTeam().getAvailableBudget());
           showToast(
-            `자동 조율로도 상대 구단이 수락하지 않습니다 (가치 차이 ${balEval.diff}점 · 우리 여유 예산 ${fmtMoney(affordable)}). 선수·지명권을 더 얹거나 현금을 늘려주세요.`,
+            `자동 조율로도 상대 구단이 수락하지 않습니다 (가치 차이 ${fmtMoney(balEval.diff)} · 우리 여유 예산 ${fmtMoney(affordable)}). 선수·지명권을 더 얹거나 현금을 늘려주세요.`,
             "bad"
           );
         } else {
