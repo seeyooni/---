@@ -126,6 +126,24 @@
     { name: "배진호", style: "윈나우", salary: 65000 }
   ];
 
+  // [보강 5안] 은퇴 선수 → 지도자 전환 — 은퇴 아카이브의 레전드/경력자를 감독 후보로 재활용한다(KBO 관행).
+  function retiredLeaderCandidates(context, max = 4) {
+    const arc = context && Array.isArray(context.retiredArchive) ? context.retiredArchive : [];
+    return arc
+      .filter((e) => e && e.name && (e.legend || (Number(e.war) || 0) >= 18))
+      .sort((a, b) => (Number(b.war) || 0) - (Number(a.war) || 0))
+      .slice(0, max)
+      .map((e) => ({
+        name: e.name,
+        style: e.type === "pitcher" ? "데이터" : (Number(e.war) || 0) >= 40 ? "윈나우" : "균형",
+        salary: 50000,
+        formerPlayer: true,
+        careerWAR: Number(e.war) || 0,
+        retiredYear: e.retiredYear || null,
+        fromTeamId: e.teamId || null
+      }));
+  }
+
   const PITCHING_COACH_CANDIDATES = [
     { name: "구태준", specialty: "stuff",    trainBonus: 1.12, tacticsBonus: 1.03, injuryPrevBonus: 1.05, salary: 20000 },
     { name: "민성재", specialty: "control",  trainBonus: 1.10, tacticsBonus: 1.02, injuryPrevBonus: 1.10, salary: 18000 },
@@ -359,12 +377,12 @@
    * 3. [요청 2] 감독 및 코치진 계약 (manageCoachingStaff)
    *    - 감독(데이터중심형, 스몰볼형, 육성형, 윈나우형), 투수코치, 타격코치 영입/재계약
    * ═══════════════════════════════════════════════════════════════════════ */
-  function getCoachingCandidates() {
+  function getCoachingCandidates(context) {
+    const base = MANAGER_CANDIDATES.map((m) => ({ ...m, ...(MANAGER_STYLES[m.style] || MANAGER_STYLES.균형) }));
+    // 은퇴 선수 → 감독 후보(있을 때만). context 미전달(구 호출)이면 기존과 동일.
+    const retired = retiredLeaderCandidates(context).map((m) => ({ ...m, ...(MANAGER_STYLES[m.style] || MANAGER_STYLES.균형) }));
     return {
-      managers: MANAGER_CANDIDATES.map((m) => ({
-        ...m,
-        ...(MANAGER_STYLES[m.style] || MANAGER_STYLES.균형)
-      })),
+      managers: base.concat(retired),
       pitchingCoaches: PITCHING_COACH_CANDIDATES.slice(),
       hittingCoaches: HITTING_COACH_CANDIDATES.slice()
     };
@@ -508,8 +526,25 @@
 
     context.kboTeams.forEach((team) => {
       const meta = metaList.find((m) => m.id === team.id) || { baseBudget: 3625000 };
-      const archetype = TEAM_OWNER_ARCHETYPE[team.id] || "PRESTIGE";
+      let archetype = TEAM_OWNER_ARCHETYPE[team.id] || "PRESTIGE";
       const prevRank = standingsMap[team.id] || 5;
+      // [보강 5안] 구단주 세대 교체(은퇴·승계·매각) — 낮은 확률로 성향이 바뀐다(장기 세이브 연속성).
+      //   순수 해시(FrontOffice.seededRoll)라 시뮬 rng 스트림을 건드리지 않는다 → 밸런스·verify 영향 없음.
+      {
+        const RF = KBO_GM && KBO_GM.FrontOffice;
+        const hasRoll = RF && typeof RF.seededRoll === "function";
+        const roll = hasRoll ? RF.seededRoll(`${context.currentYear}:${team.id}:ownerTurnover`) : 1;
+        if (roll < 0.06) {
+          const opts = ["PRESTIGE", "MONEYBALL", "REBUILD"];
+          const rolled = opts[Math.min(opts.length - 1, Math.floor((hasRoll ? RF.seededRoll(`${context.currentYear}:${team.id}:ownerPick`) : 1) * opts.length))];
+          if (rolled !== archetype) {
+            if (!Array.isArray(context.ownerTurnoverHistory)) context.ownerTurnoverHistory = [];
+            context.ownerTurnoverHistory.push({ year: context.currentYear, teamId: team.id, teamName: team.name, from: archetype, to: rolled });
+            if (context.ownerTurnoverHistory.length > 40) context.ownerTurnoverHistory.splice(0, context.ownerTurnoverHistory.length - 40);
+            archetype = rolled;
+          }
+        }
+      }
 
       // 구단 전체 로스터 상위 15인 평균 OVR 측정 (전력 평가)
       const top15 = team
@@ -963,6 +998,7 @@
     CAMP_LOCATIONS,
     MANAGER_STYLES,
     MANAGER_CANDIDATES,
+    retiredLeaderCandidates,
     PITCHING_COACH_CANDIDATES,
     HITTING_COACH_CANDIDATES,
     getCoachingCandidates,

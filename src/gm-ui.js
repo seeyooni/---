@@ -4342,7 +4342,7 @@
     const ctx = STATE.ctx;
     const userTeam = ctx.getUserTeam();
     const staff = userTeam.coachingStaff || {};
-    const cands = GM.SpringCamp.getCoachingCandidates();
+    const cands = GM.SpringCamp.getCoachingCandidates(STATE.ctx); // [보강 5안] 은퇴 선수 지도자 후보 포함
 
     const mgrSel = $("campMgrSelect");
     const pitSel = $("campPitSelect");

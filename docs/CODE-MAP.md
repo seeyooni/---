@@ -3,7 +3,7 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 35,445줄 / 845개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 35,481줄 / 846개 최상위 심볼**.
 
 ## 요약
 
@@ -15,7 +15,7 @@
 | 4 | `src/gm-storage.js` | 622 | `KBO_GM.Storage` | 29 |
 | 5 | `src/gm-draft.js` | 884 | `KBO_GM.Draft` | 34 |
 | 6 | `src/gm-offseason.js` | 3,209 | `KBO_GM.Offseason + KBO_GM.FA` | 50 |
-| 7 | `src/gm-spring-camp.js` | 976 | `KBO_GM.SpringCamp` | 17 |
+| 7 | `src/gm-spring-camp.js` | 1,012 | `KBO_GM.SpringCamp` | 18 |
 | 8 | `src/gm-extensions.js` | 5,661 | `KBO_GM.Extensions` | 121 |
 | 9 | `src/gm-setup.js` | 5,646 | `KBO_GM.Setup + KBO_GM.Rules` | 97 |
 | 10 | `src/gm-economy.js` | 539 | `KBO_GM.Economy` | 47 |
@@ -62,9 +62,9 @@
 - **function**: `calculateFairSalary`, `getStoveSeasonKey`, `nextDecrementingRenewalKey`, `contractYearsFor`, `markStoveStep`, `isStoveStepDone`, `computeFAServiceCredit`, `calculateHoldoutAllowance`, `processMonthlyAllowances`, `processSalaryRenewals`, `processArbitrationHearings`, `get3YearAverageSalaryManwon`, `convertProspectToManwonValue`, `calculateCompensationPenalty`, `hasActiveNonFA`, `determineGrade`, `calculateTargetValuation`, `breakdownContract`, `evaluateOfferAcceptance`, `evaluateFAPlayerMarketProfile`, `addDaysToDate`, `declareEligibleFAPlayers`, `getFAMarketPhaseStatus`, `autoOpenFAMarketIfDue`, `applyVeteranFADemandDecay`, `advanceToOpenFAMarket`, `filterAndGroupFAPlayers`, `negotiateFAPlayerDirect`, `executeFACompensation`, `runFAMarketSession`, `getRecommendedForeignCandidates`, `evaluateForeignPlayerRenewalMarket`, `negotiateSingleForeignPlayer`, `getNpbCandidateReport`, `signNpbFreeAgent`, `entryRegLimit`, `getForeignCapLimit`, `processForeignPlayerContracts`
 - **const**: `offseasonModule`, `clamp`, `round100`, `MIN_SALARY`, `minSalaryOf`, `CAREER_SALARY_UNIT`, `FA_GRADE_RULES`, `WAR_UNIT_VALUE_MANWON`, `GRADE_PREMIUM_FACTORS`, `FA_MODULE`, `FA_PRIORITY_DAYS`, `UPPER_LEAGUE_SUITORS`
 
-### `src/gm-spring-camp.js`  (976줄 · `KBO_GM.SpringCamp`)
+### `src/gm-spring-camp.js`  (1,012줄 · `KBO_GM.SpringCamp`)
 
-- **function**: `runSpringCamp`, `getCoachingCandidates`, `manageCoachingStaff`, `setupOwnerExpectations`, `finalizeOffseasonAndStartSeason`
+- **function**: `retiredLeaderCandidates`, `runSpringCamp`, `getCoachingCandidates`, `manageCoachingStaff`, `setupOwnerExpectations`, `finalizeOffseasonAndStartSeason`
 - **const**: `springModule`, `clamp`, `randInt`, `pick`, `round100`, `CAMP_LOCATIONS`, `MANAGER_STYLES`, `MANAGER_CANDIDATES`, `PITCHING_COACH_CANDIDATES`, `HITTING_COACH_CANDIDATES`, `TEAM_OWNER_ARCHETYPE`, `LEARNABLE_PITCHES`
 
 ### `src/gm-extensions.js`  (5,661줄 · `KBO_GM.Extensions`)
