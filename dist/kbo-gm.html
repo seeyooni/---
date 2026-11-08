@@ -27990,7 +27990,7 @@
   }
 
   /* ── 부서 정의 (확장 지점: 여기에 항목만 추가하면 같은 패턴으로 붙는다) ── */
-  const DEPTS = ["contracts", "scouting", "trade"];
+  const DEPTS = ["contracts", "scouting", "trade", "futures", "ops", "coaching"];
 
   const DEPT_META = {
     contracts: {
@@ -28043,6 +28043,57 @@
         MONEYBALL: "연봉 효율 중심으로 협상",
         REBUILD: "자산·지명권 축적 우선"
       }
+    },
+    futures: {
+      label: "육성·2군",
+      skillKey: "development",
+      skillLabel: "육성안목",
+      taskIds: ["CALLUP_RECOMMENDATION", "FUTURES_DEV_ASSIGN"],
+      archetypes: [
+        { key: "AGGRESSIVE_PROMO", label: "과감 승격", desc: "성장한 유망주를 과감히 1군으로" },
+        { key: "PATIENT_DEV", label: "인내 육성", desc: "2군에서 충분히 키워 승격" },
+        { key: "DATA_DEV", label: "데이터 훈련", desc: "맞춤훈련·지표 기반 성장" }
+      ],
+      recByArchetype: { PRESTIGE: "AGGRESSIVE_PROMO", MONEYBALL: "DATA_DEV", REBUILD: "PATIENT_DEV" },
+      noteByArchetype: {
+        PRESTIGE: "즉시전력 유망주를 과감히 1군에 올린다",
+        MONEYBALL: "맞춤훈련으로 저비용 성장 극대화",
+        REBUILD: "2군에서 기량을 충분히 키워 승격"
+      }
+    },
+    ops: {
+      label: "구단 운영",
+      skillKey: "management",
+      skillLabel: "운영 감각",
+      taskIds: ["FACILITY_INVEST_REC"],
+      archetypes: [
+        { key: "INVEST_FIRST", label: "선제 투자", desc: "인프라에 과감히 선투자" },
+        { key: "FISCAL_OPS", label: "신중 재무", desc: "여유 예산을 지키며 검토" },
+        { key: "BALANCED_OPS", label: "균형 운영", desc: "부문별 요구를 균형 배분" }
+      ],
+      recByArchetype: { PRESTIGE: "INVEST_FIRST", MONEYBALL: "FISCAL_OPS", REBUILD: "BALANCED_OPS" },
+      noteByArchetype: {
+        PRESTIGE: "인프라 선투자로 장기 경쟁력 확보",
+        MONEYBALL: "지출 효율을 따져 시설 투자 검토",
+        REBUILD: "재활·육성 인프라 우선 투자"
+      }
+    },
+    coaching: {
+      label: "코칭·사기",
+      skillKey: "leadership",
+      skillLabel: "지도력",
+      taskIds: ["MORALE_TRADE_DEMAND"],
+      archetypes: [
+        { key: "PLAYER_COACH", label: "선수 밀착", desc: "면담으로 선수단 신뢰 회복" },
+        { key: "DISCIPLINE", label: "엄정 단속", desc: "규율로 팀 기강 확립" },
+        { key: "MOTIVATOR", label: "동기부여", desc: "동기 부여로 분위기 전환" }
+      ],
+      recByArchetype: { PRESTIGE: "MOTIVATOR", MONEYBALL: "DISCIPLINE", REBUILD: "PLAYER_COACH" },
+      noteByArchetype: {
+        PRESTIGE: "핵심 선수 사기를 최우선 관리",
+        MONEYBALL: "사기 저하 신호를 조기 정리",
+        REBUILD: "젊은 선수단 신뢰 구축"
+      }
     }
   };
 
@@ -28052,7 +28103,11 @@
     "PROTECTION_LIST_SUBMIT",
     "DRAFT_WEEK",
     "SCOUT_DISPATCH_CHECK",
-    "FOREIGN_6WK_ACTION"
+    "FOREIGN_6WK_ACTION",
+    // 후속 확장: 육성·코칭의 정형 업무(가역·무지출). 시설 증축(FACILITY_INVEST_REC)은 대형 지출·불가역이라 제외 → 항상 예외.
+    "CALLUP_RECOMMENDATION",
+    "FUTURES_DEV_ASSIGN",
+    "MORALE_TRADE_DEMAND"
   ]);
 
   const DISMISS_RATE = 0.5; // 잔여(1년) 계약 위약금 = 연봉 × 0.5
@@ -28108,7 +28163,9 @@
       refreshCandidates(context, team);
       fo.handled = {};
       fo.season = curYear;
-    } else if (!fo.candidates.contracts) {
+    } else if (!fo.candidates.contracts || DEPTS.some((d) => !(fo.candidates[d] || []).length)) {
+      // 구세이브가 후속 확장 부서(futures·ops·coaching) 후보를 갖지 않으면 그 자리에서 채운다.
+      //   후보는 (연도·구단·부서) 결정론이라 기존 부서 후보는 그대로다.
       refreshCandidates(context, team);
     }
     return fo;
@@ -28175,7 +28232,10 @@
 
   function getHeads(team) {
     const heads = team && team.frontOffice && team.frontOffice.heads;
-    return heads || { contracts: null, scouting: null, trade: null };
+    if (heads) return heads;
+    const empty = {};
+    DEPTS.forEach((d) => (empty[d] = null));
+    return empty;
   }
 
   /* ── 선임 / 교체 ── */
@@ -28644,6 +28704,11 @@
 
       // 6) 되돌릴 수 없는 트레이드는 자동 금지
       if (AUTO_IDS.has("AI_TRADE_OFFER")) errors.push("AI_TRADE_OFFER 가 AUTO_IDS 에 포함됐습니다.");
+      // 후속 확장: 육성·코칭의 정형 업무는 자동, 시설 증축(불가역 지출)은 예외 고정
+      if (!AUTO_IDS.has("CALLUP_RECOMMENDATION") || !AUTO_IDS.has("FUTURES_DEV_ASSIGN") || !AUTO_IDS.has("MORALE_TRADE_DEMAND"))
+        errors.push("육성·코칭 기본안이 자동 범위가 아닙니다.");
+      if (AUTO_IDS.has("FACILITY_INVEST_REC")) errors.push("시설 증축(불가역 지출)이 자동 범위에 포함됐습니다.");
+      if (DEPTS.length !== 6) errors.push("부서 수가 6이 아닙니다(후속 확장).");
 
       // 7) fast mode(헤드리스) 위임은 no-op
       if (runDelegatedWeek(ctx).totalHandled !== 0) errors.push("fast mode 에서 위임이 실행됐습니다.");
@@ -28680,7 +28745,7 @@
       // 11) 미처리 인선 자동 보충 (스펙 §5) — 방치해도 팀장 없는 시즌이 흘러가지 않는다
       const teamF = { id: "T2", budget: 3000000, ownerTrust: 60, ownerExpectation: { archetype: "REBUILD" } };
       const ctxF = { currentYear: 2025, currentDate: "2025-01-01", _fastAuditMode: true, getUserTeam: () => teamF };
-      if (autoFillOpenHeads(ctxF).length !== 3) errors.push("미임명 3부서를 자동 인선하지 않았습니다.");
+      if (autoFillOpenHeads(ctxF).length !== DEPTS.length) errors.push("미임명 부서를 전부 자동 인선하지 않았습니다.");
       if (autoFillOpenHeads(ctxF).length !== 0) errors.push("이미 선임된 부서를 다시 인선했습니다.");
 
       // 12) 대상 선수를 찾지 못한 오퍼는 값을 0으로 눕히지 않고 '판단 보류'
