@@ -4668,15 +4668,25 @@
       if (gm.Setup && gm.Setup.runWaiverClaims && typeof gm.Setup.executePlayerTrade === "function") {
         ctx.currentDate = "2026-06-10"; // 04-H가 10월로 이동시켰음 — 트레이드·웨이버 모두 정규시즌 내로
         // 1) 트레이드 이사비 — 가치 균형 쌍(기각 회피)으로 현금 0 트레이드, 양 구단 예산이 정확히 -100씩
+        //   executePlayerTrade 와 '같은' 가치식(OVR·잠재력·연령·시장승수)으로 최근접 쌍을 고르고 국적도 맞춘다.
+        //   (OVR 최근접만 고르면 잠재력·국적·시장승수 때문에 5쌍이 모두 기각돼 ~1% 플레이크가 났다)
         const myT = ctx.getUserTeam();
         const other = ctx.kboTeams.find((t) => t.id !== myT.id && t.id !== ctx.userTeamId);
+        const mktMul = (p) => {
+          const eco = gm.Economy;
+          return eco && typeof eco.marketValueMultiplier === "function" ? eco.marketValueMultiplier(ctx, p) : 1;
+        };
+        const tradeVal = (p) => (p.getTrueOvr() * 0.65 + (p.potential || 70) * 0.35 - Math.max(0, p.age - 30) * 1.5) * mktMul(p);
+        const isForeign = (p) => Boolean(p.nationality && p.nationality !== "KOR");
         const pairs = [];
         myT.roster2G.filter((p) => p.type === "batter").forEach((mp) => {
-          other.roster2G.filter((p) => p.type === "batter").forEach((op) => pairs.push([mp, op, Math.abs(mp.getTrueOvr() - op.getTrueOvr())]));
+          other.roster2G
+            .filter((p) => p.type === "batter" && isForeign(p) === isForeign(mp))
+            .forEach((op) => pairs.push([mp, op, Math.abs(tradeVal(mp) - tradeVal(op))]));
         });
         pairs.sort((a, b) => a[2] - b[2]);
         let feeOk = false;
-        for (const [myP, otP] of pairs.slice(0, 5)) {
+        for (const [myP, otP] of pairs.slice(0, 20)) {
           const b1 = myT.budget;
           const b2 = other.budget;
           const tRes = gm.Setup.executePlayerTrade(ctx, other.id, myP.id, otP.id, 0);
