@@ -1552,7 +1552,6 @@
         </div>
         <div class="scout-grid">
           ${[...(userTeam.roster2G || []), ...(userTeam.rosterDev || [])]
-            .slice(0, 9)
             .map((fp) => {
               const progs = Object.values(ext.FUTURES_TRAINING_PROGRAMS).filter((pg) => pg.role === fp.type);
               return `
