@@ -838,11 +838,21 @@
                 : "HS_3";
 
       const assignedScouts = alloc[grpKey] || 0;
-      if (assignedScouts <= 0) return;
+
+      // [요청] 조사도 스테일화 — 시간이 지나면 조사도가 감쇠한다(주당 4%p · 하한 40%).
+      //   파견을 이어가면 순증, 파견이 없으면 서서히 낡는다. 주가 급변(needsRecheck)은 별도 표시.
+      const prev = Number(p.scoutProgress || 15);
+      let progress = prev > 40 ? Math.max(40, prev - (4 / 7) * daysElapsed) : prev;
 
       // 파견 인원 1명당 하루 약 1.25%p씩 정밀도 상승
       const gain = assignedScouts * 1.25 * daysElapsed;
-      p.scoutProgress = clamp(+(Number(p.scoutProgress || 15) + gain).toFixed(1), 0, 100);
+      if (gain > 0) {
+        progress = clamp(progress + gain, 0, 100);
+        delete p.needsRecheck; // 새로 조사했으니 재조사 필요 해제
+        p.scoutedAt = context.currentDate || null;
+      }
+      if (Math.abs(progress - prev) < 0.05) return; // 변화 없음 — 기존 오차 유지
+      p.scoutProgress = +progress.toFixed(1);
 
       // scoutProgress(0~100%)에 반비례하여 오차 반경(halfWidth) 축소
       const isExact = p.scoutProgress >= 90;

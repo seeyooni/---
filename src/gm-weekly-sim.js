@@ -1033,6 +1033,13 @@
       p.prevDraftRank = (p.draftProjection && p.draftProjection.rank) || null;
       p.draftScore = +(p.draftScore + perfDelta).toFixed(2);
       p._lastTourneyNote = tourneyHighlight;
+
+      // [요청] 조사도 스테일화 — 주가(주간 평가)가 유의미하게(±2) 변동하면 재조사 필요 + 조사도 하향(하한 40%).
+      //   명단에 '재조사 필요' 배지로 표시되고, 스카우트 파견으로 다시 조사하면 해제된다.
+      if (Math.abs(perfDelta) >= 2) {
+        p.needsRecheck = true;
+        p.scoutProgress = Math.max(40, (Number(p.scoutProgress) || 0) - 10);
+      }
     }
 
     // 2. 변동된 draftScore 순으로 전체 유망주(200명) 드래프트 예상 순위 재정렬

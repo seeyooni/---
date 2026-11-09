@@ -3058,7 +3058,9 @@
                 ? `대학(${p.gradeYear || 4}학년·${p.age}세)`
                 : `고교(${p.gradeYear || 3}학년·${p.age}세)`;
           const progPct = Math.round(p.scoutProgress || 25);
-          const ovrText = se.isExact || se.ovrMin === se.ovrMax ? `${p.getTrueOvr()} (정밀완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`;
+          // [요청] 조사도 스테일화 — 주가 급변으로 낡은 리포트가 된 선수는 배지로 재조사를 안내한다
+          const recheckBadge = p.needsRecheck ? ` <span class="text-bad" title="주가가 크게 변동했습니다 — 스카우트를 다시 파견해 조사하세요">재조사 필요</span>` : "";
+          const ovrText = `${se.isExact || se.ovrMin === se.ovrMax ? `${p.getTrueOvr()} (정밀완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`}${recheckBadge}`;
           // 행을 누르면 스카우트 리포트, 버튼은 지금 할 수 있는 동작 하나만 (지명 기간 밖에는 버튼 없이 안내 글자)
           return `
             <tr class="player-row" data-player-modal="${p.id}" data-pool="draft" title="눌러서 스카우트 리포트 보기">
