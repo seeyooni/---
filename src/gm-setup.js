@@ -2957,7 +2957,7 @@
         if (context._regSeasonDayCounter >= 7) {
           context._regSeasonDayCounter = 0;
           if (gm && typeof gm.advanceOneWeek === "function") {
-            // 일간 진행에서는 신인 드래프트를 주간 시뮬이 자동 진행하지 않는다 (9/23~9/30 단장 직접 지명 기간 보장)
+            // 일간 진행에서는 신인 드래프트를 주간 시뮬이 자동 진행하지 않는다 (9/23 당일 단장 직접 지명 보장)
             latestWeeklyReport = gm.advanceOneWeek(context, { autoRunDraft: false, ...options });
             matchesSimulated += (latestWeeklyReport.kbo && latestWeeklyReport.kbo.matchResults.length) || 30;
             // [T1 조각 5] 주간 마일스톤 소식 1줄 — 메아리/알림함으로 (요약은 Legacy가 선별, 없으면 조용한 주)
