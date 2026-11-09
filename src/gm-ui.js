@@ -214,7 +214,11 @@
       key: "manager",
       label: "코칭스태프",
       desc: "감독 · 코치 인선 · 스프링캠프",
-      subs: [{ key: "manager", label: "코칭스태프", tab: "manager" }]
+      subs: [
+        { key: "manager", label: "코칭스태프", tab: "manager" },
+        // [요청] 코치 인선·스프링캠프는 스토브리그 공유 패널(off=camp) — 코칭스태프 영역 하위로 등록
+        { key: "camp", label: "코치 인선 · 스프링캠프", tab: "contracts", off: "camp" }
+      ]
     },
     {
       key: "ops",
@@ -613,6 +617,78 @@
           .join("")
       : `<div class="empty-box">아직 받은 알림이 없습니다.</div>`;
     $("gmModalBackdrop").hidden = false;
+  }
+
+  /* ── [요청] 화면·기능 검색 — 키워드로 게임 내 화면을 찾아 이동(기존 navigateTo 딥링크 재사용) ── */
+  const FEATURE_SEARCH = [
+    { label: "단장실 홈 (브리핑 · 결정 대기함)", aliases: "단장실 홈 브리핑 결정 대기함 비서", target: { tab: "pennant", pennantSub: "home" } },
+    { label: "단장실 · 프런트 부서장 (팀장 인선)", aliases: "부서장 팀장 부서 인선 선임", target: { tab: "pennant", pennantSub: "heads" } },
+    { label: "단장실 · 이번 주 (경기 · 보고)", aliases: "이번 주 주간 경기 결과 보고 스코어", target: { tab: "pennant", pennantSub: "week" } },
+    { label: "단장실 · 일정·지표 (마감 · 워치)", aliases: "일정 지표 마감 워치 캘린더 데드라인", target: { tab: "pennant", pennantSub: "schedule" } },
+    { label: "단장실 · 현황 (KPI)", aliases: "현황 지표 kpi", target: { tab: "pennant", pennantSub: "status" } },
+    { label: "단장실 · 순위 (포스트시즌)", aliases: "순위 성적 가을야구 포스트시즌", target: { tab: "pennant", pennantSub: "rank" } },
+    { label: "선수단 1군 엔트리", aliases: "1군 엔트리 라인업 등록 선발", target: { tab: "roster1g", rosterSub: "1GUN" } },
+    { label: "선수단 2군 · 육성군", aliases: "2군 육성 육성군 퓨처스 재활 상무 육성선수", target: { tab: "roster2g", rosterSub: "2GUN" } },
+    { label: "계약·연봉 · 연봉 재계약", aliases: "연봉 재계약 조정위 인상", target: { tab: "contracts", off: "salary" } },
+    { label: "계약·연봉 · FA 시장", aliases: "fa 자유계약 보상 fa 시장 영입", target: { tab: "contracts", off: "fa", faFace: "market" } },
+    { label: "계약·연봉 · 비FA 다년계약", aliases: "다년계약 비fa 예산 상한", target: { tab: "contracts", off: "nonfa" } },
+    { label: "계약·연봉 · 보호명단", aliases: "보호명단 20인 25인 35인", target: { tab: "contracts", off: "protect" } },
+    { label: "트레이드 협상실", aliases: "트레이드 현금 지명권 협상 교환", target: { tab: "trade", off: "trade" } },
+    { label: "스카우팅 · 파견 · 조사", aliases: "스카우트 파견 조사 스카우팅 정밀", target: { tab: "scouting", off: "draft", draftFace: "dispatch" } },
+    { label: "스카우팅 · 유망주 보드", aliases: "유망주 보드 랭킹 아마추어", target: { tab: "scouting", off: "draft", draftFace: "board" } },
+    { label: "스카우팅 · 드래프트 운영 (신인 드래프트)", aliases: "드래프트 신인 지명 지명권 드래프트 운영", target: { tab: "scouting", off: "draft", draftFace: "ops" } },
+    { label: "스카우팅 · 외국인 · 아시아쿼터", aliases: "외국인 아시아쿼터 용병 npb 해외", target: { tab: "scouting", off: "foreign" } },
+    { label: "스카우팅 · 2차 드래프트", aliases: "2차 드래프트", target: { tab: "scouting", off: "draft2" } },
+    { label: "코칭스태프 · 감독 성향 · 갈등", aliases: "감독 성향 갈등 코치", target: { tab: "manager", managerFace: "style" } },
+    { label: "코칭스태프 · 선수단 사기 · 면담", aliases: "사기 면담 분위기 민심", target: { tab: "manager", managerFace: "morale" } },
+    { label: "코칭스태프 · 외압 · 파국", aliases: "외압 파국 구단주 압박", target: { tab: "manager", managerFace: "tower" } },
+    { label: "코치진 인선 · 스프링캠프", aliases: "코치 선임 전임 스프링캠프 전지훈련 캠프 감독 선임", target: { tab: "contracts", off: "camp" } },
+    { label: "구단 운영 · 구장 운영 (시설 점검)", aliases: "구장 점검 구장 운영 경기장 시설", target: { tab: "facilities", off: "facilities", facFace: "stadium" } },
+    { label: "구단 운영 · R&D 시설 투자", aliases: "rnd 시설 투자 재활센터 바이오메카닉스 데이터", target: { tab: "facilities", off: "facilities", facFace: "rnd" } },
+    { label: "기록실 · 기록 · 통산", aliases: "기록실 기록 통산 어워드 마일스톤 역대 시즌", target: { tab: "records" } },
+    { label: "리그 뉴스", aliases: "뉴스 소식 루머 리그", target: { tab: "news" } },
+    { label: "저장 · 불러오기", aliases: "저장 불러오기 슬롯 로드 백업", target: { tab: "storage" } }
+  ];
+  function openFeatureSearch() {
+    if (!$("gmModalBackdrop")) return;
+    $("gmModalTitle").textContent = "화면·기능 검색";
+    $("gmModalBody").innerHTML = `
+      <input type="text" id="gmSearchInput" class="gm-select" style="width:100%;margin-bottom:10px" placeholder="예: 2군, 육성군, 구장, FA, 드래프트, 순위 …" aria-label="화면·기능 검색어 입력">
+      <div id="gmSearchResults"></div>`;
+    $("gmModalBackdrop").hidden = false;
+    const inp = $("gmSearchInput");
+    if (inp) {
+      inp.focus();
+      inp.addEventListener("input", () => renderFeatureSearchResults(inp.value));
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          const first = $("gmSearchResults") && $("gmSearchResults").querySelector("[data-palette-item]");
+          if (first) first.click();
+        }
+      });
+    }
+    renderFeatureSearchResults("");
+  }
+  function renderFeatureSearchResults(q) {
+    const box = $("gmSearchResults");
+    if (!box) return;
+    const norm = (s) => String(s).toLowerCase().replace(/\s+/g, "");
+    const tokens = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = FEATURE_SEARCH.filter((e) => {
+      if (!tokens.length) return true;
+      const hay = norm(`${e.label} ${e.aliases || ""}`);
+      return tokens.every((t) => hay.includes(norm(t)));
+    }).slice(0, 12);
+    box.innerHTML = rows.length
+      ? rows
+          .map(
+            (e, i) => `
+        <button type="button" class="report-box" style="display:block;width:100%;text-align:left;margin-bottom:6px;cursor:pointer" data-palette-item="${i}" data-palette-json="${esc(JSON.stringify(e.target))}">
+          <strong>${esc(e.label)}</strong>
+        </button>`
+          )
+          .join("")
+      : `<div class="empty-box">검색 결과가 없습니다. 다른 낱말로 찾아보세요. (예: 2군 · 구장 · FA)</div>`;
   }
 
   function applyTheme(theme) {
@@ -7702,6 +7778,7 @@
       if (e.key === "7") { $("btnNextWeek")?.click(); return; }
       if (e.key === "4") { $("btnNext4Weeks")?.click(); return; }
       if (e.key === "s" || e.key === "S") { $("btnQuickAutoSave")?.click(); return; }
+      if (e.key === "f" || e.key === "F") { openFeatureSearch(); return; } // [요청] 화면·기능 검색
     });
 
     // 정렬 가능한 표 머리글: 키보드(Enter/Space)로도 정렬
@@ -7848,6 +7925,10 @@
     // [요청] 단장 노트 — Enter 키로도 메모 추가
     const gmNoteInput = $("gmNoteInput");
     if (gmNoteInput) gmNoteInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addGmNote(); });
+
+    // [요청] 화면·기능 검색 버튼 (키보드: F)
+    const btnOpenSearch = $("btnOpenSearch");
+    if (btnOpenSearch) btnOpenSearch.addEventListener("click", openFeatureSearch);
 
     const btnHeaderAudit = $("btnHeaderWiringAudit");
     if (btnHeaderAudit) btnHeaderAudit.addEventListener("click", () => runWiringAuditModal());
@@ -8605,6 +8686,18 @@
         p[stopToggle.dataset.stopPolicy] = !!stopToggle.checked;
         STATE.ctx.gmStopPolicy = p;
         renderStopPolicyPanel();
+        return;
+      }
+      // [요청] 화면·기능 검색 — 결과 클릭 시 해당 화면 이동
+      const paletteItem = e.target.closest("[data-palette-item]");
+      if (paletteItem) {
+        try {
+          const tg = JSON.parse(paletteItem.dataset.paletteJson || "{}");
+          $("gmModalBackdrop").hidden = true;
+          navigateTo(tg);
+        } catch (err) {
+          showToast("이동할 화면을 찾지 못했습니다.", "bad");
+        }
         return;
       }
       // [요청] 전 직책 코치 임명 — 후보 모달 열기 / 선임 확정
