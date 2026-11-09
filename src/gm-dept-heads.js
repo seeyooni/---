@@ -597,7 +597,8 @@
             try {
               res = A.executeAssistantQuickAction(context, t.id, {
                 salaryPolicy: salaryPolicyFor(head),
-                negotiationDiscount: contractDiscountFor(head)
+                negotiationDiscount: contractDiscountFor(head),
+                respectDeadlines: true // [버그 수정] 위임 자동 처리는 아직 오지 않은 마감(FA 1/15·외국인 1/31)을 앞당기지 않는다
               });
             } catch (e) {
               res = null;

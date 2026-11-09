@@ -4889,11 +4889,27 @@
         if (!context.faPool || context.faPool.length === 0) {
           gm.Offseason.declareEligibleFAPlayers(context);
         }
-        gm.Offseason.runFAMarketSession(context, {}, { autoDeclareFromRosters: false });
-        gm.Offseason.processForeignPlayerContracts(context, null);
+        // [버그 수정] 위임 자동 처리(respectDeadlines)는 아직 오지 않은 마감을 앞당기지 않는다 —
+        //   FA 시장(1/15)·외국인(1/31)은 마감일이 지난 뒤에만 정리하고, 평소엔 단장의 영업 창구를 남긴다.
+        //   (기존: 12월 초 위임이 FA 시장을 통째로 닫아 선수 30명이 12/3에 몰려 계약 — '1/15까지 협상' 계약을 위반)
+        const mm = Number(String(context.currentDate || "").slice(5, 7)) || 0;
+        const dd = Number(String(context.currentDate || "").slice(8, 10)) || 0;
+        // 해 넘김 주의: 겨울은 11~12월 → 다음 해 1월이다. '마감 후'는 1/15(외인 1/31) 이후이거나
+        //   다음 시즌 중(2~11월)일 때만 — mm>=2 만 쓰면 12월(12>=2)이 '마감 후'로 오판된다.
+        const afterFaDeadline = (mm === 1 && dd >= 15) || (mm >= 2 && mm <= 11);
+        const afterForeignDeadline = (mm === 1 && dd >= 31) || (mm >= 2 && mm <= 11);
+        if (!options.respectDeadlines || afterFaDeadline) {
+          gm.Offseason.runFAMarketSession(context, {}, { autoDeclareFromRosters: false });
+        }
+        if (!options.respectDeadlines || afterForeignDeadline) {
+          gm.Offseason.processForeignPlayerContracts(context, null);
+        }
         return {
           ok: true,
-          summary: `[오늘의 할 일 완료] 비시즌 연봉 재계약(적정안), FA 시장 마감, 외국인 선수 재계약을 일괄 처리했습니다!`
+          summary:
+            options.respectDeadlines && !afterFaDeadline
+              ? `[팀장 위임] 연봉 재계약(적정안)과 FA 공시를 처리했습니다 — FA 시장(1/15 마감)·외국인(1/31 마감)은 마감일에 자동 정리되며, 그전까지 단장이 직접 협상할 수 있습니다.`
+              : `[오늘의 할 일 완료] 비시즌 연봉 재계약(적정안), FA 시장 마감, 외국인 선수 재계약을 일괄 처리했습니다!`
         };
       }
     }

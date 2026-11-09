@@ -1449,7 +1449,10 @@
     }
 
     // 30주차 (11월 하순): 연봉 재계약, 비FA 다년계약 검토, FA 시장, 외국인 재계약 자동 연동
-    if (weekPlayed === 30 && (options.autoResolveCalendarEvents !== false) && gmRoot && gmRoot.Offseason) {
+    // [버그 수정] 기본 경로에서는 실행하지 않는다(옵트인) — 겨울 계약은 엔진의 마감일 스테이지
+    //   (12/1 연봉·FA 공시 → 1/15 FA 시장 마감 → 1/31 외국인)가 처리한다. 기존 기본 실행은 11월 하순에
+    //   FA 시장을 조기 마감해 단장의 겨울 영업 창구를 없앴다. 무인 하네스만 true 로 켠다.
+    if (weekPlayed === 30 && options.autoResolveCalendarEvents === true && gmRoot && gmRoot.Offseason) {
       if (context._lastOffseasonProcessedYear !== context.currentYear) {
         context._lastOffseasonProcessedYear = context.currentYear;
         if (typeof gmRoot.Offseason.processSalaryRenewals === "function") {
@@ -1483,8 +1486,9 @@
       }
     }
 
-    // 36주차 (2월 초): 스프링캠프 훈련 자동 진행
-    if (weekPlayed === 36 && (options.autoResolveCalendarEvents !== false) && gmRoot && gmRoot.SpringCamp) {
+    // 36주차 (2월 초): 스프링캠프 훈련 자동 진행 — [버그 수정] 위와 동일하게 옵트인(기본 비활성).
+    //   스프링캠프는 단장이 캠프지·중점을 골라 직접 출발하고, 미진행 시에도 개막일 진행(btnStartNewSeason)이 자동 처리한다.
+    if (weekPlayed === 36 && options.autoResolveCalendarEvents === true && gmRoot && gmRoot.SpringCamp) {
       if (context._lastSpringCampYear !== context.currentYear && typeof gmRoot.SpringCamp.runSpringCamp === "function") {
         const campRep = gmRoot.SpringCamp.runSpringCamp(context, { userCampLocation: "USA", trainingFocus: "BALANCED" });
         context._lastSpringCampYear = context.currentYear;
