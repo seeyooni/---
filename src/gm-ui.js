@@ -148,6 +148,14 @@
     faPosFilter: "ALL",         // 'ALL' | 'PITCHER' | 'SP' | 'RP' | 'CL' | 'C' | 'IF' | '1B' | '2B' | '3B' | 'SS' | 'OF' | 'DH'
     faAffiliationFilter: "ALL", // 'ALL' | 'HOME' | 'EXTERNAL'
     faSortBy: "DEMAND",         // 'DEMAND' | 'OVR' | 'WAR' | 'AGE'
+    // [요청] 선수 조회 필터 (전 구단)
+    lookupTeamFilter: "ALL",    // 'ALL' | 'MINE' | 팀 id
+    lookupPosFilter: "ALL",     // 'ALL' | 'P' | 'SP' | 'RP' | 'CP' | 'C' | '1B' | '2B' | '3B' | 'SS' | 'OF' | 'LF' | 'CF' | 'RF' | 'DH'
+    lookupOvrMin: "",
+    lookupOvrMax: "",
+    lookupPotMin: "",
+    lookupPotMax: "",
+    lookupName: "",
     // 프런트 오피스 화면 구조: 프런트 심화 패널 중 지금 보여줄 섹션 번호 (null = 남은 섹션 전체)
 
     inboxFilter: "ALL",         // 받은 보고 출처 필터: 'ALL' | 'MINE' | 'SCOUT' | 'LEAGUE'
@@ -207,7 +215,8 @@
         { key: "board", label: "유망주 보드", tab: "scouting", off: "draft", draftFace: "board" },
         { key: "draftops", label: "드래프트 운영", tab: "scouting", off: "draft", draftFace: "ops" },
         { key: "foreign", label: "외국인 · 아시아쿼터", tab: "scouting", off: "foreign" },
-        { key: "draft2", label: "2차 드래프트", tab: "scouting", off: "draft2" }
+        { key: "draft2", label: "2차 드래프트", tab: "scouting", off: "draft2" },
+        { key: "lookup", label: "선수 조회", tab: "scouting", off: "lookup" } // [요청] 전 구단 선수 조회(포지션·OVR·잠재력)
       ]
     },
     {
@@ -639,6 +648,7 @@
     { label: "스카우팅 · 드래프트 운영 (신인 드래프트)", aliases: "드래프트 신인 지명 지명권 드래프트 운영", target: { tab: "scouting", off: "draft", draftFace: "ops" } },
     { label: "스카우팅 · 외국인 · 아시아쿼터", aliases: "외국인 아시아쿼터 용병 npb 해외", target: { tab: "scouting", off: "foreign" } },
     { label: "스카우팅 · 2차 드래프트", aliases: "2차 드래프트", target: { tab: "scouting", off: "draft2" } },
+    { label: "선수 조회 (포지션 · OVR · 잠재력)", aliases: "선수 조회 검색 찾기 포지션 ovr 잠재력 유격 1루 2루", target: { tab: "scouting", off: "lookup" } },
     { label: "코칭스태프 · 감독 성향 · 갈등", aliases: "감독 성향 갈등 코치", target: { tab: "manager", managerFace: "style" } },
     { label: "코칭스태프 · 선수단 사기 · 면담", aliases: "사기 면담 분위기 민심", target: { tab: "manager", managerFace: "morale" } },
     { label: "코칭스태프 · 외압 · 파국", aliases: "외압 파국 구단주 압박", target: { tab: "manager", managerFace: "tower" } },
@@ -2284,7 +2294,7 @@
     if (!ctx) return;
 
     // 서브탭 표시 제어 ('trade', 'draft2', T3 조각 6 이후 'nonfa'·'posting'·'protect' 포함)
-    ["draft", "draft2", "salary", "fa", "foreign", "camp", "trade", "nonfa", "posting", "protect"].forEach((k) => {
+    ["draft", "draft2", "salary", "fa", "foreign", "camp", "trade", "nonfa", "posting", "protect", "lookup"].forEach((k) => {
       const panel = $(`offPanel_${k}`);
       const btn = document.querySelector(`[data-off-sub="${k}"]`);
       if (panel) panel.hidden = STATE.offseasonSubTab !== k;
@@ -2301,6 +2311,7 @@
     else if (STATE.offseasonSubTab === "nonfa") renderNonFaSubPanel();
     else if (STATE.offseasonSubTab === "posting") renderPostingSubPanel();
     else if (STATE.offseasonSubTab === "protect") renderProtectSubPanel();
+    else if (STATE.offseasonSubTab === "lookup") renderLookupSubPanel();
 
     renderStoveDynamics(); // §3-16 C: 스토브 동향 패널 (시즌 밖 11~1월 전용 — 그 외엔 자동 숨김)
   }
@@ -3752,6 +3763,121 @@
       const r = applyNpbScoutProgress(pObj, 30);
       pushNotif(`[해외 스카우트] 추가 조사 완료 — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}% · 추정 OVR ${r.mid - r.spread}~${r.mid + r.spread}`, "info");
       showToast(`추가 스카우트 보고 도착 — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}%`, "good");
+    });
+  }
+
+  /* ── [요청] 선수 조회 — 포지션·OVR·잠재력으로 전 구단 선수를 찾는다(행 클릭 → 선수 상세) ── */
+  const LOOKUP_POS_OPTIONS = [
+    ["ALL", "전체 포지션"], ["P", "투수(전체)"], ["SP", "선발(SP)"], ["RP", "불펜(RP)"], ["CP", "마무리(CP)"],
+    ["C", "포수"], ["1B", "1루수"], ["2B", "2루수"], ["3B", "3루수"], ["SS", "유격수"],
+    ["OF", "외야수(전체)"], ["LF", "좌익수"], ["CF", "중견수"], ["RF", "우익수"], ["DH", "지명타자"]
+  ];
+  const lookupPosMatch = (p, key) => {
+    if (key === "ALL") return true;
+    if (key === "P") return p.type === "pitcher";
+    if (key === "OF") return ["LF", "CF", "RF"].includes(p.pos);
+    return p.pos === key;
+  };
+  function renderLookupSubPanel() {
+    const box = $("playerLookupBox");
+    const ctx = STATE.ctx;
+    if (!box || !ctx) return;
+    const cap = 60;
+    const num = (v, d) => (v === "" || v == null || isNaN(Number(v)) ? d : Number(v));
+    const minOvr = num(STATE.lookupOvrMin, 0);
+    const maxOvr = num(STATE.lookupOvrMax, 110);
+    const minPot = num(STATE.lookupPotMin, 0);
+    const maxPot = num(STATE.lookupPotMax, 110);
+    const nameQ = String(STATE.lookupName || "").trim().toLowerCase();
+    const rows = [];
+    ctx.kboTeams.forEach((t) => {
+      [...(t.roster1G || []), ...(t.roster2G || []), ...(t.rosterDev || [])].forEach((p) => rows.push({ p, team: t }));
+    });
+    const filtered = rows
+      .filter(({ p, team }) => {
+        if (STATE.lookupTeamFilter === "MINE" && team.id !== ctx.userTeamId) return false;
+        if (STATE.lookupTeamFilter !== "ALL" && STATE.lookupTeamFilter !== "MINE" && team.id !== STATE.lookupTeamFilter) return false;
+        if (!lookupPosMatch(p, STATE.lookupPosFilter)) return false;
+        const ovr = p.getTrueOvr();
+        if (ovr < minOvr || ovr > maxOvr) return false;
+        const pot = Number(p.potential) || 0;
+        if (pot < minPot || pot > maxPot) return false;
+        if (nameQ && !String(p.name || "").toLowerCase().includes(nameQ)) return false;
+        return true;
+      })
+      .sort((a, b) => b.p.getTrueOvr() - a.p.getTrueOvr());
+
+    box.innerHTML = `
+      <div class="panel" style="margin-bottom:0">
+        <h3 style="font-size:14.5px;margin:0 0 4px">선수 조회 — 전 구단 <span class="tiny muted">결과 ${filtered.length}명${filtered.length > cap ? ` · 상위 ${cap}명 표시` : ""}</span></h3>
+        <div class="tiny muted" style="margin-bottom:8px">포지션 · OVR · 잠재력으로 전 구단 선수를 찾습니다. 행을 누르면 선수 상세가 열립니다.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:10px">
+          <label class="tiny">소속<br>
+            <select id="lookupTeamSel" class="gm-select">
+              <option value="ALL" ${STATE.lookupTeamFilter === "ALL" ? "selected" : ""}>전 구단</option>
+              <option value="MINE" ${STATE.lookupTeamFilter === "MINE" ? "selected" : ""}>내 구단</option>
+              ${ctx.kboTeams.filter((t) => t.id !== ctx.userTeamId).map((t) => `<option value="${esc(t.id)}" ${STATE.lookupTeamFilter === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}
+            </select>
+          </label>
+          <label class="tiny">포지션<br>
+            <select id="lookupPosSel" class="gm-select">
+              ${LOOKUP_POS_OPTIONS.map(([k, label]) => `<option value="${k}" ${STATE.lookupPosFilter === k ? "selected" : ""}>${label}</option>`).join("")}
+            </select>
+          </label>
+          <label class="tiny">OVR 범위<br>
+            <input type="number" id="lookupOvrMin" class="num-input-xs tnum" style="width:58px" min="0" max="110" value="${esc(STATE.lookupOvrMin)}"> ~
+            <input type="number" id="lookupOvrMax" class="num-input-xs tnum" style="width:58px" min="0" max="110" value="${esc(STATE.lookupOvrMax)}">
+          </label>
+          <label class="tiny">잠재력 범위<br>
+            <input type="number" id="lookupPotMin" class="num-input-xs tnum" style="width:58px" min="0" max="110" value="${esc(STATE.lookupPotMin)}"> ~
+            <input type="number" id="lookupPotMax" class="num-input-xs tnum" style="width:58px" min="0" max="110" value="${esc(STATE.lookupPotMax)}">
+          </label>
+          <label class="tiny">이름<br>
+            <input type="text" id="lookupName" class="gm-select" style="width:130px" maxlength="20" value="${esc(STATE.lookupName)}" placeholder="이름 일부">
+          </label>
+        </div>
+        ${
+          filtered.length
+            ? `<div style="max-height:430px;overflow-y:auto">
+          <table class="gm-table">
+            <thead><tr><th>소속</th><th>포지션</th><th>이름</th><th class="num">나이</th><th class="num">OVR</th><th class="num">잠재력</th><th class="num">연봉</th></tr></thead>
+            <tbody>
+              ${filtered
+                .slice(0, cap)
+                .map(
+                  ({ p, team }) => `
+                <tr class="player-row" data-player-modal="${esc(p.id)}" data-team-id="${esc(team.id)}" title="눌러서 선수 상세 보기">
+                  <td>${esc(team.name)}</td>
+                  <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
+                  <td><strong>${esc(p.name)}</strong>${p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter ? ` <span class="inline-tag" style="background:var(--warn-soft);color:var(--warn)">외국인</span>` : ""}</td>
+                  <td class="num tnum">${p.age || "-"}</td>
+                  <td class="num tnum font-bold">${p.getTrueOvr()}</td>
+                  <td class="num tnum">${Number(p.potential) || "-"}</td>
+                  <td class="num tnum">${fmtMoney(p.salary)}</td>
+                </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>`
+            : `<div class="empty-box">조건에 맞는 선수가 없습니다. 필터를 넓혀 보세요.</div>`
+        }
+      </div>`;
+
+    // 필터 조작 — 값 확정(change) 시 상태 저장 후 재렌더 (입력 중 포커스 보존을 위해 input 이벤트는 쓰지 않는다)
+    ["lookupTeamSel", "lookupPosSel", "lookupOvrMin", "lookupOvrMax", "lookupPotMin", "lookupPotMax", "lookupName"].forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener("change", () => {
+        STATE.lookupTeamFilter = ($("lookupTeamSel") || {}).value || "ALL";
+        STATE.lookupPosFilter = ($("lookupPosSel") || {}).value || "ALL";
+        STATE.lookupOvrMin = ($("lookupOvrMin") || {}).value || "";
+        STATE.lookupOvrMax = ($("lookupOvrMax") || {}).value || "";
+        STATE.lookupPotMin = ($("lookupPotMin") || {}).value || "";
+        STATE.lookupPotMax = ($("lookupPotMax") || {}).value || "";
+        STATE.lookupName = ($("lookupName") || {}).value || "";
+        renderLookupSubPanel();
+      });
     });
   }
 
