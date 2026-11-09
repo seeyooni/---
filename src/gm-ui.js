@@ -6722,6 +6722,7 @@
     renderEchoStrip();
     renderSimHints();
     renderStopPolicyPanel();
+    renderGmNotes();
     stripTitleDecor($(`tab_${STATE.activeTab}`));
     alignNumericColumns($(`tab_${STATE.activeTab}`));
   }
@@ -6979,6 +6980,48 @@
       const on = Object.keys(STOP_POLICY_META).filter((k) => p[k]).length;
       note.textContent = on ? `${on}개 켜짐 · +4주 중 해당 시 정지` : "꺼짐 — 진행이 멈추지 않습니다";
     }
+  }
+
+  /* ── [요청] 단장 노트 — 자유 텍스트 메모 + FA/트레이드 바로가기 (ctx.gmNotes 로 세이브에 지속) ── */
+  function gmNotes(ctx) {
+    return ctx && Array.isArray(ctx.gmNotes) ? ctx.gmNotes : [];
+  }
+  function addGmNote() {
+    const ctx = STATE.ctx;
+    if (!ctx) return;
+    const input = $("gmNoteInput");
+    const text = input ? String(input.value || "").trim() : "";
+    if (!text) {
+      showToast("메모 내용을 먼저 입력해 주세요.", "bad");
+      return;
+    }
+    const note = { id: `note_${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`, text, date: ctx.currentDate || "" };
+    ctx.gmNotes = gmNotes(ctx).concat(note).slice(-50); // 상한 50건 — 넘치면 오래된 것부터 밀려남(세이브 비대 방지)
+    if (input) input.value = "";
+    renderGmNotes();
+    showToast("단장 노트에 메모를 추가했습니다.", "good");
+  }
+  function renderGmNotes() {
+    const el = $("gmNotesList");
+    const ctx = STATE.ctx;
+    if (!el || !ctx) return;
+    const notes = gmNotes(ctx).slice().reverse(); // 최신 메모가 위로
+    const noteEl = $("gmNotesNote");
+    if (noteEl) noteEl.textContent = notes.length ? `${notes.length}건` : "메모 없음";
+    el.innerHTML = notes.length
+      ? notes
+          .map(
+            (n) => `
+        <li class="decision">
+          <span class="it it-est">${esc(n.date || "-")}</span>
+          <div><p class="decision-title" style="white-space:pre-wrap">${esc(n.text)}</p></div>
+          <div class="decision-actions">
+            <button type="button" class="btn-xs ghost" data-del-gm-note="${esc(n.id)}" aria-label="이 메모 삭제">삭제</button>
+          </div>
+        </li>`
+          )
+          .join("")
+      : `<li class="empty-box">아직 기록한 메모가 없습니다. 위 입력칸에 메모를 남기고 [메모 추가]를 누르세요. (예: "김철수 FA 영입 검토 — 4년 60억까지")</li>`;
   }
 
   function advanceDaysUI(days = 1) {
@@ -7612,6 +7655,10 @@
         if (due.length && !window.confirm(`이번 4주 진행 중 마감이 ${due.length}건 지납니다 (${due.map((c) => c.title).join(", ")}). 계속할까요?`)) return;
         runSimWithOverlay(28);
       });
+
+    // [요청] 단장 노트 — Enter 키로도 메모 추가
+    const gmNoteInput = $("gmNoteInput");
+    if (gmNoteInput) gmNoteInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addGmNote(); });
 
     const btnHeaderAudit = $("btnHeaderWiringAudit");
     if (btnHeaderAudit) btnHeaderAudit.addEventListener("click", () => runWiringAuditModal());
@@ -8369,6 +8416,18 @@
         p[stopToggle.dataset.stopPolicy] = !!stopToggle.checked;
         STATE.ctx.gmStopPolicy = p;
         renderStopPolicyPanel();
+        return;
+      }
+      // [요청] 단장 노트 — 메모 추가/삭제
+      if (e.target.closest("#btnAddGmNote")) {
+        addGmNote();
+        return;
+      }
+      const delNoteBtn = e.target.closest("[data-del-gm-note]");
+      if (delNoteBtn && STATE.ctx) {
+        STATE.ctx.gmNotes = gmNotes(STATE.ctx).filter((n) => n.id !== delNoteBtn.dataset.delGmNote);
+        renderGmNotes();
+        showToast("메모를 삭제했습니다.", "info");
         return;
       }
       // 통산 기록 3면 서브탭 [T3 조각 10] (컨테이너는 기록실 통산 렌더 시 생성)
