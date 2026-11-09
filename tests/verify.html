@@ -2702,6 +2702,21 @@
     .row-menu-pop button:focus-visible {
       background: var(--surface-hover);
     }
+    /* [요청] 보직·포지션 전환 — 메뉴 안 2열 그리드(야수 8개 포지션) + 그룹 라벨 */
+    .row-menu-label {
+      padding: 7px 10px 2px;
+      font-size: var(--fs-xs);
+      font-weight: 700;
+      color: var(--text-faint);
+    }
+    .row-menu-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+    }
+    .row-menu-grid button {
+      padding: 6px 8px;
+    }
     .phase-strip {
       display: flex;
       flex-wrap: wrap;

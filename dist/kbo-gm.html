@@ -2701,6 +2701,21 @@
     .row-menu-pop button:focus-visible {
       background: var(--surface-hover);
     }
+    /* [요청] 보직·포지션 전환 — 메뉴 안 2열 그리드(야수 8개 포지션) + 그룹 라벨 */
+    .row-menu-label {
+      padding: 7px 10px 2px;
+      font-size: var(--fs-xs);
+      font-weight: 700;
+      color: var(--text-faint);
+    }
+    .row-menu-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+    }
+    .row-menu-grid button {
+      padding: 6px 8px;
+    }
     .phase-strip {
       display: flex;
       flex-wrap: wrap;
@@ -20754,39 +20769,61 @@
     return res;
   }
 
-  /* [요청] 투수 보직 전환 — 선발(SP) ↔ 불펜(RP) ↔ 마무리(CP).
-     경기 시뮬(simulateMatch › buildMatchLineup)이 pos 로 보직을 배정하므로(선발=SP 최고, 마무리=CP)
-     전환 즉시 기용에 반영된다 — 예: 마무리 부상 시 선발을 마무리로 전환해 9회를 맡길 수 있다. */
+  /* [요청] 보직·포지션 전환 — 투수(선발 SP ↔ 불펜 RP ↔ 마무리 CP) · 야수(9개 수비 포지션).
+     경기 시뮬(simulateMatch › buildMatchLineup)이 pos 로 배치를 정하므로(선발=SP 최고, 마무리=CP,
+     야수=주포지션 → 부포지션 폴백) 전환 즉시 기용에 반영된다. 1군은 물론 2군·육성군에서도 요청 가능.
+     예: 마무리 부상 시 선발을 마무리로 / 외야가 비면 내야수를 좌익수로. */
   const PITCHER_ROLE_LABELS = { SP: "선발", RP: "불펜", CP: "마무리" };
-  function convertPitcherRole(context, teamId, playerId, newRole) {
+  const PITCHER_ROLES = ["SP", "RP", "CP"];
+  const BATTER_POSITIONS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"];
+  function convertPlayerRole(context, teamId, playerId, newRole) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
     const p = (typeof team.getAllPlayers === "function" ? team.getAllPlayers() : []).find((x) => x.id === playerId);
     if (!p) return { ok: false, reason: "선수를 찾을 수 없습니다." };
-    if (p.type !== "pitcher") return { ok: false, reason: "투수만 보직을 전환할 수 있습니다." };
-    if (["SP", "RP", "CP"].indexOf(newRole) < 0) return { ok: false, reason: "알 수 없는 보직입니다." };
+    const valid = p.type === "pitcher" ? PITCHER_ROLES : BATTER_POSITIONS;
+    if (valid.indexOf(newRole) < 0) {
+      return {
+        ok: false,
+        reason: p.type === "pitcher" ? "투수는 선발/불펜/마무리로만 전환할 수 있습니다." : "야수는 수비 포지션으로만 전환할 수 있습니다."
+      };
+    }
     if (p.pos === newRole) return { ok: false, reason: "이미 같은 보직입니다." };
     const from = p.pos;
     p.pos = newRole;
+    // 야수: 부포지션에서 새 포지션·이전 포지션을 정리한다 — 라인업은 포지션 순서 스캔이라
+    //   부포지션 폴백이 먼저 잡으면 새 주포지션이 무시된다(전환 의도가 이기게).
+    if (p.type !== "pitcher" && Array.isArray(p.subPos)) {
+      p.subPos = p.subPos.filter((x) => x !== newRole && x !== from);
+    }
     return { ok: true, player: p, from, to: newRole };
   }
 
-  /** 보직 전환 자가점검 — 차단 규칙(야수·같은 보직·미존재·미지 보직)과 반영을 확인한다 */
-  function selfCheckConvertPitcherRole() {
+  /** 보직 전환 자가점검 — 반영·기록 + 차단 규칙(교차 유형·같은 보직·미지 보직·미존재) + 부포지션 승계 확인 */
+  function selfCheckConvertPlayerRole() {
     const errors = [];
-    const mk = (id, type, pos) => ({ id, name: id, type, pos, age: 27, st: {}, getTrueOvr: () => 70 });
+    const mk = (id, type, pos) => ({ id, name: id, type, pos, age: 27, st: {}, subPos: [], getTrueOvr: () => 70 });
     const sp = mk("p1", "pitcher", "SP");
-    const bat = mk("b1", "batter", "C");
-    const team = { id: "T1", getAllPlayers: () => [sp, bat] };
+    const lf = mk("b1", "batter", "LF");
+    const team = { id: "T1", getAllPlayers: () => [sp, lf] };
     const ctx = { currentDate: "2025-07-01", currentYear: 2025, userTeamId: "T1", getTeam: (id) => (id === "T1" ? team : null) };
-    if (!convertPitcherRole(ctx, "T1", "p1", "CP").ok || sp.pos !== "CP") errors.push("선발→마무리 전환이 반영되지 않았습니다.");
-    if (convertPitcherRole(ctx, "T1", "p1", "CP").ok) errors.push("같은 보직 전환이 차단되지 않았습니다.");
-    if (convertPitcherRole(ctx, "T1", "b1", "SP").ok) errors.push("야수 보직 전환이 차단되지 않았습니다.");
-    if (convertPitcherRole(ctx, "T1", "p1", "XX").ok) errors.push("알 수 없는 보직이 통과했습니다.");
-    if (convertPitcherRole(ctx, "T1", "nope", "RP").ok) errors.push("없는 선수 전환이 통과했습니다.");
-    const back = convertPitcherRole(ctx, "T1", "p1", "RP");
+    // 투수 보직 (반영·기록)
+    if (!convertPlayerRole(ctx, "T1", "p1", "CP").ok || sp.pos !== "CP") errors.push("선발→마무리 전환이 반영되지 않았습니다.");
+    const back = convertPlayerRole(ctx, "T1", "p1", "RP");
     if (!back.ok || back.from !== "CP" || back.to !== "RP" || sp.pos !== "RP") errors.push("마무리→불펜 전환 기록이 잘못됐습니다.");
+    // 야수 포지션 (반영·부포지션 정리)
+    lf.subPos = ["LF", "1B", "CF"]; // 기존 부포지션에 이전·새 포지션이 섞여 있는 케이스
+    const conv = convertPlayerRole(ctx, "T1", "b1", "1B");
+    if (!conv.ok || lf.pos !== "1B" || conv.from !== "LF") errors.push("좌익수→1루수 전환이 반영되지 않았습니다.");
+    if (lf.subPos.indexOf("LF") >= 0 || lf.subPos.indexOf("1B") >= 0) errors.push("부포지션에서 이전·새 포지션이 정리되지 않았습니다.");
+    if (lf.subPos.indexOf("CF") < 0) errors.push("무관한 부포지션(CF)이 삭제되었습니다.");
+    // 차단 규칙
+    if (convertPlayerRole(ctx, "T1", "b1", "SP").ok) errors.push("야수→투수 교차 전환이 차단되지 않았습니다.");
+    if (convertPlayerRole(ctx, "T1", "p1", "C").ok) errors.push("투수→야수 교차 전환이 차단되지 않았습니다.");
+    if (convertPlayerRole(ctx, "T1", "p1", "RP").ok) errors.push("같은 보직 전환이 차단되지 않았습니다.");
+    if (convertPlayerRole(ctx, "T1", "b1", "XX").ok) errors.push("알 수 없는 포지션이 통과했습니다.");
+    if (convertPlayerRole(ctx, "T1", "nope", "RP").ok) errors.push("없는 선수 전환이 통과했습니다.");
     if (PITCHER_ROLE_LABELS.SP !== "선발" || PITCHER_ROLE_LABELS.CP !== "마무리") errors.push("보직 라벨이 잘못됐습니다.");
     return { ok: errors.length === 0, errors };
   }
@@ -25141,8 +25178,8 @@
     getPerceivedPotential,
     inspectProspectReport,
     movePlayerEntryWithForeignRule,
-    convertPitcherRole,
-    selfCheckConvertPitcherRole,
+    convertPlayerRole,
+    selfCheckConvertPlayerRole,
     PITCHER_ROLE_LABELS,
     registerInjuredList,
     extendInjuredList,
@@ -32166,12 +32203,19 @@
           if (p.status !== "1GUN") primaryBtn = `<button type="button" class="btn-xs" data-move-player="${p.id}" data-target-status="1GUN">1군 승격</button>`;
           else primaryBtn = `<button type="button" class="btn-xs ghost" data-move-player="${p.id}" data-target-status="2GUN">2군행</button>`;
           if (p.status !== "1GUN" && p.status !== "2GUN") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="2GUN">2군으로</button>`);
-          // [요청] 투수 보직 전환 — 선발/불펜/마무리 (예: 마무리 부상 시 선발을 마무리로)
+          // [요청] 보직·포지션 전환 — 투수(선발/불펜/마무리) · 야수(수비 포지션 9개). 1군·2군·육성군 공통.
+          const roleLabel = (code) => (GM.Setup.PITCHER_ROLE_LABELS && GM.Setup.PITCHER_ROLE_LABELS[code]) || (GM.POSITIONS && GM.POSITIONS[code] && GM.POSITIONS[code].n) || code;
           if (p.type === "pitcher") {
-            const ROLE_MENU = { SP: "선발로 전환", RP: "불펜으로 전환", CP: "마무리로 전환" };
             ["SP", "RP", "CP"]
               .filter((r) => r !== p.pos)
-              .forEach((r) => menuItems.push(`<button type="button" data-pitch-role="${p.id}" data-new-role="${r}">${ROLE_MENU[r]}</button>`));
+              .forEach((r) => menuItems.push(`<button type="button" data-role-change="${p.id}" data-new-role="${r}">${roleLabel(r)}로 전환</button>`));
+          } else {
+            menuItems.push(
+              `<div class="row-menu-label">포지션 전환</div><div class="row-menu-grid">${["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"]
+                .filter((r) => r !== p.pos)
+                .map((r) => `<button type="button" data-role-change="${p.id}" data-new-role="${r}">${roleLabel(r)}로</button>`)
+                .join("")}</div>`
+            );
           }
           // [규약] 부상자 명단(IL) 10/15/30일 선택 — 1군 자리를 비우고 등록일수를 인정
           if (p.injury && p.injury.active && p.status === "1GUN" && !p.ilActive) {
@@ -37950,7 +37994,7 @@
             <div><strong>3-5. 비FA 다년계약:</strong> 계약금 없이 보장 연봉 + 성과 옵션(시즌 WAR 2.0 이상 지급), 2~11년, 균등·앞쪽·뒤쪽 몰아주기. 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 여유 예산. 포스팅 허용 조항이 없으면 계약 중 포스팅 불가. 7시즌 이상 프랜차이즈 선수 1명은 경쟁균형세 산정 시 연봉 50% 제외. 32세 이상 5년+ 계약은 에이징 커브 파동 위험.</div>
             <div><strong>4. 9월 23일 신인 드래프트 &amp; 스카우트 파견:</strong> 고교 1~3학년 및 대학 리그에 스카우트를 파견해 유망주 오차(Fog of War)를 줄이고 9월 23일에 드래프트를 진행합니다.</div>
             <div><strong>5. 외국인 선수 엄격 제한 &amp; 6주 대체 외인:</strong> 외국인은 육성군 등록이 절대 불가하며 방출 시 영구 퇴출됩니다. 6주 이상 장기 부상 시 6주 단기 대체 외국인을 영입할 수 있습니다. 외국인 후보는 즉시 정밀조사 외에 <strong>추가 스카우트(1주 후 보고·조사도 +30%p)</strong>를 요구할 수 있습니다.</div>
-            <div><strong>6. 코칭스태프 · 편의 기능:</strong> 감독·투수/타격 코치 외에 <strong>1군·2군·육성 전 직책 코치를 교체 선임</strong>할 수 있습니다(스토브 캠프 패널, 후보 연봉 증액분은 여유 예산 차감). 상단 <strong>[검색](키보드 F)</strong>으로 '2군·구장·FA' 같은 화면을 찾아 바로 이동하고, <strong>스카우팅 › 선수 조회</strong>에서 포지션·OVR·잠재력으로 전 구단 선수를 찾습니다. 단장실 홈에는 자유 메모 <strong>단장 노트</strong>(FA/트레이드 바로가기)와 팀장 처리·부서 이슈·알림을 정리한 <strong>보고서</strong>(오늘 요약·부서 현황 탭)가 있습니다.</div>
+            <div><strong>6. 코칭스태프 · 편의 기능:</strong> 감독·투수/타격 코치 외에 <strong>1군·2군·육성 전 직책 코치를 교체 선임</strong>할 수 있습니다(스토브 캠프 패널, 후보 연봉 증액분은 여유 예산 차감). 상단 <strong>[검색](키보드 F)</strong>으로 '2군·구장·FA' 같은 화면을 찾아 바로 이동하고, <strong>스카우팅 › 선수 조회</strong>에서 포지션·OVR·잠재력으로 전 구단 선수를 찾습니다. 단장실 홈에는 자유 메모 <strong>단장 노트</strong>(FA/트레이드 바로가기)와 팀장 처리·부서 이슈·알림을 정리한 <strong>보고서</strong>(오늘 요약·부서 현황 탭)가 있습니다. 선수단 로스터의 <strong>[더보기]</strong> 메뉴에서는 투수 보직(선발/불펜/마무리)과 야수 수비 포지션을 즉시 전환할 수 있습니다(1군·2군·육성군 공통).</div>
           </div>
         `;
         $("gmModalBackdrop").hidden = false;
@@ -38908,16 +38952,16 @@
         return;
       }
 
-      // [요청] 투수 보직 전환 — 선발/불펜/마무리 (경기 시뮬의 보직 배정이 즉시 따른다)
-      const roleBtn = e.target.closest("[data-pitch-role]");
+      // [요청] 보직·포지션 전환 — 투수(선발/불펜/마무리) · 야수(수비 포지션). 경기 배치가 즉시 따른다.
+      const roleBtn = e.target.closest("[data-role-change]");
       if (roleBtn) {
-        const ROLE_LABEL = { SP: "선발", RP: "불펜", CP: "마무리" };
+        const roleLabel = (code) => (GM.Setup.PITCHER_ROLE_LABELS && GM.Setup.PITCHER_ROLE_LABELS[code]) || (GM.POSITIONS && GM.POSITIONS[code] && GM.POSITIONS[code].n) || code;
         const userTeam = STATE.ctx.getUserTeam();
-        const res = GM.Setup.convertPitcherRole(STATE.ctx, userTeam.id, roleBtn.dataset.pitchRole, roleBtn.dataset.newRole);
+        const res = GM.Setup.convertPlayerRole(STATE.ctx, userTeam.id, roleBtn.dataset.roleChange, roleBtn.dataset.newRole);
         if (!res.ok) {
           showToast(res.reason, "bad");
         } else {
-          showToast(`${res.player.name} 선수의 보직을 ${ROLE_LABEL[res.from]}에서 ${ROLE_LABEL[res.to]}(으)로 전환했습니다.`, "good");
+          showToast(`${res.player.name} 선수의 보직을 ${roleLabel(res.from)}에서 ${roleLabel(res.to)}(으)로 전환했습니다.`, "good");
           renderAll();
         }
         return;

@@ -1271,39 +1271,61 @@
     return res;
   }
 
-  /* [요청] 투수 보직 전환 — 선발(SP) ↔ 불펜(RP) ↔ 마무리(CP).
-     경기 시뮬(simulateMatch › buildMatchLineup)이 pos 로 보직을 배정하므로(선발=SP 최고, 마무리=CP)
-     전환 즉시 기용에 반영된다 — 예: 마무리 부상 시 선발을 마무리로 전환해 9회를 맡길 수 있다. */
+  /* [요청] 보직·포지션 전환 — 투수(선발 SP ↔ 불펜 RP ↔ 마무리 CP) · 야수(9개 수비 포지션).
+     경기 시뮬(simulateMatch › buildMatchLineup)이 pos 로 배치를 정하므로(선발=SP 최고, 마무리=CP,
+     야수=주포지션 → 부포지션 폴백) 전환 즉시 기용에 반영된다. 1군은 물론 2군·육성군에서도 요청 가능.
+     예: 마무리 부상 시 선발을 마무리로 / 외야가 비면 내야수를 좌익수로. */
   const PITCHER_ROLE_LABELS = { SP: "선발", RP: "불펜", CP: "마무리" };
-  function convertPitcherRole(context, teamId, playerId, newRole) {
+  const PITCHER_ROLES = ["SP", "RP", "CP"];
+  const BATTER_POSITIONS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"];
+  function convertPlayerRole(context, teamId, playerId, newRole) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
     const p = (typeof team.getAllPlayers === "function" ? team.getAllPlayers() : []).find((x) => x.id === playerId);
     if (!p) return { ok: false, reason: "선수를 찾을 수 없습니다." };
-    if (p.type !== "pitcher") return { ok: false, reason: "투수만 보직을 전환할 수 있습니다." };
-    if (["SP", "RP", "CP"].indexOf(newRole) < 0) return { ok: false, reason: "알 수 없는 보직입니다." };
+    const valid = p.type === "pitcher" ? PITCHER_ROLES : BATTER_POSITIONS;
+    if (valid.indexOf(newRole) < 0) {
+      return {
+        ok: false,
+        reason: p.type === "pitcher" ? "투수는 선발/불펜/마무리로만 전환할 수 있습니다." : "야수는 수비 포지션으로만 전환할 수 있습니다."
+      };
+    }
     if (p.pos === newRole) return { ok: false, reason: "이미 같은 보직입니다." };
     const from = p.pos;
     p.pos = newRole;
+    // 야수: 부포지션에서 새 포지션·이전 포지션을 정리한다 — 라인업은 포지션 순서 스캔이라
+    //   부포지션 폴백이 먼저 잡으면 새 주포지션이 무시된다(전환 의도가 이기게).
+    if (p.type !== "pitcher" && Array.isArray(p.subPos)) {
+      p.subPos = p.subPos.filter((x) => x !== newRole && x !== from);
+    }
     return { ok: true, player: p, from, to: newRole };
   }
 
-  /** 보직 전환 자가점검 — 차단 규칙(야수·같은 보직·미존재·미지 보직)과 반영을 확인한다 */
-  function selfCheckConvertPitcherRole() {
+  /** 보직 전환 자가점검 — 반영·기록 + 차단 규칙(교차 유형·같은 보직·미지 보직·미존재) + 부포지션 승계 확인 */
+  function selfCheckConvertPlayerRole() {
     const errors = [];
-    const mk = (id, type, pos) => ({ id, name: id, type, pos, age: 27, st: {}, getTrueOvr: () => 70 });
+    const mk = (id, type, pos) => ({ id, name: id, type, pos, age: 27, st: {}, subPos: [], getTrueOvr: () => 70 });
     const sp = mk("p1", "pitcher", "SP");
-    const bat = mk("b1", "batter", "C");
-    const team = { id: "T1", getAllPlayers: () => [sp, bat] };
+    const lf = mk("b1", "batter", "LF");
+    const team = { id: "T1", getAllPlayers: () => [sp, lf] };
     const ctx = { currentDate: "2025-07-01", currentYear: 2025, userTeamId: "T1", getTeam: (id) => (id === "T1" ? team : null) };
-    if (!convertPitcherRole(ctx, "T1", "p1", "CP").ok || sp.pos !== "CP") errors.push("선발→마무리 전환이 반영되지 않았습니다.");
-    if (convertPitcherRole(ctx, "T1", "p1", "CP").ok) errors.push("같은 보직 전환이 차단되지 않았습니다.");
-    if (convertPitcherRole(ctx, "T1", "b1", "SP").ok) errors.push("야수 보직 전환이 차단되지 않았습니다.");
-    if (convertPitcherRole(ctx, "T1", "p1", "XX").ok) errors.push("알 수 없는 보직이 통과했습니다.");
-    if (convertPitcherRole(ctx, "T1", "nope", "RP").ok) errors.push("없는 선수 전환이 통과했습니다.");
-    const back = convertPitcherRole(ctx, "T1", "p1", "RP");
+    // 투수 보직 (반영·기록)
+    if (!convertPlayerRole(ctx, "T1", "p1", "CP").ok || sp.pos !== "CP") errors.push("선발→마무리 전환이 반영되지 않았습니다.");
+    const back = convertPlayerRole(ctx, "T1", "p1", "RP");
     if (!back.ok || back.from !== "CP" || back.to !== "RP" || sp.pos !== "RP") errors.push("마무리→불펜 전환 기록이 잘못됐습니다.");
+    // 야수 포지션 (반영·부포지션 정리)
+    lf.subPos = ["LF", "1B", "CF"]; // 기존 부포지션에 이전·새 포지션이 섞여 있는 케이스
+    const conv = convertPlayerRole(ctx, "T1", "b1", "1B");
+    if (!conv.ok || lf.pos !== "1B" || conv.from !== "LF") errors.push("좌익수→1루수 전환이 반영되지 않았습니다.");
+    if (lf.subPos.indexOf("LF") >= 0 || lf.subPos.indexOf("1B") >= 0) errors.push("부포지션에서 이전·새 포지션이 정리되지 않았습니다.");
+    if (lf.subPos.indexOf("CF") < 0) errors.push("무관한 부포지션(CF)이 삭제되었습니다.");
+    // 차단 규칙
+    if (convertPlayerRole(ctx, "T1", "b1", "SP").ok) errors.push("야수→투수 교차 전환이 차단되지 않았습니다.");
+    if (convertPlayerRole(ctx, "T1", "p1", "C").ok) errors.push("투수→야수 교차 전환이 차단되지 않았습니다.");
+    if (convertPlayerRole(ctx, "T1", "p1", "RP").ok) errors.push("같은 보직 전환이 차단되지 않았습니다.");
+    if (convertPlayerRole(ctx, "T1", "b1", "XX").ok) errors.push("알 수 없는 포지션이 통과했습니다.");
+    if (convertPlayerRole(ctx, "T1", "nope", "RP").ok) errors.push("없는 선수 전환이 통과했습니다.");
     if (PITCHER_ROLE_LABELS.SP !== "선발" || PITCHER_ROLE_LABELS.CP !== "마무리") errors.push("보직 라벨이 잘못됐습니다.");
     return { ok: errors.length === 0, errors };
   }
@@ -5658,8 +5680,8 @@
     getPerceivedPotential,
     inspectProspectReport,
     movePlayerEntryWithForeignRule,
-    convertPitcherRole,
-    selfCheckConvertPitcherRole,
+    convertPlayerRole,
+    selfCheckConvertPlayerRole,
     PITCHER_ROLE_LABELS,
     registerInjuredList,
     extendInjuredList,
