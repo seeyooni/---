@@ -33101,6 +33101,38 @@
     };
   }
 
+  /* ── [요청] 해외 후보 추가 스카우트 — 1주 파견 후 추가 보고 (ctx.foreignScoutRequests 로 세이브 지속) ── */
+  function addDaysISO(dateStr, n) {
+    const d = new Date(Date.parse(dateStr) + n * 86400000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  }
+  // 조사 진행 적용 — 조사도 +amount, 추정 OVR 범위(오차) 재계산 (즉시 정밀조사·1주 추가 파견 공용)
+  function applyNpbScoutProgress(pObj, amount) {
+    pObj.scoutProgress = Math.min(100, (Number(pObj.scoutProgress) || 0) + amount);
+    const mid = pObj.scoutError ? Math.round((pObj.scoutError.ovrMin + pObj.scoutError.ovrMax) / 2) : 60;
+    const spread = Math.max(0, 6 - Math.floor(pObj.scoutProgress / 20));
+    if (pObj.scoutError) {
+      pObj.scoutError.ovrMin = mid - spread;
+      pObj.scoutError.ovrMax = mid + spread;
+    }
+    return { mid, spread };
+  }
+  // 기한(1주)이 지난 추가 스카우트를 정산한다 — renderAll 진입 시 호출(멱등, 렌더는 호출부의 파이프라인이 이어받는다)
+  function resolveForeignScoutRequests(ctx) {
+    const reqs = ctx && ctx.foreignScoutRequests;
+    if (!reqs || typeof reqs !== "object") return;
+    Object.keys(reqs).forEach((id) => {
+      const req = reqs[id];
+      if (!req || !req.dueDate || String(req.dueDate) > String(ctx.currentDate || "")) return;
+      delete reqs[id];
+      const pObj = (ctx.npbPool || []).find((x) => x.id === id);
+      if (!pObj) return;
+      const r = applyNpbScoutProgress(pObj, 30);
+      pushNotif(`[해외 스카우트] 추가 조사 완료 — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}% · 추정 OVR ${r.mid - r.spread}~${r.mid + r.spread}`, "info");
+      showToast(`추가 스카우트 보고 도착 — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}%`, "good");
+    });
+  }
+
   function renderForeignSubPanel() {
     applyForeignFace();
     const ctx = STATE.ctx;
@@ -33353,6 +33385,14 @@
                   <button type="button" class="btn-xs ${pObj && Number(pObj.scoutProgress) >= 90 ? "ghost" : "primary"}" data-npb-scout="${c.playerId}">
                     1) 정밀 조사 ${pObj ? `${Math.round(Number(pObj.scoutProgress) || 0)}%` : ""}
                   </button>
+                  ${(() => {
+                    const req = ctx.foreignScoutRequests && ctx.foreignScoutRequests[c.playerId];
+                    if (req) {
+                      const left = Math.max(0, Math.round((Date.parse(req.dueDate) - Date.parse(ctx.currentDate)) / 86400000));
+                      return `<button type="button" class="btn-xs ghost" disabled title="파견 ${esc(req.requestedDate)} · 보고 예정 ${esc(req.dueDate)}">추가 스카우트 진행 중 (D-${left})</button>`;
+                    }
+                    return `<button type="button" class="btn-xs ghost" data-npb-scout-request="${c.playerId}" title="스카우트 1주 파견 — 완료 시 조사도 +30%p 추가 보고">추가 스카우트 요구 (1주 후 보고)</button>`;
+                  })()}
                   <div style="display:flex;align-items:center;gap:4px">
                     <input type="number" class="num-input-xs tnum" id="npbOffer_${c.playerId}" step="0.5" min="2" value="${toEokNum(c.expectedSalary)}">억
                     <button type="button" class="btn-xs" data-npb-negotiate="${c.playerId}">2) 조건 협상</button>
@@ -36228,6 +36268,7 @@
   function renderAll() {
     if (STATE.ctx) {
       GM.context = STATE.ctx;
+      resolveForeignScoutRequests(STATE.ctx); // [요청] 해외 추가 스카우트 — 1주 기한이 지난 파견 정산(멱등)
     }
     renderHeader();
 
@@ -38065,20 +38106,29 @@
       }
 
       // [요청 14] 해외 스카우트 3단계 루트: 1) 정밀 조사 → 2) 조건 협상 → 3) 영입 확정
+      // [요청] 추가 스카우트 요구 — 1주 파견 후 추가 보고(조사도 +30%p). 후보당 1건만 진행.
+      const npbScoutReqBtn = e.target.closest("[data-npb-scout-request]");
+      if (npbScoutReqBtn) {
+        const id = npbScoutReqBtn.dataset.npbScoutRequest;
+        const pObj = STATE.ctx.npbPool.find((x) => x.id === id);
+        const reqs = STATE.ctx.foreignScoutRequests || (STATE.ctx.foreignScoutRequests = {});
+        if (pObj && !reqs[id]) {
+          const requestedDate = STATE.ctx.currentDate;
+          const dueDate = addDaysISO(requestedDate, 7);
+          reqs[id] = { requestedDate, dueDate };
+          pushNotif(`[해외 스카우트] ${pObj.name} 추가 조사 파견 — ${dueDate} 보고 예정`, "info");
+          showToast(`${pObj.name} 추가 스카우트를 파견했습니다 — ${dueDate} 보고 도착 예정`, "good");
+          renderForeignSubPanel();
+        }
+        return;
+      }
+
       const npbScoutBtn = e.target.closest("[data-npb-scout]");
       if (npbScoutBtn) {
         const pObj = STATE.ctx.npbPool.find((x) => x.id === npbScoutBtn.dataset.npbScout);
         if (pObj) {
-          pObj.scoutProgress = Math.min(100, (Number(pObj.scoutProgress) || 0) + 25);
-          const mid = pObj.scoutError
-            ? Math.round((pObj.scoutError.ovrMin + pObj.scoutError.ovrMax) / 2)
-            : 60;
-          const spread = Math.max(0, 6 - Math.floor(pObj.scoutProgress / 20));
-          if (pObj.scoutError) {
-            pObj.scoutError.ovrMin = mid - spread;
-            pObj.scoutError.ovrMax = mid + spread;
-          }
-          showToast(`${pObj.name} 정밀 조사 완료 — 조사도 ${pObj.scoutProgress}% · 추정 OVR ${mid - spread}~${mid + spread}`, "good");
+          const r = applyNpbScoutProgress(pObj, 25);
+          showToast(`${pObj.name} 정밀 조사 완료 — 조사도 ${pObj.scoutProgress}% · 추정 OVR ${r.mid - r.spread}~${r.mid + r.spread}`, "good");
           renderForeignSubPanel();
         }
         return;
