@@ -3166,7 +3166,8 @@
       //   - 1월 31일: 외국인 선수 재계약/신규 계약 마감 (첫해처럼 연봉 재계약이 남아 있으면 함께 처리)
       if (gm && gm.Offseason && typeof gm.Offseason.isStoveStepDone === "function") {
         const off = gm.Offseason;
-        const stoveEvent = (type, message) => dailyEvents.push({ date: context.currentDate, type, message });
+        // extra: 모먼트 연출 등 UI 소비용 부가 데이터(선택) — 세이브에는 남지 않는다(진행 1회성 이벤트)
+        const stoveEvent = (type, message, extra) => dailyEvents.push({ date: context.currentDate, type, message, ...(extra || {}) });
         if (month === 12 && dayOfMonth === 1) {
           // AI 구단 비FA 다년계약 (FA 공시 직전 핵심 예비 FA 선점)
           if (gm.NonFA && typeof gm.NonFA.runAIExtensions === "function" && context._aiExtensionYear !== context.currentYear) {
@@ -3204,7 +3205,9 @@
           if (openFAs.length > 0 && typeof off.runFAMarketSession === "function") {
             const faRes = off.runFAMarketSession(context, {}, { autoDeclareFromRosters: false, allowAutoUserRetention: true });
             const signedCount = faRes && Number.isFinite(faRes.totalSigned) ? faRes.totalSigned : null;
-            stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}.`);
+            stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}.`, {
+              report: { openCount: openFAs.length, signedCount }
+            });
           }
         }
         // 2월 1일: 지난해 방출된 자유계약 선수 중 계약하지 못한 선수는 시장에서 빠진다

@@ -608,6 +608,44 @@
     };
   }
 
+  /** [디자인] 신인 드래프트 당일(9/23) D-day — 긴장과 행동 유도 (진행 코드가 이미 드래프트룸으로 전환해 둔 상태) */
+  function draftDayMomentPayload(ctx) {
+    const pool = (ctx.draftPool || []).length;
+    return {
+      label: "신인 드래프트",
+      kicker: `${ctx.currentYear} KBO 신인 드래프트 · 9월 23일`,
+      title: "지명의 날",
+      sub: ctx.getUserTeam().name,
+      line: "드래프트 테이블에 앉았습니다 — 오늘의 선택이 3년 뒤 전력을 바꿉니다.",
+      chips: [`지명 풀 ${pool}명`, "1~3R 단장 직접 지명", "4~10R 스카우트팀 위임"],
+      cta: "드래프트룸으로"
+    };
+  }
+
+  /** [디자인] FA 시장 마감(1/15) — 겨울 영업을 닫는 정리의 순간 (원천: STOVE_FA_MARKET_CLOSED 이벤트) */
+  function faDeadlineMomentPayload(ev, ctx) {
+    const rep = (ev && ev.report) || {};
+    const y = ctx.currentYear;
+    const winter = (ctx.faSignedHistory || []).filter((x) => {
+      const d = String((x && x.date) || "");
+      return d >= `${y - 1}-11-01` && d <= `${y}-01-15`;
+    });
+    const mine = winter.filter((x) => x.newTeamId === ctx.userTeamId).length;
+    const chips = [];
+    if (Number.isFinite(rep.signedCount)) chips.push(`마지막 계약 ${rep.signedCount}건`);
+    if (Number.isFinite(rep.openCount)) chips.push(`미계약 정리 ${rep.openCount}명`);
+    chips.push(`겨울 누적 타결 ${winter.length}건 · 내 구단 영입 ${mine}명`);
+    return {
+      label: "스토브리그",
+      kicker: `${y}년 1월 15일 · FA 시장 마감`,
+      title: "겨울 영업 종료",
+      sub: ctx.getUserTeam().name,
+      line: "FA 시장이 닫혔습니다 — 남은 구멍은 트레이드와 외국인으로 메워야 합니다.",
+      chips,
+      cta: "결과 확인"
+    };
+  }
+
   /** 한국시리즈 우승 순간 조판 — report 는 runPostseasonTournament/advanceDays 산출물(실데이터만 사용) */
   function championMomentPayload(report, ctx) {
     const payout = report.userTeamPayout || {};
@@ -896,6 +934,12 @@
     if (lockedBadge) {
       lockedBadge.textContent = userTeam.name;
     }
+    // [디자인] 구단 엠블럼 — 마스코트 두 글자를 구단색 배지로 (헤더 정체성 층)
+    const emblem = $("brandEmblem");
+    if (emblem) {
+      const mascot = String(userTeam.name || "").split(" ")[1] || userTeam.name || "";
+      emblem.textContent = mascot.slice(0, 2);
+    }
 
     const rec = userTeam.record || { w: 0, l: 0, d: 0 };
     const standings = ctx.standings || GM.calculateKBOStandings(ctx);
@@ -1121,6 +1165,9 @@
     const reports = (ctx.deptReports || []).filter((r) => r && r.date === ctx.currentDate);
     const rows = GM.DeptHeads.getDeptReport(ctx) || [];
     const pending = rows.filter((r) => (r.exceptions || 0) > 0);
+    // [디자인] 부서 탭 라벨에 대기 이슈 수 — 숨은 탭에서도 이슈가 보이게 (보고 1장 통합)
+    const deptTabBtn = document.querySelector('[data-report-tab="dept"]');
+    if (deptTabBtn) deptTabBtn.textContent = pending.length ? `부서 · 이슈 ${pending.length}` : "부서";
     const notifs = STATE.notifLog.filter((n) => n.when === todayK).slice(0, 8);
     const noteEl = $("todayReportNote");
     if (noteEl) noteEl.textContent = `팀장 보고 ${reports.length}건 · 대기 이슈 ${pending.length}건 · 알림 ${notifs.length}건`;
@@ -1234,7 +1281,7 @@
       return;
     }
     logEl.innerHTML = `
-      <h3 class="panel-title" style="font-size:14px;margin:2px 0 6px">팀장 업무 보고 <span class="tiny muted">최근 ${reports.length}건</span></h3>
+      <div class="tiny muted" style="margin:8px 0 4px"><strong>팀장 업무 보고</strong> 최근 ${reports.length}건</div>
       <ul class="decision-list">
         ${reports
           .map(
@@ -1675,7 +1722,7 @@
       <div class="panel" style="margin-bottom:0">
         <div class="panel-head">
           <div>
-            <h3 class="panel-title" style="font-size:15px">상무 피닉스 야구단 병역 보류 시스템 (18개월 복무 · 실전 성장 · 정원/페이롤 제외)</h3>
+            <h3 class="panel-title">상무 피닉스 야구단 병역 보류 시스템 (18개월 복무 · 실전 성장 · 정원/페이롤 제외)</h3>
             <div class="tiny">만 19~26세 미필 선수 입대 가능 (구단당 최대 4명 복무) · 만 27세까지 미필 시 강제 일반 입대로 노쇠화 리스크 발생</div>
           </div>
         </div>
@@ -1732,7 +1779,7 @@
       <div class="panel" style="margin-bottom:0">
         <div class="panel-head">
           <div>
-            <h3 class="panel-title" style="font-size:15px">2군 맞춤형 육성 가이드라인 (구속 · 제구 · 신구종 · 선구안 · 파워 집중 과제)</h3>
+            <h3 class="panel-title">2군 맞춤형 육성 가이드라인 (구속 · 제구 · 신구종 · 선구안 · 파워 집중 과제)</h3>
             <div class="tiny">2군·육성군 유망주에게 맞춤형 집중 과제를 지정하면 주간 2군 리그 성장 확률이 +25% 가속되고 해당 능력치가 집중 상승합니다.</div>
           </div>
           <button type="button" class="btn-sm primary" data-auto-futures-train="1">미지정 유망주 일괄 최적 과제 부여</button>
@@ -2425,7 +2472,7 @@
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title" style="font-size:15px">5. KBO 연봉 상한(예산 상한 초과 세 · 올해 상한 ${fmtMoney(capLimit)}) &amp; 비FA 다년 연장 계약</h3>
+              <h3 class="panel-title">5. KBO 연봉 상한(예산 상한 초과 세 · 올해 상한 ${fmtMoney(capLimit)}) &amp; 비FA 다년 연장 계약</h3>
               <div class="tiny">상한 = 실제 KBO 고정액(2026년 143.97억, 연 5% 상향). 초과 시 1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락 (매년 12월 10일 심사, 2025-09 이사회 개정)${lastTax && lastTax.isOverCap ? ` — 우리 구단 ${lastTax.year}년 ${lastTax.overCapStreak || 1}회 연속 초과` : ""}</div>
             </div>
             <button type="button" class="btn-sm" data-eval-luxury-tax="1">10개 구단 예산 상한 초과 심사</button>
@@ -2454,7 +2501,7 @@
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title" style="font-size:15px">6. 해외 구단 이적 시스템 (MLB) (리그 최정상급 스타 해외 진출 &amp; +100억~300억 이적료 유입)</h3>
+              <h3 class="panel-title">6. 해외 구단 이적 시스템 (MLB) (리그 최정상급 스타 해외 진출 &amp; +100억~300억 이적료 유입)</h3>
               <div class="tiny">포스팅 기간(11월 1일~12월 5일)에 KBO ${ext.POSTING_MIN_SEASONS || 7}시즌 이상 뛴 만 31세 이하 국내 선수 중 종합 OVR ${ext.POSTING_MIN_OVR || 90} 이상 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95} 이상인 1명에게만 MLB 구단의 제안이 들어옵니다. 승인 시 이적료(+100억~300억 원)와 구단주 신임도(+12)가 유입되고, 불허하면 그해에는 다시 제안이 오지 않습니다(사기 -18).</div>
             </div>
           </div>
@@ -2522,7 +2569,7 @@
             <div class="panel" style="margin-bottom:0">
               <div class="panel-head">
                 <div>
-                  <h3 class="panel-title" style="font-size:15px">10. FA 20인/25인 &amp; 2차 드래프트 35인 보호명단 수동 작성 및 AI 심리전</h3>
+                  <h3 class="panel-title">10. FA 20인/25인 &amp; 2차 드래프트 35인 보호명단 수동 작성 및 AI 심리전</h3>
                   <div class="tiny">보호명단에서 제외된 선수 중 AI가 가장 노리는 1순위 유출 위험 타겟을 실시간 시뮬레이션합니다.</div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -2612,7 +2659,7 @@
             <div class="panel card-important" style="margin-bottom:0;border:1px solid var(--est)">
               <div class="panel-head">
                 <div>
-                  <h3 class="panel-title" style="font-size:15px">프런트 심화 운영 — 단장(GM) 5대 운영 메커닉</h3>
+                  <h3 class="panel-title">프런트 심화 운영 — 단장(GM) 5대 운영 메커닉</h3>
                   <div class="tiny">① 감독 기용 거부 딜레마 · ② 다안건 연봉 협상 &amp; 연봉조정위 · ③ 예비 FA 보상금 방어 · ④ 7/31 Buyer/Seller 마감일 스탠스 · ⑤ 감봉 집단 항명 &amp; 미디어 여론전</div>
                 </div>
               </div>
@@ -2789,7 +2836,7 @@
       <div class="panel" style="margin-bottom:0">
         <div class="panel-head">
           <div>
-            <h3 class="panel-title" style="font-size:15px">KBO 2차 드래프트 (격년 11월 5일 개막 · 35인 보호선수 외 1~3R 양도금 지명)</h3>
+            <h3 class="panel-title">KBO 2차 드래프트 (격년 11월 5일 개막 · 35인 보호선수 외 1~3R 양도금 지명)</h3>
             <div class="tiny">1R 양도금 4억 · 2R 3억 · 3R 2억 원 · 자동 보호(외국인 · FA 자격 · 입단 1~3년차 · 군보류 이력 4년차) 외 35인 보호. 비FA 다년계약 선수와 상무 복무 중인 선수도 명단에 넣어야 보호됩니다 (${ctx.currentYear}년: ${isBiennialYr ? "공식 개최 연도 · 11월 5일 개막" : `격년 휴식기 · ${Number(ctx.currentYear) + 1}년 11월 5일 개최`})</div>
           </div>
           <button type="button" class="btn-sm primary" data-run-biennial-draft="1" ${bdGate.allowed && !thisYearBd ? "" : "disabled"}>
@@ -6248,7 +6295,7 @@
           <div class="panel" style="margin-bottom:0">
             <div class="panel-head">
               <div>
-                <h3 class="panel-title" style="font-size:15.5px">${facIcons[fKey] || ""} ${esc(spec.name)}</h3>
+                <h3 class="panel-title">${facIcons[fKey] || ""} ${esc(spec.name)}</h3>
                 ${facilityLevelBandHtml(fKey, curLv)}
               </div>
             </div>
@@ -6284,7 +6331,7 @@
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title" style="font-size:15px">홈구장 외야 펜스 리모델링 (파크팩터 전략 조정)</h3>
+              <h3 class="panel-title">홈구장 외야 펜스 리모델링 (파크팩터 전략 조정)</h3>
               <div class="tiny">우리 구단 팀 컬러(거포 군단 vs 마운드/수비 중심)에 맞춰 외야 펜스 거리와 높이를 개조합니다.</div>
             </div>
           </div>
@@ -6380,7 +6427,7 @@
             <div class="panel" style="margin-bottom:0;border:1px solid ${st.managerTrust <= 20 ? "var(--bad)" : "var(--border)"}">
               <div class="panel-head">
                 <div>
-                  <h3 class="panel-title" style="font-size:15px">감독 요구 및 프런트 갈등 외압 시스템</h3>
+                  <h3 class="panel-title">감독 요구 및 프런트 갈등 외압 시스템</h3>
                   <div class="tiny">보호선수 명단 감독 외압(PROTECTION_MANDATE) · 핵심선수 트레이드 거부권 및 핀포인트 수혈 요청(TRADE_DIRECTIVE) · 갈등 게이지 및 1~3단계 파국 처리</div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -7567,13 +7614,19 @@
       );
       const yearSettleEvent = (res.dailyEvents || []).find((ev) => ev && ev.type === "YEAR_SETTLEMENT" && ev.report);
       if (yearSettleEvent) pushNotif(yearSettleEvent.message || `[연말 결산] ${yearSettleEvent.report.headline}`, "info");
+      // [디자인] 순간 톤 확장 — 드래프트 당일 D-day(9/23) · FA 시장 마감(1/15): 가을·겨울의 긴장과 마감을 모먼트로
+      const faClosedEvent = (res.dailyEvents || []).find((ev) => ev && ev.type === "STOVE_FA_MARKET_CLOSED");
       const momentPayload = championEvent
         ? championMomentPayload(championEvent.report, ctx)
         : openingCrossed(beforeDate, afterDate)
           ? openingMomentPayload(ctx)
           : yearSettleEvent
             ? yearSettlementMomentPayload(yearSettleEvent.report, ctx)
-            : null;
+            : res.draftWeekTriggered
+              ? draftDayMomentPayload(ctx)
+              : faClosedEvent
+                ? faDeadlineMomentPayload(faClosedEvent, ctx)
+                : null;
       if (momentPayload) {
         showMoment(Object.assign(momentPayload, newItems.length ? { onClose: () => openEchoDecisionSheet(newItems) } : {}));
       } else if (newItems.length) {
@@ -8007,7 +8060,7 @@
             <div><strong>3-5. 비FA 다년계약:</strong> 계약금 없이 보장 연봉 + 성과 옵션(시즌 WAR 2.0 이상 지급), 2~11년, 균등·앞쪽·뒤쪽 몰아주기. 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 여유 예산. 포스팅 허용 조항이 없으면 계약 중 포스팅 불가. 7시즌 이상 프랜차이즈 선수 1명은 경쟁균형세 산정 시 연봉 50% 제외. 32세 이상 5년+ 계약은 에이징 커브 파동 위험.</div>
             <div><strong>4. 9월 23일 신인 드래프트 &amp; 스카우트 파견:</strong> 고교 1~3학년 및 대학 리그에 스카우트를 파견해 유망주 오차(Fog of War)를 줄이고 9월 23일에 드래프트를 진행합니다.</div>
             <div><strong>5. 외국인 선수 엄격 제한 &amp; 6주 대체 외인:</strong> 외국인은 육성군 등록이 절대 불가하며 방출 시 영구 퇴출됩니다. 6주 이상 장기 부상 시 6주 단기 대체 외국인을 영입할 수 있습니다. 외국인 후보는 즉시 정밀조사 외에 <strong>추가 스카우트(1주 후 보고·조사도 +30%p)</strong>를 요구할 수 있습니다.</div>
-            <div><strong>6. 코칭스태프 · 편의 기능:</strong> 감독·투수/타격 코치 외에 <strong>1군·2군·육성 전 직책 코치를 교체 선임</strong>할 수 있습니다(스토브 캠프 패널, 후보 연봉 증액분은 여유 예산 차감). 상단 <strong>[검색](키보드 F)</strong>으로 '2군·구장·FA' 같은 화면을 찾아 바로 이동하고, <strong>스카우팅 › 선수 조회</strong>에서 포지션·OVR·잠재력으로 전 구단 선수를 찾습니다. 단장실 홈에는 자유 메모 <strong>단장 노트</strong>(FA/트레이드 바로가기)와 팀장 처리·부서 이슈·알림을 정리한 <strong>오늘의 보고서</strong>가 있습니다.</div>
+            <div><strong>6. 코칭스태프 · 편의 기능:</strong> 감독·투수/타격 코치 외에 <strong>1군·2군·육성 전 직책 코치를 교체 선임</strong>할 수 있습니다(스토브 캠프 패널, 후보 연봉 증액분은 여유 예산 차감). 상단 <strong>[검색](키보드 F)</strong>으로 '2군·구장·FA' 같은 화면을 찾아 바로 이동하고, <strong>스카우팅 › 선수 조회</strong>에서 포지션·OVR·잠재력으로 전 구단 선수를 찾습니다. 단장실 홈에는 자유 메모 <strong>단장 노트</strong>(FA/트레이드 바로가기)와 팀장 처리·부서 이슈·알림을 정리한 <strong>보고서</strong>(오늘 요약·부서 현황 탭)가 있습니다.</div>
           </div>
         `;
         $("gmModalBackdrop").hidden = false;
@@ -8769,6 +8822,21 @@
       const echoMore = e.target.closest("[data-echo-inbox]");
       if (echoMore) {
         openNotifInbox();
+        return;
+      }
+      // [디자인] 보고서 탭 — 오늘/부서 전환 (보고 1장 통합)
+      const reportTabBtn = e.target.closest("[data-report-tab]");
+      if (reportTabBtn) {
+        const key = reportTabBtn.dataset.reportTab;
+        document.querySelectorAll("[data-report-tab]").forEach((b) => {
+          const on = b.dataset.reportTab === key;
+          b.classList.toggle("is-on", on);
+          b.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        const todayPanel = $("reportTabToday");
+        const deptPanel = $("reportTabDept");
+        if (todayPanel) todayPanel.hidden = key !== "today";
+        if (deptPanel) deptPanel.hidden = key !== "dept";
         return;
       }
       // 일정·마감 항목 → 해당 화면
