@@ -6296,11 +6296,17 @@
     if (opsStatus) {
       const lw = finOps && finOps.lastWeek;
       const capNow = Math.round(((GM.Economy && GM.Economy.STADIUM_CAPACITY && GM.Economy.STADIUM_CAPACITY[userTeam.id]) || 20000) * facEff.stadiumCapacityMul);
+      // [요청] 성적 → 직관 → 수입의 체감 표시: 승률·순위가 관중률에 준 보정(%p)
+      const perfTxt =
+        lw && lw.season != null && lw.rank != null
+          ? `성적(승률 ${(lw.season * 100).toFixed(1)}% · ${lw.rank}위) 관중률 <strong class="${lw.perfAdj >= 0 ? "text-good" : "text-bad"}">${lw.perfAdj >= 0 ? "+" : "−"}${Math.abs(lw.perfAdj * 100).toFixed(1)}%p</strong>`
+          : null;
       opsStatus.innerHTML = `
         지난주 관중 <strong>${lw ? Number(lw.attendance).toLocaleString() + "명" : "—"}</strong> ·
         입장수입 <strong>${lw ? "+" + fmtMoney(lw.gate) : "—"}</strong> ·
         현재 수용 <strong>${capNow.toLocaleString()}석</strong> (구장 Lv.${facEff.stadiumLv} ×${facEff.stadiumCapacityMul.toFixed(2)}) ·
         1군 스타(85+) <strong>${stars85}명</strong> (관중률 +${(Math.min(stars85, 5) * 0.8).toFixed(1)}%p)
+        ${perfTxt ? ` · ${perfTxt} <span class="tiny muted">— 성적이 좋을수록 직관·수입이 늘어납니다</span>` : ""}
       `;
     }
     if (ticketSel) ticketSel.value = userTeam.ticketPolicy || "normal";

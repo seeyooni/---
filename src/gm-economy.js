@@ -217,7 +217,18 @@
     const recent = Array.isArray(team._recentResults) ? team._recentResults : null;
     const form = recent && recent.length ? recent.reduce((s, v) => s + v, 0) / recent.length : 0.5;
     const formAdj = recent ? (form - 0.5) * 0.06 : 0;
-    const occupancy = clamp((0.30 + (team.fanRatio || 55) / 100 * 0.45 + wins * 0.02 + occAdj + formAdj) * monthW, 0.10, 1.0);
+    // [요청] 성적 → 직관 → 수입: 시즌 승률·순위를 관중률에 직접 반영한다(상위권·고승률일수록 직관↑ → 입장수입↑).
+    //   소표본 완충: 40경기 미만은 승률 편차를 (경기수/40)만큼 축소해 초반 급변을 막는다.
+    const sRec = team.record || {};
+    const decisions = (sRec.w || 0) + (sRec.l || 0);
+    const seasonWinPct = decisions > 0 ? (sRec.w || 0) / decisions : 0.5;
+    const winPctShrink = Math.min(1, decisions / 40);
+    const seasonAdj = (seasonWinPct - 0.5) * 0.20 * winPctShrink; // 승률 6할 → +2%p · 7할 → +4%p (표본 충분 시)
+    const stRow = (Array.isArray(context.standings) ? context.standings : []).find((r) => r && r.teamId === team.id);
+    const rank = stRow ? Number(stRow.rank) || 5 : 5; // 직전 주 순위표 기준(주 단위 지연 허용)
+    const rankAdj = rank <= 1 ? 0.03 : rank <= 3 ? 0.02 : rank <= 5 ? 0.01 : rank <= 7 ? 0 : -0.015; // 상위권 동원 · 하위권 이탈
+    const perfAdj = seasonAdj + rankAdj;
+    const occupancy = clamp((0.30 + (team.fanRatio || 55) / 100 * 0.45 + wins * 0.02 + occAdj + formAdj + perfAdj) * monthW, 0.10, 1.0);
     const attendance = Math.round(cap * occupancy * HOME_GAMES_PER_WEEK);
     const gate = Math.round((attendance * policy.price) / 10000);
     // 티켓 정책의 팬심 압력(주간): 프리미엄 -0.35 · 할인 +0.15 — 평균 회귀(weekly-sim)와 함께 장기 트레이드오프를 만든다
@@ -235,7 +246,7 @@
     team.budget = clamp(Math.round((team.budget || 0) + net), BUDGET_MIN, BUDGET_MAX);
     fin.seasonRevenue += revenue;
     fin.seasonOperatingCost += cost;
-    fin.lastWeek = { attendance, gate, net, policy: policy.key, policyLabel: policy.label, capacity: cap, occupancy, form: recent ? +form.toFixed(2) : null }; // [§3-14] 재정 요약 노출용 + [논문 반영] 폼
+    fin.lastWeek = { attendance, gate, net, policy: policy.key, policyLabel: policy.label, capacity: cap, occupancy, form: recent ? +form.toFixed(2) : null, season: +seasonWinPct.toFixed(3), rank, perfAdj: +perfAdj.toFixed(4) }; // [§3-14] 재정 요약 노출용 + [논문 반영] 폼 + [요청] 성적(승률·순위) 보정
     // [§design 3개월-4 재정 스파크라인] 사용자 구단의 주간 시계열(≤20주) — lastWeek 은 매주 덮어써서 이력이 없다.
     // 구세이브 호환: fin.weekly 가 없으면 여기서 처음 만든다.
     if (team.id === context.userTeamId) {

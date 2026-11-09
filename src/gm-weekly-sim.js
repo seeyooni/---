@@ -716,7 +716,12 @@
         : Number.isFinite(team.fanBase)
           ? team.fanBase
           : 55;
-      team.fanRatio = clamp(Math.round(team.fanRatio + netWins * 1.5 + (fanTarget - team.fanRatio) * 0.08), 0, 100);
+      // [요청] 성적 → 팬심(장기): 시즌 승률이 5할을 웃돌면 팬이 완만히 늘고, 밑돌면 줄어든다(소표본 40경기 축소).
+      const sRec = team.record || {};
+      const dec = (sRec.w || 0) + (sRec.l || 0);
+      const seasonWinPct = dec > 0 ? (sRec.w || 0) / dec : 0.5;
+      const seasonFanAdj = (seasonWinPct - 0.5) * 8 * Math.min(1, dec / 40);
+      team.fanRatio = clamp(Math.round(team.fanRatio + netWins * 1.5 + (fanTarget - team.fanRatio) * 0.08 + seasonFanAdj), 0, 100);
 
       // 주간 재정 정산: 자체 수입(입장·중계·상품) - 운영비, 적자 시 구단주 신임도 하락 (KBO_GM.Economy)
       const economy = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Economy) || null;
