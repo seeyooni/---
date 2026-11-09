@@ -837,10 +837,17 @@
   }
 
   function runFullDraft(context, userPickHandler = null, options = {}) {
-    initDraftSession(context, options);
+    // [버그 수정] 같은 연도의 진행 중 세션은 리셋하지 않고 이어받는다 — 단장이 직접 지명한 라운드·기록이 보존된다.
+    //   (기존: 호출 때마다 initDraftSession 이 completedRounds·allPicks 를 지워, 마무리 위임이 겹치면 중복 지명·기록 소실)
+    const sameYearSession =
+      context.draftState && Number(context.draftState.year) === Number(context.currentYear || context.draftState.year);
+    if (!sameYearSession) initDraftSession(context, options);
 
+    // 이미 완료된 라운드는 다시 돌리지 않는다 — 부분 진행 후 마무리(위임·마감 백스톱)가 겹쳐도 중복 지명이 없게.
+    const done = new Set(Array.isArray(context.draftState.completedRounds) ? context.draftState.completedRounds : []);
     const roundResults = [];
     for (let r = 1; r <= TOTAL_ROUNDS; r++) {
+      if (done.has(r)) continue;
       const roundRes = runDraftRound(context, r, userPickHandler, options);
       roundResults.push(roundRes);
     }

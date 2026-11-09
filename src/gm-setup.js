@@ -3097,8 +3097,9 @@
         }
       }
 
-      // 4-B8) 9월 30일: 신인 드래프트 마감 — 단장이 지명을 끝내지 않았으면 남은 라운드를 스카우트팀이 진행
-      if (month === 9 && dayOfMonth === 30 && gm && gm.Draft) {
+      // 4-B8) 9월 24일: 신인 드래프트 마감 백스톱 — 드래프트 당일(9/23)을 넘겼는데 지명을 끝내지 않았으면
+      //   남은 라운드를 스카우트팀이 진행한다 (단장이 9/23에 직접 지명할 기회는 당일에만 보장).
+      if (month === 9 && dayOfMonth === 24 && gm && gm.Draft) {
         if (context._lastDraftCompletedYear !== context.currentYear) {
           if (!context.draftState || context.draftState.year !== context.currentYear) gm.Draft.initDraftSession(context);
           while (context.draftState.completedRounds.length < 10 && (context.draftPool || []).length > 0) {
@@ -3108,7 +3109,7 @@
           dailyEvents.push({
             date: context.currentDate,
             type: "ROOKIE_DRAFT_CLOSED",
-            message: `[9월 30일 신인 드래프트 마감] 남은 지명을 스카우트팀이 마무리했습니다.`
+            message: `[9월 23일 신인 드래프트 마감] 남은 지명을 스카우트팀이 마무리했습니다.`
           });
         }
         // AI 구단 신인 입단에 따른 로스터 정리 (연 1회)

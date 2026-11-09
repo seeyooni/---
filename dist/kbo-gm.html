@@ -9363,10 +9363,17 @@
   }
 
   function runFullDraft(context, userPickHandler = null, options = {}) {
-    initDraftSession(context, options);
+    // [버그 수정] 같은 연도의 진행 중 세션은 리셋하지 않고 이어받는다 — 단장이 직접 지명한 라운드·기록이 보존된다.
+    //   (기존: 호출 때마다 initDraftSession 이 completedRounds·allPicks 를 지워, 마무리 위임이 겹치면 중복 지명·기록 소실)
+    const sameYearSession =
+      context.draftState && Number(context.draftState.year) === Number(context.currentYear || context.draftState.year);
+    if (!sameYearSession) initDraftSession(context, options);
 
+    // 이미 완료된 라운드는 다시 돌리지 않는다 — 부분 진행 후 마무리(위임·마감 백스톱)가 겹쳐도 중복 지명이 없게.
+    const done = new Set(Array.isArray(context.draftState.completedRounds) ? context.draftState.completedRounds : []);
     const roundResults = [];
     for (let r = 1; r <= TOTAL_ROUNDS; r++) {
+      if (done.has(r)) continue;
       const roundRes = runDraftRound(context, r, userPickHandler, options);
       roundResults.push(roundRes);
     }
@@ -22535,8 +22542,9 @@
         }
       }
 
-      // 4-B8) 9월 30일: 신인 드래프트 마감 — 단장이 지명을 끝내지 않았으면 남은 라운드를 스카우트팀이 진행
-      if (month === 9 && dayOfMonth === 30 && gm && gm.Draft) {
+      // 4-B8) 9월 24일: 신인 드래프트 마감 백스톱 — 드래프트 당일(9/23)을 넘겼는데 지명을 끝내지 않았으면
+      //   남은 라운드를 스카우트팀이 진행한다 (단장이 9/23에 직접 지명할 기회는 당일에만 보장).
+      if (month === 9 && dayOfMonth === 24 && gm && gm.Draft) {
         if (context._lastDraftCompletedYear !== context.currentYear) {
           if (!context.draftState || context.draftState.year !== context.currentYear) gm.Draft.initDraftSession(context);
           while (context.draftState.completedRounds.length < 10 && (context.draftPool || []).length > 0) {
@@ -22546,7 +22554,7 @@
           dailyEvents.push({
             date: context.currentDate,
             type: "ROOKIE_DRAFT_CLOSED",
-            message: `[9월 30일 신인 드래프트 마감] 남은 지명을 스카우트팀이 마무리했습니다.`
+            message: `[9월 23일 신인 드래프트 마감] 남은 지명을 스카우트팀이 마무리했습니다.`
           });
         }
         // AI 구단 신인 입단에 따른 로스터 정리 (연 1회)
@@ -28830,7 +28838,14 @@
 
       if (execute && head && A && typeof A.executeAssistantQuickAction === "function") {
         pending
-          .filter((t) => AUTO_IDS.has(t.id) && !escalatedIds.has(t.id))
+          .filter((t) => {
+            if (!AUTO_IDS.has(t.id) || escalatedIds.has(t.id)) return false;
+            // [버그 수정] 신인 드래프트(9/23)는 당일 단장 직접 지명이 보장되어야 한다 —
+            //   9/23 이전·당일에는 스카우트팀이 대신 지명하지 않고, 9/24부터(진행이 하루를 넘긴 뒤) 남은 라운드만 마무리한다.
+            //   (위임이 9/23에 runFullDraft 를 실행해 단장의 1~3R 직접 지명 기회를 통째로 삼키던 문제)
+            if (t.id === "DRAFT_WEEK" && String(context.currentDate || "") <= `${context.currentYear || 2025}-09-23`) return false;
+            return true;
+          })
           .forEach((t) => {
             let res = null;
             try {
@@ -37056,7 +37071,18 @@
     if (p.severeInjury) {
       const inj = (res.latestWeeklyReport && res.latestWeeklyReport.kbo && res.latestWeeklyReport.kbo.injuries) || [];
       const mine = inj.filter((x) => x.teamId === teamId && (Number(x.weeksLeft) || 0) >= 4);
-      if (mine.length) hits.push(`심각 부상 ${mine.length}건(${mine[0].playerName} ${mine[0].weeksLeft}주)`);
+      // [버그 수정] 같은 부상을 진행 때마다 다시 정지로 알리지 않는다 — 알린 부상(시그니처)은 제외하고 '신규'만 정지.
+      //   (26주 부상 1건이 존재하면 매 +4주가 7일마다 끊기던 문제 — 장기 부상이 시즌 내내 정지를 반복했다)
+      const seen = ctx.stopSeenInjuries && typeof ctx.stopSeenInjuries === "object" ? ctx.stopSeenInjuries : {};
+      const sigOf = (x) => `${x.playerId}|${x.part || ""}|${x.label || ""}`;
+      const fresh = mine.filter((x) => !seen[sigOf(x)]);
+      if (fresh.length) {
+        hits.push(`심각 부상 ${fresh.length}건(${fresh[0].playerName} ${fresh[0].weeksLeft}주)`);
+        fresh.forEach((x) => { seen[sigOf(x)] = ctx.currentDate || true; });
+        const keys = Object.keys(seen);
+        if (keys.length > 80) keys.slice(0, keys.length - 80).forEach((k) => delete seen[k]); // 상한 — 오래된 알림부터 정리
+        ctx.stopSeenInjuries = seen;
+      }
     }
     if (p.tradeOffer) {
       const offers = (ctx.pendingEvents || []).filter((e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved && e.teamId === teamId);

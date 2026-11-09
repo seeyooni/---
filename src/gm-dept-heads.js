@@ -584,7 +584,14 @@
 
       if (execute && head && A && typeof A.executeAssistantQuickAction === "function") {
         pending
-          .filter((t) => AUTO_IDS.has(t.id) && !escalatedIds.has(t.id))
+          .filter((t) => {
+            if (!AUTO_IDS.has(t.id) || escalatedIds.has(t.id)) return false;
+            // [버그 수정] 신인 드래프트(9/23)는 당일 단장 직접 지명이 보장되어야 한다 —
+            //   9/23 이전·당일에는 스카우트팀이 대신 지명하지 않고, 9/24부터(진행이 하루를 넘긴 뒤) 남은 라운드만 마무리한다.
+            //   (위임이 9/23에 runFullDraft 를 실행해 단장의 1~3R 직접 지명 기회를 통째로 삼키던 문제)
+            if (t.id === "DRAFT_WEEK" && String(context.currentDate || "") <= `${context.currentYear || 2025}-09-23`) return false;
+            return true;
+          })
           .forEach((t) => {
             let res = null;
             try {
