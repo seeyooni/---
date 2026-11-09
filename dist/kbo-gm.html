@@ -32727,8 +32727,9 @@
       }
     });
     // 원소속 우선협상 기간에는 타 구단 FA를 공개하지 않는다 (기간 종료 시 자동 공개)
-    const priorityHidden = (ctx.faMarketPhase || "PRIORITY") === "PRIORITY";
-    const rawFaList = (ctx.faPool || []).filter((p) => !priorityHidden || p.formerTeamId === ctx.userTeamId);
+    // [요청] 타구단 FA도 자팀 FA와 동시에 공개 — 우선협상(PRIORITY) 기간에도 faPool 전체를 목록에 표시한다.
+    //   (협상은 여전히 자유협상(1/8) 개시 전까지 원소속 구단만 가능 — 타구단 행은 '우선협상 종료 후 영입 가능'으로 표기)
+    const rawFaList = (ctx.faPool || []).slice();
     const tbody = $("faMarketTableBody");
 
     // [요청 3 & 4] 우선협상 기간 단계 컨트롤 + A/B/C 등급별 & 포지션별 세분화 필터 바 렌더링
@@ -32825,7 +32826,7 @@
         const affTabs = [
           { key: "ALL", label: `전체 소속 (${ac.ALL})` },
           { key: "HOME", label: `내 구단 원소속·우선협상 (${ac.HOME})` },
-          { key: "EXTERNAL", label: isPriority ? `타 구단 외부 FA (${phaseInfo.priorityEndsDate || "우선협상 종료 후"} 공개)` : `타 구단 외부 FA (${ac.EXTERNAL})` }
+          { key: "EXTERNAL", label: `타 구단 외부 FA (${ac.EXTERNAL})` } // [요청] 우선협상 기간에도 타구단 FA 표시 — 개수 노출
         ];
         const posTabs = [
           { key: "ALL", label: `전 포지션 (${pc.ALL})` },
@@ -32859,13 +32860,13 @@
                 <span class="tiny">${esc(phaseInfo.phaseLabel)}</span>
               </div>
               <div class="tiny muted" style="margin-top:3px">
-                내 구단 원소속 FA: <strong>${phaseInfo.homeFACount}명</strong> · 외부 구단 FA: <strong>${isPriority ? "비공개" : `${phaseInfo.externalFACount}명`}</strong> · 금년 실시간 타결 누적: <strong>${(ctx.faSignedHistory || []).length}건</strong>
+                내 구단 원소속 FA: <strong>${phaseInfo.homeFACount}명</strong> · 외부 구단 FA: <strong>${phaseInfo.externalFACount}명</strong> (표시 중 · 협상은 종료 후) · 금년 실시간 타결 누적: <strong>${(ctx.faSignedHistory || []).length}건</strong>
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               ${
                 isPriority
-                  ? `<span class="scout-rank-tag tnum">우선협상 종료 ${esc(phaseInfo.priorityEndsDate || "-")} (D-${phaseInfo.priorityDaysLeft || 0}) · 이후 타 구단 FA 자동 공개</span>`
+                  ? `<span class="scout-rank-tag tnum">우선협상 종료 ${esc(phaseInfo.priorityEndsDate || "-")} (D-${phaseInfo.priorityDaysLeft || 0}) · 타 구단 FA도 표시 중(협상은 종료 후)</span>`
                   : `<span class="scout-rank-tag tnum">자유협상 진행 중 · 1월 15일 FA 시장 마감</span>`
               }
             </div>
