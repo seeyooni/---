@@ -3236,6 +3236,23 @@
         }
       }
 
+      // 4-C2-2) [요청] 연말 결산 — 12월 31일이 지나 새해(1/1)가 되면 지난 한 해를 결산해 보고한다(연 1회, 순간 톤은 UI 담당).
+      if (month === 1 && dayOfMonth === 1 && gm && gm.Retro && typeof gm.Retro.buildYearSettlement === "function") {
+        const settledYear = Number(String(context.currentDate || "").slice(0, 4)) - 1;
+        if (Number.isFinite(settledYear) && context._lastYearSettlement !== settledYear) {
+          const settlement = gm.Retro.buildYearSettlement(context);
+          if (settlement) {
+            context._lastYearSettlement = settledYear;
+            dailyEvents.push({
+              date: context.currentDate,
+              type: "YEAR_SETTLEMENT",
+              report: settlement,
+              message: `[연말 결산] ${settlement.headline}`
+            });
+          }
+        }
+      }
+
       // 4-C3) [규약] PS 출장 자격 — 7/31 현재 1군 등록 선수를 스냅샷, 8/15까지 합류한 외국인은 예외 인정.
       //  군제대 선수는 전역 시점에 processDailyMilitaryService가 명단에 추가한다.
       if (month === 7 && dayOfMonth === 31) {

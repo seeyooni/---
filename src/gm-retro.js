@@ -252,6 +252,54 @@
     return null;
   }
 
+  /* ── [요청] 연말 결산 — 12월 31일이 지나 새해(1/1)가 되면 지난 한 해를 문서로 마무리한다.
+         원천: seasonRetros(11/4 시즌 회고)·seasonHistory(순위 아카이브)·finance(시즌 장부 마감)·faSignedHistory·retiredArchive ── */
+  function buildYearSettlement(context) {
+    if (!context) return null;
+    const team = typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    if (!team) return null;
+    const calYear = Number(String(context.currentDate || "").slice(0, 4)) - 1; // 새해 1/1 기준 — 결산 대상은 지난 해
+    if (!Number.isFinite(calYear)) return null;
+    const retro = (context.seasonRetros || []).find((r) => r && Number(r.year) === calYear) || null;
+    const hist = (context.seasonHistory || []).find((h) => h && Number(h.year) === calYear) || null;
+    const standRow = hist && Array.isArray(hist.standings) ? hist.standings.find((s) => s && s.teamId === team.id) : null;
+    const fin = team.finance || {};
+    if (!retro && !standRow && !fin.booksClosed) return null; // 결산할 데이터가 없는 해(게임 시작 전 등)는 조용히 생략
+    const cls = (retro && Array.isArray(retro.draftClasses) ? retro.draftClasses : []).find((c) => c && Number(c.year) === calYear) || null;
+    const faSigned = (context.faSignedHistory || []).filter((x) => String((x && x.date) || "").slice(0, 4) === String(calYear)).length;
+    const retired = (context.retiredArchive || []).filter((e) => e && Number(e.retiredYear) === calYear).length;
+    const rank = retro && retro.rank ? retro.rank : standRow ? standRow.rank : null;
+    const rec = retro && retro.record ? retro.record : standRow ? { w: standRow.w, l: standRow.l, d: standRow.d } : null;
+    const goal = retro && retro.goal ? retro.goal : null;
+    const headline = rank
+      ? `${calYear}년 결산 — 정규시즌 ${rank}위${rec ? ` (${rec.w}승 ${rec.l}패)` : ""}${goal ? (goal.achieved ? " · 구단주 목표 달성" : " · 구단주 목표 미달") : ""}`
+      : `${calYear}년 결산 — 한 해를 마무리합니다`;
+    return {
+      year: calYear,
+      teamId: team.id,
+      teamName: team.name,
+      headline,
+      record: rec,
+      rank: rank || null,
+      goal,
+      finance: {
+        revenue: fin.seasonRevenue || 0,
+        cost: fin.seasonOperatingCost || 0,
+        carryover: fin.carryover || 0,
+        closingAvailable: fin.closingAvailable != null ? fin.closingAvailable : null,
+        deficitWeeks: fin.deficitWeeks || 0
+      },
+      winter: { faSigned, drafted: cls ? cls.picks || 0 : 0 },
+      draftBest: cls && cls.best ? cls.best : null,
+      people: {
+        retired,
+        ownerTrust: team.ownerTrust != null ? team.ownerTrust : null,
+        fanRatio: team.fanRatio != null ? team.fanRatio : null
+      },
+      next: { expectation: (team.ownerExpectation && (team.ownerExpectation.goalTitle || team.ownerExpectation.title)) || null }
+    };
+  }
+
   /** 시즌 회고 리포트 생성 (11월 4일 자동 호출, 리포트 생성 후 다음 시즌 기준 스냅샷을 새로 찍는다) */
   function buildSeasonRetrospective(context) {
     if (!context || typeof context.getUserTeam !== "function") return null;
@@ -381,7 +429,8 @@
     refreshDaily,
     warSince,
     takeRosterSnapshot,
-    buildSeasonRetrospective
+    buildSeasonRetrospective,
+    buildYearSettlement
   };
 });
 

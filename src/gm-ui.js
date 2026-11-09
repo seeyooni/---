@@ -587,6 +587,27 @@
     };
   }
 
+  /** [요청] 연말 결산 순간 — report 는 gm-retro › buildYearSettlement 산출물(실데이터만) */
+  function yearSettlementMomentPayload(report, ctx) {
+    const chips = [];
+    if (report.record) chips.push(`정규시즌 ${report.rank ? `${report.rank}위 · ` : ""}${report.record.w}승 ${report.record.l}패`);
+    if (report.goal) chips.push(`구단주 목표 ${report.goal.achieved ? "달성" : "미달"}${report.goal.targetRank ? ` (${report.goal.targetRank}위 이내)` : ""}`);
+    if (report.finance) chips.push(`시즌 수입 ${fmtMoney(report.finance.revenue)} · 이월금 ${fmtMoney(report.finance.carryover)}`);
+    if (report.winter) chips.push(`올해 FA 타결 ${report.winter.faSigned}건 · 신인 지명 ${report.winter.drafted}명`);
+    if (report.draftBest) chips.push(`최고 지명 ${report.draftBest.name}(${report.draftBest.round}R)`);
+    if (report.people) chips.push(`은퇴 ${report.people.retired}명 · 구단주 신임 ${report.people.ownerTrust != null ? report.people.ownerTrust : "-"} · 팬심 ${report.people.fanRatio != null ? report.people.fanRatio : "-"}`);
+    if (report.next && report.next.expectation) chips.push(`새해 목표 — ${report.next.expectation}`);
+    return {
+      label: "연말 결산",
+      kicker: `${report.year}년 12월 31일 → ${report.year + 1}년 1월 1일`,
+      title: `${report.year}년 결산`,
+      sub: report.teamName,
+      line: report.headline,
+      chips,
+      cta: "새해를 맞이하기"
+    };
+  }
+
   /** 한국시리즈 우승 순간 조판 — report 는 runPostseasonTournament/advanceDays 산출물(실데이터만 사용) */
   function championMomentPayload(report, ctx) {
     const payout = report.userTeamPayout || {};
@@ -7540,11 +7561,19 @@
       renderAll();
       const afterBrief = res.todaysBriefing;
       const newItems = afterBrief && Array.isArray(afterBrief.mustDo) ? afterBrief.mustDo.filter((t) => !beforeIds.has(t.id) && !STATE.quickDoneIds.has(t.id)) : [];
-      // 순간 톤-3 우승(자동 결산 경로 판독) → 순간 톤-2 개막(3/22 크로스) → P1.5 시트 — 시트는 모먼트가 닫힌 뒤에
+      // 순간 톤-3 우승(자동 결산 경로 판독) → 순간 톤-2 개막(3/22 크로스) → [요청] 연말 결산(1/1) → P1.5 시트 — 시트는 모먼트가 닫힌 뒤에
       const championEvent = (res.dailyEvents || []).find(
         (ev) => ev && ev.type === "POSTSEASON_COMPLETED" && ev.report && ev.report.championTeamId === ctx.userTeamId
       );
-      const momentPayload = championEvent ? championMomentPayload(championEvent.report, ctx) : openingCrossed(beforeDate, afterDate) ? openingMomentPayload(ctx) : null;
+      const yearSettleEvent = (res.dailyEvents || []).find((ev) => ev && ev.type === "YEAR_SETTLEMENT" && ev.report);
+      if (yearSettleEvent) pushNotif(yearSettleEvent.message || `[연말 결산] ${yearSettleEvent.report.headline}`, "info");
+      const momentPayload = championEvent
+        ? championMomentPayload(championEvent.report, ctx)
+        : openingCrossed(beforeDate, afterDate)
+          ? openingMomentPayload(ctx)
+          : yearSettleEvent
+            ? yearSettlementMomentPayload(yearSettleEvent.report, ctx)
+            : null;
       if (momentPayload) {
         showMoment(Object.assign(momentPayload, newItems.length ? { onClose: () => openEchoDecisionSheet(newItems) } : {}));
       } else if (newItems.length) {
