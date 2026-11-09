@@ -2283,6 +2283,13 @@
           if (p.status !== "1GUN") primaryBtn = `<button type="button" class="btn-xs" data-move-player="${p.id}" data-target-status="1GUN">1군 승격</button>`;
           else primaryBtn = `<button type="button" class="btn-xs ghost" data-move-player="${p.id}" data-target-status="2GUN">2군행</button>`;
           if (p.status !== "1GUN" && p.status !== "2GUN") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="2GUN">2군으로</button>`);
+          // [요청] 투수 보직 전환 — 선발/불펜/마무리 (예: 마무리 부상 시 선발을 마무리로)
+          if (p.type === "pitcher") {
+            const ROLE_MENU = { SP: "선발로 전환", RP: "불펜으로 전환", CP: "마무리로 전환" };
+            ["SP", "RP", "CP"]
+              .filter((r) => r !== p.pos)
+              .forEach((r) => menuItems.push(`<button type="button" data-pitch-role="${p.id}" data-new-role="${r}">${ROLE_MENU[r]}</button>`));
+          }
           // [규약] 부상자 명단(IL) 10/15/30일 선택 — 1군 자리를 비우고 등록일수를 인정
           if (p.injury && p.injury.active && p.status === "1GUN" && !p.ilActive) {
             const ilRemain = 30 - Number(p.ilPlannedDaysThisSeason || 0);
@@ -9013,6 +9020,21 @@
           showToast(res.reason, "bad");
         } else {
           showToast(`${res.player.name} 선수를 ${targetStatus}(으)로 이동했습니다.`, "good");
+          renderAll();
+        }
+        return;
+      }
+
+      // [요청] 투수 보직 전환 — 선발/불펜/마무리 (경기 시뮬의 보직 배정이 즉시 따른다)
+      const roleBtn = e.target.closest("[data-pitch-role]");
+      if (roleBtn) {
+        const ROLE_LABEL = { SP: "선발", RP: "불펜", CP: "마무리" };
+        const userTeam = STATE.ctx.getUserTeam();
+        const res = GM.Setup.convertPitcherRole(STATE.ctx, userTeam.id, roleBtn.dataset.pitchRole, roleBtn.dataset.newRole);
+        if (!res.ok) {
+          showToast(res.reason, "bad");
+        } else {
+          showToast(`${res.player.name} 선수의 보직을 ${ROLE_LABEL[res.from]}에서 ${ROLE_LABEL[res.to]}(으)로 전환했습니다.`, "good");
           renderAll();
         }
         return;

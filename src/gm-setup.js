@@ -1271,6 +1271,43 @@
     return res;
   }
 
+  /* [요청] 투수 보직 전환 — 선발(SP) ↔ 불펜(RP) ↔ 마무리(CP).
+     경기 시뮬(simulateMatch › buildMatchLineup)이 pos 로 보직을 배정하므로(선발=SP 최고, 마무리=CP)
+     전환 즉시 기용에 반영된다 — 예: 마무리 부상 시 선발을 마무리로 전환해 9회를 맡길 수 있다. */
+  const PITCHER_ROLE_LABELS = { SP: "선발", RP: "불펜", CP: "마무리" };
+  function convertPitcherRole(context, teamId, playerId, newRole) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const p = (typeof team.getAllPlayers === "function" ? team.getAllPlayers() : []).find((x) => x.id === playerId);
+    if (!p) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+    if (p.type !== "pitcher") return { ok: false, reason: "투수만 보직을 전환할 수 있습니다." };
+    if (["SP", "RP", "CP"].indexOf(newRole) < 0) return { ok: false, reason: "알 수 없는 보직입니다." };
+    if (p.pos === newRole) return { ok: false, reason: "이미 같은 보직입니다." };
+    const from = p.pos;
+    p.pos = newRole;
+    return { ok: true, player: p, from, to: newRole };
+  }
+
+  /** 보직 전환 자가점검 — 차단 규칙(야수·같은 보직·미존재·미지 보직)과 반영을 확인한다 */
+  function selfCheckConvertPitcherRole() {
+    const errors = [];
+    const mk = (id, type, pos) => ({ id, name: id, type, pos, age: 27, st: {}, getTrueOvr: () => 70 });
+    const sp = mk("p1", "pitcher", "SP");
+    const bat = mk("b1", "batter", "C");
+    const team = { id: "T1", getAllPlayers: () => [sp, bat] };
+    const ctx = { currentDate: "2025-07-01", currentYear: 2025, userTeamId: "T1", getTeam: (id) => (id === "T1" ? team : null) };
+    if (!convertPitcherRole(ctx, "T1", "p1", "CP").ok || sp.pos !== "CP") errors.push("선발→마무리 전환이 반영되지 않았습니다.");
+    if (convertPitcherRole(ctx, "T1", "p1", "CP").ok) errors.push("같은 보직 전환이 차단되지 않았습니다.");
+    if (convertPitcherRole(ctx, "T1", "b1", "SP").ok) errors.push("야수 보직 전환이 차단되지 않았습니다.");
+    if (convertPitcherRole(ctx, "T1", "p1", "XX").ok) errors.push("알 수 없는 보직이 통과했습니다.");
+    if (convertPitcherRole(ctx, "T1", "nope", "RP").ok) errors.push("없는 선수 전환이 통과했습니다.");
+    const back = convertPitcherRole(ctx, "T1", "p1", "RP");
+    if (!back.ok || back.from !== "CP" || back.to !== "RP" || sp.pos !== "RP") errors.push("마무리→불펜 전환 기록이 잘못됐습니다.");
+    if (PITCHER_ROLE_LABELS.SP !== "선발" || PITCHER_ROLE_LABELS.CP !== "마무리") errors.push("보직 라벨이 잘못됐습니다.");
+    return { ok: errors.length === 0, errors };
+  }
+
   /**
    * [시스템 6] 현역 외국인 선수 즉시 웨이버 방출 / 계약 해지 (시장에서 완전 제거)
    */
@@ -5621,6 +5658,9 @@
     getPerceivedPotential,
     inspectProspectReport,
     movePlayerEntryWithForeignRule,
+    convertPitcherRole,
+    selfCheckConvertPitcherRole,
+    PITCHER_ROLE_LABELS,
     registerInjuredList,
     extendInjuredList,
     setRehabList,

@@ -25,6 +25,10 @@
       var r6 = KBO_GM.SpringCamp.selfCheckCoachAppoint();
       out.push('전 직책 임명 자가점검  : ' + (r6.ok ? 'PASS' : 'FAIL ' + r6.errors.join(' | ')));
     } catch (e) { out.push('전 직책 임명 자가점검  : ERROR ' + e.message); }
+    try {
+      var r7 = KBO_GM.Setup.selfCheckConvertPitcherRole();
+      out.push('보직 전환 자가점검    : ' + (r7.ok ? 'PASS' : 'FAIL ' + r7.errors.join(' | ')));
+    } catch (e) { out.push('보직 전환 자가점검    : ERROR ' + e.message); }
     out.forEach(line);
     console.log('[VERIFY]\n' + out.join('\n'));
   });
