@@ -7336,7 +7336,18 @@
     if (p.severeInjury) {
       const inj = (res.latestWeeklyReport && res.latestWeeklyReport.kbo && res.latestWeeklyReport.kbo.injuries) || [];
       const mine = inj.filter((x) => x.teamId === teamId && (Number(x.weeksLeft) || 0) >= 4);
-      if (mine.length) hits.push(`심각 부상 ${mine.length}건(${mine[0].playerName} ${mine[0].weeksLeft}주)`);
+      // [버그 수정] 같은 부상을 진행 때마다 다시 정지로 알리지 않는다 — 알린 부상(시그니처)은 제외하고 '신규'만 정지.
+      //   (26주 부상 1건이 존재하면 매 +4주가 7일마다 끊기던 문제 — 장기 부상이 시즌 내내 정지를 반복했다)
+      const seen = ctx.stopSeenInjuries && typeof ctx.stopSeenInjuries === "object" ? ctx.stopSeenInjuries : {};
+      const sigOf = (x) => `${x.playerId}|${x.part || ""}|${x.label || ""}`;
+      const fresh = mine.filter((x) => !seen[sigOf(x)]);
+      if (fresh.length) {
+        hits.push(`심각 부상 ${fresh.length}건(${fresh[0].playerName} ${fresh[0].weeksLeft}주)`);
+        fresh.forEach((x) => { seen[sigOf(x)] = ctx.currentDate || true; });
+        const keys = Object.keys(seen);
+        if (keys.length > 80) keys.slice(0, keys.length - 80).forEach((k) => delete seen[k]); // 상한 — 오래된 알림부터 정리
+        ctx.stopSeenInjuries = seen;
+      }
     }
     if (p.tradeOffer) {
       const offers = (ctx.pendingEvents || []).filter((e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved && e.teamId === teamId);
