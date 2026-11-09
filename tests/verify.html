@@ -3428,6 +3428,21 @@
           <div id="stopPolicyPanel" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:2px 16px"></div>
         </section>
 
+        <!-- [요청] 단장 노트 — 자유 텍스트 메모 + FA/트레이드 바로가기 (ctx.gmNotes 로 세이브에 지속) -->
+        <section class="fo-card" aria-labelledby="gmNotesTitle" style="margin-bottom:var(--sp-4)">
+          <div class="fo-card-head">
+            <h2 class="fo-card-title" id="gmNotesTitle">단장 노트 <span class="tiny muted">메모 · FA/트레이드 바로가기</span></h2>
+            <span class="fo-card-note" id="gmNotesNote"></span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            <input type="text" id="gmNoteInput" class="gm-select" style="flex:1;min-width:220px" maxlength="240" placeholder="예: 김철수 FA 영입 검토 — 4년 60억까지 / 외야 트레이드 우선" aria-label="단장 노트 메모 입력">
+            <button type="button" class="btn-sm primary" id="btnAddGmNote">메모 추가</button>
+            <button type="button" class="btn-sm ghost" data-goto-tab="offseason" data-goto-sub="fa" data-goto-faface="market">FA 시장 보기</button>
+            <button type="button" class="btn-sm ghost" data-goto-tab="trade" data-goto-sub="trade">트레이드 협상실 보기</button>
+          </div>
+          <ul id="gmNotesList" class="decision-list"></ul>
+        </section>
+
         <div class="fo-grid">
           <div>
             <section class="fo-card card-important" aria-labelledby="foDecisionTitle">
