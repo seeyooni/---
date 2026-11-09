@@ -388,6 +388,131 @@
     };
   }
 
+  /* ── [요청] 전 직책 코치 임명 — 1군·2군·육성 전 슬롯(coaches[])에 역할별 가상 후보(결정론) 부여 ── */
+  const COACH_CAND_SURNAMES = ["강", "고", "남궁", "류", "문", "배", "서", "신", "양", "오", "유", "전", "차", "채", "하", "황"];
+  const COACH_CAND_GIVENS = ["동현", "명수", "성훈", "재영", "주형", "태광", "현석", "기훈", "대성", "범준", "상혁", "영진"];
+  const COACH_ROLE_FLAVOR = {
+    bench: "전체 조율·작전 보정",
+    pitching: "투수 훈련 지도",
+    bullpen: "불펜 관리·이닝 배분",
+    hitting: "타격 훈련 지도",
+    base: "주루·작전 지도",
+    battery: "배터리·도루저지 관리",
+    qc: "데이터·QC 분석",
+    analysis: "전력분석·스카우팅",
+    rehab: "재활·복귀 관리",
+    futuresMgr: "2군 총괄 지휘",
+    futures: "2군 육성 지도",
+    dev: "전력군 육성 지도",
+    staff: "현장 지원 스태프"
+  };
+  // FNV-1a — 같은 키는 항상 같은 후보(시뮬 rng 스트림 무영향, 멱등)
+  function coachRoll(key) {
+    let h = 2166136261;
+    const s = String(key);
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) / 4294967296;
+  }
+  function findStaffTeam(context, teamId) {
+    if (!context) return null;
+    if (typeof context.getTeam === "function") return context.getTeam(teamId);
+    return (context.kboTeams || []).find((t) => t.id === teamId) || null;
+  }
+  /** 슬롯별 가상 후보 max명 — 연봉은 현 코치 기준 0.85~1.30배, 이름·특기는 시드 고정(재렌더 동일) */
+  function getCoachSlotCandidates(context, teamId, coachIndex, max = 3) {
+    const team = findStaffTeam(context, teamId);
+    const slot = team && team.coachingStaff && Array.isArray(team.coachingStaff.coaches) ? team.coachingStaff.coaches[coachIndex] : null;
+    if (!slot) return [];
+    const seed = `${teamId}|${coachIndex}|${slot.group}|${slot.title}|${slot.name}|${(context && context.currentYear) || 0}`;
+    const baseSalary = Number(slot.salary) || 10000;
+    const out = [];
+    const used = new Set();
+    for (let i = 0; i < max; i++) {
+      const r1 = coachRoll(`${seed}|n${i}`);
+      const r2 = coachRoll(`${seed}|f${i}`);
+      const r3 = coachRoll(`${seed}|s${i}`);
+      const surname = COACH_CAND_SURNAMES[Math.floor(r1 * COACH_CAND_SURNAMES.length)];
+      const givenIdx = Math.floor(r2 * COACH_CAND_GIVENS.length);
+      let name = surname + COACH_CAND_GIVENS[givenIdx];
+      for (let k = 1; used.has(name) && k <= COACH_CAND_GIVENS.length; k++) {
+        name = surname + COACH_CAND_GIVENS[(givenIdx + k) % COACH_CAND_GIVENS.length]; // 같은 슬롯 후보 이름 고유화
+      }
+      used.add(name);
+      out.push({
+        name,
+        salary: round100(baseSalary * (0.85 + r3 * 0.45)),
+        flavor: COACH_ROLE_FLAVOR[slot.role] || "코치"
+      });
+    }
+    return out;
+  }
+  /** 전 직책 임명 적용 — 슬롯 이름·연봉을 후보로 교체(증액분은 여유 예산 검사). 감독/파생 투수·타격 슬롯은 각 선임 폼 담당. */
+  function appointCoachToSlot(context, teamId, coachIndex, candidateIndex) {
+    const team = findStaffTeam(context, teamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const cs = team.coachingStaff || {};
+    const coaches = Array.isArray(cs.coaches) ? cs.coaches : [];
+    const slot = coaches[coachIndex];
+    if (!slot) return { ok: false, reason: "코치 슬롯을 찾을 수 없습니다." };
+    // 파생 슬롯(투수/타격코치)은 위 선임 폼이 대변하고 연봉 계산에서도 제외된다 — 여기서 교체하면 장부가 어긋난다.
+    if ((slot.role === "pitching" && cs.pitchingCoach) || (slot.role === "hitting" && cs.hittingCoach)) {
+      return { ok: false, reason: "이 직책은 '감독 및 투수·타격 코치 선임' 폼에서 처리합니다." };
+    }
+    const cand = getCoachSlotCandidates(context, teamId, coachIndex)[candidateIndex];
+    if (!cand) return { ok: false, reason: "후보를 찾을 수 없습니다." };
+    const delta = cand.salary - (Number(slot.salary) || 0);
+    if (delta > 0 && typeof team.getAvailableBudget === "function" && team.getAvailableBudget() < delta) {
+      return { ok: false, reason: `여유 예산 부족 — 증액분 ${round100(delta)}만원 필요` };
+    }
+    const prevName = slot.name;
+    slot.name = cand.name;
+    slot.salary = cand.salary;
+    slot.appointedBy = "GM";
+    slot.appointedDate = (context && context.currentDate) || null;
+    return { ok: true, slot, prevName, candidate: cand, delta, summary: `${slot.group} ${slot.title} — ${prevName} → ${cand.name} (연봉 ${cand.salary}만원)` };
+  }
+  /** 전 직책 임명 자가점검 (assert 기반) */
+  function selfCheckCoachAppoint() {
+    const errors = [];
+    const coach = { group: "2군", title: "수비코치", name: "원코치", role: "futures", salary: 10000 };
+    let avail = 9000;
+    const team = {
+      id: "T1",
+      budget: 1000000,
+      coachingStaff: {
+        manager: { name: "감독" },
+        coaches: [coach, { group: "1군", title: "투수코치", name: "파생", role: "pitching", salary: 12000 }],
+        pitchingCoach: { name: "파생", salary: 12000 }
+      },
+      getAllPlayers: () => [],
+      getTotalPayroll: () => 22000,
+      getAvailableBudget: () => avail
+    };
+    const ctx = { currentYear: 2025, currentDate: "2025-01-01", userTeamId: "T1", kboTeams: [team] };
+    const c1 = getCoachSlotCandidates(ctx, "T1", 0);
+    const c2 = getCoachSlotCandidates(ctx, "T1", 0);
+    if (c1.length !== 3) errors.push("후보 수가 3이 아닙니다.");
+    if (JSON.stringify(c1) !== JSON.stringify(c2)) errors.push("후보가 결정론이 아닙니다.");
+    if (c1.some((c) => !(c.salary > 0))) errors.push("후보 연봉이 없습니다.");
+    if (new Set(c1.map((c) => c.name)).size !== c1.length) errors.push("한 슬롯 후보 이름이 중복됩니다.");
+    if (appointCoachToSlot(ctx, "T1", 1, 0).ok) errors.push("파생 투수코치 슬롯 교체가 차단되지 않았습니다.");
+    const bestIdx = c1.reduce((a, c, i) => (c.salary > c1[a].salary ? i : a), 0);
+    if (c1[bestIdx].salary > (Number(coach.salary) || 0)) {
+      avail = 100; // 증액 후보는 여유 예산 부족으로 거부되어야 한다
+      if (appointCoachToSlot(ctx, "T1", 0, bestIdx).ok) errors.push("예산 초과 선임이 통과했습니다.");
+      avail = 9000;
+    }
+    const worstIdx = c1.reduce((a, c, i) => (c.salary < c1[a].salary ? i : a), 0);
+    const okRes = appointCoachToSlot(ctx, "T1", 0, worstIdx); // 최저가 후보 — 증액이어도 ≤3000 < 9000 이라 항상 통과
+    if (!okRes.ok) errors.push("후보 선임이 실패했습니다: " + (okRes.reason || ""));
+    else if (coach.name !== okRes.candidate.name || coach.salary !== okRes.candidate.salary) errors.push("선임 후 슬롯이 갱신되지 않았습니다.");
+    if (coach.appointedDate !== "2025-01-01") errors.push("선임일이 기록되지 않았습니다.");
+    return { ok: errors.length === 0, errors };
+  }
+
   /**
    * 구단 감독 및 코칭스태프 인선/재계약 및 예산 반영
    * @param {GMGameContext} context
@@ -1002,6 +1127,9 @@
     PITCHING_COACH_CANDIDATES,
     HITTING_COACH_CANDIDATES,
     getCoachingCandidates,
+    getCoachSlotCandidates,
+    appointCoachToSlot,
+    selfCheckCoachAppoint,
     runSpringCamp,
     manageCoachingStaff,
     setupOwnerExpectations,

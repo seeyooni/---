@@ -4507,6 +4507,36 @@
     $("gmModalBackdrop").hidden = false;
   }
 
+  /* [요청] 전 직책 코치 임명 — 슬롯 교체 후보 모달 (후보는 시드 고정 — 열 때마다 동일) */
+  function openCoachAppointModal(coachIndex) {
+    const ctx = STATE.ctx;
+    if (!ctx || !GM.SpringCamp || typeof GM.SpringCamp.getCoachSlotCandidates !== "function") return;
+    const team = ctx.getUserTeam();
+    const slot = team.coachingStaff && Array.isArray(team.coachingStaff.coaches) ? team.coachingStaff.coaches[coachIndex] : null;
+    if (!slot) return;
+    const cands = GM.SpringCamp.getCoachSlotCandidates(ctx, team.id, coachIndex);
+    const avail = typeof team.getAvailableBudget === "function" ? team.getAvailableBudget() : 0;
+    $("gmModalTitle").textContent = `[${slot.group}] ${slot.title} — 교체 선임`;
+    $("gmModalBody").innerHTML = `
+      <div class="tiny muted" style="margin-bottom:8px">현 코치: <strong>${esc(slot.name)}</strong> (${fmtMoney(slot.salary)}) · 여유 예산: <strong class="tnum">${fmtMoney(avail)}</strong></div>
+      <div style="display:grid;gap:8px">
+        ${cands
+          .map((c, i) => {
+            const delta = c.salary - (Number(slot.salary) || 0);
+            return `
+          <div class="report-box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:0">
+            <div>
+              <strong>${esc(c.name)}</strong> <span class="tiny muted">· ${esc(c.flavor)}</span>
+              <div class="tiny tnum">연봉 ${fmtMoney(c.salary)} <span class="${delta > 0 ? "text-bad" : "text-good"}">(${delta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(delta))} ${delta >= 0 ? "증액" : "절감"})</span></div>
+            </div>
+            <button type="button" class="btn-sm primary" data-appoint-coach-pick="${coachIndex}:${i}">이 코치 선임</button>
+          </div>`;
+          })
+          .join("")}
+      </div>`;
+    $("gmModalBackdrop").hidden = false;
+  }
+
   function renderCampSubPanel() {
     const ctx = STATE.ctx;
     const userTeam = ctx.getUserTeam();
@@ -4549,6 +4579,41 @@
       <span class="sep">·</span>
       <span>타격코치: <strong>${esc(staff.hittingCoach ? staff.hittingCoach.name : "-")}</strong></span>
     `;
+
+    // [요청] 전 직책 코치 임명 — coaches[] 전 슬롯(감독·파생 투수/타격 제외) 교체 선임
+    const fullStaffEl = $("fullStaffAppointBox");
+    if (fullStaffEl) {
+      const allCoaches = Array.isArray(staff.coaches) ? staff.coaches : [];
+      const visible = allCoaches
+        .map((c, i) => ({ c, i }))
+        .filter(({ c }) => !((c.role === "pitching" && staff.pitchingCoach) || (c.role === "hitting" && staff.hittingCoach)));
+      const STAFF_GROUPS = [["1군", "1군 코치진"], ["2군", "2군"], ["육성/재활", "육성 · 재활군"]];
+      fullStaffEl.innerHTML = `
+        <div class="panel" style="margin-bottom:0">
+          <h3 style="font-size:14.5px;margin:0 0 6px">1-2. 전 직책 코치 임명 — 1군 · 2군 · 육성 (${visible.length}개 직책)</h3>
+          <div class="tiny muted" style="margin-bottom:4px">감독·투수/타격 코치는 위 1번 폼에서, 나머지 전 직책은 여기서 교체 선임합니다. 후보 연봉 증액분은 여유 예산에서 차감됩니다. (여유 예산: ${fmtMoney(userTeam.getAvailableBudget())})</div>
+          ${STAFF_GROUPS.map(([key, label]) => {
+            const list = visible.filter(({ c }) => c.group === key);
+            if (!list.length) return "";
+            return `
+              <div class="tiny muted" style="margin:8px 0 4px;font-weight:700">${esc(label)} (${list.length})</div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:6px">
+                ${list
+                  .map(
+                    ({ c, i }) => `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--border);border-radius:8px;padding:6px 8px">
+                    <div style="min-width:0">
+                      <div class="tiny muted">${esc(c.title)}</div>
+                      <div style="font-weight:700;font-size:12.5px">${esc(c.name)} <span class="tiny muted tnum">${fmtMoney(c.salary)}</span></div>
+                    </div>
+                    <button type="button" class="btn-xs ghost" data-appoint-coach="${i}">교체 선임</button>
+                  </div>`
+                  )
+                  .join("")}
+              </div>`;
+          }).join("")}
+        </div>`;
+    }
 
     const campRepEl = $("campResultReport");
     const btnRunCamp = $("btnRunSpringCamp");
@@ -8538,6 +8603,25 @@
         p[stopToggle.dataset.stopPolicy] = !!stopToggle.checked;
         STATE.ctx.gmStopPolicy = p;
         renderStopPolicyPanel();
+        return;
+      }
+      // [요청] 전 직책 코치 임명 — 후보 모달 열기 / 선임 확정
+      const coachAppointBtn = e.target.closest("[data-appoint-coach]");
+      if (coachAppointBtn) {
+        openCoachAppointModal(Number(coachAppointBtn.dataset.appointCoach));
+        return;
+      }
+      const coachPickBtn = e.target.closest("[data-appoint-coach-pick]");
+      if (coachPickBtn && STATE.ctx && GM.SpringCamp && typeof GM.SpringCamp.appointCoachToSlot === "function") {
+        const [idxS, candS] = String(coachPickBtn.dataset.appointCoachPick).split(":");
+        const res = GM.SpringCamp.appointCoachToSlot(STATE.ctx, STATE.ctx.userTeamId, Number(idxS), Number(candS));
+        if (res.ok) {
+          $("gmModalBackdrop").hidden = true;
+          showToast(`선임 완료 — ${res.summary}`, "good");
+          renderAll();
+        } else {
+          showToast(res.reason || "선임할 수 없습니다.", "bad");
+        }
         return;
       }
       // [요청] 단장 노트 — 메모 추가/삭제

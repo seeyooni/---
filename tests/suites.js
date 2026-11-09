@@ -21,6 +21,10 @@
       var r5 = KBO_GM.DeptHeads.selfCheck();
       out.push('부서 팀장 자가점검    : ' + (r5.ok ? 'PASS' : 'FAIL ' + r5.errors.join(' | ')));
     } catch (e) { out.push('부서 팀장 자가점검    : ERROR ' + e.message); }
+    try {
+      var r6 = KBO_GM.SpringCamp.selfCheckCoachAppoint();
+      out.push('전 직책 임명 자가점검  : ' + (r6.ok ? 'PASS' : 'FAIL ' + r6.errors.join(' | ')));
+    } catch (e) { out.push('전 직책 임명 자가점검  : ERROR ' + e.message); }
     out.forEach(line);
     console.log('[VERIFY]\n' + out.join('\n'));
   });
