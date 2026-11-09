@@ -55,8 +55,8 @@
       const off = g.Offseason;
       const stoveKeyNext = yr; // 12월 마감은 다음 시즌 키
       add(`${yr}-03-22`, "정규시즌 개막", "144경기 페넌트레이스 시작", "EVENT", "pennant");
-      add(`${yr}-09-23`, "신인 드래프트 개막", "9/30까지 1~3R 직접 지명, 4R부터 스카우트팀 위임", "WINDOW", "offseason", "draft");
-      add(`${yr}-09-30`, "신인 드래프트 마감", "지명하지 않으면 스카우트팀이 마무리", "DEADLINE", "offseason", "draft");
+      // [수정] 신인 드래프트는 9월 23일 당일 개최 — 잘못된 '9/30 마감' 항목을 제거하고 9/23 단일 마감으로 정정.
+      add(`${yr}-09-23`, "신인 드래프트 마감", "9월 23일 당일 1~3R 직접 지명 · 4R부터 스카우트팀 위임 · 미지명 시 마무리", "DEADLINE", "offseason", "draft");
       add(`${yr}-10-10`, "포스트시즌 개막", "와일드카드 → 준PO → PO → 한국시리즈", "EVENT", "pennant", "rank");
       add(`${yr}-11-04`, "시즌 회고 리포트 도착", "결정 순효과·운·트레이드 장부·드래프트 성과", "EVENT", "records");
       if (g.Extensions && g.Extensions.isBiennialDraftYear && g.Extensions.isBiennialDraftYear(yr)) {

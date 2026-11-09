@@ -6984,6 +6984,18 @@
     const ctx = STATE.ctx;
     if (!ctx) return;
 
+    // [요청] 신인 드래프트 당일(매년 9월 23일)에는 무조건 정지 — 진행 창이 그날을 지나면 그날까지만 진행한다.
+    if (days > 1 && GM.Setup && typeof GM.Setup.advanceDays === "function") {
+      const draftISO = `${ctx.currentYear}-09-23`;
+      const untilDraft = Math.round((Date.parse(draftISO) - Date.parse(ctx.currentDate)) / 86400000);
+      if (untilDraft > 0 && untilDraft < days) {
+        advanceDaysUI(untilDraft); // 9/23 당일까지 진행 후 정지
+        pushNotif(`[신인 드래프트] ${ctx.currentYear}년 9월 23일 — 자동 진행을 멈췄습니다. 신인 드래프트를 진행하세요.`, "info");
+        showToast(`신인 드래프트 당일 — 자동 진행을 멈췄습니다 (${draftISO})`, "info");
+        return;
+      }
+    }
+
     // [정지 조건] 7일 초과 진행에서 정책이 켜져 있으면 7일씩 끊어 진행하고, 조건이 서면 남은 일수를 멈춘다.
     //   advanceDays 는 1일 단위 스킵이 공식 경로(자가진단 365회)라 청크 분할은 결과가 동일하다.
     if (days > 7 && GM.Setup && typeof GM.Setup.advanceDays === "function" && anyStopPolicyOn(ctx)) {
