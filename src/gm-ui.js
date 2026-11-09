@@ -1002,6 +1002,86 @@
     }
   }
 
+  /* ── [요청] 오늘의 보고서 — 그날 팀장 처리 내역·부서 이슈·알림을 문서형으로 (파생 뷰, 저장 없음) ── */
+  function renderTodayReport() {
+    const box = $("todayReportBox");
+    const ctx = STATE.ctx;
+    if (!box || !ctx || !GM.DeptHeads || !GM.Setup || typeof GM.Setup.formatKoreanDate !== "function") return;
+    const todayK = GM.Setup.formatKoreanDate(ctx.currentDate);
+    const team = ctx.getUserTeam();
+    const gmName = (ctx.gmProfile && ctx.gmProfile.name) || "단장";
+    // 오늘 날짜의 팀장 보고만 / 오늘 도착한 알림만 (알림함 원장은 그대로 두고 여기서 골라낸다)
+    const reports = (ctx.deptReports || []).filter((r) => r && r.date === ctx.currentDate);
+    const rows = GM.DeptHeads.getDeptReport(ctx) || [];
+    const pending = rows.filter((r) => (r.exceptions || 0) > 0);
+    const notifs = STATE.notifLog.filter((n) => n.when === todayK).slice(0, 8);
+    const noteEl = $("todayReportNote");
+    if (noteEl) noteEl.textContent = `팀장 보고 ${reports.length}건 · 대기 이슈 ${pending.length}건 · 알림 ${notifs.length}건`;
+
+    let sec = 0;
+    const secHead = (t) => `<div class="tiny muted" style="margin:8px 0 4px"><strong>${++sec}. ${esc(t)}</strong></div>`;
+    const quiet = (t) => `<div class="tiny muted" style="margin:2px 0 6px">${esc(t)}</div>`;
+    const blocks = [];
+
+    // 1. 팀장 처리 내역 — 일을 마친 팀장의 그날 보고
+    blocks.push(secHead("팀장 처리 내역"));
+    blocks.push(
+      reports.length
+        ? `<ul class="decision-list" style="margin-bottom:6px">${reports
+            .map(
+              (r) => `
+          <li class="decision">
+            <span class="it it-est">${esc(r.label)}</span>
+            <div>
+              <p class="decision-title">${esc(r.head || "미임명")} 팀장 · 처리 <strong>${Number(r.handled) || 0}</strong>건</p>
+              <div class="decision-desc">${(r.lines || []).map((l) => esc(l)).join(" · ")}</div>
+            </div>
+          </li>`
+            )
+            .join("")}</ul>`
+        : quiet("오늘 처리한 팀장 보고가 없습니다 — 날짜를 진행하면 팀장이 맡은 일의 보고가 이곳에 쌓입니다.")
+    );
+
+    // 2. 부서 이슈 — 예외(단장 판단 대기)만
+    blocks.push(secHead("부서 이슈 — 단장 판단 대기"));
+    blocks.push(
+      pending.length
+        ? `<ul class="decision-list" style="margin-bottom:6px">${pending
+            .map(
+              (r) => `
+          <li class="decision is-must">
+            <span class="it it-warn">${esc(r.label)}</span>
+            <div>
+              <p class="decision-title">${esc(r.head || "미임명 — 단장 몫")} · 대기 <strong>${r.exceptions}</strong>건</p>
+              <div class="decision-desc">${esc((r.escalations || []).map((x) => x.reason).join(" / ") || r.note || "단장 판단 대기")}</div>
+            </div>
+            <div class="decision-actions">
+              <button type="button" class="btn-xs ghost" data-goto-tab="pennant" data-goto-sub="heads">부서장 면</button>
+            </div>
+          </li>`
+            )
+            .join("")}</ul>`
+        : quiet("대기 중인 부서 예외가 없습니다.")
+    );
+
+    // 3. 오늘의 알림 — 알림함 오늘 도착분 요약
+    blocks.push(secHead("오늘의 알림"));
+    blocks.push(
+      notifs.length
+        ? `<ul style="margin:0 0 2px;padding-left:16px;font-size:12.5px;line-height:1.7">${notifs
+            .map((n) => `<li class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</li>`)
+            .join("")}</ul>`
+        : quiet("오늘 도착한 알림이 없습니다.")
+    );
+
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:2px">
+        <strong class="tnum">${esc(todayK)}</strong>
+        <span class="tiny muted">${esc(team.name)} · 단장 ${esc(gmName)}</span>
+      </div>
+      ${blocks.join("")}`;
+  }
+
   /* [부서 팀장] 단장실 홈 「부서 보고」 스트립 — 팀장이 처리한 기본안 / 예외만 단장에게 (KBO_GM.DeptHeads) */
   function renderDeptReportStrip() {
     const el = $("deptReportStrip");
@@ -6764,6 +6844,7 @@
     renderSimHints();
     renderStopPolicyPanel();
     renderGmNotes();
+    renderTodayReport();
     stripTitleDecor($(`tab_${STATE.activeTab}`));
     alignNumericColumns($(`tab_${STATE.activeTab}`));
   }
