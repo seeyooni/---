@@ -1759,7 +1759,8 @@
               ? servingList
                   .map(
                     (sp) =>
-                      `<strong>${esc(sp.name)}</strong>(${sp.pos}, ${sp.age}세, 전역 D-${(sp.military && sp.military.daysRemaining) || 0}일, 복무성장 +${(sp.military && sp.military.statGains) || 0})`
+                      // [버그 수정] 전역 D-day·성장의 정본 필드(militaryDaysLeft·lastGrowthNote)로 교정
+                      `<strong>${esc(sp.name)}</strong>(${sp.pos}, ${sp.age}세, 전역 D-${sp.militaryDaysLeft || 0}일${sp.lastGrowthNote ? ` · ${esc(String(sp.lastGrowthNote).replace(/^\\[.*?\\]\\s*/, ""))}` : ""})`
                   )
                   .join(" · ")
               : "현재 복무 중인 선수가 없습니다."
@@ -2281,7 +2282,8 @@
         }
         const growthTag = fRec.statGains > 0 ? ` <span class="text-good tiny" title="2군 실전 성장">+${fRec.statGains}</span>` : "";
 
-        const mil = p.military || {};
+        // [버그 수정] 병역 정본 = militaryStatus (레거시 p.military 객체 폴백)
+        const milStatus = p.militaryStatus || (p.military && p.military.status) || null;
         const ilElapsed =
           p.ilActive && p.ilStartDate
             ? Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.ilStartDate)) / 86400000))
@@ -2291,10 +2293,10 @@
           : "";
         const injHtml =
           p.status === "MILITARY"
-            ? `<span class="status-text good">상무 복무중 (D-${mil.daysRemaining || 0}일 · 성장 +${mil.statGains || 0})</span>`
+            ? `<span class="status-text good">상무 복무중 (전역 D-${p.militaryDaysLeft || 0}일${p.lastGrowthNote ? " · 복무 성장 중" : ""})</span>`
             : p.injury && p.injury.active
               ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${p.inRehab ? " · 재활군 전념" : ""}${ilBadge ? ` · ${ilBadge}` : ""}</span>`
-              : `<span class="status-text good">정상(피로 ${p.fatigue || 0})${mil.status === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${p.registeredOutDate ? ` · <strong class="text-bad">재등록까지 ${Math.max(0, 11 - Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.registeredOutDate)) / 86400000)))}일</strong>` : ""}${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? ` · <strong>재활군 전념</strong>` : ""}</span>`;
+              : `<span class="status-text good">정상(피로 ${p.fatigue || 0})${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${p.registeredOutDate ? ` · <strong class="text-bad">재등록까지 ${Math.max(0, 11 - Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.registeredOutDate)) / 86400000)))}일</strong>` : ""}${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? ` · <strong>재활군 전념</strong>` : ""}</span>`;
         // [규약 §151] 품위손상 제재 배지 — 출장정지 잔여 경기 / 실격 기간
         const disc = p.discipline;
         const discBadge =
@@ -2345,7 +2347,7 @@
           if (p.inRehab) menuItems.push(`<button type="button" data-rehab-exit="${p.id}">재활군에서 복귀</button>`);
           if (p.nationality === "KOR") {
             if (p.status !== "YUKSEONG") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="YUKSEONG">육성군으로</button>`);
-            if (mil.status === "UNFULFILLED" && p.age >= 19 && p.age <= 27) {
+            if (milStatus === "UNFULFILLED" && p.age >= 19 && p.age <= 27) {
               menuItems.push(`<button type="button" data-enlist-sangmu="${p.id}">상무 입대 (18개월)</button>`);
             }
             const estSave = Math.max(1000, Math.round((p.salary || 3000) * (p.status === "YUKSEONG" ? 1.0 : 0.85)));
@@ -6077,13 +6079,26 @@
     const nfc = player.nonFAContract && player.nonFAContract.active ? player.nonFAContract : null;
     const reqFa = player.origin === "UNIV" ? 7 : 8;
     const toFa = Math.max(0, reqFa - (player.faYears || 0));
-    const mil = player.military || {};
     const isDomestic = !player.nationality || player.nationality === "KOR";
+    // [버그 수정] 병역의 정본은 militaryStatus (런타임 객체 p.military 는 레거시) —
+    //   미기록(아마추어·드래프트/육성 지망생)은 '해결'이 아니라 '미필'이 기본값이다.
+    const milStatus = player.militaryStatus || (player.military && player.military.status) || null;
     const contractRows = [
       ["연봉", fmtMoney(player.salary)],
       ["계약 기간", nfc ? `${nfc.startYear}~${nfc.startYear + nfc.years - 1} (비FA 다년)` : (player.contractYears || 1) > 1 ? `잔여 ${player.contractYears}년` : "단년"],
       isDomestic ? ["FA까지", toFa === 0 ? "자격 충족" : `${toFa}시즌 (현재 ${player.faYears || 0}시즌)`] : ["국적", player.nationality],
-      isDomestic ? ["병역", player.status === "MILITARY" ? "상무 복무 중" : mil.status === "UNFULFILLED" ? "미필" : "해결"] : null,
+      isDomestic
+        ? ["병역",
+            player.status === "MILITARY" || milStatus === "SERVING"
+              ? "상무 복무 중"
+              : milStatus === "COMPLETED"
+                ? "해결"
+                : milStatus === "EXEMPT"
+                  ? "면제 (국가대표 혜택)"
+                  : milStatus === "UNFULFILLED"
+                    ? (player.age >= 27 ? "미필 (강제 입대 대상)" : "미필")
+                    : "미필 (입단 후 상무 입대 대상)"] // 아마추어·풀 선수: 병역 미이행이 기본값
+        : null,
       isDomestic && player.ntPoints ? ["국가대표 포인트", `${player.ntPoints}p (FA 등록일수 환산)`] : null,
       nfc ? ["포스팅 조항", nfc.postingClause ? "허용" : "불허"] : null,
       nfc ? ["올해 보장 연봉", fmtMoney((nfc.schedule.find((x) => x.year === ctx.currentYear) || nfc.schedule[0]).salary)] : null
