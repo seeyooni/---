@@ -1227,19 +1227,33 @@
     blocks.push(
       pending.length
         ? `<ul class="decision-list" style="margin-bottom:6px">${pending
-            .map(
-              (r) => `
+            .map((r) => {
+              // [요청] 팀장 예외 제안은 여기서 바로 결재 — [승인(팀장 기본안 즉시 실행)] / [거부(기각·단장 몫 유지)]
+              const escs = r.escalations || [];
+              const decisions = escs.length
+                ? escs
+                    .map(
+                      (x) => `
+                <div class="decision-desc" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px">
+                  <span><strong>${esc(x.title || x.id)}</strong> — ${esc(x.reason)}</span>
+                  <button type="button" class="btn-xs primary" data-dept-approve="${esc(r.dept)}:${esc(x.id)}" title="팀장 기본안(성향·능력치 반영)으로 즉시 실행합니다">승인 — 실행</button>
+                  <button type="button" class="btn-xs ghost" data-dept-reject="${esc(r.dept)}:${esc(x.id)}" title="팀장 제안을 기각합니다 — 태스크는 단장 할 일로 남습니다">거부</button>
+                </div>`
+                    )
+                    .join("")
+                : `<div class="decision-desc">${esc(r.note || "단장 판단 대기")}</div>`;
+              return `
           <li class="decision is-must">
             <span class="it it-warn">${esc(r.label)}</span>
             <div>
               <p class="decision-title">${esc(r.head || "미임명 — 단장 몫")} · 대기 <strong>${r.exceptions}</strong>건</p>
-              <div class="decision-desc">${esc((r.escalations || []).map((x) => x.reason).join(" / ") || r.note || "단장 판단 대기")}</div>
+              ${decisions}
             </div>
             <div class="decision-actions">
               <button type="button" class="btn-xs ghost" data-goto-tab="pennant" data-goto-sub="heads">부서장 면</button>
             </div>
-          </li>`
-            )
+          </li>`;
+            })
             .join("")}</ul>`
         : quiet("대기 중인 부서 예외가 없습니다.")
     );
@@ -1281,11 +1295,21 @@
           <p class="decision-title">${
             r.head ? esc(r.head) : "미임명 — 단장 몫"
           } · 누적 처리 <strong>${r.totalHandled || 0}</strong>건${r.policy === "APPROVE" ? ` · <strong class="text-warn">승인 모드(보고만)</strong>` : ""} · 남은 예외 <strong>${r.exceptions}</strong>건</p>
-          <div class="decision-desc">${esc(r.note || "")}${
-            r.escalations && r.escalations.length
-              ? ` · <strong>단장 판단</strong> ${esc(r.escalations.map((x) => x.reason).join(" / "))}`
+          <div class="decision-desc">${esc(r.note || "")}</div>
+          ${
+            r.head && r.escalations && r.escalations.length
+              ? r.escalations
+                  .map(
+                    (x) => `
+          <div class="decision-desc" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px">
+            <span><strong>${esc(x.title || x.id)}</strong> — ${esc(x.reason)}</span>
+            <button type="button" class="btn-xs primary" data-dept-approve="${esc(r.dept)}:${esc(x.id)}" title="팀장 기본안으로 즉시 실행합니다">승인 — 실행</button>
+            <button type="button" class="btn-xs ghost" data-dept-reject="${esc(r.dept)}:${esc(x.id)}" title="팀장 제안을 기각합니다 — 태스크는 단장 할 일로 남습니다">거부</button>
+          </div>`
+                  )
+                  .join("")
               : ""
-          }</div>
+          }
         </div>
         <div class="decision-actions">
           <button type="button" class="btn-xs ghost" data-goto-tab="pennant" data-goto-sub="heads">부서장 면</button>
@@ -9069,6 +9093,32 @@
         const res = GM.DeptHeads.dismissHead(STATE.ctx, STATE.ctx.getUserTeam(), deptDismissBtn.dataset.deptDismiss);
         showToast(res.ok ? res.summary : res.reason, res.ok ? "info" : "bad");
         if (res.ok) renderAll();
+        return;
+      }
+      // [요청] 팀장 예외 제안 결재 — 승인(팀장 기본안 즉시 실행) / 거부(기각·단장 몫 유지)
+      const deptApproveBtn = e.target.closest("[data-dept-approve]");
+      if (deptApproveBtn && GM.DeptHeads && STATE.ctx && typeof GM.DeptHeads.approveEscalatedTask === "function") {
+        const [aDept, aTask] = String(deptApproveBtn.dataset.deptApprove).split(":");
+        const res = GM.DeptHeads.approveEscalatedTask(STATE.ctx, aDept, aTask);
+        if (res.ok) {
+          STATE.quickDoneIds.add(aTask); // 결정 대기함·에코 시트에서도 퇴장(위임 처리와 동일 경로)
+          showToast(`승인 결재 완료 — ${res.summary}`, "good");
+          renderAll();
+        } else {
+          showToast(res.reason || "승인에 실패했습니다.", "bad");
+        }
+        return;
+      }
+      const deptRejectBtn = e.target.closest("[data-dept-reject]");
+      if (deptRejectBtn && GM.DeptHeads && STATE.ctx && typeof GM.DeptHeads.rejectEscalatedTask === "function") {
+        const [rDept, rTask] = String(deptRejectBtn.dataset.deptReject).split(":");
+        const res = GM.DeptHeads.rejectEscalatedTask(STATE.ctx, rDept, rTask);
+        if (res.ok) {
+          showToast("팀장 제안을 거부했습니다 — 이 업무는 단장 할 일로 남습니다(결정 대기함).", "info");
+          renderAll();
+        } else {
+          showToast(res.reason || "거부에 실패했습니다.", "bad");
+        }
         return;
       }
       // [요청] 부서 위임 정책 — 위임(자동 처리) ↔ 승인(보고만)

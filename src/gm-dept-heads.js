@@ -173,6 +173,46 @@
     return { ok: true, dept, policy: context.deptDelegation[dept] };
   }
 
+  /* ── [요청] 팀장 예외 제안 결재 — 승인(팀장 기본안 즉시 실행) / 거부(제안 기각·단장 몫 유지).
+     거부는 context.deptEscalationRejects 에 기록되어 부서 이슈 목록에서 내려가고, 태스크는 단장 할 일로 남는다. ── */
+  function approveEscalatedTask(context, dept, taskId) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    if (!team || !Array.isArray(DEPTS) || DEPTS.indexOf(dept) < 0) return { ok: false, reason: "부서를 찾을 수 없습니다." };
+    const fo = ensureFrontOffice(context, team);
+    const head = fo && fo.heads ? fo.heads[dept] : null;
+    if (!head) return { ok: false, reason: "이 부서는 팀장이 없습니다 — 단장이 직접 처리하세요." };
+    const A = gm().Assistant;
+    if (!A || typeof A.executeAssistantQuickAction !== "function") return { ok: false, reason: "실행기를 찾을 수 없습니다." };
+    // 위임 자동 처리와 동일한 가드(드래프트 당일은 단장 직접 지명 보장)를 결재에도 적용
+    if (taskId === "DRAFT_WEEK" && String(context.currentDate || "") <= `${context.currentYear || 2025}-09-23`) {
+      return { ok: false, reason: "신인 드래프트 당일(9/23)은 단장이 직접 지명합니다 — 9/24부터 승인할 수 있습니다." };
+    }
+    let res = null;
+    try {
+      res = A.executeAssistantQuickAction(context, taskId, {
+        salaryPolicy: salaryPolicyFor(head),
+        negotiationDiscount: contractDiscountFor(head),
+        respectDeadlines: true
+      });
+    } catch (e) {
+      res = null;
+    }
+    if (!res || !res.ok) return { ok: false, reason: (res && res.reason) || "승인 실행에 실패했습니다." };
+    markHandled(context, team, taskId);
+    applyHandledSideEffects(context, taskId);
+    head.stats = head.stats || { handled: 0, exceptions: 0 };
+    head.stats.handled += 1;
+    if (context.deptEscalationRejects) delete context.deptEscalationRejects[taskId]; // 기각 기록 정리
+    return { ok: true, taskId, summary: res.summary || "팀장 기본안을 승인·실행했습니다." };
+  }
+
+  function rejectEscalatedTask(context, dept, taskId) {
+    if (!context || DEPTS.indexOf(dept) < 0 || !taskId) return { ok: false, reason: "부서·태스크를 찾을 수 없습니다." };
+    if (!context.deptEscalationRejects || typeof context.deptEscalationRejects !== "object") context.deptEscalationRejects = {};
+    context.deptEscalationRejects[taskId] = { dept, date: context.currentDate || null };
+    return { ok: true, taskId };
+  }
+
   const DISMISS_RATE = 0.5; // 잔여(1년) 계약 위약금 = 연봉 × 0.5
   const DISMISS_TRUST = 3; // 교체 시 구단주 신임 하락
   const SKILL_MIN = 58;
@@ -571,6 +611,16 @@
     const due = [].concat(brief.mustDo || [], brief.recommended || []);
     const arch = ownerArchetype(team);
 
+    // [요청] 기각(거부) 기록 GC — 부서별 pending 이 아니라 '전역 due' 기준으로 정리해야 한다.
+    //   (부서 루프 안에서 다른 부서의 pending 을 기준으로 지우면 남의 기각이 소멸한다 — 실측 버그)
+    //   브리핑에서 완전히 사라진(처리·소멸) 태스크의 기각 기록만 제거.
+    if (context.deptEscalationRejects && typeof context.deptEscalationRejects === "object") {
+      const dueIds = new Set(due.map((t) => t.id));
+      Object.keys(context.deptEscalationRejects).forEach((id) => {
+        if (!dueIds.has(id)) delete context.deptEscalationRejects[id];
+      });
+    }
+
     return DEPTS.map((dept) => {
       const meta = DEPT_META[dept];
       const head = fo.heads[dept];
@@ -582,12 +632,16 @@
         seenIds.add(t.id);
         pending.push(t);
       });
+      // [요청] 단장이 거부한 팀장 예외 제안은 부서 이슈에서 내린다 — 태스크 자체는 단장 할 일로 남는다.
+      //   (기각 기록 GC 는 위에서 전역 due 기준으로 1회 수행)
+      const rejects = context.deptEscalationRejects && typeof context.deptEscalationRejects === "object" ? context.deptEscalationRejects : {};
+      const activePending = pending.filter((t) => !rejects[t.id]);
       // 예외로 올릴 기본안(지출 위험)을 먼저 가려낸다 — 팀장이 있어도 이건 단장이 판단한다
       const risks = riskFlags(context, team);
       const escalated = head
-        ? pending
+        ? activePending
             .filter((t) => AUTO_IDS.has(t.id))
-            .map((t) => ({ id: t.id, reason: escalationReason(dept, t.id, risks, head) }))
+            .map((t) => ({ id: t.id, title: stripTitle(t.title), reason: escalationReason(dept, t.id, risks, head) }))
             .filter((x) => x.reason)
         : [];
       const escalatedIds = new Set(escalated.map((x) => x.id));
@@ -601,6 +655,7 @@
         pending
           .filter((t) => {
             if (!AUTO_IDS.has(t.id) || escalatedIds.has(t.id)) return false;
+            if (rejects[t.id]) return false; // [요청] 단장이 거부한 제안은 다음 진행에서도 자동 실행하지 않는다
             // [버그 수정] 신인 드래프트(9/23)는 당일 단장 직접 지명이 보장되어야 한다 —
             //   9/23 이전·당일에는 스카우트팀이 대신 지명하지 않고, 9/24부터(진행이 하루를 넘긴 뒤) 남은 라운드만 마무리한다.
             //   (위임이 9/23에 runFullDraft 를 실행해 단장의 1~3R 직접 지명 기회를 통째로 삼키던 문제)
@@ -631,7 +686,8 @@
       }
 
       // 미임명 부서는 그 부서의 반복 업무가 전부 단장 몫(=예외)이다. 예외로 올린 기본안도 예외에 포함된다.
-      const exceptions = head ? Math.max(0, pending.length - handled) : pending.length;
+      //   [요청] 거부(기각)된 제안은 부서 이슈 집계에서 제외 — 태스크는 단장의 결정 대기함에 그대로 남는다.
+      const exceptions = head ? Math.max(0, activePending.length - handled) : activePending.length;
       if (execute && head) head.stats.exceptions += exceptions;
 
       let note = meta.noteByArchetype[arch] || "";
@@ -828,6 +884,15 @@
         errors.push("AUTO 복귀가 반영되지 않았습니다.");
       if (getDelegationPolicy({}, "scouting") !== "AUTO") errors.push("정책 미설정 ctx 에서 AUTO 기본이 아닙니다.");
 
+      // 7c) [요청] 예외 결재 — 거부 저장·검증, 승인 실패 경로
+      if (!rejectEscalatedTask(ctx, "contracts", "STOVE_LEAGUE_RENEWAL_FA").ok) errors.push("거부 기록이 실패했습니다.");
+      if (!(ctx.deptEscalationRejects && ctx.deptEscalationRejects.STOVE_LEAGUE_RENEWAL_FA)) errors.push("거부가 저장되지 않았습니다.");
+      if (rejectEscalatedTask(ctx, "nope", "X").ok) errors.push("알 수 없는 부서 거부가 통과했습니다.");
+      if (approveEscalatedTask(ctx, "nope", "X").ok) errors.push("알 수 없는 부서 승인이 통과했습니다.");
+      const teamNoHead = { id: "T5", budget: 3000000, ownerTrust: 60, ownerExpectation: { archetype: "REBUILD" }, frontOffice: { heads: {}, candidates: {} } };
+      const ctxNoHead = { currentYear: 2025, currentDate: "2025-01-01", getUserTeam: () => teamNoHead };
+      if (approveEscalatedTask(ctxNoHead, "contracts", "PROTECTION_LIST_SUBMIT").ok) errors.push("팀장 없는 부서 승인이 통과했습니다.");
+
       // 8) 협상력 → 계약 정책 (낮으면 후한 제시 = 오버페이, 높으면 정가)
       if (salaryPolicyFor({ skill: 90 }) !== "FAIR") errors.push("협상력 90 인데 정가(FAIR)가 아닙니다.");
       if (salaryPolicyFor({ skill: 40 }) !== "GENEROUS") errors.push("협상력 40 인데 후한 제시(GENEROUS)가 아닙니다.");
@@ -895,6 +960,8 @@
     AUTO_IDS,
     getDelegationPolicy,
     setDelegationPolicy,
+    approveEscalatedTask,
+    rejectEscalatedTask,
     ownerArchetype,
     ensureFrontOffice,
     refreshCandidates,
