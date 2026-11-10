@@ -7475,7 +7475,7 @@
     }
   }
 
-  /* ── [요청] 단장 노트 — 자유 텍스트 메모 + FA/트레이드 바로가기 (ctx.gmNotes 로 세이브에 지속) ── */
+  /* ── [요청] 단장의 노트 — 상단 업무 밴드 도크 (자유 텍스트 메모 + FA/트레이드 바로가기, ctx.gmNotes 로 세이브에 지속) ── */
   function gmNotes(ctx) {
     return ctx && Array.isArray(ctx.gmNotes) ? ctx.gmNotes : [];
   }
@@ -7492,7 +7492,7 @@
     ctx.gmNotes = gmNotes(ctx).concat(note).slice(-50); // 상한 50건 — 넘치면 오래된 것부터 밀려남(세이브 비대 방지)
     if (input) input.value = "";
     renderGmNotes();
-    showToast("단장 노트에 메모를 추가했습니다.", "good");
+    showToast("단장의 노트에 메모를 추가했습니다.", "good");
   }
   function renderGmNotes() {
     const el = $("gmNotesList");
@@ -8077,7 +8077,7 @@
             <div><strong>3-5. 비FA 다년계약:</strong> 계약금 없이 보장 연봉 + 성과 옵션(시즌 WAR 2.0 이상 지급), 2~11년, 균등·앞쪽·뒤쪽 몰아주기. 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 여유 예산. 포스팅 허용 조항이 없으면 계약 중 포스팅 불가. 7시즌 이상 프랜차이즈 선수 1명은 경쟁균형세 산정 시 연봉 50% 제외. 32세 이상 5년+ 계약은 에이징 커브 파동 위험.</div>
             <div><strong>4. 9월 23일 신인 드래프트 &amp; 스카우트 파견:</strong> 고교 1~3학년 및 대학 리그에 스카우트를 파견해 유망주 오차(Fog of War)를 줄이고 9월 23일에 드래프트를 진행합니다.</div>
             <div><strong>5. 외국인 선수 엄격 제한 &amp; 6주 대체 외인:</strong> 외국인은 육성군 등록이 절대 불가하며 방출 시 영구 퇴출됩니다. 6주 이상 장기 부상 시 6주 단기 대체 외국인을 영입할 수 있습니다. 외국인 후보는 즉시 정밀조사 외에 <strong>추가 스카우트(1주 후 보고·조사도 +30%p)</strong>를 요구할 수 있습니다.</div>
-            <div><strong>6. 코칭스태프 · 편의 기능:</strong> 감독·투수/타격 코치 외에 <strong>1군·2군·육성 전 직책 코치를 교체 선임</strong>할 수 있습니다(스토브 캠프 패널, 후보 연봉 증액분은 여유 예산 차감). 상단 <strong>[검색](키보드 F)</strong>으로 '2군·구장·FA' 같은 화면을 찾아 바로 이동하고, <strong>스카우팅 › 선수 조회</strong>에서 포지션·OVR·잠재력으로 전 구단 선수를 찾습니다. 단장실 홈에는 자유 메모 <strong>단장 노트</strong>(FA/트레이드 바로가기)와 팀장 처리·부서 이슈·알림을 정리한 <strong>보고서</strong>(오늘 요약·부서 현황 탭)가 있습니다. 선수단 로스터의 <strong>[더보기]</strong> 메뉴에서는 투수 보직(선발/불펜/마무리)과 야수 수비 포지션을 즉시 전환할 수 있습니다(1군·2군·육성군 공통).</div>
+            <div><strong>6. 코칭스태프 · 편의 기능:</strong> 감독·투수/타격 코치 외에 <strong>1군·2군·육성 전 직책 코치를 교체 선임</strong>할 수 있습니다(스토브 캠프 패널, 후보 연봉 증액분은 여유 예산 차감). 상단 <strong>[검색](키보드 F)</strong>으로 '2군·구장·FA' 같은 화면을 찾아 바로 이동하고, <strong>스카우팅 › 선수 조회</strong>에서 포지션·OVR·잠재력으로 전 구단 선수를 찾습니다. 단장실 홈에는 팀장 처리·부서 이슈·알림을 정리한 <strong>보고서</strong>(오늘 요약·부서 현황 탭)가 있고, 상단 업무 밴드 <strong>'오늘의 업무'</strong> 줄 끝의 <strong>단장의 노트</strong>는 어느 화면에서든 클릭 한 번으로 펼쳐 메모를 쓰고 볼 수 있습니다(FA/트레이드 바로가기 포함). 선수단 로스터의 <strong>[더보기]</strong> 메뉴에서는 투수 보직(선발/불펜/마무리)과 야수 수비 포지션을 즉시 전환할 수 있습니다(1군·2군·육성군 공통).</div>
           </div>
         `;
         $("gmModalBackdrop").hidden = false;
@@ -8165,7 +8165,7 @@
         runSimWithOverlay(28);
       });
 
-    // [요청] 단장 노트 — Enter 키로도 메모 추가
+    // [요청] 단장의 노트 — Enter 키로도 메모 추가
     const gmNoteInput = $("gmNoteInput");
     if (gmNoteInput) gmNoteInput.addEventListener("keydown", (e) => { if (e.key === "Enter") addGmNote(); });
 
@@ -8809,6 +8809,10 @@
       document.querySelectorAll("details.row-menu[open]").forEach((d) => {
         if (!d.contains(e.target)) d.open = false;
       });
+      // [요청] 단장의 노트 도크 — 바깥 클릭 시 접기 (업무 밴드 팝오버)
+      document.querySelectorAll("details.gm-notes-dock[open]").forEach((d) => {
+        if (!d.contains(e.target)) d.open = false;
+      });
 
       // 순간 톤(부임·개막·우승) 닫기 — 닫기 버튼·Esc·바깥 클릭과 동일하게 hidden 처리
       if (e.target.closest("[data-moment-close]")) {
@@ -8862,6 +8866,8 @@
         const tg = resolveTaskTarget(null, gotoEl.dataset.gotoTab, gotoEl.dataset.gotoSub);
         if (gotoEl.dataset.gotoFaface) tg.faFace = gotoEl.dataset.gotoFaface; // [T3 조각 7] FA 면 딥링크
         if (gotoEl.dataset.gotoDraftface) tg.draftFace = gotoEl.dataset.gotoDraftface; // [T3] 드래프트 면 딥링크
+        const notesDock = $("gmNotesDock"); // [요청] 단장의 노트에서 바로가기로 이동하면 도크를 접는다
+        if (notesDock) notesDock.open = false;
         navigateTo(tg);
         return;
       }
@@ -8977,7 +8983,7 @@
         }
         return;
       }
-      // [요청] 단장 노트 — 메모 추가/삭제
+      // [요청] 단장의 노트 — 메모 추가/삭제
       if (e.target.closest("#btnAddGmNote")) {
         addGmNote();
         return;

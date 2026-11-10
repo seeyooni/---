@@ -1718,6 +1718,52 @@
     .area-layer:last-child {
       border-bottom: none;
     }
+    /* [요청] 단장의 노트 — 업무 밴드 우측 끝의 메모 도크 (클릭해 펼치는 팝오버, 어느 화면에서든 사용) */
+    .gm-notes-dock {
+      position: relative;
+      margin-left: auto;
+    }
+    .gm-notes-dock > summary {
+      list-style: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--surface);
+      font-size: var(--fs-sm);
+      font-weight: 700;
+      color: var(--text-main);
+      white-space: nowrap;
+      user-select: none;
+    }
+    .gm-notes-dock > summary::-webkit-details-marker {
+      display: none;
+    }
+    .gm-notes-dock > summary:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .gm-notes-dock[open] > summary {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .gm-notes-pop {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      width: min(600px, 92vw);
+      z-index: 40;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--e3);
+      padding: var(--sp-4);
+      text-align: left;
+    }
     .area-link {
       position: relative;
       background: none;
@@ -3257,6 +3303,21 @@
       <button type="button" class="area-link" data-area="roster2g">선수단 2군·육성</button>
       <button type="button" class="area-link" data-area="contracts" title="연봉 재계약 · FA 시장 · 비FA 다년계약을 관리합니다.">계약·연봉</button>
       <button type="button" class="area-link" data-area="trade" title="다른 구단과 선수를 교환하는 트레이드를 협상합니다.">트레이드</button>
+      <!-- [요청] 단장의 노트 — '오늘의 업무' 줄에서 어느 화면에서든 펼쳐 쓰고 보는 메모 도크 (ctx.gmNotes 로 세이브에 지속) -->
+      <details class="gm-notes-dock" id="gmNotesDock">
+        <summary title="클릭해 메모를 쓰고 봅니다"><span>단장의 노트</span> <span class="tiny muted" id="gmNotesNote"></span></summary>
+        <div class="gm-notes-pop">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            <input type="text" id="gmNoteInput" class="gm-select" style="flex:1;min-width:220px" maxlength="240" placeholder="예: 김철수 FA 영입 검토 — 4년 60억까지 / 외야 트레이드 우선" aria-label="단장의 노트 메모 입력">
+            <button type="button" class="btn-sm primary" id="btnAddGmNote">메모 추가</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            <button type="button" class="btn-xs ghost" data-goto-tab="offseason" data-goto-sub="fa" data-goto-faface="market">FA 시장 보기</button>
+            <button type="button" class="btn-xs ghost" data-goto-tab="trade" data-goto-sub="trade">트레이드 협상실 보기</button>
+          </div>
+          <ul id="gmNotesList" class="decision-list" style="max-height:320px;overflow:auto"></ul>
+        </div>
+      </details>
     </div>
     <div class="area-layer area-layer-support">
       <span class="menu-group-label">주간·월간 확인</span>
@@ -3472,21 +3533,6 @@
             <span class="fo-card-note" id="stopPolicyNote"></span>
           </div>
           <div id="stopPolicyPanel" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:2px 16px"></div>
-        </section>
-
-        <!-- [요청] 단장 노트 — 자유 텍스트 메모 + FA/트레이드 바로가기 (ctx.gmNotes 로 세이브에 지속) -->
-        <section class="fo-card" aria-labelledby="gmNotesTitle" style="margin-bottom:var(--sp-4)">
-          <div class="fo-card-head">
-            <h2 class="fo-card-title" id="gmNotesTitle">단장 노트 <span class="tiny muted">메모 · FA/트레이드 바로가기</span></h2>
-            <span class="fo-card-note" id="gmNotesNote"></span>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-            <input type="text" id="gmNoteInput" class="gm-select" style="flex:1;min-width:220px" maxlength="240" placeholder="예: 김철수 FA 영입 검토 — 4년 60억까지 / 외야 트레이드 우선" aria-label="단장 노트 메모 입력">
-            <button type="button" class="btn-sm primary" id="btnAddGmNote">메모 추가</button>
-            <button type="button" class="btn-sm ghost" data-goto-tab="offseason" data-goto-sub="fa" data-goto-faface="market">FA 시장 보기</button>
-            <button type="button" class="btn-sm ghost" data-goto-tab="trade" data-goto-sub="trade">트레이드 협상실 보기</button>
-          </div>
-          <ul id="gmNotesList" class="decision-list"></ul>
         </section>
 
         <div class="fo-grid">
