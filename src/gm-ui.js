@@ -3880,7 +3880,7 @@
     const d = new Date(Date.parse(dateStr) + n * 86400000);
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
   }
-  // 조사 진행 적용 — 조사도 +amount, 추정 OVR 범위(오차) 재계산 (즉시 정밀조사·1주 추가 파견 공용)
+  // 조사 진행 적용 — 조사도 +amount, 추정 OVR 범위(오차) 재계산 (정밀조사·1주 추가 파견 공용)
   function applyNpbScoutProgress(pObj, amount) {
     pObj.scoutProgress = Math.min(100, (Number(pObj.scoutProgress) || 0) + amount);
     const mid = pObj.scoutError ? Math.round((pObj.scoutError.ovrMin + pObj.scoutError.ovrMax) / 2) : 60;
@@ -3891,7 +3891,8 @@
     }
     return { mid, spread };
   }
-  // 기한(1주)이 지난 추가 스카우트를 정산한다 — renderAll 진입 시 호출(멱등, 렌더는 호출부의 파이프라인이 이어받는다)
+  // 기한이 지난 해외 조사 요청을 정산한다 — renderAll 진입 시 호출(멱등, 렌더는 호출부의 파이프라인이 이어받는다)
+  //   kind: "PRECISE"(정밀 조사 · 3일 · +25%p) | 그 외/없음(추가 스카우트 · 1주 · +30%p · 구세이브 호환)
   function resolveForeignScoutRequests(ctx) {
     const reqs = ctx && ctx.foreignScoutRequests;
     if (!reqs || typeof reqs !== "object") return;
@@ -3901,9 +3902,11 @@
       delete reqs[id];
       const pObj = (ctx.npbPool || []).find((x) => x.id === id);
       if (!pObj) return;
-      const r = applyNpbScoutProgress(pObj, 30);
-      pushNotif(`[해외 스카우트] 추가 조사 완료 — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}% · 추정 OVR ${r.mid - r.spread}~${r.mid + r.spread}`, "info");
-      showToast(`추가 스카우트 보고 도착 — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}%`, "good");
+      const isPrecise = req.kind === "PRECISE";
+      const r = applyNpbScoutProgress(pObj, isPrecise ? 25 : 30);
+      const label = isPrecise ? "정밀 조사 완료" : "추가 조사 완료";
+      pushNotif(`[해외 스카우트] ${label} — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}% · 추정 OVR ${r.mid - r.spread}~${r.mid + r.spread}`, "info");
+      showToast(`${label} 보고 도착 — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}%`, "good");
     });
   }
 
@@ -4271,14 +4274,21 @@
               <td class="tnum">${fmtMoney(c.expectedSalary)}</td>
               <td>
                 <div style="display:flex;flex-direction:column;gap:4px;min-width:200px">
-                  <button type="button" class="btn-xs ${pObj && Number(pObj.scoutProgress) >= 90 ? "ghost" : "primary"}" data-npb-scout="${c.playerId}">
-                    1) 정밀 조사 ${pObj ? `${Math.round(Number(pObj.scoutProgress) || 0)}%` : ""}
-                  </button>
+                  ${(() => {
+                    // [요청] 정밀 조사도 파견제 — 진행 중이면 D-day 버튼, 3일 뒤 보고(+25%p)
+                    const req = ctx.foreignScoutRequests && ctx.foreignScoutRequests[c.playerId];
+                    if (req && req.kind === "PRECISE") {
+                      const left = Math.max(0, Math.round((Date.parse(req.dueDate) - Date.parse(ctx.currentDate)) / 86400000));
+                      return `<button type="button" class="btn-xs ghost" disabled title="착수 ${esc(req.requestedDate)} · 보고 예정 ${esc(req.dueDate)}">1) 정밀 조사 진행 중 (D-${left})</button>`;
+                    }
+                    return `<button type="button" class="btn-xs ${pObj && Number(pObj.scoutProgress) >= 90 ? "ghost" : "primary"}" data-npb-scout="${c.playerId}" title="스카우트 파견 3일 — 보고 시 조사도 +25%p">1) 정밀 조사 ${pObj ? `${Math.round(Number(pObj.scoutProgress) || 0)}%` : ""}</button>`;
+                  })()}
                   ${(() => {
                     const req = ctx.foreignScoutRequests && ctx.foreignScoutRequests[c.playerId];
                     if (req) {
                       const left = Math.max(0, Math.round((Date.parse(req.dueDate) - Date.parse(ctx.currentDate)) / 86400000));
-                      return `<button type="button" class="btn-xs ghost" disabled title="파견 ${esc(req.requestedDate)} · 보고 예정 ${esc(req.dueDate)}">추가 스카우트 진행 중 (D-${left})</button>`;
+                      const label = req.kind === "PRECISE" ? "정밀 조사 진행 중" : "추가 스카우트 진행 중";
+                      return `<button type="button" class="btn-xs ghost" disabled title="파견 ${esc(req.requestedDate)} · 보고 예정 ${esc(req.dueDate)}">${label} (D-${left})</button>`;
                     }
                     return `<button type="button" class="btn-xs ghost" data-npb-scout-request="${c.playerId}" title="스카우트 1주 파견 — 완료 시 조사도 +30%p 추가 보고">추가 스카우트 요구 (1주 후 보고)</button>`;
                   })()}
@@ -8162,7 +8172,7 @@
             <div><strong>3-4. 신인 드래프트:</strong> <strong>9월 23일 당일</strong> 개최. 1~3라운드는 앞 순번 구단 지명 후 단장 차례에서 직접 고르고, 4~10라운드는 스카우트팀이 스카우트 추정치로 지명합니다(번복 불가). 유망주 잠재력은 스카우트 레벨·조사도·단장 직관에 따라 정확도가 달라지며, 청소년 국가대표 경기(대학 대표 선발전·U-18 평가전·U-18 아시아 선수권·U-16 대회)를 연 3회까지 직관할 수 있습니다. 조사도는 시간이 지나면 낡습니다(주당 −4%p·하한 40%) — 파견을 이어가고, 주가가 급변한 유망주는 '재조사 필요' 배지를 확인하세요.</div>
             <div><strong>3-5. 비FA 다년계약:</strong> 계약금 없이 보장 연봉 + 성과 옵션(시즌 WAR 2.0 이상 지급), 2~11년, 균등·앞쪽·뒤쪽 몰아주기. 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 여유 예산. 포스팅 허용 조항이 없으면 계약 중 포스팅 불가. 7시즌 이상 프랜차이즈 선수 1명은 경쟁균형세 산정 시 연봉 50% 제외. 32세 이상 5년+ 계약은 에이징 커브 파동 위험.</div>
             <div><strong>4. 9월 23일 신인 드래프트 &amp; 스카우트 파견:</strong> 고교 1~3학년 및 대학 리그에 스카우트를 파견해 유망주 오차(Fog of War)를 줄이고 9월 23일에 드래프트를 진행합니다.</div>
-            <div><strong>5. 외국인 선수 엄격 제한 &amp; 6주 대체 외인:</strong> 외국인은 육성군 등록이 절대 불가하며 방출 시 영구 퇴출됩니다. 6주 이상 장기 부상 시 6주 단기 대체 외국인을 영입할 수 있습니다. 외국인 후보는 즉시 정밀조사 외에 <strong>추가 스카우트(1주 후 보고·조사도 +30%p)</strong>를 요구할 수 있습니다.</div>
+            <div><strong>5. 외국인 선수 엄격 제한 &amp; 6주 대체 외인:</strong> 외국인은 육성군 등록이 절대 불가하며 방출 시 영구 퇴출됩니다. 6주 이상 장기 부상 시 6주 단기 대체 외국인을 영입할 수 있습니다. 외국인 후보 조사는 파견제입니다 — <strong>정밀 조사(3일 후 보고·조사도 +25%p)</strong>와 <strong>추가 스카우트(1주 후 보고·조사도 +30%p)</strong> 중 하나를 후보당 1건 진행할 수 있습니다.</div>
             <div><strong>6. 코칭스태프 · 편의 기능:</strong> 감독·투수/타격 코치 외에 <strong>1군·2군·육성 전 직책 코치를 교체 선임</strong>할 수 있습니다(스토브 캠프 패널, 후보 연봉 증액분은 여유 예산 차감). 상단 <strong>[검색](키보드 F)</strong>으로 '2군·구장·FA' 같은 화면을 찾아 바로 이동하고, <strong>스카우팅 › 선수 조회</strong>에서 포지션·OVR·잠재력으로 전 구단 선수를 찾습니다. 단장실 홈에는 팀장 처리·부서 이슈·알림을 정리한 <strong>보고서</strong>(오늘 요약·부서 현황 탭)가 있고, 상단 업무 밴드 <strong>'오늘의 업무'</strong> 줄 끝의 <strong>단장의 노트</strong>는 어느 화면에서든 클릭 한 번으로 펼쳐 메모를 쓰고 볼 수 있습니다(FA/트레이드 바로가기 포함). 선수단 로스터의 <strong>[더보기]</strong> 메뉴에서는 투수 보직(선발/불펜/마무리)과 야수 수비 포지션을 즉시 전환할 수 있습니다(1군·2군·육성군 공통). 스카우팅의 <strong>육성선수 계약</strong>에서는 지명과 무관하게 지망생(고졸 탈락·대졸 미지명·독립리그)을 계약금 0원·연봉 3,000만원으로 연중 상시 육성군에 영입합니다.</div>
           </div>
         `;
@@ -9212,12 +9222,18 @@
         return;
       }
 
+      // [요청] 정밀 조사 — 즉시가 아니라 3일 파견 후 보고(+25%p). 후보당 1건(추가 스카우트와 상호 배타).
       const npbScoutBtn = e.target.closest("[data-npb-scout]");
       if (npbScoutBtn) {
-        const pObj = STATE.ctx.npbPool.find((x) => x.id === npbScoutBtn.dataset.npbScout);
-        if (pObj) {
-          const r = applyNpbScoutProgress(pObj, 25);
-          showToast(`${pObj.name} 정밀 조사 완료 — 조사도 ${pObj.scoutProgress}% · 추정 OVR ${r.mid - r.spread}~${r.mid + r.spread}`, "good");
+        const id = npbScoutBtn.dataset.npbScout;
+        const pObj = STATE.ctx.npbPool.find((x) => x.id === id);
+        const reqs = STATE.ctx.foreignScoutRequests || (STATE.ctx.foreignScoutRequests = {});
+        if (pObj && !reqs[id]) {
+          const requestedDate = STATE.ctx.currentDate;
+          const dueDate = addDaysISO(requestedDate, 3);
+          reqs[id] = { requestedDate, dueDate, kind: "PRECISE" };
+          pushNotif(`[해외 스카우트] ${pObj.name} 정밀 조사 착수 — ${dueDate} 보고 예정 (조사도 +25%p)`, "info");
+          showToast(`${pObj.name} 정밀 조사를 시작했습니다 — ${dueDate} 보고 도착 예정`, "good");
           renderForeignSubPanel();
         }
         return;
