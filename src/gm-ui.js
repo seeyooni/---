@@ -216,6 +216,7 @@
         { key: "draftops", label: "드래프트 운영", tab: "scouting", off: "draft", draftFace: "ops" },
         { key: "foreign", label: "외국인 · 아시아쿼터", tab: "scouting", off: "foreign" },
         { key: "draft2", label: "2차 드래프트", tab: "scouting", off: "draft2" },
+        { key: "dev", label: "육성선수 계약", tab: "scouting", off: "dev" }, // [요청] 신고선수 지망생 상시 영입
         { key: "lookup", label: "선수 조회", tab: "scouting", off: "lookup" } // [요청] 전 구단 선수 조회(포지션·OVR·잠재력)
       ]
     },
@@ -707,6 +708,7 @@
     { label: "스카우팅 · 드래프트 운영 (신인 드래프트)", aliases: "드래프트 신인 지명 지명권 드래프트 운영", target: { tab: "scouting", off: "draft", draftFace: "ops" } },
     { label: "스카우팅 · 외국인 · 아시아쿼터", aliases: "외국인 아시아쿼터 용병 npb 해외", target: { tab: "scouting", off: "foreign" } },
     { label: "스카우팅 · 2차 드래프트", aliases: "2차 드래프트", target: { tab: "scouting", off: "draft2" } },
+    { label: "스카우팅 · 육성선수 계약", aliases: "육성선수 신고선수 지망생 계약", target: { tab: "scouting", off: "dev" } },
     { label: "선수 조회 (포지션 · OVR · 잠재력)", aliases: "선수 조회 검색 찾기 포지션 ovr 잠재력 유격 1루 2루", target: { tab: "scouting", off: "lookup" } },
     { label: "코칭스태프 · 감독 성향 · 갈등", aliases: "감독 성향 갈등 코치", target: { tab: "manager", managerFace: "style" } },
     { label: "코칭스태프 · 선수단 사기 · 면담", aliases: "사기 면담 분위기 민심", target: { tab: "manager", managerFace: "morale" } },
@@ -2368,6 +2370,62 @@
     }
   }
 
+  /* ── [요청] 육성선수 계약 — 신고선수 지망생 풀에서 게임 시작부터 연중 상시 영입 ── */
+  function renderDevSigningPanel() {
+    const box = $("devSigningContainer");
+    const ctx = STATE.ctx;
+    if (!box || !ctx || !GM.Draft || typeof GM.Draft.ensureDevSigningPool !== "function") return;
+    const pool = GM.Draft.ensureDevSigningPool(ctx);
+    const team = ctx.getUserTeam();
+    const devCount = team && Array.isArray(team.rosterDev) ? team.rosterDev.length : 0;
+    const rows = pool
+      .slice()
+      .sort((a, b) => {
+        const ea = a.scoutError ? (a.scoutError.ovrMin + a.scoutError.ovrMax) / 2 : 50;
+        const eb = b.scoutError ? (b.scoutError.ovrMin + b.scoutError.ovrMax) / 2 : 50;
+        return eb - ea;
+      });
+    box.innerHTML = `
+      <div class="panel-head">
+        <h2 class="panel-title">육성선수 계약 <span class="tiny">신고선수 · 계약금 0원 · 연봉 3,000만원 · 지명 불필요</span></h2>
+        <span class="tiny muted">지망생 ${rows.length}명 대기 · 보유 육성군 ${devCount}명</span>
+      </div>
+      <div class="tiny muted" style="margin-bottom:10px">
+        고졸 탈락·대졸 미지명·독립리그 지망생을 <strong>드래프트와 무관하게 연중 상시</strong> 육성군으로 영입합니다.
+        계약금은 없고 연봉 3,000만원이며, 1년차부터 2군·퓨처스 경기로 성장합니다. 매 시즌 새 지망생이 보충됩니다.
+      </div>
+      ${
+        rows.length
+          ? `<div class="table-wrap"><table class="gm-table compact">
+              <thead>
+                <tr><th>포지션</th><th>이름</th><th>출신</th><th>추정 OVR</th><th>추정 잠재력</th><th class="num">동작</th></tr>
+              </thead>
+              <tbody>${rows
+                .map((p) => {
+                  const se = p.scoutError || { ovrMin: 50, ovrMax: 60 };
+                  const pot = GM.Setup && typeof GM.Setup.getPerceivedPotential === "function" ? GM.Setup.getPerceivedPotential(ctx, p) : null;
+                  const org =
+                    p.origin === "IND"
+                      ? `독립(${esc(p.indClubName || "독립리그")} · ${p.age}세)`
+                      : p.origin === "UNIV"
+                        ? `대학 미지명(${p.age}세)`
+                        : `고졸 미지명(${p.age}세)`;
+                  return `
+            <tr class="player-row" data-player-modal="${p.id}" data-pool="dev" title="눌러서 스카우트 리포트 보기">
+              <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
+              <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
+              <td>${org}</td>
+              <td class="tnum est-val">${se.ovrMin}~${se.ovrMax}</td>
+              <td class="tnum est-val">${pot && pot.low != null ? `${pot.low}~${pot.high}` : "-"}</td>
+              <td class="action-cell"><button type="button" class="btn-xs primary" data-sign-dev="${p.id}">육성선수 계약</button></td>
+            </tr>`;
+                })
+                .join("")}</tbody>
+            </table></div>`
+          : `<div class="empty-box">올해 지망생 풀이 비었습니다 — 다음 시즌에 새 지망생이 등록됩니다.</div>`
+      }`;
+  }
+
   /* ═══════════════════════════════════════════════════════════════════════
    * 5. 탭 [3] 스토브리그 (신인 드래프트 · 연봉 · FA · 외국인/아시아쿼터 · 캠프 · 트레이드 협상실)
    * ═══════════════════════════════════════════════════════════════════════ */
@@ -2376,7 +2434,7 @@
     if (!ctx) return;
 
     // 서브탭 표시 제어 ('trade', 'draft2', T3 조각 6 이후 'nonfa'·'posting'·'protect' 포함)
-    ["draft", "draft2", "salary", "fa", "foreign", "camp", "trade", "nonfa", "posting", "protect", "lookup"].forEach((k) => {
+    ["draft", "draft2", "dev", "salary", "fa", "foreign", "camp", "trade", "nonfa", "posting", "protect", "lookup"].forEach((k) => {
       const panel = $(`offPanel_${k}`);
       const btn = document.querySelector(`[data-off-sub="${k}"]`);
       if (panel) panel.hidden = STATE.offseasonSubTab !== k;
@@ -2394,6 +2452,7 @@
     else if (STATE.offseasonSubTab === "posting") renderPostingSubPanel();
     else if (STATE.offseasonSubTab === "protect") renderProtectSubPanel();
     else if (STATE.offseasonSubTab === "lookup") renderLookupSubPanel();
+    else if (STATE.offseasonSubTab === "dev") renderDevSigningPanel(); // [요청] 육성선수(신고선수) 상시 영입
 
     renderStoveDynamics(); // §3-16 C: 스토브 동향 패널 (시즌 밖 11~1월 전용 — 그 외엔 자동 숨김)
   }
@@ -5911,6 +5970,8 @@
 
     if (poolType === "draft") {
       player = ctx.draftPool.find((p) => p.id === playerId);
+    } else if (poolType === "dev") {
+      player = (ctx.devSigningPool || []).find((p) => p.id === playerId); // [요청] 육성선수 지망생
     } else if (poolType === "npb") {
       player = ctx.npbPool.find((p) => p.id === playerId);
     } else {
@@ -8077,7 +8138,7 @@
             <div><strong>3-5. 비FA 다년계약:</strong> 계약금 없이 보장 연봉 + 성과 옵션(시즌 WAR 2.0 이상 지급), 2~11년, 균등·앞쪽·뒤쪽 몰아주기. 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 여유 예산. 포스팅 허용 조항이 없으면 계약 중 포스팅 불가. 7시즌 이상 프랜차이즈 선수 1명은 경쟁균형세 산정 시 연봉 50% 제외. 32세 이상 5년+ 계약은 에이징 커브 파동 위험.</div>
             <div><strong>4. 9월 23일 신인 드래프트 &amp; 스카우트 파견:</strong> 고교 1~3학년 및 대학 리그에 스카우트를 파견해 유망주 오차(Fog of War)를 줄이고 9월 23일에 드래프트를 진행합니다.</div>
             <div><strong>5. 외국인 선수 엄격 제한 &amp; 6주 대체 외인:</strong> 외국인은 육성군 등록이 절대 불가하며 방출 시 영구 퇴출됩니다. 6주 이상 장기 부상 시 6주 단기 대체 외국인을 영입할 수 있습니다. 외국인 후보는 즉시 정밀조사 외에 <strong>추가 스카우트(1주 후 보고·조사도 +30%p)</strong>를 요구할 수 있습니다.</div>
-            <div><strong>6. 코칭스태프 · 편의 기능:</strong> 감독·투수/타격 코치 외에 <strong>1군·2군·육성 전 직책 코치를 교체 선임</strong>할 수 있습니다(스토브 캠프 패널, 후보 연봉 증액분은 여유 예산 차감). 상단 <strong>[검색](키보드 F)</strong>으로 '2군·구장·FA' 같은 화면을 찾아 바로 이동하고, <strong>스카우팅 › 선수 조회</strong>에서 포지션·OVR·잠재력으로 전 구단 선수를 찾습니다. 단장실 홈에는 팀장 처리·부서 이슈·알림을 정리한 <strong>보고서</strong>(오늘 요약·부서 현황 탭)가 있고, 상단 업무 밴드 <strong>'오늘의 업무'</strong> 줄 끝의 <strong>단장의 노트</strong>는 어느 화면에서든 클릭 한 번으로 펼쳐 메모를 쓰고 볼 수 있습니다(FA/트레이드 바로가기 포함). 선수단 로스터의 <strong>[더보기]</strong> 메뉴에서는 투수 보직(선발/불펜/마무리)과 야수 수비 포지션을 즉시 전환할 수 있습니다(1군·2군·육성군 공통).</div>
+            <div><strong>6. 코칭스태프 · 편의 기능:</strong> 감독·투수/타격 코치 외에 <strong>1군·2군·육성 전 직책 코치를 교체 선임</strong>할 수 있습니다(스토브 캠프 패널, 후보 연봉 증액분은 여유 예산 차감). 상단 <strong>[검색](키보드 F)</strong>으로 '2군·구장·FA' 같은 화면을 찾아 바로 이동하고, <strong>스카우팅 › 선수 조회</strong>에서 포지션·OVR·잠재력으로 전 구단 선수를 찾습니다. 단장실 홈에는 팀장 처리·부서 이슈·알림을 정리한 <strong>보고서</strong>(오늘 요약·부서 현황 탭)가 있고, 상단 업무 밴드 <strong>'오늘의 업무'</strong> 줄 끝의 <strong>단장의 노트</strong>는 어느 화면에서든 클릭 한 번으로 펼쳐 메모를 쓰고 볼 수 있습니다(FA/트레이드 바로가기 포함). 선수단 로스터의 <strong>[더보기]</strong> 메뉴에서는 투수 보직(선발/불펜/마무리)과 야수 수비 포지션을 즉시 전환할 수 있습니다(1군·2군·육성군 공통). 스카우팅의 <strong>육성선수 계약</strong>에서는 지명과 무관하게 지망생(고졸 탈락·대졸 미지명·독립리그)을 계약금 0원·연봉 3,000만원으로 연중 상시 육성군에 영입합니다.</div>
           </div>
         `;
         $("gmModalBackdrop").hidden = false;
@@ -9273,6 +9334,19 @@
         if (res.ok) {
           showToast(`미지명 유망주 ${res.player.name} 선수를 육성선수로 영입했습니다!`, "good");
           renderAll();
+        }
+        return;
+      }
+
+      // [요청] 육성선수 계약 — 신고선수 지망생 영입 (계약금 0 · 연봉 3,000만원)
+      const devSignBtn = e.target.closest("[data-sign-dev]");
+      if (devSignBtn) {
+        const res = GM.Draft.signDevPlayer(STATE.ctx, STATE.ctx.userTeamId, devSignBtn.dataset.signDev);
+        if (res.ok) {
+          showToast(`육성선수 ${res.player.name} 선수와 계약했습니다! (계약금 0원 · 연봉 3,000만원 · 육성군 등록)`, "good");
+          renderAll();
+        } else {
+          showToast(res.reason, "bad");
         }
         return;
       }

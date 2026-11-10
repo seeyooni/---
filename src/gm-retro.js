@@ -37,6 +37,7 @@
     FOREIGN: "외국인 선수",
     DRAFT: "신인 드래프트",
     SECONDARY_DRAFT: "2차 드래프트",
+    DEV: "육성선수 영입",
     FREE_AGENT_RELEASED: "자유계약(방출) 영입",
     OTHER: "기타 합류"
   };

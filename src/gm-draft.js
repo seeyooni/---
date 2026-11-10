@@ -671,6 +671,102 @@
     return { ok: true, player: prospect };
   }
 
+  /* ── [요청] 육성선수(신고선수) 계약 — 게임 시작부터 연중 상시 영입할 수 있는 지망생 풀.
+     고졸 탈락·대졸 미지명·독립리그 지망생을 지명 없이 계약금 0원·연봉 3,000만원으로 육성군에 받는다.
+     풀은 연도 기준으로 지연 생성·보충된다(시뮬 rng 시퀀스에 관여하지 않게 UI 진입 시점에만 생성). */
+  const DEV_SIGNING_POOL_MIN = 36;
+  function ensureDevSigningPool(context, rng = Math.random) {
+    if (!context) return [];
+    if (!Array.isArray(context.devSigningPool)) context.devSigningPool = [];
+    const year = context.currentYear || 2025;
+    if (context._devSigningPoolYear === year) return context.devSigningPool;
+    context._devSigningPoolYear = year;
+    const gen = KBO_GM && typeof KBO_GM.generatePlayer === "function" ? KBO_GM.generatePlayer : null;
+    const missing = DEV_SIGNING_POOL_MIN - context.devSigningPool.length;
+    if (!gen || missing <= 0) return context.devSigningPool;
+    const posKeys = Object.keys((KBO_GM && KBO_GM.POSITIONS) || {});
+    const indClubs = ["연천 미라클", "성남 맥파이스", "파주 챌린저스", "고양 위너스", "수원 파인이그스", "포천 몬스터"];
+    for (let i = 0; i < missing; i++) {
+      const pos = posKeys[i % posKeys.length];
+      const r = rng();
+      const isInd = r < 0.4;
+      const isUniv = !isInd && r < 0.75;
+      const origin = isInd ? "IND" : isUniv ? "UNIV" : "HS";
+      const p = gen({
+        pos,
+        status: "DRAFT_POOL", // 미소속 지망생 — 계약 시 YUKSEONG 으로 전환된다
+        teamId: null,
+        tierMean: isInd ? 54 : isUniv ? 52 : 48,
+        tierSpread: 8,
+        ageRange: isInd ? [21, 27] : isUniv ? [22, 24] : [18, 19],
+        nationality: "KOR",
+        origin,
+        scoutLevel: context.scoutLevel || 1,
+        isOwnTeam: false,
+        rng
+      });
+      if (isInd) p.indClubName = indClubs[Math.floor(rng() * indClubs.length)];
+      if (typeof p.updateScoutingReport === "function") p.updateScoutingReport(context.scoutLevel || 1, false);
+      context.devSigningPool.push(p);
+    }
+    return context.devSigningPool;
+  }
+
+  /** 지망생 풀에서 육성선수 계약 — 계약금 0원 · 연봉 3,000만원 · 육성군 등록 */
+  function signDevPlayer(context, teamId, playerId) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    ensureDevSigningPool(context);
+    const pool = context.devSigningPool || [];
+    const idx = pool.findIndex((p) => p.id === playerId);
+    if (idx === -1) return { ok: false, reason: "해당 지망생이 영입 풀에 없습니다." };
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : null;
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const prospect = pool.splice(idx, 1)[0];
+    prospect.teamId = team.id;
+    prospect.acquiredVia = { type: "DEV", date: context.currentDate || null, fromTeamId: null };
+    prospect.teamSinceYear = context.currentYear || 2025;
+    prospect.status = "YUKSEONG";
+    prospect.salary = 3000;
+    prospect.contractYears = 1;
+    prospect.faYears = 0;
+    prospect.signingBonus = 0;
+    prospect.draftInfo = {
+      year: context.currentYear || 2025,
+      round: "DEV",
+      pickInRound: null,
+      overallPick: null,
+      teamId: team.id,
+      teamName: team.name
+    };
+    team.rosterDev.push(prospect);
+    if (typeof prospect.updateScoutingReport === "function") {
+      prospect.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId);
+    }
+    return { ok: true, player: prospect };
+  }
+
+  /** 육성선수 풀 자가점검 — 생성·연도 보충·계약(스플라이스·육성군 등록)·차단 규칙 */
+  function selfCheckDevSigningPool() {
+    const errors = [];
+    let seed = 42;
+    const rng = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    const team = { id: "T1", rosterDev: [] };
+    const ctx = { currentYear: 2025, currentDate: "2025-03-01", userTeamId: "T1", scoutLevel: 2, getTeam: () => team };
+    const pool = ensureDevSigningPool(ctx, rng);
+    if (pool.length !== DEV_SIGNING_POOL_MIN) errors.push("풀 생성 수가 " + DEV_SIGNING_POOL_MIN + "이 아닙니다 (" + pool.length + ").");
+    if (new Set(pool.map((p) => p.id)).size !== pool.length) errors.push("지망생 id 가 중복됩니다.");
+    if (pool.some((p) => !p.st || typeof p.getTrueOvr !== "function")) errors.push("플레이어 객체가 아닌 항목이 있습니다.");
+    const target = pool[0];
+    const res = signDevPlayer(ctx, "T1", target.id);
+    if (!res.ok || team.rosterDev.length !== 1) errors.push("육성선수 계약이 육성군에 등록되지 않았습니다.");
+    if (res.ok && (target.status !== "YUKSEONG" || target.salary !== 3000 || target.acquiredVia.type !== "DEV")) errors.push("계약 조건(신고선수·연봉 3,000)이 잘못됐습니다.");
+    if (ensureDevSigningPool(ctx, rng).length !== DEV_SIGNING_POOL_MIN - 1) errors.push("같은 해 재진입 시 풀이 보충되었습니다(연 1회 보충이어야).");
+    if (signDevPlayer(ctx, "T1", target.id).ok) errors.push("이미 영입한 지망생이 다시 통과했습니다.");
+    ctx.currentYear = 2026;
+    if (ensureDevSigningPool(ctx, rng).length !== DEV_SIGNING_POOL_MIN) errors.push("새해 풀 보충이 되지 않았습니다.");
+    return { ok: errors.length === 0, errors };
+  }
+
   /**
    * 구단별 드래프트 결과 성적표(Grade: S / A / B / C) 및 요약 리포트 생성
    */
@@ -884,6 +980,11 @@
     runDraftRound,
     runFullDraft,
     signUndraftedProspect,
+    // [요청] 육성선수(신고선수) 상시 영입 — 지망생 풀
+    ensureDevSigningPool,
+    signDevPlayer,
+    selfCheckDevSigningPool,
+    DEV_SIGNING_POOL_MIN,
     buildDraftSummaryReport
   };
 });

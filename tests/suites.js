@@ -33,6 +33,10 @@
       var r8 = KBO_GM.Economy.selfCheckMediaRights();
       out.push('중계권 모델 자가점검  : ' + (r8.ok ? 'PASS' : 'FAIL ' + r8.errors.join(' | ')));
     } catch (e) { out.push('중계권 모델 자가점검  : ERROR ' + e.message); }
+    try {
+      var r9 = KBO_GM.Draft.selfCheckDevSigningPool();
+      out.push('육성선수 풀 자가점검  : ' + (r9.ok ? 'PASS' : 'FAIL ' + r9.errors.join(' | ')));
+    } catch (e) { out.push('육성선수 풀 자가점검  : ERROR ' + e.message); }
     out.forEach(line);
     console.log('[VERIFY]\n' + out.join('\n'));
   });

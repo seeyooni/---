@@ -932,6 +932,7 @@
 
     let player =
       (context.draftPool || []).find((p) => p.id === playerId) ||
+      (context.devSigningPool || []).find((p) => p.id === playerId) || // [요청] 육성선수 지망생
       (context.npbPool || []).find((p) => p.id === playerId) ||
       (context.faPool || []).find((p) => p.id === playerId) ||
       null;
