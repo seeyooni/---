@@ -1307,6 +1307,18 @@
           }
         }
       });
+
+      // [요청] 2군 급성장 보고 — 팀별 최근 성장을 세이브에 남긴다 (단장실 일일 보고·선수단 배너 공용)
+      const teamGrowths = growthEvents.filter((g) => g.teamId === team.id);
+      team.futuresRecord.lastWeekGrowths = teamGrowths.map((g) => ({
+        playerId: g.playerId,
+        playerName: g.playerName,
+        pos: g.pos,
+        gain: g.gain,
+        statLabel: g.statLabel,
+        newOvr: g.newOvr
+      }));
+      team.futuresRecord.lastWeekSummary = teamGrowths.length ? `2군 성장 ${teamGrowths.length}명` : "";
     });
 
     return {

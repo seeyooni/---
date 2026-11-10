@@ -7804,6 +7804,18 @@
           }
         }
       });
+
+      // [요청] 2군 급성장 보고 — 팀별 최근 성장을 세이브에 남긴다 (단장실 일일 보고·선수단 배너 공용)
+      const teamGrowths = growthEvents.filter((g) => g.teamId === team.id);
+      team.futuresRecord.lastWeekGrowths = teamGrowths.map((g) => ({
+        playerId: g.playerId,
+        playerName: g.playerName,
+        pos: g.pos,
+        gain: g.gain,
+        statLabel: g.statLabel,
+        newOvr: g.newOvr
+      }));
+      team.futuresRecord.lastWeekSummary = teamGrowths.length ? `2군 성장 ${teamGrowths.length}명` : "";
     });
 
     return {
@@ -31501,12 +31513,16 @@
     const reports = (ctx.deptReports || []).filter((r) => r && r.date === ctx.currentDate);
     const rows = GM.DeptHeads.getDeptReport(ctx) || [];
     const pending = rows.filter((r) => (r.exceptions || 0) > 0);
+    // [요청] 2군 급성장 — 최근 주간 성장 중 한 주에 +2 이상 오른 유망주만 (우리 구단)
+    const spikes = (Array.isArray(team.futuresRecord && team.futuresRecord.lastWeekGrowths) ? team.futuresRecord.lastWeekGrowths : []).filter(
+      (g) => (Number(g.gain) || 0) >= 2
+    );
     // [디자인] 부서 탭 라벨에 대기 이슈 수 — 숨은 탭에서도 이슈가 보이게 (보고 1장 통합)
     const deptTabBtn = document.querySelector('[data-report-tab="dept"]');
     if (deptTabBtn) deptTabBtn.textContent = pending.length ? `부서 · 이슈 ${pending.length}` : "부서";
     const notifs = STATE.notifLog.filter((n) => n.when === todayK).slice(0, 8);
     const noteEl = $("todayReportNote");
-    if (noteEl) noteEl.textContent = `팀장 보고 ${reports.length}건 · 대기 이슈 ${pending.length}건 · 알림 ${notifs.length}건`;
+    if (noteEl) noteEl.textContent = `팀장 보고 ${reports.length}건 · 대기 이슈 ${pending.length}건 · 알림 ${notifs.length}건${spikes.length ? ` · 2군 급성장 ${spikes.length}명` : ""}`;
 
     let sec = 0;
     const secHead = (t) => `<div class="tiny muted" style="margin:8px 0 4px"><strong>${++sec}. ${esc(t)}</strong></div>`;
@@ -31531,6 +31547,26 @@
             .join("")}</ul>`
         : quiet("오늘 처리한 팀장 보고가 없습니다 — 날짜를 진행하면 팀장이 맡은 일의 보고가 이곳에 쌓입니다.")
     );
+
+    // 1-B. [요청] 2군 급성장 — 한 주에 +2 이상 오른 유망주 (없으면 조용히 생략)
+    if (spikes.length) {
+      blocks.push(secHead("2군 급성장 — 이번 주"));
+      blocks.push(
+        `<ul class="decision-list" style="margin-bottom:6px">${spikes
+          .map(
+            (g) => `
+          <li class="decision">
+            <span class="it it-good">${esc(g.pos)}</span>
+            <div>
+              <p class="decision-title"><strong>${esc(g.playerName)}</strong> — ${esc(g.statLabel)} <strong class="text-good">+${Number(g.gain) || 0}</strong> (OVR ${Number(g.newOvr) || "-"})</p>
+              <div class="decision-desc">2군에서 한 주 만에 ${Number(g.gain) || 0} 급성장 — 1군 승격을 검토해 볼 만합니다.</div>
+            </div>
+            <div class="decision-actions"><button type="button" class="btn-xs ghost" data-goto-tab="roster2g">2군 명단</button></div>
+          </li>`
+          )
+          .join("")}</ul>`
+      );
+    }
 
     // 2. 부서 이슈 — 예외(단장 판단 대기)만
     blocks.push(secHead("부서 이슈 — 단장 판단 대기"));
