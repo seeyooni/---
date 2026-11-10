@@ -8244,6 +8244,10 @@
     });
     // 자유계약(방출) 선수 시장도 Player 인스턴스로 복원
     if (Array.isArray(rawContext.releasedPool)) instance.releasedPool = rawContext.releasedPool.map(hydratePlayer);
+    // [버그 수정] 육성선수 지망생 풀도 Player 인스턴스로 복원 —
+    //   누락 시: 불러온 세이브에서 지망생을 계약하면 메서드 없는 평문 객체가 로스터에 들어가
+    //   다음 주 진행(runFuturesWeeklySim 의 getTrueOvr 호출)이 예외로 통째 실패했다.
+    if (Array.isArray(rawContext.devSigningPool)) instance.devSigningPool = rawContext.devSigningPool.map(hydratePlayer);
 
     // [마이그레이션] 경제 스케일업 이전 세이브(구스케일)를 신스케일로 1회 변환
     //   신규 세이브는 economyScaleApplied=true 로 저장되므로 재적용되지 않는다.

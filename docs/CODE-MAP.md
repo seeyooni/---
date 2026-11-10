@@ -3,7 +3,7 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 37,303줄 / 909개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 37,307줄 / 909개 최상위 심볼**.
 
 ## 요약
 
@@ -12,7 +12,7 @@
 | 1 | `src/gm-schema.js` | 1,331 | `KBO_GM.*` | 56 |
 | 2 | `src/gm-match-sim.js` | 886 | `KBO_GM.*` | 14 |
 | 3 | `src/gm-weekly-sim.js` | 1,597 | `KBO_GM.* + KBO_GM.WeeklySim` | 21 |
-| 4 | `src/gm-storage.js` | 622 | `KBO_GM.Storage` | 29 |
+| 4 | `src/gm-storage.js` | 626 | `KBO_GM.Storage` | 29 |
 | 5 | `src/gm-draft.js` | 992 | `KBO_GM.Draft` | 38 |
 | 6 | `src/gm-offseason.js` | 3,210 | `KBO_GM.Offseason + KBO_GM.FA` | 50 |
 | 7 | `src/gm-spring-camp.js` | 1,177 | `KBO_GM.SpringCamp` | 27 |
@@ -46,7 +46,7 @@
 - **function**: `ensureAuditMetrics`, `updatePlayerMetrics`, `getRoundPairings`, `generateWeeklyKBOSchedule`, `calculateKBOStandings`, `processWeeklyInjuriesAndFatigue`, `simulateQuickMatchForAudit`, `runKBOWeeklySim`, `runNPBWeeklySim`, `formatDraftProjectionLabel`, `runAmateurWeeklySim`, `runFuturesWeeklySim`, `advanceOneWeek`
 - **const**: `weeklyApi`, `clamp`, `randInt`, `pick`, `INJURY_CATALOG`, `MAJOR_INJURY_CATALOG`, `ensureAuditState`, `AMATEUR_TOURNAMENTS`
 
-### `src/gm-storage.js`  (622줄 · `KBO_GM.Storage`)
+### `src/gm-storage.js`  (626줄 · `KBO_GM.Storage`)
 
 - **function**: `getGMNamespace`, `toPlainSerializable`, `hydratePlayer`, `hydrateTeam`, `hydrateContext`, `buildSlotSummary`, `fallbackSaveSlot`, `fallbackLoadSlot`, `fallbackGetSaveList`, `fallbackDeleteSlot`, `initDB`, `saveGame`, `loadGame`, `getSaveList`, `deleteSave`, `saveCareerLog`, `getCareerLogs`
 - **const**: `storageModule`, `DB_NAME`, `DB_VERSION`, `STORE_SAVES`, `STORE_LOGS`, `LS_SAVE_PREFIX`, `LS_LOG_KEY`, `memorySaves`
