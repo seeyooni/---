@@ -3198,7 +3198,7 @@
             <span class="sep">·</span>
             <span class="tnum">배정 인원: <strong>${totS} / ${maxS}명</strong> (스카우트 Lv.${ctx.scoutLevel})</span>
             <span class="sep">·</span>
-            <span class="tiny muted">파견된 리그의 유망주 스카우팅 진척도(%)가 매주 상승하여 능력치 오차(Fog of War)가 줄어듭니다.</span>
+            <span class="tiny muted">파견된 리그 유망주의 조사도(%)는 <strong>날짜가 지날 때마다</strong> 상승합니다 (스카우트 1명당 하루 +1.25%p) — 시간이 지나야 오차(Fog of War)가 줄어듭니다.</span>
           </div>
           <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
             <label class="tiny">고교 1학년 <input type="number" id="scDisp_HS1" class="num-input-xs tnum" min="0" max="5" value="${alloc.HS_1 || 0}">명</label>
@@ -9952,7 +9952,7 @@
         if (!res.ok) {
           showToast(res.reason, "bad");
         } else {
-          showToast(`스카우트 파견 완료 (고1:${hs1} · 고2:${hs2} · 고3:${hs3} · 대학:${univ} · 독립리그:${ind}명)`, "good");
+          showToast(`스카우트 파견 완료 (고1:${hs1} · 고2:${hs2} · 고3:${hs3} · 대학:${univ} · 독립리그:${ind}명) — 조사도는 날짜가 지나면 오릅니다 (1명당 하루 +1.25%p)`, "good");
           renderAll();
         }
         return;

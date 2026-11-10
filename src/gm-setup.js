@@ -799,8 +799,8 @@
       updatedAt: context.currentDate || `${context.currentYear}-01-01`
     };
 
-    // 파견 즉시 해당 그룹 유망주들의 초기 스카우팅 정밀도 1차 반영
-    applyDailyScoutProgress(context, 3);
+    // [요청] 파견은 '배치'만 — 조사도는 날짜가 지나야 오른다(일일 루프에서 1명당 하루 +1.25%p).
+    //   기존: 클릭 즉시 3일치(+3.75%p/명)를 반영해 버튼 한 번에 진척되는 것처럼 보였다.
 
     return {
       ok: true,
