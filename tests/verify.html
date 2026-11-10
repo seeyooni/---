@@ -1713,7 +1713,9 @@
       align-items: center;
       flex-wrap: wrap;
       gap: 4px;
-      padding: 5px var(--sp-6);
+      /* [정렬] 본문 컨테이너(max-width 1400px · 중앙 정렬)와 가로 좌표를 일치시킨다 —
+         넓은 화면에서 밴드 내용(라벨·영역 링크·단장의 노트)이 본문과 같은 기둥에 선다. 행 배경·구분선은 전폭 유지. */
+      padding: 5px max(var(--sp-6), calc((100% - 1400px) / 2 + var(--sp-6)));
       border-bottom: 1px solid var(--border);
     }
     .area-layer:last-child {

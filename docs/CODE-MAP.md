@@ -3,7 +3,7 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 37,185줄 / 907개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 37,186줄 / 907개 최상위 심볼**.
 
 ## 요약
 
@@ -26,7 +26,7 @@
 | 15 | `src/gm-frontoffice.js` | 639 | `KBO_GM.FrontOffice` | 29 |
 | 16 | `src/gm-dept-heads.js` | 922 | `KBO_GM.DeptHeads` | 48 |
 | 17 | `src/gm-ai-gm.js` | 585 | `— (전역 노출 없음)` | 35 |
-| 18 | `src/gm-ui.js` | 11,107 | `KBO_GM.UI` | 180 |
+| 18 | `src/gm-ui.js` | 11,108 | `KBO_GM.UI` | 180 |
 
 ## 모듈별 심볼
 
@@ -117,7 +117,7 @@
 - **function**: `groupOfPos`, `ensureSeasonObjectives`, `groupBestOvr`, `teamNeeds`, `sellList`, `tradesThisYearByTeam`, `movePlayerOut`, `movePlayerIn`, `executeTeamTrade`, `monthlyTradeTarget`, `attemptLeagueTrade`, `activeUserOffer`, `maybeGenerateUserOffer`, `resolveUserOffer`, `runWeeklyLeagueActivity`, `nextFAWindowEnd`, `reactionStrength`, `reactionEventFromPlayers`, `registerUserActionReaction`, `reactionOverpayFor`, `consumeReaction`, `activeReactions`
 - **const**: `mod`, `clamp`, `AI_TRADE_CAP`, `ALL_GROUPS`, `isForeign`, `healthy`, `playerVal`, `marketHeat`, `prospectPremium`, `REACT_MIN_STRENGTH`, `REACT_MAX_TEAMS`, `REACT_BUDGET_FULL`, `REACT_ASYM_DAMP`
 
-### `src/gm-ui.js`  (11,107줄 · `KBO_GM.UI`)
+### `src/gm-ui.js`  (11,108줄 · `KBO_GM.UI`)
 
 - **function**: `toEokNum`, `fromEokInput`, `fmtMoney`, `statusLabel`, `fmtHand`, `fmtMascot`, `sameList`, `findAreaSub`, `currentAreaSub`, `resolveTaskTarget`, `navigateTo`, `renderAreaNav`, `renderStovePhaseStrip`, `alignNumericColumns`, `stripTitleDecor`, `pushNotif`, `showToast`, `recordUnexpectedError`, `renderNotifBadge`, `showMoment`, `openingCrossed`, `openingMomentPayload`, `yearSettlementMomentPayload`, `draftDayMomentPayload`, `faDeadlineMomentPayload`, `championMomentPayload`, `openNotifInbox`, `openFeatureSearch`, `renderFeatureSearchResults`, `applyTheme`, `toggleTheme`, `renderLobbySlots`, `renderCreateTeamGrid`, `openCreateGmForm`, `closeCreateGmForm`, `enterDashboardWithContext`, `returnToLobby`, `renderHeader`, `ddayBadge`, `renderTodaysTodoPanel`, `renderTodayReport`, `renderDeptReportStrip`, `renderDeptReportLog`, `renderOfficeTimeline`, `fmtRange`, `clamp`, `renderLeagueHealth`, `applyPennantSub`, `renderPennantTab`, `renderMilitaryServiceBox`, `renderFuturesTrainingBox`, `renderMyOfficeCards`, `renderRosterTab`, `renderDevSigningPanel`, `renderOffseasonTab`, `renderStoveDynamics`, `applyDraftFace`, `applyPanelFace`, `applySalaryFace`, `applyFaFace`, `applyForeignFace`, `applyFacilitiesFace`, `applyManagerFace`, `applyCareerFace`, `renderNonFaSubPanel`, `renderPostingSubPanel`, `renderProtectSubPanel`, `renderGmReportBox`, `renderDraft2SubPanel`, `renderDraftSubPanel`, `salaryGapBarHtml`, `renderSalarySubPanel`, `faWindowOpenNow`, `renderFAProposalEval`, `renderFASubPanel`, `foreignReportSummary`, `addDaysISO`, `applyNpbScoutProgress`, `resolveForeignScoutRequests`, `renderLookupSubPanel`, `renderForeignSubPanel`, `renderTradeSubPanel`, `financeSparkHtml`, `openBudgetRequestModal`, `coachTraitText`, `openCoachAppointModal`, `renderCampSubPanel`, `seasonMomentsHtml`, `renderSeasonRetroHtml`, `collectLeagueNews`, `renderLeagueNews`, `recordSortHeadHtml`, `buildNpbPoolHtml`, `buildAmateurRankingHtml`, `renderRecordsTab`, `renderStorageTab`, `openPlayerModal`, `openMatchBoxModal`, `openProtectionMandateModal`, `openTradeVetoModal`, `facilityLevelBandHtml`, `renderFacilitiesTab`, `buildManagerConflictTowerHtml`, `buildCoachStaffTableHtml`, `renderManagerTab`, `renderDeptHeadsPanel`, `openBalanceCheckModal`, `startBalanceCheck`, `renderBalanceResultHtml`, `renderNonFAContractSectionHtml`, `renderReleasedMarketHtml`, `openNonFANegotiationModal`, `runDelegatedDraftIfReady`, `runWiringAuditModal`, `syncRosterBlock`, `renderAll`, `buildEcho`, `archiveEcho`, `archiveBestWeek`, `archiveMilestones`, `renderEchoStrip`, `openEchoDecisionSheet`, `upcomingDeadlines`, `renderSimHints`, `stopPolicy`, `anyStopPolicyOn`, `evaluateStopConditions`, `renderStopPolicyPanel`, `gmNotes`, `addGmNote`, `renderGmNotes`, `advanceDaysUI`, `advanceWeeks`, `bindModalA11y`, `tutorialEls`, `showTutorialStep`, `startTutorial`, `endTutorial`, `maybeStartTutorial`, `closeSystemMenu`, `bindFrontOfficeNav`, `bindEvents`, `bootGMDashboard`
 - **const**: `GM`, `$`, `esc`, `STATUS_LABEL`, `STATE`, `AREAS`, `NUMERIC_CELL`, `LEADING_DECOR`, `EMOJI_RE`, `plainText`, `errorLog`, `FEATURE_SEARCH`, `PENNANT_SUBS`, `DRAFT_FACES`, `SALARY_FACES`, `FA_FACES`, `FOREIGN_FACES`, `FACILITIES_FACES`, `MANAGER_FACES`, `CAREER_FACES`, `LOOKUP_POS_OPTIONS`, `lookupPosMatch`, `ECHO_TARGET`, `ECHO_ARCHIVE_CAP`, `ECHO_MILESTONE_KEYWORDS`, `STOP_POLICY_DEFAULT`, `STOP_POLICY_META`, `TUTORIAL_STEPS`
