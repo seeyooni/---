@@ -467,14 +467,16 @@
   const EMOJI_RE = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?\s?/gu;
   const plainText = (msg) => String(msg).replace(EMOJI_RE, "");
   // 알림함 적재 — 토스트 없이도 쌓을 수 있게 분리 (주간 메아리 '외 N건 → 알림함')
-  function pushNotif(msg, type = "info") {
+  //   [요청] target({tab, sub, ...}) 을 주면 알림을 클릭해 원인 화면으로 직통할 수 있다 (보고서 도착 → 바로 열기)
+  function pushNotif(msg, type = "info", target = null) {
     if (!msg) return;
     if (STATE.notifLog[0] && STATE.notifLog[0].msg === String(msg)) return; // 직전 항목과 중복 방지(토스트+스트립 이중 적재)
     const ctx = STATE.ctx;
     STATE.notifLog.unshift({
       when: ctx && GM.Setup && ctx.currentDate ? GM.Setup.formatKoreanDate(ctx.currentDate) : "",
       msg: String(msg),
-      type
+      type,
+      target: target && (target.tab || target.sub || target.off) ? target : null
     });
     if (STATE.notifLog.length > 40) STATE.notifLog.length = 40;
     STATE.notifUnread = Math.min(99, STATE.notifUnread + 1);
@@ -680,7 +682,11 @@
             (n) => `
           <div class="notif-row">
             <span class="tiny tnum">${esc(n.when)}</span>
-            <span class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</span>
+            ${
+              n.target
+                ? `<button type="button" class="notif-link" data-sheet-goto="1" data-goto-tab="${esc(n.target.tab || "pennant")}" data-goto-sub="${esc(n.target.sub || "")}"${n.target.faFace ? ` data-goto-faface="${esc(n.target.faFace)}"` : ""}${n.target.draftFace ? ` data-goto-draftface="${esc(n.target.draftFace)}"` : ""} title="클릭하면 해당 화면으로 이동합니다"><span class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</span> <span class="tiny muted">→ 열기</span></button>`
+                : `<span class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</span>`
+            }
           </div>`
           )
           .join("")
@@ -1222,6 +1228,30 @@
       );
     }
 
+    // 1-C. [요청] 받은 보고서 직통 — 스프링캠프 훈련 결과를 단장실에서 바로 연다
+    //   (ctx.lastCampReport 는 세이브 지속 — 리로드·알림 소멸 후에도 여기서 열 수 있다)
+    const campUserRep =
+      ctx.lastCampReport && Number(ctx.lastCampReport.year) === Number(ctx.currentYear) ? ctx.lastCampReport.userCampReport : null;
+    if (campUserRep) {
+      blocks.push(secHead("받은 보고서 — 바로 열기"));
+      const campMvp = campUserRep.campMvp;
+      blocks.push(`
+        <ul class="decision-list" style="margin-bottom:6px">
+          <li class="decision">
+            <span class="it it-good">캠프</span>
+            <div>
+              <p class="decision-title"><strong>${ctx.currentYear} 스프링캠프 훈련 결과 보고서</strong></p>
+              <div class="decision-desc">${esc(campUserRep.locationName || "전지훈련")} · 성장 ${Array.isArray(campUserRep.topGrowers) ? campUserRep.topGrowers.length : 0}명${
+                campMvp ? ` · 캠프 MVP ${esc(campMvp.name)} (${esc(campMvp.pos)})` : ""
+              }${Array.isArray(campUserRep.newPitchUnlocked) && campUserRep.newPitchUnlocked.length ? ` · 신구종 습득 ${campUserRep.newPitchUnlocked.length}건` : ""}</div>
+            </div>
+            <div class="decision-actions">
+              <button type="button" class="btn-xs primary" data-goto-tab="offseason" data-goto-sub="camp">보고서 열기</button>
+            </div>
+          </li>
+        </ul>`);
+    }
+
     // 2. 부서 이슈 — 예외(단장 판단 대기)만
     blocks.push(secHead("부서 이슈 — 단장 판단 대기"));
     blocks.push(
@@ -1258,12 +1288,16 @@
         : quiet("대기 중인 부서 예외가 없습니다.")
     );
 
-    // 3. 오늘의 알림 — 알림함 오늘 도착분 요약
+    // 3. 오늘의 알림 — 알림함 오늘 도착분 요약 ([요청] 딥링크가 있는 알림은 클릭해 해당 화면으로 직통)
     blocks.push(secHead("오늘의 알림"));
     blocks.push(
       notifs.length
         ? `<ul style="margin:0 0 2px;padding-left:16px;font-size:12.5px;line-height:1.7">${notifs
-            .map((n) => `<li class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</li>`)
+            .map((n) =>
+              n.target
+                ? `<li><button type="button" class="notif-inline-link" data-goto-tab="${esc(n.target.tab || "pennant")}" data-goto-sub="${esc(n.target.sub || "")}"${n.target.faFace ? ` data-goto-faface="${esc(n.target.faFace)}"` : ""}${n.target.draftFace ? ` data-goto-draftface="${esc(n.target.draftFace)}"` : ""} title="클릭하면 해당 화면으로 이동합니다">${esc(n.msg)} <span class="muted">→</span></button></li>`
+                : `<li class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</li>`
+            )
             .join("")}</ul>`
         : quiet("오늘 도착한 알림이 없습니다.")
     );
@@ -3955,7 +3989,7 @@
       const isPrecise = req.kind === "PRECISE";
       const r = applyNpbScoutProgress(pObj, isPrecise ? 25 : 30);
       const label = isPrecise ? "정밀 조사 완료" : "추가 조사 완료";
-      pushNotif(`[해외 스카우트] ${label} — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}% · 추정 OVR ${r.mid - r.spread}~${r.mid + r.spread}`, "info");
+      pushNotif(`[해외 스카우트] ${label} — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}% · 추정 OVR ${r.mid - r.spread}~${r.mid + r.spread}`, "info", { tab: "scouting", sub: "foreign" });
       showToast(`${label} 보고 도착 — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}%`, "good");
     });
   }
@@ -7417,7 +7451,7 @@
     (res.dailyEvents || []).forEach((ev) => {
       if (!ev.message) return;
       const msg = plainText(ev.message);
-      pushNotif(msg, "info");
+      pushNotif(msg, "info", ECHO_TARGET[ev.type] || null); // [요청] 알림 클릭 직통 — 메아리와 같은 딥링크
       lines.push({ kind: "event", date: ev.date || ctx.currentDate, ...(ECHO_TARGET[ev.type] || { tab: "pennant" }), text: msg });
     });
     archiveEcho(ctx, lines); // 밑단 축적 — 시즌 회고·우승 정점에서 선별 노출 (스트립 아카이브)
@@ -9333,7 +9367,7 @@
           const requestedDate = STATE.ctx.currentDate;
           const dueDate = addDaysISO(requestedDate, 3);
           reqs[id] = { requestedDate, dueDate, kind: "PRECISE" };
-          pushNotif(`[해외 스카우트] ${pObj.name} 정밀 조사 착수 — ${dueDate} 보고 예정 (조사도 +25%p)`, "info");
+          pushNotif(`[해외 스카우트] ${pObj.name} 정밀 조사 착수 — ${dueDate} 보고 예정 (조사도 +25%p)`, "info", { tab: "scouting", sub: "foreign" });
           showToast(`${pObj.name} 정밀 조사를 시작했습니다 — ${dueDate} 보고 도착 예정`, "good");
           renderForeignSubPanel();
         }
