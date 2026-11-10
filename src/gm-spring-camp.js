@@ -443,6 +443,8 @@
       used.add(name);
       out.push({
         name,
+        role: slot.role, // [요청] 특성 산출용 (이름+역할+직책 시드 → 후보마다 다른 특성)
+        title: slot.title,
         salary: round100(baseSalary * (0.85 + r3 * 0.45)),
         flavor: COACH_ROLE_FLAVOR[slot.role] || "코치"
       });
@@ -510,6 +512,40 @@
     if (!okRes.ok) errors.push("후보 선임이 실패했습니다: " + (okRes.reason || ""));
     else if (coach.name !== okRes.candidate.name || coach.salary !== okRes.candidate.salary) errors.push("선임 후 슬롯이 갱신되지 않았습니다.");
     if (coach.appointedDate !== "2025-01-01") errors.push("선임일이 기록되지 않았습니다.");
+    return { ok: errors.length === 0, errors };
+  }
+  /** [요청] 코치 특성 자가점검 — 결정론·가족 매핑·후보별 차이·효과 테이블·상한 */
+  function selfCheckCoachTraits() {
+    const errors = [];
+    if (!KBO_GM || typeof KBO_GM.coachTraitsOf !== "function") return { ok: false, errors: ["coachTraitsOf 미로드(schema 필요)"] };
+    const traitsOf = KBO_GM.coachTraitsOf;
+    const effectsOf = KBO_GM.computeCoachEffects;
+    const tr1 = traitsOf({ name: "박기남", role: "staff", title: "수비코치" });
+    const tr2 = traitsOf({ name: "박기남", role: "staff", title: "수비코치" });
+    if (JSON.stringify(tr1) !== JSON.stringify(tr2)) errors.push("같은 코치의 특성이 결정론이 아닙니다.");
+    if (tr1.primary.key !== "DEFENSE") errors.push("수비코치의 주 특성이 수비 훈련이 아닙니다: " + tr1.primary.key);
+    if (!(tr1.primary.pct >= 1.5 && tr1.primary.pct <= 4)) errors.push("주 특성 %가 범위를 벗어났습니다: " + tr1.primary.pct);
+    const trBench = traitsOf({ name: "손승락", role: "bench", title: "수석코치" });
+    if (trBench.primary.key !== "TACTICS") errors.push("수석코치의 주 특성이 전술이 아닙니다.");
+    const trDiff = traitsOf({ name: "차대성", role: "staff", title: "수비코치" });
+    if (tr1.primary.pct === trDiff.primary.pct && tr1.secondary.key === trDiff.secondary.key) errors.push("다른 코치의 특성이 같습니다(차이 없음).");
+    // 효과 테이블: 코치 없음 → 전부 기본값
+    const empty = effectsOf([]);
+    if (empty.benchMul !== 1 || empty.stealErrorMul !== 1 || empty.rehabSpeed !== 0 || empty.defGrowthMul !== 1) errors.push("빈 코칭스태프의 기본값이 잘못됐습니다.");
+    // 효과 테이블: 코치 있음 → 해당 가족 효과 발동 + 상한
+    const withStaff = effectsOf([{ name: "박기남", role: "staff", title: "수비코치" }, { name: "손승락", role: "bench", title: "수석코치" }]);
+    if (!(withStaff.defGrowthMul > 1)) errors.push("수비코치 특성이 defGrowthMul 로 반영되지 않았습니다.");
+    if (!(withStaff.benchMul > 1 && withStaff.benchMul <= 1.06)) errors.push("benchMul 반영/상한이 잘못됐습니다: " + withStaff.benchMul);
+    // 상한: 같은 가족 다수여도 캡 이하
+    const many = effectsOf(Array.from({ length: 6 }, (_, i) => ({ name: "수비코치" + i, role: "staff", title: "수비코치" })));
+    if (many.defGrowthMul > 1.1) errors.push("defGrowthMul 상한 초과: " + many.defGrowthMul);
+    // 후보 특성: 후보마다 다른 특성 + role 태깅
+    const team = { id: "T2", coachingStaff: { coaches: [{ group: "1군", title: "수비코치", name: "원코치", role: "staff", salary: 10000 }] }, getAllPlayers: () => [], budget: 100000, getTotalPayroll: () => 0, getAvailableBudget: () => 100000 };
+    const ctx2 = { currentYear: 2025, currentDate: "2025-01-01", userTeamId: "T2", kboTeams: [team], getTeam: () => team };
+    const cands = getCoachSlotCandidates(ctx2, "T2", 0);
+    const traitSets = cands.map((c) => JSON.stringify(traitsOf(c)));
+    if (new Set(traitSets).size !== cands.length) errors.push("후보 간 특성이 중복됩니다.");
+    if (cands.some((c) => c.role !== "staff")) errors.push("후보 role 태깅이 누락됐습니다.");
     return { ok: errors.length === 0, errors };
   }
 
@@ -1130,6 +1166,7 @@
     getCoachSlotCandidates,
     appointCoachToSlot,
     selfCheckCoachAppoint,
+    selfCheckCoachTraits,
     runSpringCamp,
     manageCoachingStaff,
     setupOwnerExpectations,

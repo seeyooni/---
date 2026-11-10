@@ -4961,19 +4961,28 @@
       }
       recordCheck("04-N. 투수 스카우팅 오차 비대칭", scOk, scDetail);
 
-      // [Step 4-B] [C-3] 코칭스태프 효과(실명 시드) — 유저 구단 배수 검증 (지연 4)
+      // [Step 4-B] [요청] 코치 특성 효과(실명 시드) — 코치별 특성 합산 모델: 가족별 발동 방향 + 상한 검증
       const coachFx = userTeam.getCoachEffect
         ? {
             bench: userTeam.getCoachEffect("benchMul"),
             steal: userTeam.getCoachEffect("stealErrorMul"),
-            cs: userTeam.getCoachEffect("csBoost")
+            cs: userTeam.getCoachEffect("csBoost"),
+            def: userTeam.getCoachEffect("defGrowthMul"),
+            rehab: userTeam.getCoachEffect("rehabSpeed")
           }
         : null;
-      const coachFxOk = Boolean(coachFx && coachFx.bench === 1.02 && coachFx.steal === 0.97 && coachFx.cs === 1.03);
+      const coachFxOk = Boolean(
+        coachFx &&
+          coachFx.bench > 1 && coachFx.bench <= 1.06 &&
+          coachFx.steal < 1 && coachFx.steal >= 0.92 &&
+          coachFx.cs > 1 && coachFx.cs <= 1.08 &&
+          coachFx.def > 1 && coachFx.def <= 1.1 &&
+          coachFx.rehab >= 0 && coachFx.rehab <= 0.2
+      );
       recordCheck(
-        "04-B. 코칭스태프 효과(실명 시드)",
+        "04-B. 코치 특성 효과(실명 시드)",
         coachFxOk,
-        `수석×${coachFx ? coachFx.bench : "-"} · 작전주루(주루사)×${coachFx ? coachFx.steal : "-"} · 배터리(도루저지)×${coachFx ? coachFx.cs : "-"}`
+        `전술×${coachFx ? coachFx.bench.toFixed(3) : "-"} · 주루사×${coachFx ? coachFx.steal.toFixed(3) : "-"} · 도루저지×${coachFx ? coachFx.cs.toFixed(3) : "-"} · 수비훈련×${coachFx ? coachFx.def.toFixed(3) : "-"} · 재활 ${coachFx ? coachFx.rehab.toFixed(3) : "-"}`
       );
 
       // [Step 4-C] FA 등록일수 주간 누적 — 정규시즌 한정(4월 +7 · 시즌 외 0) (지연 4)

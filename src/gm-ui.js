@@ -4853,7 +4853,14 @@
     $("gmModalBackdrop").hidden = false;
   }
 
-  /* [요청] 전 직책 코치 임명 — 슬롯 교체 후보 모달 (후보는 시드 고정 — 열 때마다 동일) */
+  /* [요청] 코치 특성 한 줄 텍스트 — 선임 모달·명단 카드·코칭스태프 표 공용 */
+  function coachTraitText(coach) {
+    const tr = GM.coachTraitsOf ? GM.coachTraitsOf(coach) : null;
+    return tr ? `${tr.primary.label} +${tr.primary.pct}% · ${tr.secondary.label} +${tr.secondary.pct}%` : "";
+  }
+
+  /* [요청] 전 직책 코치 임명 — 슬롯 교체 후보 모달 (후보는 시드 고정 — 열 때마다 동일)
+     각 코치의 특성(주+보조)과 현 코치 대비 %p 변화를 함께 보여 교체·유임 판단을 돕는다. */
   function openCoachAppointModal(coachIndex) {
     const ctx = STATE.ctx;
     if (!ctx || !GM.SpringCamp || typeof GM.SpringCamp.getCoachSlotCandidates !== "function") return;
@@ -4862,9 +4869,25 @@
     if (!slot) return;
     const cands = GM.SpringCamp.getCoachSlotCandidates(ctx, team.id, coachIndex);
     const avail = typeof team.getAvailableBudget === "function" ? team.getAvailableBudget() : 0;
+    const traitsOf = (c) => (GM.coachTraitsOf ? GM.coachTraitsOf(c) : null);
+    const curTraits = traitsOf(slot);
+    const baseMap = curTraits ? { [curTraits.primary.key]: curTraits.primary.pct, [curTraits.secondary.key]: curTraits.secondary.pct } : {};
+    const traitDeltaHtml = (tr) => {
+      if (!tr) return "—";
+      return [tr.primary, tr.secondary]
+        .map((t) => {
+          const b = baseMap[t.key];
+          if (b == null) return `<strong>${esc(t.label)} +${t.pct}%</strong> <span class="tiny text-good">신규</span>`;
+          const d = Math.round((t.pct - b) * 10) / 10;
+          if (d === 0) return `${esc(t.label)} +${t.pct}%`;
+          return `${esc(t.label)} +${t.pct}% <span class="${d > 0 ? "text-good" : "text-bad"}">(${d > 0 ? "+" : "−"}${Math.abs(d)}%p)</span>`;
+        })
+        .join(" · ");
+    };
     $("gmModalTitle").textContent = `[${slot.group}] ${slot.title} — 교체 선임`;
     $("gmModalBody").innerHTML = `
-      <div class="tiny muted" style="margin-bottom:8px">현 코치: <strong>${esc(slot.name)}</strong> (${fmtMoney(slot.salary)}) · 여유 예산: <strong class="tnum">${fmtMoney(avail)}</strong></div>
+      <div class="tiny muted" style="margin-bottom:6px">현 코치: <strong>${esc(slot.name)}</strong> (${fmtMoney(slot.salary)}) · 여유 예산: <strong class="tnum">${fmtMoney(avail)}</strong></div>
+      <div class="tiny" style="margin-bottom:10px;border-left:3px solid var(--border-strong);padding-left:8px">현 특성 ▸ <strong>${coachTraitText(slot) || "없음"}</strong> <span class="muted">— 아래 후보의 %p 변화를 비교해 유임·교체를 결정하세요</span></div>
       <div style="display:grid;gap:8px">
         ${cands
           .map((c, i) => {
@@ -4874,6 +4897,7 @@
             <div>
               <strong>${esc(c.name)}</strong> <span class="tiny muted">· ${esc(c.flavor)}</span>
               <div class="tiny tnum">연봉 ${fmtMoney(c.salary)} <span class="${delta > 0 ? "text-bad" : "text-good"}">(${delta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(delta))} ${delta >= 0 ? "증액" : "절감"})</span></div>
+              <div class="tiny tnum" style="margin-top:2px">특성 ▸ ${traitDeltaHtml(traitsOf(c))}</div>
             </div>
             <button type="button" class="btn-sm primary" data-appoint-coach-pick="${coachIndex}:${i}">이 코치 선임</button>
           </div>`;
@@ -4951,6 +4975,7 @@
                     <div style="min-width:0">
                       <div class="tiny muted">${esc(c.title)}</div>
                       <div style="font-weight:700;font-size:12.5px">${esc(c.name)} <span class="tiny muted tnum">${fmtMoney(c.salary)}</span></div>
+                      <div class="tiny muted">특성 ${esc(coachTraitText(c))}</div>
                     </div>
                     <button type="button" class="btn-xs ghost" data-appoint-coach="${i}">교체 선임</button>
                   </div>`
@@ -6651,32 +6676,32 @@
     ];
     const mgr = staff.manager || {};
     const mgrRow = mgr.name
-      ? `<tr><td>감독</td><td><strong>${esc(mgr.name)}</strong></td><td class="num tnum">${fmtMoney(mgr.annualSalaryManwon || mgr.salary)}</td><td class="tiny muted">사령탑 (${esc(mgr.style || "균형")})</td></tr>`
-      : `<tr><td>감독</td><td class="tiny muted">미정</td><td class="num tnum">-</td><td class="tiny muted">성적 부진 시 신임 감독 임명</td></tr>`;
+      ? `<tr><td>감독</td><td><strong>${esc(mgr.name)}</strong></td><td class="num tnum">${fmtMoney(mgr.annualSalaryManwon || mgr.salary)}</td><td class="tiny muted">사령탑 (${esc(mgr.style || "균형")})</td><td class="tiny muted">${esc(mgr.style || "균형")} 성향 (감독 효과)</td></tr>`
+      : `<tr><td>감독</td><td class="tiny muted">미정</td><td class="num tnum">-</td><td class="tiny muted">성적 부진 시 신임 감독 임명</td><td class="tiny muted">—</td></tr>`;
     const body = GROUPS.map((g) => {
       const list = coaches.filter((c) => c.group === g.key);
       if (!list.length) return "";
       return `
-            <tr><td colspan="4" class="tiny muted" style="background:var(--surface-subtle);font-weight:700">${esc(g.label)} (${list.length}명)</td></tr>
+            <tr><td colspan="5" class="tiny muted" style="background:var(--surface-subtle);font-weight:700">${esc(g.label)} (${list.length}명)</td></tr>
             ${list
               .map(
                 (c) =>
-                  `<tr><td>${esc(c.title)}</td><td><strong>${esc(c.name)}</strong></td><td class="num tnum">${fmtMoney(c.salary)}</td><td class="tiny muted">${esc(ROLE_LABELS[c.role] || "지원 스태프")}</td></tr>`
+                  `<tr><td>${esc(c.title)}</td><td><strong>${esc(c.name)}</strong></td><td class="num tnum">${fmtMoney(c.salary)}</td><td class="tiny muted">${esc(ROLE_LABELS[c.role] || "지원 스태프")}</td><td class="tiny">${esc(coachTraitText(c))}</td></tr>`
               )
               .join("")}`;
     }).join("");
-    const rows = `${mgrRow}${body}` || `<tr><td colspan="4" class="tiny muted">등록된 코칭스태프가 없습니다. (스프링캠프 패널에서 선임 가능)</td></tr>`;
+    const rows = `${mgrRow}${body}` || `<tr><td colspan="5" class="tiny muted">등록된 코칭스태프가 없습니다. (스프링캠프 패널에서 선임 가능)</td></tr>`;
     return `
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
               <h2 class="panel-title">2026 코칭스태프 명단 (감독 ${esc(mgr.name || "미정")} · 총 ${coaches.length + (mgr.name ? 1 : 0)}명)</h2>
-              <div class="tiny">직책별 효과는 ±3% 내 보정입니다. 교체·재계약은 스프링캠프 패널(코치진 인선)에서 진행하세요.</div>
+              <div class="tiny">코치별 특성(주·보조)이 실제 효과로 반영됩니다 — 상한 내에서 %가 클수록 강합니다. 교체·유임은 스프링캠프 패널(코치진 인선)에서 결정하세요.</div>
             </div>
           </div>
           <div class="table-wrap">
             <table class="gm-table compact">
-              <thead><tr><th>직책</th><th>이름</th><th class="num">연봉(추정)</th><th>역할</th></tr></thead>
+              <thead><tr><th>직책</th><th>이름</th><th class="num">연봉(추정)</th><th>역할</th><th>특성</th></tr></thead>
               <tbody>${rows}</tbody>
             </table>
           </div>

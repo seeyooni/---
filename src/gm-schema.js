@@ -144,6 +144,98 @@
     DH: { group: "batter",  n: "지명타자", reqDef: 0,  reqSpd: 0,  warAdj: -0.9 }
   };
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [요청] 코치 특성 — 코치마다 개별 특성(주 + 보조)을 갖고, 그 합이 실제 효과가 된다.
+   *   교체·유임 판단용: 후보의 특성 %p 를 현 코치와 비교해 선택한다.
+   *   시드는 이름+역할+직책 해시(FNV) — 같은 코치는 언제나 같은 특성(저장 불필요·결정론).
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const COACH_TRAITS = {
+    TACTICS: { label: "전술·경기운영", pct: [1.5, 3.5], desc: "경기 운영 보정(시뮬 전체 곱)" },
+    DEFENSE: { label: "수비 훈련", pct: [1.5, 4], desc: "2군 수비·주루 훈련 집중" },
+    STEAL: { label: "주루·작전", pct: [1.5, 3.5], desc: "주루사 감소" },
+    BATTERY: { label: "배터리", pct: [1.5, 3.5], desc: "도루저지 강화" },
+    PITCH: { label: "투수 육성", pct: [1.5, 3.5], desc: "퓨처스 투수 성장" },
+    HIT: { label: "타격 육성", pct: [1.5, 3.5], desc: "퓨처스 타자 성장" },
+    DEV: { label: "유망주 육성", pct: [1.5, 3], desc: "캠프·육성군 성장" },
+    REHAB: { label: "재활 가속", pct: [4, 9], desc: "부상 회복 촉진 확률" },
+    ANALYZE: { label: "전력분석", pct: [2, 5], desc: "스카우팅 오차 축소" }
+  };
+  function coachTraitRoll(key) {
+    let h = 2166136261;
+    const s = String(key);
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) / 4294967296;
+  }
+  /** 직책명 우선 → 역할 폴백으로 주 특성 가족을 정한다 (수비코치 → 수비 훈련 …) */
+  function coachTraitFamily(title, role) {
+    const t = String(title || "");
+    if (t.indexOf("수석") >= 0) return "TACTICS";
+    if (t.indexOf("배터리") >= 0) return "BATTERY";
+    if (t.indexOf("불펜") >= 0) return "PITCH";
+    if (t.indexOf("투수") >= 0) return "PITCH";
+    if (t.indexOf("타격") >= 0) return "HIT";
+    if (t.indexOf("수비") >= 0) return "DEFENSE";
+    if (t.indexOf("주루") >= 0 || t.indexOf("작전") >= 0) return "STEAL";
+    if (t.indexOf("재활") >= 0) return "REHAB";
+    if (t.indexOf("분석") >= 0) return "ANALYZE";
+    if (t.indexOf("감독") >= 0) return "DEV";
+    const map = {
+      bench: "TACTICS", base: "STEAL", battery: "BATTERY", rehab: "REHAB",
+      analysis: "ANALYZE", qc: "ANALYZE", futuresMgr: "DEV", futures: "DEV", dev: "DEV",
+      pitching: "PITCH", bullpen: "PITCH", hitting: "HIT", staff: "DEFENSE"
+    };
+    return map[role] || "DEV";
+  }
+  /** 코치 특성 산출 — { primary, secondary } (각 { key, label, pct, desc }) */
+  function coachTraitsOf(coach) {
+    if (!coach || !coach.name) return null;
+    const seedBase = `${coach.name}|${coach.role || ""}|${coach.title || ""}`;
+    const primaryKey = coachTraitFamily(coach.title, coach.role);
+    const pDef = COACH_TRAITS[primaryKey] || COACH_TRAITS.DEV;
+    const primaryPct = Math.round((pDef.pct[0] + coachTraitRoll(`${seedBase}|p`) * (pDef.pct[1] - pDef.pct[0])) * 10) / 10;
+    const others = Object.keys(COACH_TRAITS).filter((k) => k !== primaryKey);
+    const secondaryKey = others[Math.floor(coachTraitRoll(`${seedBase}|s`) * others.length)] || others[0];
+    const sDef = COACH_TRAITS[secondaryKey];
+    const secondaryPct = Math.round((1 + coachTraitRoll(`${seedBase}|sv`)) * 10) / 10; // 1.0~2.0%
+    return {
+      primary: { key: primaryKey, label: pDef.label, pct: primaryPct, desc: pDef.desc },
+      secondary: { key: secondaryKey, label: sDef.label, pct: secondaryPct, desc: sDef.desc }
+    };
+  }
+  /** coaches[] 전체 → 효과 테이블. 주 특성 합(다수 슬롯 가족은 상위 2명) + 보조 특성 50% 가산, 키별 상한. */
+  function computeCoachEffects(coaches) {
+    const primaryLists = {};
+    const sums = {};
+    (coaches || []).forEach((c) => {
+      const tr = coachTraitsOf(c);
+      if (!tr) return;
+      (primaryLists[tr.primary.key] = primaryLists[tr.primary.key] || []).push(tr.primary.pct);
+      sums[tr.secondary.key] = (sums[tr.secondary.key] || 0) + tr.secondary.pct * 0.5;
+    });
+    // 슬롯이 많은 가족(투수·타격·수비·육성)은 상위 2명만 — 포화로 개별 교체가 묻히지 않게
+    const TOP2 = { DEV: true, DEFENSE: true, PITCH: true, HIT: true };
+    Object.keys(primaryLists).forEach((k) => {
+      const arr = primaryLists[k].sort((a, b) => b - a);
+      const use = TOP2[k] ? arr.slice(0, 2) : arr;
+      sums[k] = (sums[k] || 0) + use.reduce((a, b) => a + b, 0);
+    });
+    const pct = (k) => (sums[k] || 0) / 100;
+    return {
+      benchMul: clamp(1 + pct("TACTICS"), 1, 1.06),
+      stealErrorMul: clamp(1 - pct("STEAL"), 0.92, 1),
+      csBoost: clamp(1 + pct("BATTERY"), 1, 1.08), // 상한 여유 — 슬롯 2명 합산이 캡에 붙어 교체 효과가 묻히지 않게
+      rehabSpeed: clamp(pct("REHAB"), 0, 0.2),
+      scoutErrorMul: clamp(1 - pct("ANALYZE"), 0.9, 1),
+      devGrowthMul: clamp(1 + pct("DEV"), 1, 1.06),
+      defGrowthMul: clamp(1 + pct("DEFENSE"), 1, 1.1), // [요청] 수비 훈련 특성 — 퓨처스 수비·주루 훈련 집중도
+      pitTrainMul: clamp(1 + pct("PITCH"), 1, 1.08), // [요청] 투수 육성 특성 — 퓨처스 투수 성장
+      hitTrainMul: clamp(1 + pct("HIT"), 1, 1.08) // [요청] 타격 육성 특성 — 퓨처스 타자 성장
+    };
+  }
+
   // v16.8 연령별 노쇠화(Decay) 파라미터
   const DECAY = {
     speed:    { from: 28, rate: 1.60 },
@@ -731,22 +823,14 @@
     }
 
     /**
-     * [C-3] 코치 직책별 효과 배수 — coaches[] role 기반(±3% 내 보정, 재활만 가산 확률). 효과 없으면 기본값.
-     *  benchMul(수석·전체 보너스 곱) / stealErrorMul(작전·주루코치 주루사 감소) / csBoost(배터리코치 도루저지 강화) /
-     *  rehabSpeed(재활코치 복귀 가속 확률) / scoutErrorMul(전력분석코치 스카우팅 오차 축소) /
-     *  devGrowthMul(퓨처스·전력군코치 2군·육성 성장)
+     * [C-3 → 요청] 코치 효과 배수 — 이제 '역할 존재=고정'이 아니라 각 코치의 개별 특성 합이다.
+     *  benchMul(전술·경기운영) / stealErrorMul(주루·작전) / csBoost(배터리 도루저지) /
+     *  rehabSpeed(재활 가속 확률) / scoutErrorMul(전력분석 오차 축소) / devGrowthMul(유망주 육성) /
+     *  defGrowthMul(수비 훈련) / pitTrainMul·hitTrainMul(퓨처스 투수·타자 성장). 키별 상한 적용.
      */
     getCoachEffect(key) {
       const coaches = (this.coachingStaff && Array.isArray(this.coachingStaff.coaches)) ? this.coachingStaff.coaches : [];
-      const has = (r) => coaches.some((c) => c.role === r);
-      const table = {
-        benchMul: has("bench") ? 1.02 : 1.0,
-        stealErrorMul: has("base") ? 0.97 : 1.0,
-        csBoost: has("battery") ? 1.03 : 1.0,
-        rehabSpeed: has("rehab") ? 0.1 : 0.0,
-        scoutErrorMul: has("analysis") ? 0.95 : 1.0,
-        devGrowthMul: coaches.some((c) => c.role === "futures" || c.role === "dev" || c.role === "futuresMgr") ? 1.02 : 1.0
-      };
+      const table = computeCoachEffects(coaches);
       return table[key] != null ? table[key] : 1.0;
     }
 
@@ -1209,6 +1293,11 @@
     LABEL,
     PITCHES,
     POSITIONS,
+    // [요청] 코치 특성 — UI(선임 모달·명단)·효과 산출 공용
+    COACH_TRAITS,
+    coachTraitsOf,
+    coachTraitFamily,
+    computeCoachEffects,
     DECAY,
     DECAYP,
     KBO_TEAM_META,

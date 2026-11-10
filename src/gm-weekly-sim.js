@@ -1230,7 +1230,9 @@
         if (headroom <= 0) return;
 
         const ageBonus = p.age <= 21 ? 1.45 : p.age <= 24 ? 1.25 : p.age <= 27 ? 0.90 : 0.45;
-        const coachBonus = p.type === "pitcher" ? pitMul : hitMul;
+        // [요청] 코치 특성 — 투수·타격 육성 특성이 퓨처스 성장 확률에 곱해진다(코치 교체가 성장에 직접 반영)
+        const trainMul = team.getCoachEffect ? (p.type === "pitcher" ? team.getCoachEffect("pitTrainMul") : team.getCoachEffect("hitTrainMul")) : 1;
+        const coachBonus = (p.type === "pitcher" ? pitMul : hitMul) * trainMul;
         const gmRoot =
           KBO_GM ||
           (typeof globalThis !== "undefined" && globalThis.KBO_GM) ||
@@ -1263,7 +1265,10 @@
             ? (biomechLv >= 2 && rng() < 0.35 ? ["velo", "stuff", "control"] : ["control", "stuff", "velo", "stamina", "movement"])
             : ["contact", "power", "speed", "defense", "eye"];
           const mappedFocusKey = p.trainingFocus && FOCUS_STAT_MAP[p.trainingFocus];
-          const statKey = mappedFocusKey && keys.includes(mappedFocusKey) && rng() < 0.75 ? mappedFocusKey : pick(keys, rng);
+          let statKey = mappedFocusKey && keys.includes(mappedFocusKey) && rng() < 0.75 ? mappedFocusKey : pick(keys, rng);
+          // [요청] 수비 훈련 특성 — 비지정 훈련 주간에 수비/주루 보강으로 기울 확률(특성 %p × 5)
+          const defTrainMul = p.type !== "pitcher" && team.getCoachEffect ? team.getCoachEffect("defGrowthMul") : 1;
+          if (defTrainMul > 1 && !mappedFocusKey && rng() < (defTrainMul - 1) * 5) statKey = rng() < 0.6 ? "defense" : "speed";
           const oldVal = p.st[statKey] || 50;
           if (oldVal < (p.potential || 95)) {
             const gain = headroom >= 16 && p.age <= 21 && rng() < 0.25 ? 2 : 1;
