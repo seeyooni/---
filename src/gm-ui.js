@@ -5381,6 +5381,33 @@
       });
     });
 
+    // [요청] KBO 올스타전 — 전반기 종료 기록 (ctx.allStarHistory, 연도 시드 결정론)
+    (ctx.allStarHistory || []).forEach((h) => {
+      if (!h) return;
+      items.push({
+        kind: "etc",
+        date: `${h.year}-07-17`,
+        year: Number(h.year) || null,
+        badge: "올스타",
+        text: `KBO 올스타전 — 드림 ${h.dreamScore} : ${h.nanumScore} 나눔 (${h.winner} 승리)${h.mvp ? ` · MVP ${h.mvp.name}(${h.mvp.pos}·${h.mvp.teamName})` : ""}`,
+        sub: "allstar",
+        teamIds: [],
+        tone: "good"
+      });
+      (h.mySelections || []).forEach((m) => {
+        items.push({
+          kind: "etc",
+          date: `${h.year}-07-17`,
+          year: Number(h.year) || null,
+          badge: "올스타",
+          text: `내 구단 올스타 선발 — ${m.name}(${m.pos} · ${m.side})`,
+          sub: "allstar",
+          teamIds: [ctx.userTeamId].filter(Boolean),
+          tone: "good"
+        });
+      });
+    });
+
     // §3-16 스토브 루머 (시즌 밖 발행분 — 저장된 것만, 필드 없으면 자동 생략)
     (ctx.stoveRumors || []).forEach((r) => {
       if (!r || !r.text) return;
@@ -7427,6 +7454,9 @@
     STOVE_FA_MARKET_CLOSED: { tab: "offseason", sub: "fa", faFace: "result" }, // [T3 조각 7] FA 마감 결과 → 결과 면
     MEDIA_RIGHTS_PAID: { tab: "facilities" }, // [티빙 조사] 중계권 분할 입금 → 구단 운영(재정)
     MEDIA_RIGHTS_RENEWED: { tab: "facilities" }, // [티빙 조사] 중계권 재계약
+    ALLSTAR_BREAK: { tab: "pennant", sub: "schedule" }, // [요청] 올스타 브레이크 → 단장실 일정·지표(캘린더)
+    ALLSTAR_GAME: { tab: "pennant", sub: "schedule" }, // [요청] 올스타전
+    SECOND_HALF_OPEN: { tab: "pennant", sub: "schedule" }, // [요청] 후반기 개시
     STOVE_FOREIGN_AUTO: { tab: "offseason", sub: "foreign" },
     LUXURY_TAX_AUDIT: { tab: "facilities" },
     GM_CONTRACT_EVALUATED: { tab: "pennant" },

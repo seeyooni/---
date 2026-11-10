@@ -55,6 +55,10 @@
       const off = g.Offseason;
       const stoveKeyNext = yr; // 12월 마감은 다음 시즌 키
       add(`${yr}-03-22`, "정규시즌 개막", "144경기 페넌트레이스 시작", "EVENT", "pennant");
+      // [요청] 올스타 브레이크 — 전반기 종료 휴식(7/16) · 올스타전(7/17) · 후반기 개시(7/20, 엔트리 확대 규칙과 동일 기준일)
+      add(`${yr}-07-16`, "올스타 브레이크 개막", "전반기 종료 — 리그 휴식 · 선수 피로 회복", "EVENT", "pennant", "schedule");
+      add(`${yr}-07-17`, "KBO 올스타전", "드림 올스타 vs 나눔 올스타", "EVENT", "pennant", "schedule");
+      add(`${yr}-07-20`, "후반기 개시", "시즌 재개 · 1군 엔트리 확대(등록 30 · 출전 28명)", "EVENT", "pennant", "schedule");
       // [수정] 신인 드래프트는 9월 23일 당일 개최 — 잘못된 '9/30 마감' 항목을 제거하고 9/23 단일 마감으로 정정.
       add(`${yr}-09-23`, "신인 드래프트 마감", "9월 23일 당일 1~3R 직접 지명 · 4R부터 스카우트팀 위임 · 미지명 시 마무리", "DEADLINE", "offseason", "draft");
       add(`${yr}-10-10`, "포스트시즌 개막", "와일드카드 → 준PO → PO → 한국시리즈", "EVENT", "pennant", "rank");
@@ -148,6 +152,58 @@
   /** 스토브리그 루머 — 결정적 생성(같은 상태 = 같은 루머). limit 기본 4.
       선별 규칙: ⑤반응형 AI 카운터(우선 노출) ①복수 구단 FA 경쟁 ②구단 동향(윈나우/리빌딩) ③단일 구단 FA ④니즈 기반 겨울 리스트(폴백).
       단일 구단 줄은 그 구단이 아직 안 쓰였을 때만 — 같은 구단 반복 방지. 스토브 기간이면 최소 1줄(폴백 덕분). */
+  /* ── [요청] KBO 올스타전 — 전반기 종료(7월 중순) 드림 vs 나눔.
+     선발: 리그 전 구단(부상자 제외) 포지션 그룹별 상위(C2·IF8·OF6·P6 = 22인) → WAR 순 교차 배정.
+     결과·MVP 는 연도 시드 결정론(seededRoll) — rng 스트림·밸런스 무관(표시·기록 전용). ── */
+  function buildAllStarGame(context) {
+    if (!context || !Array.isArray(context.kboTeams)) return null;
+    const year = Number(context.currentYear) || 2025;
+    const roll = (k) => seededRoll(`${year}:allstar:${k}`);
+    const pool = [];
+    context.kboTeams.forEach((t) => {
+      (typeof t.getAllPlayers === "function" ? t.getAllPlayers() : []).forEach((p) => {
+        if (p.injury && p.injury.active) return;
+        pool.push({ p, team: t, war: (typeof p.getWar === "function" ? Number(p.getWar()) : 0) || 0, ovr: p.getTrueOvr() });
+      });
+    });
+    if (pool.length < 22) return null;
+    const grp = (p) => (p.type === "pitcher" ? "P" : p.pos === "C" ? "C" : ["1B", "2B", "3B", "SS", "DH"].includes(p.pos) ? "IF" : "OF");
+    const need = { C: 2, IF: 8, OF: 6, P: 6 };
+    const picked = [];
+    Object.keys(need).forEach((g) => {
+      pool
+        .filter((x) => grp(x.p) === g)
+        .sort((a, b) => b.war - a.war || b.ovr - a.ovr || String(a.p.id).localeCompare(String(b.p.id)))
+        .slice(0, need[g])
+        .forEach((x) => picked.push(x));
+    });
+    picked.sort((a, b) => b.war - a.war || b.ovr - a.ovr || String(a.p.id).localeCompare(String(b.p.id)));
+    const dream = picked.filter((_, i) => i % 2 === 0);
+    const nanum = picked.filter((_, i) => i % 2 === 1);
+    const avgOvr = (arr) => (arr.length ? arr.reduce((s, x) => s + x.ovr, 0) / arr.length : 70);
+    const gap = (avgOvr(dream) - avgOvr(nanum)) * 0.35;
+    let ds = Math.max(0, Math.round(5 + gap + (roll("ds") * 6 - 3)));
+    let ns = Math.max(0, Math.round(5 - gap + (roll("ns") * 6 - 3)));
+    if (ds === ns) (roll("tb") < 0.5 ? (ds += 1) : (ns += 1));
+    const winnerArr = ds > ns ? dream : nanum;
+    const mvp =
+      winnerArr
+        .slice()
+        .sort((a, b) => b.war - a.war || b.ovr - a.ovr || String(a.p.id).localeCompare(String(b.p.id)))[0] || null;
+    const mySelections = picked
+      .filter((x) => x.team.id === context.userTeamId)
+      .map((x) => ({ name: x.p.name, pos: x.p.pos, side: dream.indexOf(x) >= 0 ? "드림" : "나눔" }));
+    return {
+      year,
+      dreamScore: ds,
+      nanumScore: ns,
+      winner: ds > ns ? "드림" : "나눔",
+      mvp: mvp ? { name: mvp.p.name, pos: mvp.p.pos, teamName: mvp.team.name, war: Math.round(mvp.war * 10) / 10 } : null,
+      mySelections,
+      squadSize: picked.length
+    };
+  }
+
   function buildStoveRumors(context, options = {}) {
     if (!context || !isStovePeriod(context.currentDate)) return [];
     const g = gm();
@@ -621,6 +677,7 @@
     isStovePeriod,
     buildStoveRumors,
     pickStoveRumorForWeek,
+    buildAllStarGame, // [요청] 올스타전(전반기 종료) — 결과·MVP 연도 시드 결정론
     organizeBriefing,
     buildWatchlist,
     snooze,

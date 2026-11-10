@@ -3351,6 +3351,49 @@
         }
       }
 
+      // 4-C2-5) [요청] 올스타 브레이크 — 전반기 종료 휴식(7/16) · 올스타전(7/17) · 후반기 개시(7/20).
+      //   휴식은 실제 효과(전 구단 선수 피로 −20) · 올스타전 결과는 연도 시드 결정론(표시·기록 전용).
+      if (gm && gm.FrontOffice && typeof gm.FrontOffice.buildAllStarGame === "function") {
+        if (month === 7 && dayOfMonth === 16) {
+          let recovered = 0;
+          (context.kboTeams || []).forEach((t) => {
+            (typeof t.getAllPlayers === "function" ? t.getAllPlayers() : []).forEach((p) => {
+              const cur = Number(p.fatigue) || 0;
+              if (cur > 0) recovered += 1;
+              p.fatigue = Math.max(0, Math.round(cur - 20));
+            });
+          });
+          dailyEvents.push({
+            date: context.currentDate,
+            type: "ALLSTAR_BREAK",
+            message: `[올스타 브레이크] 전반기 종료 — 리그가 휴식에 들어갑니다. 전 구단 선수 피로 회복(대상 ${recovered}명) · 후반기는 7월 20일 재개.`
+          });
+        }
+        if (month === 7 && dayOfMonth === 17 && Number(context._lastAllStarYear) !== Number(context.currentYear)) {
+          context._lastAllStarYear = context.currentYear; // 연 1회 가드
+          const asg = gm.FrontOffice.buildAllStarGame(context);
+          if (asg) {
+            context.allStarHistory = (Array.isArray(context.allStarHistory) ? context.allStarHistory : []).concat([asg]).slice(-10);
+            const mine = (asg.mySelections || []).length;
+            dailyEvents.push({
+              date: context.currentDate,
+              type: "ALLSTAR_GAME",
+              report: asg,
+              message: `[${asg.year} KBO 올스타전] 드림 올스타 ${asg.dreamScore} : ${asg.nanumScore} 나눔 올스타 — ${asg.winner} 승리! MVP ${
+                asg.mvp ? `${asg.mvp.name}(${asg.mvp.teamName})` : "-"
+              } · 내 구단 올스타 ${mine}명 선발.`
+            });
+          }
+        }
+        if (month === 7 && dayOfMonth === 20) {
+          dailyEvents.push({
+            date: context.currentDate,
+            type: "SECOND_HALF_OPEN",
+            message: "[후반기 개시] 시즌 재개 — 1군 엔트리 확대(등록 30 · 출전 28명)가 적용됩니다."
+          });
+        }
+      }
+
       // 4-C3) [규약] PS 출장 자격 — 7/31 현재 1군 등록 선수를 스냅샷, 8/15까지 합류한 외국인은 예외 인정.
       //  군제대 선수는 전역 시점에 processDailyMilitaryService가 명단에 추가한다.
       if (month === 7 && dayOfMonth === 31) {
