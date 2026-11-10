@@ -4334,16 +4334,13 @@
     const mktText = GM.Economy && typeof GM.Economy.marketStatusText === "function" ? GM.Economy.marketStatusText(ctx) : null;
     const dlBanner = $("tradeDeadlineBanner");
     if (dlBanner) {
+      // [단순화] 한 줄 요약 — 기간 상태 · 현재/마감일 · 시장 동향 (긴 안내문은 패널 헤더와 중복이라 제거)
       dlBanner.innerHTML = `
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;width:100%">
-          <div>
-            <strong class="${dlInfo.allowed ? "text-good" : "text-bad"}">${esc(dlInfo.label)}</strong>
-            <span class="sep">·</span>
-            <span class="tiny">${esc(dlInfo.reason)}</span>
-          </div>
-          <div class="tnum tiny">현재 일자: <strong>${esc(GM.Setup.formatKoreanDate(ctx.currentDate))}</strong> (마감 기준일: ${esc(dlInfo.deadlineDateStr)})</div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%">
+          <strong class="${dlInfo.allowed ? "text-good" : "text-bad"}">${esc(dlInfo.label)}</strong>
+          ${dlInfo.allowed ? `<span class="tiny tnum">현재 ${esc(GM.Setup.formatKoreanDate(ctx.currentDate))} · 마감 ${esc(dlInfo.deadlineDateStr)}</span>` : `<span class="tiny">${esc(dlInfo.reason)}</span>`}
+          ${mktText ? `<span class="tiny tnum muted">시장 동향 · ${esc(mktText)}</span>` : ""}
         </div>
-        ${mktText ? `<div class="tiny tnum" style="width:100%;margin-top:3px">시장 동향 · ${esc(mktText)} <span class="muted">— 모든 트레이드 밸류에 적용</span></div>` : ""}
       `;
     }
 
@@ -4472,29 +4469,28 @@
         // [버그 수정] 자리표시자 분기는 비활성 — 아래 else 블록(카드 빌더 + 상단 힌트)을 항상 렌더한다.
         //   상대 구단 변경·협상 테이블 초기화·감독 거부권 철회 등으로 선택이 초기화돼도 입력칸이 사라지지 않는다.
       } else {
-        boxEl.innerHTML = `${
-          !mySelectedNames.length && !targetSelectedNames.length
-            ? `<div class="empty-box" style="margin-bottom:12px">아직 트레이드 카드를 선택하지 않았습니다. 아래에서 우리 선수·상대 선수를 체크하고 <strong>'내가 구성한 카드로 직접 트레이드 제안'</strong> 을 누르세요.</div>`
-            : ""
-        }
-        <!-- [감독 요구 및 프런트 갈등 외압] 정규시즌 핀포인트 베테랑 수혈 공식 요청 문서 (TRADE_DIRECTIVE) -->
-        <div class="report-box" style="margin-bottom:12px;border-left:4px solid ${activeDirective ? "var(--warn)" : "var(--est)"}">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
-            <div>
-              <strong>[현장 감독 트레이드 공식 문서 (TRADE_DIRECTIVE)]</strong>
-              <span class="sep">·</span>
-              <span>현 감독: <strong>${esc(mgrState ? mgrState.managerName : "감독")}</strong> (신임도 <strong>${mgrState ? mgrState.managerTrust : 65}/100</strong> · 갈등게이지 <strong>${mgrState ? mgrState.conflictGauge : 35}</strong>)</span>
+        boxEl.innerHTML = `
+        <!-- [단순화] 감독 트레이드 요청 — 평시엔 한 줄, 요청서 도착 시 문서 표시 -->
+        <div class="report-box" style="margin-bottom:10px;border-left:4px solid ${activeDirective ? "var(--warn)" : "var(--est)"}">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+            <div class="tiny" style="font-size:12.5px">
+              <strong>감독 트레이드 요청</strong> · 현 감독 <strong>${esc(mgrState ? mgrState.managerName : "감독")}</strong> (신임도 ${mgrState ? mgrState.managerTrust : 65} · 갈등 ${mgrState ? mgrState.conflictGauge : 35})
+              ${
+                activeDirective
+                  ? ""
+                  : `<span class="muted" title="OVR 상위 핵심 선수를 트레이드 카드로 지정하면 감독이 트레이드 거부권을 행사합니다.">— 12주차부터 약점 포지션 영입 요청서가 도착합니다.</span>`
+              }
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" class="btn-xs ghost" data-issue-trade-directive="1">감독 약점포지션 베테랑 영입 요청서 수신</button>
+              <button type="button" class="btn-xs ghost" data-issue-trade-directive="1">요청서 수신</button>
               ${
                 activeDirective
                   ? `
                     <button type="button" class="btn-xs primary" data-directive-action="AUTO_ACQUIRE" data-directive-id="${esc(activeDirective.id)}">
-                      요청 베테랑(${esc(activeDirective.topTarget ? activeDirective.topTarget.playerName : activeDirective.weakPosLabel)}) 즉시 트레이드 수혈 (신임도 +18)
+                      요청 베테랑(${esc(activeDirective.topTarget ? activeDirective.topTarget.playerName : activeDirective.weakPosLabel)}) 즉시 수혈 (신임도 +18)
                     </button>
                     <button type="button" class="btn-xs text-bad" data-directive-action="REJECT_DIRECTIVE" data-directive-id="${esc(activeDirective.id)}">
-                      ✕ 공식 요청 기각 (신임도 -20)
+                      ✕ 기각 (신임도 -20)
                     </button>
                   `
                   : ""
@@ -4507,46 +4503,29 @@
                   <strong>${esc(activeDirective.docNumber)} ${esc(activeDirective.title)}</strong><br/>
                   ${esc(activeDirective.officialText)}
                  </div>`
-              : `<div class="tiny muted" style="margin-top:4px">정규시즌 중반(12주차) 도달 시 감독이 구단 약점 포지션(불펜/포수 등) 베테랑 즉시전력감 영입을 공식 문서로 요청합니다. 또한 OVR 상위 핵심 선수를 트레이드 카드로 지정하면 감독이 <strong>[트레이드 거부권]</strong>을 행사합니다.</div>`
+              : ""
           }
         </div>
 
-        <!-- [요청 2 & 요청 5 해결] 9개 상대 구단 원클릭 선택 버튼 바 + 내국인끼리 / 외국인끼리 트레이드 전용 트랙 전환 스위치 -->
-        <div class="weekly-summary-banner" style="margin-bottom:12px">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <strong style="font-size:13.5px">Step 1. 트레이드 협상 상대 구단 &amp; 국적 트랙 선택:</strong>
-              <select id="tradePartnerSelect" class="gm-select">
-                ${otherTeams
-                  .map(
-                    (t) =>
-                      `<option value="${esc(t.id)}" ${t.id === partnerTeam.id ? "selected" : ""}>${esc(t.name)} (${esc(fmtMascot(t.id))} · 예산 ${fmtMoney(t.budget)})</option>`
-                  )
-                  .join("")}
-              </select>
-              <button type="button" class="btn-xs ${!isForeignTrack ? "primary" : "ghost"}" data-trade-nat-mode="DOMESTIC">
-                내국인끼리 트레이드 (${allMyRoster.filter((p) => p.nationality === "KOR" && !p.isAsianQuarter).length}명 ↔ ${allPartnerRoster.filter((p) => p.nationality === "KOR" && !p.isAsianQuarter).length}명)
-              </button>
-              <button type="button" class="btn-xs ${isForeignTrack ? "primary" : "ghost"}" data-trade-nat-mode="FOREIGN">
-                외국인끼리 트레이드 (${allMyRoster.filter((p) => (p.nationality && p.nationality !== "KOR") || p.isAsianQuarter).length}명 ↔ ${allPartnerRoster.filter((p) => (p.nationality && p.nationality !== "KOR") || p.isAsianQuarter).length}명)
-              </button>
-              <button type="button" class="btn-xs ghost" id="btnResetTradeCards">협상 테이블 초기화</button>
-            </div>
-            <div class="tiny">
-              <strong>[트레이드 국적 규정]</strong> <span class="text-good">내국인은 내국인끼리, 외국인은 외국인끼리(동일 보직/인원수)만 교환 가능</span> · 취약 포지션: <strong class="text-good">${evalRes.partnerNeeds ? evalRes.partnerNeeds.join(", ") : "-"}</strong>
-            </div>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px">
+        <!-- [단순화] 상대 구단 & 국가 트랙 — 드롭다운 단일화(구단 버튼 벽 제거) + 규정 한 줄 -->
+        <div class="weekly-summary-banner" style="margin-bottom:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+          <strong style="font-size:13px">상대 구단</strong>
+          <select id="tradePartnerSelect" class="gm-select">
             ${otherTeams
               .map(
-                (t) => `
-                <button type="button" class="btn-xs ${t.id === partnerTeam.id ? "primary" : "ghost"}" data-select-trade-partner="${esc(t.id)}">
-                  ${esc(t.name)} (${esc(fmtMascot(t.id))})
-                </button>
-              `
+                (t) =>
+                  `<option value="${esc(t.id)}" ${t.id === partnerTeam.id ? "selected" : ""}>${esc(t.name)} (예산 ${fmtMoney(t.budget)})</option>`
               )
               .join("")}
-          </div>
+          </select>
+          <button type="button" class="btn-xs ${!isForeignTrack ? "primary" : "ghost"}" data-trade-nat-mode="DOMESTIC" title="내국인은 내국인끼리만 교환할 수 있습니다">
+            내국인끼리 (${allMyRoster.filter((p) => p.nationality === "KOR" && !p.isAsianQuarter).length} ↔ ${allPartnerRoster.filter((p) => p.nationality === "KOR" && !p.isAsianQuarter).length})
+          </button>
+          <button type="button" class="btn-xs ${isForeignTrack ? "primary" : "ghost"}" data-trade-nat-mode="FOREIGN" title="외국인(아시아쿼터 포함)은 외국인끼리만 교환할 수 있습니다">
+            외국인끼리 (${allMyRoster.filter((p) => (p.nationality && p.nationality !== "KOR") || p.isAsianQuarter).length} ↔ ${allPartnerRoster.filter((p) => (p.nationality && p.nationality !== "KOR") || p.isAsianQuarter).length})
+          </button>
+          <button type="button" class="btn-xs ghost" id="btnResetTradeCards">초기화</button>
+          <span class="tiny muted" style="width:100%">규정 — 내국인↔내국인 · 외국인↔외국인(동수) 교환 · 상대 취약 포지션: <strong class="text-good">${evalRes.partnerNeeds ? evalRes.partnerNeeds.join(", ") : "-"}</strong></span>
         </div>
 
         <!-- [요청 5 해결] 내가 구성한 트레이드 카드 실시간 요약 및 직접 제안 실행 바 -->
@@ -4577,60 +4556,61 @@
         </div>
 
         <div class="grid-2col">
-          <!-- 좌측: 우리 구단 제시 카드 -->
+          <!-- 좌측: 우리 구단 제시 카드 — [단순화] 지명권·현금은 접힌 고급 옵션 -->
           <div class="panel" style="margin-bottom:0">
-            <h3 style="font-size:14px;margin:0 0 8px">Step 2-A. 우리 구단 (${esc(userTeam.name)} · ${esc(fmtMascot(userTeam.id))}) 보낼 선수 선택</h3>
-            <div class="tiny muted" style="margin-bottom:6px">1) 보낼 선수 체크 (최대 3명 — 현재 ${STATE.tradeMyPlayerIds.length}명 선택됨)</div>
+            <h3 style="font-size:14px;margin:0 0 6px">Step 2-A. 보낼 선수 — ${esc(userTeam.name)}</h3>
+            <div class="tiny muted" style="margin-bottom:6px">체크 최대 3명 (현재 ${STATE.tradeMyPlayerIds.length}명)</div>
             ${tradePosRow(STATE.tradeMyPosFilter, "data-trade-my-pos")}
-            <div style="max-height:220px;overflow-y:auto;border:1px solid var(--surface-subtle);border-radius:8px;margin-bottom:10px">
+            <div style="max-height:220px;overflow-y:auto;border:1px solid var(--surface-subtle);border-radius:8px;margin-bottom:6px">
               ${renderPlayerSelectRows(myRosterView, STATE.tradeMyPlayerIds, "data-trade-my-player")}
             </div>
 
-            <div class="tiny muted" style="margin-bottom:4px">2) 우리 구단 신인 드래프트 지명권 양도 추가 — 최대 3년 이내(당해~2년 후)
-              <span style="margin-left:4px">양도 연도:</span>${[0, 1, 2]
+            <details class="front-deep">
+              <summary>지명권 · 현금 추가 (선택)${STATE.tradeMyPickRounds.length || STATE.tradeCashToPartner > 0 ? ` <span class="tiny text-good">· 반영됨</span>` : ""}</summary>
+              <div class="tiny muted" style="margin:8px 0 4px">신인 드래프트 지명권 양도 (최대 3년 이내) — 연도:${[0, 1, 2]
                 .map(
                   (d) =>
-                    `<button type="button" class="btn-xs ${Number(STATE.tradeMyPickOfferYear || ctx.currentYear) === ctx.currentYear + d ? "primary" : "ghost"}" data-trade-my-pick-year="${ctx.currentYear + d}">${ctx.currentYear + d}${d === 0 ? " (당해)" : ""}</button>`
+                    `<button type="button" class="btn-xs ${Number(STATE.tradeMyPickOfferYear || ctx.currentYear) === ctx.currentYear + d ? "primary" : "ghost"}" data-trade-my-pick-year="${ctx.currentYear + d}">${ctx.currentYear + d}</button>`
                 )
                 .join("")}</div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
-              ${renderPickCheckboxes(userTeam.id, STATE.tradeMyPickRounds, "data-trade-my-pick", STATE.tradeMyPickYears)}
-            </div>
-
-            <div class="tiny muted" style="margin-bottom:4px">3) 현금 트레이드 지급액 추가 (보유 예산: ${fmtMoney(userTeam.budget)})</div>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-              <input type="number" id="tradeCashOfferInput" class="num-input tnum" step="0.5" min="0" max="30" value="${toEokNum(STATE.tradeCashToPartner)}"> 억
-              <button type="button" class="btn-xs ghost" data-trade-quick-cash="0">0억</button>
-              <button type="button" class="btn-xs ghost" data-trade-quick-cash="20000">+2억</button>
-              <button type="button" class="btn-xs ghost" data-trade-quick-cash="50000">+5억</button>
-              <button type="button" class="btn-xs ghost" data-trade-quick-cash="100000">+10억</button>
-            </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+                ${renderPickCheckboxes(userTeam.id, STATE.tradeMyPickRounds, "data-trade-my-pick", STATE.tradeMyPickYears)}
+              </div>
+              <div class="tiny muted" style="margin-bottom:4px">현금 지급 (보유 예산: ${fmtMoney(userTeam.budget)})</div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <input type="number" id="tradeCashOfferInput" class="num-input tnum" step="0.5" min="0" max="30" value="${toEokNum(STATE.tradeCashToPartner)}"> 억
+                <button type="button" class="btn-xs ghost" data-trade-quick-cash="20000">+2억</button>
+                <button type="button" class="btn-xs ghost" data-trade-quick-cash="50000">+5억</button>
+                <button type="button" class="btn-xs ghost" data-trade-quick-cash="0">리셋</button>
+              </div>
+            </details>
           </div>
 
-          <!-- 우측: 상대 구단 요구 카드 -->
+          <!-- 우측: 상대 구단 요구 카드 — [단순화] 지명권·현금은 접힌 고급 옵션 -->
           <div class="panel" style="margin-bottom:0">
-            <h3 style="font-size:14px;margin:0 0 8px">Step 2-B. 상대 구단 (${esc(partnerTeam.name)} · ${esc(fmtMascot(partnerTeam.id))}) 영입할 선수 선택</h3>
-            <div class="tiny muted" style="margin-bottom:6px">1) 데려올 선수 체크 (최대 3명 — 현재 ${STATE.tradeTargetPlayerIds.length}명 선택됨)</div>
+            <h3 style="font-size:14px;margin:0 0 6px">Step 2-B. 데려올 선수 — ${esc(partnerTeam.name)}</h3>
+            <div class="tiny muted" style="margin-bottom:6px">체크 최대 3명 (현재 ${STATE.tradeTargetPlayerIds.length}명)</div>
             ${tradePosRow(STATE.tradeTargetPosFilter, "data-trade-target-pos")}
-            <div style="max-height:220px;overflow-y:auto;border:1px solid var(--surface-subtle);border-radius:8px;margin-bottom:10px">
+            <div style="max-height:220px;overflow-y:auto;border:1px solid var(--surface-subtle);border-radius:8px;margin-bottom:6px">
               ${renderPlayerSelectRows(partnerRosterView, STATE.tradeTargetPlayerIds, "data-trade-target-player")}
             </div>
 
-            <div class="tiny muted" style="margin-bottom:4px">2) 상대 구단 신인 드래프트 지명권 요구 추가 — 최대 3년 이내(당해~2년 후)
-              <span style="margin-left:4px">요구 연도:</span>${[0, 1, 2]
+            <details class="front-deep">
+              <summary>지명권 · 현금 요구 (선택)${STATE.tradeTargetPickRounds.length || STATE.tradeCashFromPartner > 0 ? ` <span class="tiny text-good">· 반영됨</span>` : ""}</summary>
+              <div class="tiny muted" style="margin:8px 0 4px">신인 드래프트 지명권 요구 (최대 3년 이내) — 연도:${[0, 1, 2]
                 .map(
                   (d) =>
-                    `<button type="button" class="btn-xs ${Number(STATE.tradeTargetPickOfferYear || ctx.currentYear) === ctx.currentYear + d ? "primary" : "ghost"}" data-trade-target-pick-year="${ctx.currentYear + d}">${ctx.currentYear + d}${d === 0 ? " (당해)" : ""}</button>`
+                    `<button type="button" class="btn-xs ${Number(STATE.tradeTargetPickOfferYear || ctx.currentYear) === ctx.currentYear + d ? "primary" : "ghost"}" data-trade-target-pick-year="${ctx.currentYear + d}">${ctx.currentYear + d}</button>`
                 )
                 .join("")}</div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
-              ${renderPickCheckboxes(partnerTeam.id, STATE.tradeTargetPickRounds, "data-trade-target-pick", STATE.tradeTargetPickYears)}
-            </div>
-
-            <div class="tiny muted" style="margin-bottom:4px">3) 상대 구단에 현금 보전 요구 (상대 예산: ${fmtMoney(partnerTeam.budget)})</div>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-              <input type="number" id="tradeCashReqInput" class="num-input tnum" step="0.5" min="0" max="20" value="${toEokNum(STATE.tradeCashFromPartner)}"> 억
-            </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+                ${renderPickCheckboxes(partnerTeam.id, STATE.tradeTargetPickRounds, "data-trade-target-pick", STATE.tradeTargetPickYears)}
+              </div>
+              <div class="tiny muted" style="margin-bottom:4px">상대에 현금 요구 (상대 예산: ${fmtMoney(partnerTeam.budget)})</div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <input type="number" id="tradeCashReqInput" class="num-input tnum" step="0.5" min="0" max="20" value="${toEokNum(STATE.tradeCashFromPartner)}"> 억
+              </div>
+            </details>
           </div>
         </div>
       `;
@@ -4660,8 +4640,10 @@
         (e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved && e.teamId === ctx.userTeamId
       );
       if (!offers.length) {
-        aiOfferEl.innerHTML = `<div class="empty-box">아직 도착한 AI 단장 트레이드 오퍼가 없습니다. AI 구단이 먼저 제안할 때까지 기다리거나, 트레이드 협상 테이블에서 직접 오퍼를 제안하세요.</div>`;
+        aiOfferEl.innerHTML = ""; // [단순화] 빈 안내 박스 제거 — 오퍼가 도착하면 그때 표시
+        aiOfferEl.hidden = true;
       } else {
+        aiOfferEl.hidden = false;
         aiOfferEl.innerHTML = `
           <div class="report-box" style="border-left:4px solid var(--accent)">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
@@ -4700,8 +4682,10 @@
     if (expEl) {
       const offers = STATE.exploredTradeOffers || [];
       if (!offers.length) {
-        expEl.innerHTML = `<div class="empty-box">아직 탐색된 타구단 단장 역제안이 없습니다. '선택한 우리 선수로 타구단 오퍼 탐색' 버튼을 눌러 역제안을 찾아보세요.</div>`;
+        expEl.innerHTML = ""; // [단순화] 빈 안내 박스 제거 — 탐색 결과가 있을 때만 표시
+        expEl.hidden = true;
       } else {
+        expEl.hidden = false;
         expEl.innerHTML = `
           <div class="report-box" style="border-left:4px solid var(--est)">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -8437,83 +8421,79 @@
       });
     }
 
-    const btnTradeAutoBal = $("btnTradeAutoBalance");
-    if (btnTradeAutoBal) {
-      btnTradeAutoBal.addEventListener("click", () => {
-        if (!GM.Setup || typeof GM.Setup.autoBalanceTradePackage !== "function") return;
-        const res = GM.Setup.autoBalanceTradePackage(STATE.ctx, {
-          partnerTeamId: STATE.tradePartnerTeamId,
-          myPlayerIds: STATE.tradeMyPlayerIds,
-          targetPlayerIds: STATE.tradeTargetPlayerIds,
-          myPickRounds: STATE.tradeMyPickRounds,
-          myPickYears: STATE.tradeMyPickYears,
-          targetPickRounds: STATE.tradeTargetPickRounds,
-          targetPickYears: STATE.tradeTargetPickYears,
-          cashToPartner: STATE.tradeCashToPartner,
-          cashFromPartner: STATE.tradeCashFromPartner
-        });
-        if (!res.ok) {
-          showToast(res.reason || "트레이드할 우리 선수 또는 상대 선수를 먼저 체크해 주세요.", "bad");
-          return;
-        }
-        STATE.tradeMyPickRounds = res.myPickRounds || [];
-        STATE.tradeTargetPickRounds = res.targetPickRounds || [];
-        STATE.tradeCashToPartner = res.cashToPartner || 0;
-        STATE.tradeCashFromPartner = res.cashFromPartner || 0;
-        // [요청 16] 자동 조율 후에도 상대가 거절하는 카드면 그대로 알려준다 (성공 토스트로 오인 방지)
-        const balEval = res.evaluation || null;
-        if (balEval && balEval.ok && !balEval.isAcceptable) {
-          const affordable = Math.max(0, STATE.ctx.getUserTeam().getAvailableBudget());
-          showToast(
-            `자동 조율로도 상대 구단이 수락하지 않습니다 (가치 차이 ${fmtMoney(balEval.diff)} · 우리 여유 예산 ${fmtMoney(affordable)}). 선수·지명권을 더 얹거나 현금을 늘려주세요.`,
-            "bad"
-          );
-        } else {
-          showToast(res.message || "AI 단장 요구에 맞춰 신인 지명권 및 현금 카드를 자동 보정했습니다!", "good");
-        }
-        renderTradeSubPanel();
+    // [단순화] 트레이드 실행 로직 — 상단 중복 버튼 2개(자동 조율·직접 제안)를 없애고
+    //   제안서 박스의 버튼(문서 위임)이 아래 함수를 직접 호출한다.
+    const runTradeAutoBalance = () => {
+      if (!GM.Setup || typeof GM.Setup.autoBalanceTradePackage !== "function") return;
+      const res = GM.Setup.autoBalanceTradePackage(STATE.ctx, {
+        partnerTeamId: STATE.tradePartnerTeamId,
+        myPlayerIds: STATE.tradeMyPlayerIds,
+        targetPlayerIds: STATE.tradeTargetPlayerIds,
+        myPickRounds: STATE.tradeMyPickRounds,
+        myPickYears: STATE.tradeMyPickYears,
+        targetPickRounds: STATE.tradeTargetPickRounds,
+        targetPickYears: STATE.tradeTargetPickYears,
+        cashToPartner: STATE.tradeCashToPartner,
+        cashFromPartner: STATE.tradeCashFromPartner
       });
-    }
+      if (!res.ok) {
+        showToast(res.reason || "트레이드할 우리 선수 또는 상대 선수를 먼저 체크해 주세요.", "bad");
+        return;
+      }
+      STATE.tradeMyPickRounds = res.myPickRounds || [];
+      STATE.tradeTargetPickRounds = res.targetPickRounds || [];
+      STATE.tradeCashToPartner = res.cashToPartner || 0;
+      STATE.tradeCashFromPartner = res.cashFromPartner || 0;
+      // [요청 16] 자동 조율 후에도 상대가 거절하는 카드면 그대로 알려준다 (성공 토스트로 오인 방지)
+      const balEval = res.evaluation || null;
+      if (balEval && balEval.ok && !balEval.isAcceptable) {
+        const affordable = Math.max(0, STATE.ctx.getUserTeam().getAvailableBudget());
+        showToast(
+          `자동 조율로도 상대 구단이 수락하지 않습니다 (가치 차이 ${fmtMoney(balEval.diff)} · 우리 여유 예산 ${fmtMoney(affordable)}). 선수·지명권을 더 얹거나 현금을 늘려주세요.`,
+          "bad"
+        );
+      } else {
+        showToast(res.message || "AI 단장 요구에 맞춰 신인 지명권 및 현금 카드를 자동 보정했습니다!", "good");
+      }
+      renderTradeSubPanel();
+    };
 
-    const btnExecPkgTrade = $("btnExecutePackageTrade");
-    if (btnExecPkgTrade) {
-      btnExecPkgTrade.addEventListener("click", () => {
-        if (!GM.Setup || typeof GM.Setup.executePackageTrade !== "function") return;
-        const res = GM.Setup.executePackageTrade(STATE.ctx, {
-          partnerTeamId: STATE.tradePartnerTeamId,
-          myPlayerIds: STATE.tradeMyPlayerIds,
-          targetPlayerIds: STATE.tradeTargetPlayerIds,
-          myPickRounds: STATE.tradeMyPickRounds,
-          myPickYears: STATE.tradeMyPickYears,
-          targetPickRounds: STATE.tradeTargetPickRounds,
-          targetPickYears: STATE.tradeTargetPickYears,
-          cashToPartner: STATE.tradeCashToPartner,
-          cashFromPartner: STATE.tradeCashFromPartner
-        });
-        if (!res.ok) {
-          if (res.vetoedByManager && res.vetoEvent) {
-            showToast(res.reason, "bad");
-            openTradeVetoModal(res.vetoEvent);
-            return;
-          }
-          showToast(res.reason || "트레이드 조건이 맞지 않거나 마감 시한이 지났습니다.", "bad");
+    const runTradeExecute = () => {
+      if (!GM.Setup || typeof GM.Setup.executePackageTrade !== "function") return;
+      const res = GM.Setup.executePackageTrade(STATE.ctx, {
+        partnerTeamId: STATE.tradePartnerTeamId,
+        myPlayerIds: STATE.tradeMyPlayerIds,
+        targetPlayerIds: STATE.tradeTargetPlayerIds,
+        myPickRounds: STATE.tradeMyPickRounds,
+        myPickYears: STATE.tradeMyPickYears,
+        targetPickRounds: STATE.tradeTargetPickRounds,
+        targetPickYears: STATE.tradeTargetPickYears,
+        cashToPartner: STATE.tradeCashToPartner,
+        cashFromPartner: STATE.tradeCashFromPartner
+      });
+      if (!res.ok) {
+        if (res.vetoedByManager && res.vetoEvent) {
+          showToast(res.reason, "bad");
+          openTradeVetoModal(res.vetoEvent);
           return;
         }
-        STATE.tradeMyPlayerIds = [];
-        STATE.tradeTargetPlayerIds = [];
-        STATE.tradeMyPickRounds = [];
-        STATE.tradeTargetPickRounds = [];
-        STATE.tradeMyPickYears = {};
-        STATE.tradeTargetPickYears = {};
-        STATE.tradeMyPickOfferYear = null;
-        STATE.tradeTargetPickOfferYear = null;
-        STATE.tradeCashToPartner = 0;
-        STATE.tradeCashFromPartner = 0;
-        STATE.exploredTradeOffers = [];
-        showToast(res.summary, "good");
-        renderAll();
-      });
-    }
+        showToast(res.reason || "트레이드 조건이 맞지 않거나 마감 시한이 지났습니다.", "bad");
+        return;
+      }
+      STATE.tradeMyPlayerIds = [];
+      STATE.tradeTargetPlayerIds = [];
+      STATE.tradeMyPickRounds = [];
+      STATE.tradeTargetPickRounds = [];
+      STATE.tradeMyPickYears = {};
+      STATE.tradeTargetPickYears = {};
+      STATE.tradeMyPickOfferYear = null;
+      STATE.tradeTargetPickOfferYear = null;
+      STATE.tradeCashToPartner = 0;
+      STATE.tradeCashFromPartner = 0;
+      STATE.exploredTradeOffers = [];
+      showToast(res.summary, "good");
+      renderAll();
+    };
 
     // 로스터 서브탭 & 필터
     document.querySelectorAll("[data-roster-sub]").forEach((btn) => {
@@ -9801,14 +9781,12 @@
       }
 
       if (e.target.closest("[data-action-auto-balance]")) {
-        const topBtn = $("btnTradeAutoBalance");
-        if (topBtn) topBtn.click();
+        runTradeAutoBalance();
         return;
       }
 
       if (e.target.closest("[data-action-propose-trade]")) {
-        const topBtn = $("btnExecutePackageTrade");
-        if (topBtn) topBtn.click();
+        runTradeExecute();
         return;
       }
 
