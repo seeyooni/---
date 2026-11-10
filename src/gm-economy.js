@@ -91,7 +91,25 @@
   const WEEKLY_OPERATING_COST = 8250;
   // [PDF 조사 반영] 구단 수익·비용 실측 (단위: 만원/시즌, 티켓단가 원)
   const STADIUM_CAPACITY = { KIA: 20500, SAM: 24000, LG: 25000, DOO: 25000, KT: 20000, SSG: 23000, LOT: 23500, HAN: 20007, NC: 22000, KIW: 17000 };
-  const BROADCAST_SEASON = 990000;   // 중계권 배분금 구단당 99억 (고정)
+  /* [티빙 조사 반영] KBO 미디어 중계권 (docs/research/reports/KBO 티빙 중계권 배분 조사.md)
+     - KBOP 집합 계약 · 10개 구단 완전 균등 배분. 성적·관중과 무관한 확정 고정 수입.
+     - 2024~2026: 지상파 54억 + 뉴미디어(티빙) 45억 = 구단당 99억/년 (3년 계약)
+     - 2027~2031: 티빙 5년 재계약(리그 뉴미디어 900억/년) → 구단당 144억/년 (+45.5%)
+     - 이후 5년 주기 재계약마다 +45억 (조사 범위 밖 외삽 — 새 계약 자료가 오면 이 표만 교체)
+     - 지급: 연 4회 분할(3·6·9·11월 25일) — 분기 유동성 공급, 11월 말 회차는 스토브리그 자금 */
+  const MEDIA_RIGHTS_BASE = 990000;
+  const MEDIA_RIGHTS_RENEWED = 1440000;
+  const MEDIA_RIGHTS_RENEWAL_STEP = 450000;
+  const MEDIA_INSTALLMENT_DATES = ["03-25", "06-25", "09-25", "11-25"];
+  function getMediaRightsPerTeam(year) {
+    const y = Number(year) || 2025;
+    if (y <= 2026) return MEDIA_RIGHTS_BASE;
+    return MEDIA_RIGHTS_RENEWED + Math.floor((y - 2027) / 5) * MEDIA_RIGHTS_RENEWAL_STEP; // 2027~31=144억, 2032~36=189억 …
+  }
+  function isMediaRightsRenewalYear(year) {
+    const y = Number(year) || 2025;
+    return y >= 2027 && (y - 2027) % 5 === 0;
+  }
   const MD_SEASON = 450000;          // MD·광고 45억
   const TICKET_PRICE = 14000;        // 평균 티켓 단가(원) — 표준 정책 기준값
 
@@ -233,8 +251,10 @@
     const gate = Math.round((attendance * policy.price) / 10000);
     // 티켓 정책의 팬심 압력(주간): 프리미엄 -0.35 · 할인 +0.15 — 평균 회귀(weekly-sim)와 함께 장기 트레이드오프를 만든다
     if (policy.fanAdj) team.fanRatio = clamp((team.fanRatio || 55) + policy.fanAdj, 0, 100);
+    // [티빙 조사 반영] 중계권은 4회 분할 입금(payMediaRightsInstallment)으로 분리 — 주간 수입은 MD·입장만.
+    //   현금 흐름: 분기 입금이 분기 운영비를 받치고, 사이 주간은 예산 완충으로 버티는 구조(조사 권고).
     const revenue =
-      Math.round(((BROADCAST_SEASON + MD_SEASON) / WEEKS_REGULAR) * preset.revenueMul) +
+      Math.round((MD_SEASON / WEEKS_REGULAR) * preset.revenueMul) +
       gate +
       // [조사 반영] 저연봉(6,500만원 미만) 1군 등록 선수 보전액: (6,500만 − 연봉) ÷ 300 × 등록일수(주 7일)
       (team.roster1G || []).reduce((s, p) => {
@@ -270,6 +290,60 @@
       if (trustPenalty > 0) audit.economyDeficitPenaltyCount = (audit.economyDeficitPenaltyCount || 0) + 1;
     }
     return { revenue, cost, net, trustPenalty, attendance, gate, policy: policy.key };
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════
+   * 4-B. [티빙 조사 반영] 미디어 중계권 분할 입금 (3·6·9·11월 25일)
+   *   - 10개 구단 전액 균등 지급(유저 난이도 배율만 적용) · 성적·관중 무관 확정 수입
+   *   - fin.seasonRevenue 에 누적(연말 결산·재정 장부에 그대로 잡힘) + fin.mediaPaid 로 수령 추적
+   * ═══════════════════════════════════════════════════════════════════════ */
+  function payMediaRightsInstallment(context, mmdd) {
+    if (!context || !Array.isArray(context.kboTeams)) return null;
+    const year = context.currentYear || 2025;
+    const round = MEDIA_INSTALLMENT_DATES.indexOf(mmdd) + 1;
+    if (round <= 0) return null;
+    const installment = Math.round(getMediaRightsPerTeam(year) / MEDIA_INSTALLMENT_DATES.length);
+    let userPaid = 0;
+    context.kboTeams.forEach((team) => {
+      const preset = presetForTeam(context, team);
+      const paid = Math.round(installment * preset.revenueMul);
+      team.budget = clamp(Math.round((team.budget || 0) + paid), BUDGET_MIN, BUDGET_MAX);
+      const fin = ensureFinance(team, year);
+      fin.seasonRevenue += paid;
+      fin.mediaPaid = (Number(fin.mediaPaid) || 0) + paid;
+      if (team.id === context.userTeamId) userPaid = paid;
+    });
+    const audit = context._auditMetrics;
+    if (audit) audit.economyMediaPaidCount = (audit.economyMediaPaidCount || 0) + 1;
+    return { year, round, totalRounds: MEDIA_INSTALLMENT_DATES.length, perTeam: installment, userPaid };
+  }
+
+  /** 다음 중계권 입금일(현재 날짜 기준, 연도 넘김 포함) — 재정 장부 표시용 */
+  function nextMediaInstallmentDate(currentDate) {
+    const d = String(currentDate || "");
+    const y = Number(d.slice(0, 4)) || 2025;
+    const mmdd = d.slice(5, 10);
+    for (let i = 0; i < MEDIA_INSTALLMENT_DATES.length; i++) {
+      if (mmdd <= MEDIA_INSTALLMENT_DATES[i]) return `${y}-${MEDIA_INSTALLMENT_DATES[i]}`;
+    }
+    return `${y + 1}-${MEDIA_INSTALLMENT_DATES[0]}`;
+  }
+
+  /** [티빙 조사] 중계권 모델 자가점검 — 계약 구간 금액·분할 정수성·재계약 연도·다음 입금일 */
+  function selfCheckMediaRights() {
+    const errors = [];
+    if (getMediaRightsPerTeam(2025) !== 990000 || getMediaRightsPerTeam(2026) !== 990000) errors.push("2024~2026 구단당 99억이 아닙니다.");
+    if (getMediaRightsPerTeam(2027) !== 1440000 || getMediaRightsPerTeam(2031) !== 1440000) errors.push("2027~2031 구단당 144억이 아닙니다.");
+    if (getMediaRightsPerTeam(2032) !== 1890000) errors.push("2032 재계약(+45억) 반영이 잘못됐습니다.");
+    if (isMediaRightsRenewalYear(2026) || !isMediaRightsRenewalYear(2027) || isMediaRightsRenewalYear(2030) || !isMediaRightsRenewalYear(2032)) errors.push("재계약 연도 판정이 잘못됐습니다.");
+    [2025, 2027, 2032].forEach((y) => {
+      const per = getMediaRightsPerTeam(y);
+      if ((per / 4) !== Math.round(per / 4)) errors.push(y + "년 분할이 정수로 나뉘지 않습니다.");
+    });
+    if (nextMediaInstallmentDate("2025-01-10") !== "2025-03-25") errors.push("다음 입금일(1월)이 잘못됐습니다.");
+    if (nextMediaInstallmentDate("2025-03-25") !== "2025-03-25") errors.push("입금 당일 판정이 잘못됐습니다.");
+    if (nextMediaInstallmentDate("2025-11-26") !== "2026-03-25") errors.push("연말 넘김 입금일이 잘못됐습니다.");
+    return { ok: errors.length === 0, errors };
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -340,6 +414,12 @@
       seasonRevenue: fin.seasonRevenue,
       seasonOperatingCost: fin.seasonOperatingCost,
       deficitWeeks: fin.deficitWeeks,
+      // [티빙 조사 반영] 미디어 중계권 — 연간 확정액·수령 누계·다음 분할 입금일
+      media: {
+        season: getMediaRightsPerTeam(year),
+        paid: Number(fin.mediaPaid) || 0,
+        nextDate: nextMediaInstallmentDate(context.currentDate)
+      },
       lastWeek: fin.lastWeek || null, // [§3-14] 지난주 관중·입장수입
       weekly: Array.isArray(fin.weekly) ? fin.weekly : [], // [§design 3개월-4] 주간 시계열(구세이브는 빈 배열)
       ticketPolicy: team.ticketPolicy || "normal",
@@ -535,6 +615,13 @@
     initDifficulty,
     computeSeasonSubsidy,
     settleWeeklyFinance,
+    // [티빙 조사 반영] 미디어 중계권 (2026-11-10)
+    getMediaRightsPerTeam,
+    isMediaRightsRenewalYear,
+    payMediaRightsInstallment,
+    nextMediaInstallmentDate,
+    selfCheckMediaRights,
+    MEDIA_INSTALLMENT_DATES,
     closeSeasonBooks,
     computeNewSeasonBudget,
     getFinanceSummary,

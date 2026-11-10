@@ -29,6 +29,10 @@
       var r7 = KBO_GM.Setup.selfCheckConvertPlayerRole();
       out.push('보직 전환 자가점검    : ' + (r7.ok ? 'PASS' : 'FAIL ' + r7.errors.join(' | ')));
     } catch (e) { out.push('보직 전환 자가점검    : ERROR ' + e.message); }
+    try {
+      var r8 = KBO_GM.Economy.selfCheckMediaRights();
+      out.push('중계권 모델 자가점검  : ' + (r8.ok ? 'PASS' : 'FAIL ' + r8.errors.join(' | ')));
+    } catch (e) { out.push('중계권 모델 자가점검  : ERROR ' + e.message); }
     out.forEach(line);
     console.log('[VERIFY]\n' + out.join('\n'));
   });

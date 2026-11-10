@@ -3315,6 +3315,41 @@
         }
       }
 
+      // 4-C2-3) [티빙 조사 반영] 미디어 중계권 4회 분할 입금 (3·6·9·11월 25일) — 확정 고정 수입
+      //   KBOP 집합 계약·10구단 균등 배분. 2027년부터 5년 주기 재계약으로 증액(99억 → 144억 …).
+      if (gm && gm.Economy && typeof gm.Economy.payMediaRightsInstallment === "function") {
+        const mmdd = `${String(month).padStart(2, "0")}-${String(dayOfMonth).padStart(2, "0")}`;
+        if ((gm.Economy.MEDIA_INSTALLMENT_DATES || []).indexOf(mmdd) >= 0) {
+          const media = gm.Economy.payMediaRightsInstallment(context, mmdd);
+          if (media) {
+            const perEok = (media.perTeam / 10000).toFixed(2).replace(/\.00$/, "");
+            const yearEok = Math.round(gm.Economy.getMediaRightsPerTeam(context.currentYear) / 10000);
+            dailyEvents.push({
+              date: context.currentDate,
+              type: "MEDIA_RIGHTS_PAID",
+              message: `[미디어 중계권 ${media.round}차 분할금 입금] 구단별 ${perEok}억 원이 확정 수입으로 입금되었습니다 (연 ${yearEok}억 중 ${media.round}/${media.totalRounds}회).`
+            });
+          }
+        }
+        // 4-C2-4) 개막 전(2월 1일) 미디어 중계권 재계약 — 2027년부터 5년 주기, 구단 확정 수입 증액
+        if (
+          month === 2 &&
+          dayOfMonth === 1 &&
+          typeof gm.Economy.isMediaRightsRenewalYear === "function" &&
+          gm.Economy.isMediaRightsRenewalYear(context.currentYear) &&
+          context._lastMediaRenewalYear !== context.currentYear
+        ) {
+          context._lastMediaRenewalYear = context.currentYear;
+          const prevPer = Math.round(gm.Economy.getMediaRightsPerTeam(context.currentYear - 1) / 10000);
+          const nextPer = Math.round(gm.Economy.getMediaRightsPerTeam(context.currentYear) / 10000);
+          dailyEvents.push({
+            date: context.currentDate,
+            type: "MEDIA_RIGHTS_RENEWED",
+            message: `[미디어 중계권 재계약] KBO–CJ ENM(티빙)·지상파 패키지 5년 연장 — 구단별 연간 수입이 ${prevPer}억 → ${nextPer}억으로 증액됩니다 (연 4회 분할 유지).`
+          });
+        }
+      }
+
       // 4-C3) [규약] PS 출장 자격 — 7/31 현재 1군 등록 선수를 스냅샷, 8/15까지 합류한 외국인은 예외 인정.
       //  군제대 선수는 전역 시점에 processDailyMilitaryService가 명단에 추가한다.
       if (month === 7 && dayOfMonth === 31) {

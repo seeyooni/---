@@ -4731,6 +4731,7 @@
         <div class="tiny tnum" style="margin-top:6px;line-height:1.7">
           모기업 지원금 <strong>${fmtMoney(fin.subsidy)}</strong>${fin.subsidyRank ? ` (직전 시즌 ${fin.subsidyRank}위 기준 · 순위 역순 지급)` : ""}
           · 이월금 <strong class="${fin.carryover < 0 ? "text-bad" : ""}">${fmtMoney(fin.carryover)}</strong><br>
+          ${fin.media ? `미디어 중계권(확정 고정 · 연 4회 분할) 연 <strong class="text-good">+${fmtMoney(fin.media.season)}</strong> · 수령 누계 <strong>+${fmtMoney(fin.media.paid)}</strong> · 다음 입금 <strong>${esc(fin.media.nextDate || "-")}</strong><br>` : ""}
           시즌 자체 수입 <strong class="text-good">+${fmtMoney(fin.seasonRevenue)}</strong>
           · 운영비 <strong class="text-bad">-${fmtMoney(fin.seasonOperatingCost)}</strong>
           · 연봉총액 <strong>${fmtMoney(fin.payroll)}</strong>
@@ -7234,6 +7235,8 @@
     STOVE_FA_DECLARED: { tab: "offseason", sub: "fa" },
     FA_VETERAN_DECAY: { tab: "offseason", sub: "fa" },
     STOVE_FA_MARKET_CLOSED: { tab: "offseason", sub: "fa", faFace: "result" }, // [T3 조각 7] FA 마감 결과 → 결과 면
+    MEDIA_RIGHTS_PAID: { tab: "facilities" }, // [티빙 조사] 중계권 분할 입금 → 구단 운영(재정)
+    MEDIA_RIGHTS_RENEWED: { tab: "facilities" }, // [티빙 조사] 중계권 재계약
     STOVE_FOREIGN_AUTO: { tab: "offseason", sub: "foreign" },
     LUXURY_TAX_AUDIT: { tab: "facilities" },
     GM_CONTRACT_EVALUATED: { tab: "pennant" },
