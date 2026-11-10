@@ -159,6 +159,20 @@
     "MORALE_TRADE_DEMAND"
   ]);
 
+  /* ── [요청] 부서 위임 정책 — 팀장별로 '위임(자동 처리)' 또는 '승인(보고만·승인은 단장)' 선택.
+     미설정 = AUTO(현행 유지 · 구세이브 호환). APPROVE 인 부서는 팀장이 기본안을 실행하지 않고,
+     해당 업무는 단장의 결정 대기함에 그대로 남아 단장이 직접(또는 비서 실행으로) 처리한다. ── */
+  function getDelegationPolicy(context, dept) {
+    const d = context && context.deptDelegation;
+    return d && d[dept] === "APPROVE" ? "APPROVE" : "AUTO";
+  }
+  function setDelegationPolicy(context, dept, policy) {
+    if (!context || DEPTS.indexOf(dept) < 0) return { ok: false, reason: "알 수 없는 부서입니다." };
+    if (!context.deptDelegation || typeof context.deptDelegation !== "object") context.deptDelegation = {};
+    context.deptDelegation[dept] = policy === "APPROVE" ? "APPROVE" : "AUTO";
+    return { ok: true, dept, policy: context.deptDelegation[dept] };
+  }
+
   const DISMISS_RATE = 0.5; // 잔여(1년) 계약 위약금 = 연봉 × 0.5
   const DISMISS_TRUST = 3; // 교체 시 구단주 신임 하락
   const SKILL_MIN = 58;
@@ -581,8 +595,9 @@
       let handled = 0;
       const handledIds = [];
       const handledTitles = [];
+      const policy = getDelegationPolicy(context, dept); // [요청] 위임 정책 — APPROVE 면 팀장은 보고만
 
-      if (execute && head && A && typeof A.executeAssistantQuickAction === "function") {
+      if (execute && head && policy === "AUTO" && A && typeof A.executeAssistantQuickAction === "function") {
         pending
           .filter((t) => {
             if (!AUTO_IDS.has(t.id) || escalatedIds.has(t.id)) return false;
@@ -642,6 +657,7 @@
         dept,
         label: meta.label,
         head: head ? head.name : null,
+        policy, // [요청] AUTO | APPROVE (UI 배지·안내용)
         handled,
         exceptions,
         handledIds,
@@ -803,6 +819,15 @@
       // 7) fast mode(헤드리스) 위임은 no-op
       if (runDelegatedWeek(ctx).totalHandled !== 0) errors.push("fast mode 에서 위임이 실행됐습니다.");
 
+      // 7b) [요청] 부서 위임 정책 — 기본 AUTO · APPROVE 전환/복귀 · 부서 검증
+      if (getDelegationPolicy(ctx, "contracts") !== "AUTO") errors.push("정책 기본값이 AUTO 가 아닙니다.");
+      if (!setDelegationPolicy(ctx, "contracts", "APPROVE").ok || getDelegationPolicy(ctx, "contracts") !== "APPROVE")
+        errors.push("APPROVE 전환이 반영되지 않았습니다.");
+      if (setDelegationPolicy(ctx, "nope", "APPROVE").ok) errors.push("알 수 없는 부서가 통과했습니다.");
+      if (!setDelegationPolicy(ctx, "contracts", "AUTO").ok || getDelegationPolicy(ctx, "contracts") !== "AUTO")
+        errors.push("AUTO 복귀가 반영되지 않았습니다.");
+      if (getDelegationPolicy({}, "scouting") !== "AUTO") errors.push("정책 미설정 ctx 에서 AUTO 기본이 아닙니다.");
+
       // 8) 협상력 → 계약 정책 (낮으면 후한 제시 = 오버페이, 높으면 정가)
       if (salaryPolicyFor({ skill: 90 }) !== "FAIR") errors.push("협상력 90 인데 정가(FAIR)가 아닙니다.");
       if (salaryPolicyFor({ skill: 40 }) !== "GENEROUS") errors.push("협상력 40 인데 후한 제시(GENEROUS)가 아닙니다.");
@@ -868,6 +893,8 @@
     DEPTS,
     DEPT_META,
     AUTO_IDS,
+    getDelegationPolicy,
+    setDelegationPolicy,
     ownerArchetype,
     ensureFrontOffice,
     refreshCandidates,

@@ -1280,7 +1280,7 @@
         <div>
           <p class="decision-title">${
             r.head ? esc(r.head) : "미임명 — 단장 몫"
-          } · 누적 처리 <strong>${r.totalHandled || 0}</strong>건 · 남은 예외 <strong>${r.exceptions}</strong>건</p>
+          } · 누적 처리 <strong>${r.totalHandled || 0}</strong>건${r.policy === "APPROVE" ? ` · <strong class="text-warn">승인 모드(보고만)</strong>` : ""} · 남은 예외 <strong>${r.exceptions}</strong>건</p>
           <div class="decision-desc">${esc(r.note || "")}${
             r.escalations && r.escalations.length
               ? ` · <strong>단장 판단</strong> ${esc(r.escalations.map((x) => x.reason).join(" / "))}`
@@ -6888,11 +6888,14 @@
         <div class="weekly-summary-banner">
           <strong>부서 팀장에게 반복 업무를 위임합니다.</strong> 선임한 부서의 정형 업무는 팀장이 기본안으로 자동 처리하고,
           되돌릴 수 없거나 큰 가치의 결정(트레이드 성사·선수 방출 등)만 단장에게 보고됩니다.
+          부서마다 <strong>위임(자동 처리)</strong> 또는 <strong>승인(보고만)</strong> 정책을 고를 수 있습니다 —
+          승인 모드에서는 팀장이 실행하지 않고, 그 업무가 단장의 결정 대기함에 그대로 남습니다.
           계약은 1시즌 단위이며 <strong>매 시즌 첫 업무</strong>로 재인선합니다.
         </div>
         ${DH.DEPTS.map((dept) => {
           const meta = DH.DEPT_META[dept];
           const head = heads[dept];
+          const policy = typeof DH.getDelegationPolicy === "function" ? DH.getDelegationPolicy(ctx, dept) : "AUTO";
           const cands = (fo.candidates && fo.candidates[dept]) || [];
           const recommendKey = meta.recByArchetype[arch];
           const headArch = head ? meta.archetypes.find((a) => a.key === head.archetype) || {} : null;
@@ -6930,6 +6933,15 @@
                 <div>
                   <h3 class="panel-title">${esc(meta.label)} 팀장${head ? ` — ${esc(head.name)}` : " — 미임명"}</h3>
                   <div class="tiny">${headLine}</div>
+                  ${
+                    head
+                      ? `<div class="tiny" style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                          <span class="muted">업무 정책:</span>
+                          <button type="button" class="btn-xs ${policy === "AUTO" ? "primary" : "ghost"}" data-dept-policy="${dept}:AUTO" title="팀장이 기본안(가역·무지출 업무)을 자동 처리합니다">위임 — 자동 처리</button>
+                          <button type="button" class="btn-xs ${policy === "APPROVE" ? "primary" : "ghost"}" data-dept-policy="${dept}:APPROVE" title="팀장은 보고만 — 처리는 단장이 결정 대기함에서 직접(또는 비서 실행)합니다">승인 — 보고만</button>
+                        </div>`
+                      : ""
+                  }
                 </div>
                 ${head ? `<button type="button" class="btn-xs text-bad" data-dept-dismiss="${dept}">해임</button>` : ""}
               </div>
@@ -7322,6 +7334,7 @@
     renderStopPolicyPanel();
     renderGmNotes();
     renderTodayReport();
+    renderDeptReportStrip(); // [부서 팀장] 부서 보고 스트립 — renderAll 에서 항상 최신(정책·임명 변경 즉시 반영)
     stripTitleDecor($(`tab_${STATE.activeTab}`));
     alignNumericColumns($(`tab_${STATE.activeTab}`));
   }
@@ -9056,6 +9069,25 @@
         const res = GM.DeptHeads.dismissHead(STATE.ctx, STATE.ctx.getUserTeam(), deptDismissBtn.dataset.deptDismiss);
         showToast(res.ok ? res.summary : res.reason, res.ok ? "info" : "bad");
         if (res.ok) renderAll();
+        return;
+      }
+      // [요청] 부서 위임 정책 — 위임(자동 처리) ↔ 승인(보고만)
+      const deptPolicyBtn = e.target.closest("[data-dept-policy]");
+      if (deptPolicyBtn && GM.DeptHeads && STATE.ctx && typeof GM.DeptHeads.setDelegationPolicy === "function") {
+        const [deptKey, policyKey] = String(deptPolicyBtn.dataset.deptPolicy).split(":");
+        const res = GM.DeptHeads.setDelegationPolicy(STATE.ctx, deptKey, policyKey);
+        if (res.ok) {
+          const label = (GM.DeptHeads.DEPT_META[res.dept] || {}).label || res.dept;
+          showToast(
+            res.policy === "APPROVE"
+              ? `${label} 팀장을 '승인 모드'로 전환했습니다 — 팀장은 보고만 하고, 처리는 단장이 결정 대기함에서 진행합니다.`
+              : `${label} 팀장을 '위임 모드'로 전환했습니다 — 기본안을 팀장이 자동 처리합니다.`,
+            "good"
+          );
+          renderAll();
+        } else {
+          showToast(res.reason || "정책을 변경할 수 없습니다.", "bad");
+        }
         return;
       }
       // [정지 조건(4안)] 자동 진행 정지 조건 토글
