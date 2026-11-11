@@ -2912,6 +2912,8 @@
       }
 
       // 2) 부상 선수 잔여일 및 6주 대체 외국인 계약 잔여일 일일 차감
+      //    [수정] 부상은 이 일일 차감이 단독 시계(정규시즌 주간 시뮬은 options.dailyTicked 로 기본 차감 생략).
+      //    완쾌 후처리도 주간 경로와 같은 공용 함수(WeeklySim.finalizeInjuryRecovery)를 쓴다 — 이중 시계·이중 후처리 제거.
       context.kboTeams.forEach((team) => {
         team.getAllPlayers().forEach((p) => {
           if (p.injury && p.injury.active) {
@@ -2921,7 +2923,17 @@
             p.injury.daysLeft = Math.max(0, p.injury.daysLeft - 1);
             p.injury.weeksLeft = Math.ceil(p.injury.daysLeft / 7);
             if (p.injury.daysLeft <= 0) {
-              p.injury = { active: false, name: null, part: null, label: null, weeksLeft: 0, daysLeft: 0, major: false };
+              const formerInjury = p.injury.label || p.injury.name || null;
+              const recDetail = { teamId: team.id, playerId: p.id, playerName: p.name, pos: p.pos, formerInjury };
+              if (gm && gm.WeeklySim && typeof gm.WeeklySim.finalizeInjuryRecovery === "function") {
+                gm.WeeklySim.finalizeInjuryRecovery(p);
+              } else {
+                p.injury = { active: false, weeksLeft: 0, daysLeft: 0, part: null, label: null, major: false };
+              }
+              // 다음 주간 리포트(rep.kbo.recoveries)가 복귀 라인을 표시하도록 큐에 적재 — 주간 시뮬이 소비
+              if (!Array.isArray(context._weeklyRecoveryQueue)) context._weeklyRecoveryQueue = [];
+              context._weeklyRecoveryQueue.push({ ...recDetail, teamName: team.name, date: context.currentDate });
+              if (context._weeklyRecoveryQueue.length > 40) context._weeklyRecoveryQueue.splice(0, context._weeklyRecoveryQueue.length - 40);
               dailyEvents.push({
                 date: context.currentDate,
                 type: "RECOVERY",
@@ -3018,7 +3030,8 @@
           context._regSeasonDayCounter = 0;
           if (gm && typeof gm.advanceOneWeek === "function") {
             // 일간 진행에서는 신인 드래프트를 주간 시뮬이 자동 진행하지 않는다 (9/23 당일 단장 직접 지명 보장)
-            latestWeeklyReport = gm.advanceOneWeek(context, { autoRunDraft: false, ...options });
+            // [수정] dailyTicked — 이 경로는 일일 루프가 7일을 각각 차감하므로 주간 시뮬은 부상 기본·상무 복무일을 건너뛴다(이중 시계 제거)
+            latestWeeklyReport = gm.advanceOneWeek(context, { autoRunDraft: false, ...options, dailyTicked: true });
             matchesSimulated += (latestWeeklyReport.kbo && latestWeeklyReport.kbo.matchResults.length) || 30;
             // [T1 조각 5] 주간 마일스톤 소식 1줄 — 메아리/알림함으로 (요약은 Legacy가 선별, 없으면 조용한 주)
             if (latestWeeklyReport.milestoneNotice) {

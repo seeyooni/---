@@ -271,6 +271,22 @@
   }
 
   /**
+   * 부상 완쾌 후처리 — 일일 루프(gm-setup)와 주간 시뮬이 같은 결과를 내도록 단일 정본화한 함수.
+   * [검증 PDF] 6주+ 장기/수술급일수록 기량 감쇄가 크다(TJ·어깨는 영구적) · 복귀 후 2주 유예 · 재활군 자동 해제.
+   */
+  function finalizeInjuryRecovery(p) {
+    const tw = Number(p.injury.totalWeeks || 0);
+    if (tw >= 6) {
+      const statMul = tw >= 26 ? 0.90 : tw >= 12 ? 0.95 : 0.98;
+      Object.keys(p.st || {}).forEach((k) => { p.st[k] = clamp(Math.round((p.st[k] || 50) * statMul), 20, 110); });
+      if (tw >= 12) p.potential = clamp(Math.round((p.potential || 70) * (tw >= 26 ? 0.92 : 0.96)), 40, 108);
+    }
+    p.injury = { active: false, weeksLeft: 0, daysLeft: 0, part: null, label: null, major: false };
+    p.injuryGraceWeeks = 2; // 부상 복귀 직후 2주는 2군 잔류를 불만 사유로 보지 않는다
+    delete p.inRehab; // [요청 18] 부상 완쾌 시 재활군 자동 해제
+  }
+
+  /**
    * 주간 부상 발생 및 기존 부상자 회복 & AI 로스터 자동 보충 처리
    * - [PART 1-2 강제 연결] 외국인 선수 6주 이상 장기 부상 발생 시 context.pendingEvents에 '6주 대체 외인 영입 권한' 생성 및 트리거
    * - [PART 1-4 강제 연결] R&D 재활센터(rehabCenter) 시설 레벨이 부상 확률 및 조기 회복 확률 공식에 직접 반영
@@ -298,7 +314,9 @@
       }
       const allPlayers = team.getAllPlayers();
 
-      // 1. 기존 부상자 주차 차감 및 복귀 처리 + 월요일 휴식일 피로 회복
+      // 1. 기존 부상자 주차 보너스 회복 + 월요일 휴식일 피로 회복
+      //    [수정] 기본 주차 차감(-1주)은 일일 루프(gm-setup)가 7일 차감으로 담당 — 이중 시계 제거.
+      //    일일 루프가 도는 경로(options.dailyTicked)에서는 재활 보너스(재활센터·재활군·코치)만 가산한다.
       allPlayers.forEach((p) => {
         // 월요일 전체 휴식일 피로도 회복 (재활센터 레벨 보너스 반영)
         const restRecovery = (p.status === "1GUN" ? 16 : 28) + (rehabLv - 1) * 2;
@@ -309,7 +327,8 @@
           const rehabFocusHeal = p.inRehab ? 1 : 0; // [요청 18] 재활군 전념 시 회복 가속
           // [C-3] 재활군코치 있으면 주간 10% 확률로 추가 1일 회복
           const coachHeal = team.getCoachEffect && team.getCoachEffect("rehabSpeed") > 0 && rng() < team.getCoachEffect("rehabSpeed") ? 1 : 0;
-          p.injury.weeksLeft = Math.max(0, (p.injury.weeksLeft || 1) - 1 - extraHeal - rehabFocusHeal - coachHeal);
+          const baseWeeks = options.dailyTicked ? 0 : 1; // 일일 루프가 7일을 이미 차감한 경로에서는 기본 -1주 생략
+          p.injury.weeksLeft = Math.max(0, (p.injury.weeksLeft || 1) - baseWeeks - extraHeal - rehabFocusHeal - coachHeal);
           if (p.injury.daysLeft != null) {
             p.injury.daysLeft = Math.max(0, p.injury.weeksLeft * 7);
           }
@@ -322,16 +341,7 @@
               pos: p.pos,
               formerInjury: p.injury.label
             });
-            // [검증 PDF] 부상 복귀 후 기량 감쇄: 6주+ 장기/수술급일수록 크게 (TJ·어깨는 영구적)
-            const tw = Number(p.injury.totalWeeks || 0);
-            if (tw >= 6) {
-              const statMul = tw >= 26 ? 0.90 : tw >= 12 ? 0.95 : 0.98;
-              Object.keys(p.st || {}).forEach((k) => { p.st[k] = clamp(Math.round((p.st[k] || 50) * statMul), 20, 110); });
-              if (tw >= 12) p.potential = clamp(Math.round((p.potential || 70) * (tw >= 26 ? 0.92 : 0.96)), 40, 108);
-            }
-            p.injury = { active: false, weeksLeft: 0, daysLeft: 0, part: null, label: null, major: false };
-            p.injuryGraceWeeks = 2; // 부상 복귀 직후 2주는 2군 잔류를 불만 사유로 보지 않는다
-            delete p.inRehab; // [요청 18] 부상 완쾌 시 재활군 자동 해제
+            finalizeInjuryRecovery(p); // 공용 완쾌 후처리(기량 감쇄·유예 2주·재활군 해제) — 일일 경로와 단일 정본
           }
         }
       });
@@ -463,6 +473,12 @@
         });
       }
     });
+
+    // [수정] 일일 루프가 완쾌시킨 선수(주간 리포트 복귀 라인용 큐)를 이번 주 리포트로 흡수 — 후처리 단일화에 따른 표시 정합
+    if (Array.isArray(context._weeklyRecoveryQueue) && context._weeklyRecoveryQueue.length) {
+      context._weeklyRecoveryQueue.forEach((r) => recoveries.push(r));
+      context._weeklyRecoveryQueue = [];
+    }
 
     return { newInjuries, recoveries };
   }
@@ -1412,8 +1428,9 @@
     }
 
     // [강제 연동 5] 상무 피닉스 군보류 선수 주간(7일) 복무일 누적, 퓨처스 TP 성장 및 18개월 만기 제대 처리
+    //   [수정] 일간 루프가 1일씩 이미 차감한 경로(options.dailyTicked)에서는 건너뛴다 — 복무일 이중 차감(540일→실효 ~350일) 제거.
     let militaryReport = null;
-    if (gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.processDailyMilitaryService === "function") {
+    if (!options.dailyTicked && gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.processDailyMilitaryService === "function") {
       militaryReport = gmRoot.Extensions.processDailyMilitaryService(context, 7);
     }
 
@@ -1590,6 +1607,7 @@
     runNPBWeeklySim,
     runAmateurWeeklySim,
     runAmateurTournamentSim: runAmateurWeeklySim, // 별칭(Alias) 동시 지원
+    finalizeInjuryRecovery, // [수정] 부상 완쾌 후처리 단일 정본 — 일일 루프(gm-setup)가 호출
     advanceOneWeek
   };
 });
