@@ -9829,15 +9829,24 @@
       }
 
       // 우선협상 제한 모달에서 즉시 오픈마켓 전환 후 해당 선수 모달 재오픈
+      // [수정] 강제 전환에도 타 구단 AI 우선협상 잔류 시뮬을 반드시 정산한다 — simulateAIPriority:false(무잔류 개방)는
+      //  "우선협상 기간을 건너뛰고 전 FA를 독식"하는 옆문이었다. 잔류한 FA는 시장에서 빠진다.
       const unlockReopenBtn = e.target.closest("[data-fa-unlock-and-reopen]");
       if (unlockReopenBtn && GM.Offseason && typeof GM.Offseason.advanceToOpenFAMarket === "function") {
         const pid = unlockReopenBtn.dataset.faUnlockAndReopen;
-        const res = GM.Offseason.advanceToOpenFAMarket(STATE.ctx, { targetPhase: "OPEN", simulateAIPriority: false });
+        const res = GM.Offseason.advanceToOpenFAMarket(STATE.ctx, { targetPhase: "OPEN" });
         if (res && res.ok) {
-          showToast("전 구단 자유협상(Open Market) 단계로 전환되었습니다! 이제 외부 FA 선수와 직접 협상할 수 있습니다.", "good");
+          showToast(res.message || "전 구단 자유협상(Open Market) 단계로 전환되었습니다! 이제 외부 FA 선수와 직접 협상할 수 있습니다.", "good");
           renderFASubPanel();
-          const fakeBtn = document.querySelector(`[data-fa-logistic-modal="${pid}"]`);
-          if (fakeBtn) fakeBtn.click();
+          const stillInMarket = (STATE.ctx.faPool || []).some((x) => x.id === pid);
+          if (stillInMarket) {
+            const fakeBtn = document.querySelector(`[data-fa-logistic-modal="${pid}"]`);
+            if (fakeBtn) fakeBtn.click();
+          } else {
+            const bdm = $("gmModalBackdrop");
+            if (bdm) bdm.hidden = true;
+            showToast("방금 그 FA는 원소속 구단 우선협상 잔류로 시장에서 빠졌습니다.", "info");
+          }
         }
         return;
       }

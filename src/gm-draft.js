@@ -381,6 +381,17 @@
     const signingBonus = calculateSigningBonus(roundNumber, pickInRound, prospect);
     team.budget = clamp((team.budget || 3000000) - signingBonus, -7500000, 10000000);
 
+    // [수정] 아마추어(고교/대학) 주간 시뮬이 누적한 시즌 기록(rec)을 리셋 —
+    //  미리셋 시 프로 첫 시즌 기록·연말 커리어에 아마추어 성적이 유입됐다.
+    const createEmptyRec =
+      (typeof KBO_GM !== "undefined" && KBO_GM && KBO_GM.createEmptySeasonRecord) ||
+      function (type) {
+        return type === "pitcher"
+          ? { g: 0, gs: 0, ip: 0, er: 0, k: 0, bb: 0, h: 0, hr: 0, w: 0, l: 0, sv: 0, hld: 0, maxV: 0 }
+          : { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, k: 0, rbi: 0, r: 0, sb: 0, cs: 0, gidp: 0 };
+      };
+    prospect.rec = createEmptyRec(prospect.type);
+
     // 3. 선수 소속/계약 정보 갱신
     prospect.teamId = team.id;
     prospect.acquiredVia = { type: "DRAFT", date: context.currentDate || null, fromTeamId: prospect.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로

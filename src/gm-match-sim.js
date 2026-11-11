@@ -304,20 +304,25 @@
     const switchPenalty = batter.bats === "S" && bHand !== (batter.throws || "R") ? -2.5 : 0;
     const platoonBonus = pHand !== bHand ? 2.0 : -1.5;
 
+    // [수정] 컨디션(p.cond) 소생 — 출전 선수의 당일 컨디션(0.72~1.15, 기본 1.0)을 투·타 유효 능력치에 반영.
+    //  (기존엔 시설·이벤트가 수치를 바꿔도 경기 판정에서 아무 곳도 읽지 않는 죽은 필드였다)
+    const pCond = clamp(Number(pitcher.cond == null ? 1 : pitcher.cond), 0.72, 1.15);
+    const bCond = clamp(Number(batter.cond == null ? 1 : batter.cond), 0.72, 1.15);
+
     // 투수 유효 능력치 ([C4] 신인 투수 적응 페널티 반영)
     const pAdapt = pitcherBox.adaptMul || 1;
-    const ctrl = ((pSt.control || 50) * staminaFactor + (weather.ctrl || 0)) * pAdapt;
-    const stuff = (pSt.stuff || 50) * staminaFactor * (staffBonus.pitBonus || 1.0) * pAdapt;
-    const velo = (pSt.velo || 50) * staminaFactor * pAdapt;
-    const mov = (pSt.movement || 50) * staminaFactor * pAdapt;
+    const ctrl = ((pSt.control || 50) * staminaFactor + (weather.ctrl || 0)) * pAdapt * pCond;
+    const stuff = (pSt.stuff || 50) * staminaFactor * (staffBonus.pitBonus || 1.0) * pAdapt * pCond;
+    const velo = (pSt.velo || 50) * staminaFactor * pAdapt * pCond;
+    const mov = (pSt.movement || 50) * staminaFactor * pAdapt * pCond;
     const pitches = pitcher.pitches && pitcher.pitches.length ? pitcher.pitches : [{ k: "FF", m: 55 }];
     const pAvg = pitches.reduce((acc, x) => acc + (x.m || 50), 0) / pitches.length;
 
     // 타자 유효 능력치 ([C4] 신인 타자 적응 페널티 반영)
     const bAdapt = batter.adaptMul || 1;
-    const con = ((bSt.contact || 50) + platoonBonus + switchPenalty) * (staffBonus.hitBonus || 1.0) * bAdapt;
-    const pow = ((bSt.power || 50) + platoonBonus * 0.8 + switchPenalty) * (staffBonus.hitBonus || 1.0) * bAdapt;
-    const eye = ((bSt.eye || 50) + platoonBonus * 0.5) * bAdapt;
+    const con = ((bSt.contact || 50) + platoonBonus + switchPenalty) * (staffBonus.hitBonus || 1.0) * bAdapt * bCond;
+    const pow = ((bSt.power || 50) + platoonBonus * 0.8 + switchPenalty) * (staffBonus.hitBonus || 1.0) * bAdapt * bCond;
+    const eye = ((bSt.eye || 50) + platoonBonus * 0.5) * bAdapt * bCond;
     const spd = bSt.speed || 50;
 
     // 이번 타석 소요 투구 수 (3~6구) 및 최고 구속
@@ -429,10 +434,14 @@
         holdCandidates: [],
         staffBonus: {
           hitBonus:
-            ((staff.hittingCoach && staff.hittingCoach.clutchBonus) || 1.0) * mgrBuff *
+            ((staff.hittingCoach && staff.hittingCoach.clutchBonus) || 1.0) *
+            ((staff.manager && staff.manager.tacticsBonus) || 1.0) * // [수정] 감독 전술보정 소생 — 감독 스타일의 '전술 +n%'가 경기 효율에 실제 반영되게
+            mgrBuff *
             (team.getCoachEffect ? team.getCoachEffect("benchMul") : 1.0), // [C-3] 수석코치 전체 보너스 곱
           pitBonus:
-            ((staff.pitchingCoach && staff.pitchingCoach.tacticsBonus) || 1.0) * mgrBuff *
+            ((staff.pitchingCoach && staff.pitchingCoach.tacticsBonus) || 1.0) *
+            ((staff.manager && staff.manager.tacticsBonus) || 1.0) * // [수정] 감독 전술보정 소생
+            mgrBuff *
             (team.getCoachEffect ? team.getCoachEffect("benchMul") : 1.0) // [C-3] 수석코치 전체 보너스 곱
         },
         score: 0,

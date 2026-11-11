@@ -3937,8 +3937,11 @@
       const found = coaches.find((c) => c.role === role);
       return found ? { name: found.name, salary: found.salary, fromSeed: true, ...defaults } : null;
     };
+    // [수정] 감독 스타일 프리셋(전술보정·육성 보정 등) 병합 — 가상 감독 후보·감독 교체 흐름과 같은 기준.
+    //  미병합 시 실명 시드 감독은 tacticsBonus 가 없어(1.0) 가상 후보보다 약하고, 감독 전술보정이 죽은 값이 된다.
+    const stylePresets = (KBO_GM && KBO_GM.SpringCamp && KBO_GM.SpringCamp.MANAGER_STYLES) || null;
     team.coachingStaff = {
-      manager: { ...seed.manager, remainingContractYears: 2 },
+      manager: { ...((stylePresets && stylePresets[seed.manager.style]) || {}), ...seed.manager, remainingContractYears: 2 },
       coaches,
       pitchingCoach:
         derive("pitching", { trainBonus: 1.06, tacticsBonus: 1.0, injuryPrevBonus: 1.0 }) ||

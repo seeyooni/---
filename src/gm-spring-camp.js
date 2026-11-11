@@ -899,6 +899,10 @@
       player.ilExtensionUsed = false;
       player.ilPlannedDaysThisSeason = 0;
       player.rehabStartDate = null;
+      // [수정] 시즌 전환 컨디션 정리 — 포스트시즌 총력전(+0.03 누적, 상한 1.15) 같은 상승분이 다음 시즌까지
+      //  이월되면 팀별 cond 편차가 경기 판정에 그대로 곱해져 리그 균형이 무너진다(K/9↓·팀 격차 확대).
+      //  상승분만 중립(1.0)으로 되돌리고 감소분(홀드아웃 0.90 등)은 유지한다.
+      if ((player.cond || 1) > 1) player.cond = 1.0;
 
       // 나이 +1 증가 및 에이징 커브(applyAgingDecay) 적용
       player.age = (player.age || 20) + 1;
@@ -1072,19 +1076,24 @@
         const isInd = rOrig < 0.14;
         const isUniv = !isInd && rOrig < 0.44;
         const origin = isInd ? "IND" : isUniv ? "UNIV" : "HS";
+        // [수정] 고교 학년(gradeYear) 부여 — 미부여 시 스카우팅 파견/대회 판정이 전원 '고3'으로 폴백돼
+        //  고1·고2 필터/파견이 무효였다. 초기 풀(gm-setup)과 동일 분포(고3 110 · 고2 50 · 고1 40) + 학년별 나이.
+        const gradeYear = isInd ? 5 : isUniv ? 4 : idx < 110 ? 3 : idx < 160 ? 2 : 1;
         const p = genPlayerFn({
           pos,
           status: "DRAFT_POOL",
           teamId: null,
           tierMean: isInd ? 57 : isUniv ? 58 : 52,
           tierSpread: 9,
-          ageRange: isInd ? [21, 26] : isUniv ? [22, 23] : [18, 19],
+          ageRange: isInd ? [21, 26] : isUniv ? [22, 23] : gradeYear === 3 ? [19, 19] : gradeYear === 2 ? [18, 18] : [17, 17],
           nationality: "KOR",
           origin,
+          gradeYear,
           scoutLevel: context.scoutLevel || 1,
           isOwnTeam: false,
           rng
         });
+        if (p.gradeYear == null) p.gradeYear = gradeYear; // KBO_GM.generatePlayer 는 gradeYear 파라미터를 받지 않는다 — 명시 부여
         if (isInd) {
           p.indClubName = pick(indClubs, rng);
         }
