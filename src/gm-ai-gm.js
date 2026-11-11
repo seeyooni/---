@@ -396,6 +396,20 @@
     }
     const res = executeTeamTrade(context, userTeam, buyer, want, give, offer.cashGiveManwon);
     if (!res.ok) return res;
+    // [수정] AI 오퍼 수락 트레이드도 장부(tradeLedger)에 기록 — 기존엔 유저 직접 제안 경로만 기록되어
+    //  장부 WAR 집계·연간 트레이드 상한(12건) 카운트에서 누락됐다(수락으로 상한 우회 가능).
+    //  부호 규약: cashManwon 양수 = 유저 지불 → AI가 지급한 오퍼 현금은 음수로 기록.
+    {
+      const retroMod = KBO_GM.Retro;
+      if (retroMod && typeof retroMod.recordTrade === "function") {
+        retroMod.recordTrade(context, {
+          partnerTeamId: buyer.id,
+          sentIds: [want.id],
+          receivedIds: give ? [give.id] : [],
+          cashManwon: -(Number(offer.cashGiveManwon) || 0)
+        });
+      }
+    }
     // §구 트랙 B R1(2026-10-28): 유저가 AI 오퍼를 수락한 트레이드도 반응 트리거(수락 = 유저 행동)
     registerUserActionReaction(context, reactionEventFromPlayers([want], give ? [give] : []));
     offer.resolved = true;

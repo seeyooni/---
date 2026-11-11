@@ -3,7 +3,7 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 38,161줄 / 914개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **18개 모듈 / 38,175줄 / 914개 최상위 심볼**.
 
 ## 요약
 
@@ -25,7 +25,7 @@
 | 14 | `src/gm-balance.js` | 316 | `KBO_GM.Balance` | 13 |
 | 15 | `src/gm-frontoffice.js` | 709 | `KBO_GM.FrontOffice` | 31 |
 | 16 | `src/gm-dept-heads.js` | 1,004 | `KBO_GM.DeptHeads` | 50 |
-| 17 | `src/gm-ai-gm.js` | 596 | `— (전역 노출 없음)` | 35 |
+| 17 | `src/gm-ai-gm.js` | 610 | `— (전역 노출 없음)` | 35 |
 | 18 | `src/gm-ui.js` | 11,427 | `KBO_GM.UI` | 180 |
 
 ## 모듈별 심볼
@@ -112,7 +112,7 @@
 - **function**: `gm`, `seededRoll`, `getDelegationPolicy`, `setDelegationPolicy`, `approveEscalatedTask`, `rejectEscalatedTask`, `ownerArchetype`, `ensureFrontOffice`, `handledList`, `isHandled`, `markHandled`, `handledIdsFor`, `applyHandledSideEffects`, `refreshCandidates`, `getHeads`, `appointHead`, `dismissHead`, `buildAppointTask`, `autoAppointDefaults`, `buildTeamStateAdvice`, `riskFlags`, `escalationReason`, `salaryPolicyFor`, `contractDiscountFor`, `ownerApproval`, `tradePlayerValue`, `adviseTradeOffers`, `deptRows`, `getDeptReport`, `stripTitle`, `buildReportEntry`, `autoFillOpenHeads`, `runDelegatedWeek`, `getDeptReports`, `selfCheck`
 - **const**: `dhModule`, `clamp`, `DEPTS`, `DEPT_META`, `AUTO_IDS`, `DISMISS_RATE`, `DISMISS_TRUST`, `SKILL_MIN`, `SKILL_SPAN`, `SURNAMES`, `GIVEN`, `STATE_ADVICE`, `ESCALATION_RULES`, `CONTRACT_APPROVAL_THRESHOLD`, `REPORT_CAP`
 
-### `src/gm-ai-gm.js`  (596줄 · `— (전역 노출 없음)`)
+### `src/gm-ai-gm.js`  (610줄 · `— (전역 노출 없음)`)
 
 - **function**: `groupOfPos`, `ensureSeasonObjectives`, `groupBestOvr`, `teamNeeds`, `sellList`, `tradesThisYearByTeam`, `movePlayerOut`, `movePlayerIn`, `executeTeamTrade`, `monthlyTradeTarget`, `attemptLeagueTrade`, `activeUserOffer`, `maybeGenerateUserOffer`, `resolveUserOffer`, `runWeeklyLeagueActivity`, `nextFAWindowEnd`, `reactionStrength`, `reactionEventFromPlayers`, `registerUserActionReaction`, `reactionOverpayFor`, `consumeReaction`, `activeReactions`
 - **const**: `mod`, `clamp`, `AI_TRADE_CAP`, `ALL_GROUPS`, `isForeign`, `healthy`, `playerVal`, `marketHeat`, `prospectPremium`, `REACT_MIN_STRENGTH`, `REACT_MAX_TEAMS`, `REACT_BUDGET_FULL`, `REACT_ASYM_DAMP`
