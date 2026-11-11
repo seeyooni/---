@@ -2449,8 +2449,10 @@
     const mgrConflict = gm && (gm.ManagerConflict || gm.RealisticGM || gm.Extensions);
 
     // [감독 트레이드 거부권 행사 검증] 단장이 OVR 상위 핵심 선수를 트레이드 카드로 지정 시 감독이 거부권 행사
+    //   [수정] skipTradeVeto — 마감일 스탠스 딜·감독 본인 요청처럼 프런트가 이미 합의한 정규 생성 딜은 제외
     if (
       !spec.forceOverrideVeto &&
+      !spec.skipTradeVeto &&
       mgrConflict &&
       typeof mgrConflict.checkManagerTradeVeto === "function" &&
       Array.isArray(spec.myPlayerIds) &&

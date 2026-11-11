@@ -3144,7 +3144,7 @@
       };
     }
 
-    // AUTO_ACQUIRE: 추천 타깃 베테랑을 2군 유망주/중간 전력 + 현금 트레이드(또는 즉시 영입)로 수혈
+    // AUTO_ACQUIRE: 감독 요청 트레이드도 정규 트레이드 경로(가치 평가·마감 시한·연간 상한·기록)로만 체결한다 — 옆문 제거
     const targetInfo = doc.topTarget || (doc.recommendedTargets && doc.recommendedTargets[0]);
     if (!targetInfo) {
       return { ok: false, reason: "타 구단에 영입 가능한 해당 포지션 베테랑 타깃이 없습니다." };
@@ -3155,46 +3155,43 @@
       return { ok: false, reason: "대상 선수가 이미 이적했거나 로스터에 없습니다." };
     }
 
+    // 반대급부 칩: 요청 포지션 밖 2군 선수 — 대상과 같은 국적 트랙(내국인↔내국인 / 외국인↔외국인) 우선
+    const targetIsForeign = Boolean(targetPlayer.nationality && targetPlayer.nationality !== "KOR");
+    const chipPool = team.roster2G.filter((p) => !doc.matchPositions.includes(p.pos));
+    const sameTrack = chipPool.filter((p) => Boolean(p.nationality && p.nationality !== "KOR") === targetIsForeign);
     const tradeChip =
-      team.roster2G
-        .filter((p) => !doc.matchPositions.includes(p.pos))
-        .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0] || team.roster2G[0];
+      (sameTrack.length ? sameTrack : chipPool).sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0] || team.roster2G[0];
 
     if (!tradeChip) {
       return { ok: false, reason: "트레이드 반대급부로 제시할 2군 선수가 부족합니다." };
     }
 
-    {
-      const capRetro = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Retro) || null;
-      const capInfo = capRetro && typeof capRetro.canTradeThisSeason === "function" ? capRetro.canTradeThisSeason(context) : null;
-      if (capInfo && !capInfo.ok) {
-        return { ok: false, reason: `연간 트레이드 상한(${capInfo.cap}건)에 도달했습니다. (현재 ${capInfo.used}건)` };
+    const gmSetup = getGM() && getGM().Setup;
+    if (!gmSetup || typeof gmSetup.evaluateTradePackage !== "function" || typeof gmSetup.executePackageTrade !== "function") {
+      return { ok: false, reason: "트레이드 평가 모듈(Setup)을 불러오지 못했습니다." };
+    }
+    let spec = { targetTeamId: partnerTeam.id, myPlayerIds: [tradeChip.id], targetPlayerIds: [targetPlayer.id] };
+    let ev = gmSetup.evaluateTradePackage(context, spec);
+    if (ev.ok && ev.canTradeNow && !ev.isAcceptable) {
+      const bal = gmSetup.autoBalanceTradePackage(context, spec); // 2군 칩만으로 부족하면 지명권·현금 자동 보강
+      if (bal && bal.ok && bal.balancedSpec) {
+        spec = bal.balancedSpec;
+        ev = bal.evaluation || gmSetup.evaluateTradePackage(context, spec);
       }
     }
-
-    // 양 구단 로스터 교환 실행
-    ["roster1G", "roster2G", "rosterDev"].forEach((rk) => {
-      team[rk] = team[rk].filter((p) => p.id !== tradeChip.id);
-      partnerTeam[rk] = partnerTeam[rk].filter((p) => p.id !== targetPlayer.id);
-    });
-
-    tradeChip.teamId = partnerTeam.id;
-    tradeChip.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: tradeChip.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
-    tradeChip.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    partnerTeam.enlistPlayer(tradeChip, "2GUN"); // 2026-10-28: 이적 칩은 2군 합류 고정, 정원 만원 시 캐스케이드
-
-    targetPlayer.teamId = team.id;
-    targetPlayer.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: targetPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
-    targetPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    team.enlistPlayer(targetPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
+    if (!ev.ok) return { ok: false, reason: ev.reason || "트레이드 평가에 실패했습니다." };
+    if (!ev.canTradeNow) {
+      return { ok: false, reason: "트레이드 마감 시한(7월 31일)이 경과하여 감독 요청 트레이드를 실행할 수 없습니다. (11월 비시즌 개장 시 재개)" };
+    }
+    if (!ev.isAcceptable) {
+      return { ok: false, reason: ev.aiComment || "상대 구단이 트레이드 카드를 거절했습니다." };
+    }
+    const execRes = gmSetup.executePackageTrade(context, { ...spec, skipTradeVeto: true }); // 감독 본인 요청 — 거부권 대상 제외
+    if (!execRes || !execRes.ok) {
+      return { ok: false, reason: (execRes && execRes.reason) || "트레이드 체결에 실패했습니다." };
+    }
 
     fulfillTradeDirective(context, team.id, [targetPlayer]);
-    if (team.id === context.userTeamId) {
-      const retroMod = getGM() && getGM().Retro;
-      if (retroMod && typeof retroMod.recordTrade === "function") {
-        retroMod.recordTrade(context, { partnerTeamId: partnerTeam.id, sentIds: [tradeChip.id], receivedIds: [targetPlayer.id], cashManwon: 0 });
-      }
-    }
 
     return {
       ok: true,
@@ -4173,6 +4170,9 @@
         : userEntry.effectiveStance;
 
     const proposals = [];
+    // [수정] KBO 규정(내국인↔내국인 / 외국인↔외국인 동수) — 같은 국적 트랙 조합만 제안을 생성한다.
+    //  예전엔 규정 무시 조합이 생성돼 실행 단계 옆문(검사 생략)으로만 체결되던 것을 생성 단계에서 바로잡음.
+    const sameTrack = (a, b) => Boolean(a.nationality && a.nationality !== "KOR") === Boolean(b.nationality && b.nationality !== "KOR");
 
     if (myStance === "BUYER") {
       // 유저가 BUYER: Seller AI 구단들이 보유한 고OVR 베테랑(만 28세+, OVR 72+)을 매물로 내놓고 우리 구단의 2군 유망주(24세 이하) 요구
@@ -4189,8 +4189,10 @@
         const rentalVet = sTeam
           .getAllPlayers()
           .filter((p) => p.age >= 28 && p.getTrueOvr() >= 71 && (!p.injury || !p.injury.active))
-          .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
-        const askProspect = myProspects[idx % Math.max(1, myProspects.length)] || userTeam.roster2G[0];
+          .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())
+          .find((v) => myProspects.some((pro) => sameTrack(pro, v))); // 같은 트랙 유망주가 있는 베테랑만
+        const matching = rentalVet ? myProspects.filter((pro) => sameTrack(pro, rentalVet)) : [];
+        const askProspect = matching.length ? matching[idx % matching.length] : null;
 
         if (rentalVet && askProspect) {
           proposals.push({
@@ -4226,11 +4228,21 @@
         .filter((p) => p.age >= 28 && p.getTrueOvr() >= 70)
         .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
 
-      buyerTeams.forEach((bTeam, idx) => {
-        const topProspect = [...bTeam.roster2G, ...bTeam.rosterDev]
+      buyerTeams.forEach((bTeam) => {
+        const prospects = [...bTeam.roster2G, ...bTeam.rosterDev]
           .filter((p) => p.age <= 24)
-          .sort((a, b) => (b.potential || 80) - (a.potential || 80))[0];
-        const sendVet = myVeterans[idx % Math.max(1, myVeterans.length)] || userTeam.roster1G[0];
+          .sort((a, b) => (b.potential || 80) - (a.potential || 80));
+        // 같은 국적 트랙 유망주가 있는 베테랑만 매물로 낸다 (KBO 규정)
+        let sendVet = null;
+        let topProspect = null;
+        for (const vet of myVeterans) {
+          const cand = prospects.find((pro) => sameTrack(pro, vet));
+          if (cand) {
+            sendVet = vet;
+            topProspect = cand;
+            break;
+          }
+        }
 
         if (topProspect && sendVet) {
           proposals.push({
@@ -4274,13 +4286,7 @@
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const userTeam = context.getUserTeam();
     if (!userTeam) return { ok: false, reason: "구단을 찾을 수 없습니다." };
-    {
-      const capRetro = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Retro) || null;
-      const capInfo = capRetro && typeof capRetro.canTradeThisSeason === "function" ? capRetro.canTradeThisSeason(context) : null;
-      if (capInfo && !capInfo.ok) {
-        return { ok: false, reason: `연간 트레이드 상한(${capInfo.cap}건)에 도달했습니다. (현재 ${capInfo.used}건)` };
-      }
-    }
+    // [수정] 마감 시한·연간 상한·가치 평가는 아래 정규 트레이드 경로(evaluateTradePackage→executePackageTrade)가 단일 검사한다.
 
     const rgm = ensureRealisticGMState(userTeam);
     if (!Array.isArray(rgm.deadlineProposals) || rgm.deadlineProposals.length === 0) {
@@ -4299,39 +4305,37 @@
       return { ok: false, reason: "트레이드 대상 선수가 이미 이동했습니다." };
     }
 
-    ["roster1G", "roster2G", "rosterDev"].forEach((rk) => {
-      userTeam[rk] = userTeam[rk].filter((p) => p.id !== sendPlayer.id);
-      partnerTeam[rk] = partnerTeam[rk].filter((p) => p.id !== acqPlayer.id);
-    });
-
-    sendPlayer.teamId = partnerTeam.id;
-    sendPlayer.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: sendPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
-    sendPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    partnerTeam.enlistPlayer(sendPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
-
-    acqPlayer.teamId = userTeam.id;
-    acqPlayer.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: acqPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
-    acqPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
-    userTeam.enlistPlayer(acqPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
-    {
-      const retroMod = getGM() && getGM().Retro;
-      if (retroMod && typeof retroMod.recordTrade === "function") {
-        retroMod.recordTrade(context, { partnerTeamId: partnerTeam.id, sentIds: [sendPlayer.id], receivedIds: [acqPlayer.id], cashManwon: 0 });
+    // [수정] 마감일 스탠스 딜도 정규 트레이드 경로로만 체결 — 가치 평가(마감 시한·국적 규정) + 정식 실행
+    //  (지명권 양도 기록·tradeHistory·이사비·AI 반응·감독 요청 달성 판정까지 executePackageTrade가 일괄 처리).
+    //  시세 변동으로 카드가 부족해졌으면 정규 자동 조율(autoBalanceTradePackage)로 지명권·현금을 보강한다.
+    const gmSetup = getGM() && getGM().Setup;
+    if (!gmSetup || typeof gmSetup.evaluateTradePackage !== "function" || typeof gmSetup.executePackageTrade !== "function") {
+      return { ok: false, reason: "트레이드 평가 모듈(Setup)을 불러오지 못했습니다." };
+    }
+    let spec = {
+      targetTeamId: partnerTeam.id,
+      myPlayerIds: [sendPlayer.id],
+      targetPlayerIds: [acqPlayer.id],
+      targetPickRounds: deal.bonusPickRound ? [deal.bonusPickRound] : []
+    };
+    let ev = gmSetup.evaluateTradePackage(context, spec);
+    if (ev.ok && ev.canTradeNow && !ev.isAcceptable) {
+      const bal = gmSetup.autoBalanceTradePackage(context, spec);
+      if (bal && bal.ok && bal.balancedSpec) {
+        spec = bal.balancedSpec;
+        ev = bal.evaluation || gmSetup.evaluateTradePackage(context, spec);
       }
     }
-
-    // SELLER 딜로 상위 지명권까지 확보한 경우 context.tradedPicks에 반영
-    if (deal.bonusPickRound) {
-      if (!Array.isArray(context.tradedPicks)) context.tradedPicks = [];
-      context.tradedPicks.push({
-        year: context.currentYear || 2025,
-        round: deal.bonusPickRound,
-        fromTeamId: partnerTeam.id,
-        toTeamId: userTeam.id,
-        originalTeamId: partnerTeam.id,
-        currentOwnerTeamId: userTeam.id,
-        tradedAt: context.currentDate || `${context.currentYear || 2025}-07-31`
-      });
+    if (!ev.ok) return { ok: false, reason: ev.reason || "트레이드 평가에 실패했습니다." };
+    if (!ev.canTradeNow) {
+      return { ok: false, reason: "트레이드 마감 시한(7월 31일)이 경과하여 마감일 딜을 실행할 수 없습니다. (11월 비시즌 개장 시 재개)" };
+    }
+    if (!ev.isAcceptable) {
+      return { ok: false, reason: ev.aiComment || "상대 구단이 카드를 거절했습니다." };
+    }
+    const execDeadline = gmSetup.executePackageTrade(context, { ...spec, skipTradeVeto: true }); // 프런트가 합의한 마감일 딜 — 거부권 대상 제외
+    if (!execDeadline || !execDeadline.ok) {
+      return { ok: false, reason: (execDeadline && execDeadline.reason) || "트레이드 체결에 실패했습니다." };
     }
 
     if (deal.userStance === "BUYER") {
