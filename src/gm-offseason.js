@@ -1433,6 +1433,19 @@
     return count;
   }
 
+  /* [수정] FA 게이트 공용 헬퍼 — 일괄입찰(배치)·직접 협상·역제안 수용이 같은 영입 한도·카운트 규칙을 쓰게 한다 */
+  function faSignLimitFromMarketSize(totalFAMarket) {
+    return totalFAMarket >= 30 ? 4 : totalFAMarket >= 20 ? 3 : totalFAMarket >= 10 ? 2 : 1;
+  }
+  function countUserFASignsThisStove(context) {
+    // 시장 개장일 이후의 오픈마켓 유저 계약 수 — 겨울이 바뀌면 개장일이 갱신되어 자동 리셋된다(연도 경계 12월/1월 안전)
+    const openDate = String((context && context.faMarketOpenDate) || "");
+    if (!openDate) return 0;
+    return (context.faSignedHistory || []).filter(
+      (h) => h && h.newTeamId === context.userTeamId && h.phase === "OPEN" && String(h.date || "") >= openDate
+    ).length;
+  }
+
   function advanceToOpenFAMarket(context, options = {}) {
     if (!context) return { ok: false, message: "유효한 게임 컨텍스트가 없습니다." };
     const targetPhase = options.targetPhase || "OPEN";
@@ -1524,6 +1537,12 @@
     }
 
     context.faMarketPhase = targetPhase;
+    // [수정] 시장 개장 규모·개장일 스냅샷 — 직접 협상 경로의 구단당 영입 한도가 같은 기준을 쓰고,
+    //  '이번 겨울 성사 수' 카운트가 개장일 기준이라 겨울이 바뀌면 자동 리셋된다
+    if (targetPhase === "OPEN") {
+      context.faMarketSizeAtOpen = (context.faPool || []).length;
+      context.faMarketOpenDate = context.currentDate || context.faMarketOpenDate || null;
+    }
     return {
       ok: true,
       phase: context.faMarketPhase,
@@ -1786,6 +1805,27 @@
         code: "INSUFFICIENT_BUDGET",
         message: `여유 예산(${(userRoom / 10000).toFixed(2)}억)이 계약금(${(offerDP / 10000).toFixed(2)}억) + 연봉(${(userAnnualNeed / 10000).toFixed(2)}억) + 예상 보상금(${(expectedCompCash / 10000).toFixed(2)}억) 합계보다 부족합니다. 구단주 증액 요청을 검토하세요.`
       };
+    }
+
+    // [수정] 직접 협상도 일괄입찰과 같은 게이트를 쓴다 — ① 구단당 FA 영입 한도(오픈마켓) ② 30억+ 구단주 승인.
+    //  에이전트 역제안 수용(acceptCounterOffer)도 이 함수를 지나므로, 승인 우회 옆문이 함께 닫힌다.
+    if (phase === "OPEN") {
+      const directLimit = faSignLimitFromMarketSize(
+        Number(context.faMarketSizeAtOpen) || (context.faPool || []).length + countUserFASignsThisStove(context)
+      );
+      if (countUserFASignsThisStove(context) >= directLimit) {
+        return { ok: false, code: "FA_SIGN_LIMIT", message: `구단당 FA 영입 한도(${directLimit}명)에 도달했습니다. 이번 겨울에는 더 이상 FA를 영입할 수 없습니다.` };
+      }
+    }
+    {
+      const deptHeads = KBO_GM && KBO_GM.DeptHeads;
+      const appr =
+        deptHeads && typeof deptHeads.ownerApproval === "function"
+          ? deptHeads.ownerApproval(context, "BIG_CONTRACT", totalOfferManwon)
+          : null;
+      if (appr && appr.ok === false) {
+        return { ok: false, code: "OWNER_DENIED", message: appr.reason };
+      }
     }
 
     negState.round += 1;
@@ -2188,14 +2228,15 @@
     const compensationLogs = [];
     const userBidWins = []; // [R1-2 §구 트랙 B] 유저 대어급 FA 영입 — 풀 루프 종료 후 반응 등록(같은 세션 오염 방지)
     const faSignCountByTeam = {}; // [PDF 14 · 계획서 P-2] 구단당 FA 영입 수 카운트
+    const rejectedUserBids = []; // [수정] 일괄입찰 게이트(예산·구단주 승인)로 무효 처리된 유저 입찰 — 결과 리포트로 피드백
 
     // FA 시장의 모든 선수를 대상으로 비공개 경쟁 입찰 진행
     const poolSnapshot = context.faPool.slice();
     context.faPool = [];
     // [PDF 14 · 계획서 P-2] FA 획득 구단 제한 — 리그 FA 권리 행사 선수 수에 따라 구단당 1~4명
     //  [단계 추정: 1~9명 1명 · 10~19명 2명 · 20~29명 3명 · 30명 이상 4명 — 규약 세부 단계 비공개]
-    const totalFAMarket = poolSnapshot.length;
-    const faSignLimit = totalFAMarket >= 30 ? 4 : totalFAMarket >= 20 ? 3 : totalFAMarket >= 10 ? 2 : 1;
+    //  [수정] 규칙을 공용 헬퍼로 — 직접 협상(negotiateFAPlayerDirect)도 같은 한도를 쓴다
+    const faSignLimit = faSignLimitFromMarketSize(poolSnapshot.length);
 
     poolSnapshot.forEach((faPlayer) => {
       const profile = faPlayer.faProfile || evaluateFAPlayerMarketProfile(faPlayer);
@@ -2247,19 +2288,39 @@
         const effectiveValue = evalAccept.U_offer;
 
         if (evalAccept.accepted || evalAccept.ratio >= 0.85) {
-          bids.push({
-            teamId: userTeam.id,
-            teamName: userTeam.name,
-            isUserBid: true,
-            years,
-            annualSalary,
-            signingBonus,
-            baseSalaryTotal,
-            incentives,
-            totalAmount,
-            effectiveValue,
-            logisticEval: evalAccept
-          });
+          // [수정] 일괄입찰도 직접 협상과 같은 게이트(잔여 예산 + 30억+ 구단주 승인)를 통과해야 유효하다 — 무검사 성사 옆문 제거
+          const expComp = isHomeTeam
+            ? 0
+            : Math.round((profile.prevSalary || 15000) * (profile.faGrade === "A" ? 2.0 : profile.faGrade === "B" ? 1.0 : 1.5));
+          const needBudget = signingBonus + annualSalary + expComp;
+          const deptHeads = KBO_GM && KBO_GM.DeptHeads;
+          const appr =
+            deptHeads && typeof deptHeads.ownerApproval === "function"
+              ? deptHeads.ownerApproval(context, "BIG_CONTRACT", totalAmount)
+              : null;
+          if (userTeam.getAvailableBudget() < needBudget) {
+            rejectedUserBids.push({
+              playerId: faPlayer.id,
+              playerName: faPlayer.name,
+              reason: `여유 예산 부족 — 계약금+첫해 연봉+예상 보상금 ${(needBudget / 10000).toFixed(1)}억 필요`
+            });
+          } else if (appr && appr.ok === false) {
+            rejectedUserBids.push({ playerId: faPlayer.id, playerName: faPlayer.name, reason: appr.reason });
+          } else {
+            bids.push({
+              teamId: userTeam.id,
+              teamName: userTeam.name,
+              isUserBid: true,
+              years,
+              annualSalary,
+              signingBonus,
+              baseSalaryTotal,
+              incentives,
+              totalAmount,
+              effectiveValue,
+              logisticEval: evalAccept
+            });
+          }
         }
       }
 
@@ -2353,6 +2414,18 @@
       if (winningBid && winningBid.totalAmount >= profile.demandTotal * 0.82) {
         const winTeam = context.getTeam(winningBid.teamId);
         const formerTeam = context.getTeam(faPlayer.formerTeamId);
+
+        // [수정] 유저 일괄입찰 낙찰 시점에도 잔여 예산 재검증(복수 낙찰 누적) — 부족하면 낙찰 무효 처리
+        if (winningBid.isUserBid) {
+          const expComp2 =
+            faPlayer.formerTeamId === winTeam.id
+              ? 0
+              : Math.round((profile.prevSalary || 15000) * (profile.faGrade === "A" ? 2.0 : profile.faGrade === "B" ? 1.0 : 1.5));
+          if (winTeam.getAvailableBudget() < winningBid.signingBonus + winningBid.annualSalary + expComp2) {
+            rejectedUserBids.push({ playerId: faPlayer.id, playerName: faPlayer.name, reason: "여유 예산 부족으로 낙찰 무효" });
+            return;
+          }
+        }
 
         // [PDF 14 · 계획서 P-2] 구단당 FA 영입 한도 초과 시 미영입 처리(선수는 무소속 FA로 잔류)
         if ((faSignCountByTeam[winTeam.id] || 0) >= faSignLimit) {
@@ -2523,6 +2596,7 @@
       signedContracts,
       compensationLogs,
       unsignedFAs,
+      rejectedUserBids, // [수정] 게이트로 무효 처리된 내 입찰 — 결과 리포트가 표시한다
       userTeamSignings: signedContracts.filter((c) => c.newTeamId === context.userTeamId),
       userTeamCompensations: compensationLogs.filter(
         (c) => c.fromTeamId === context.userTeamId || c.toTeamId === context.userTeamId

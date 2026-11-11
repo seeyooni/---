@@ -2112,6 +2112,22 @@
   function startSpringCampSchedule(context, options = {}) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const gm = KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM);
+    // [수정] 출발 창구 제한 + 연 1회 가드 — 전지훈련은 개막 전(1월~3월 21일)에만 출발할 수 있고,
+    //  진행 중·완료 상태에서 다시 출발하면 리그 피로·컨디션이 재차 리셋되던 문제를 막는다(기존엔 날짜 가드가 아예 없었다)
+    const mmNow = Number(String(context.currentDate || "").slice(5, 7));
+    const ddNow = Number(String(context.currentDate || "").slice(8, 10));
+    const inCampWindow = mmNow >= 1 && (mmNow <= 2 || (mmNow === 3 && ddNow <= 21));
+    if (!inCampWindow) {
+      return { ok: false, reason: "스프링캠프 출발은 개막 전(1월~3월 21일)에만 가능합니다." };
+    }
+    const existingCamp = context.springCampState || context.activeSpringCamp;
+    if (
+      existingCamp &&
+      Number(existingCamp.year) === Number(context.currentYear) &&
+      (existingCamp.status === "IN_PROGRESS" || existingCamp.status === "COMPLETED")
+    ) {
+      return { ok: false, reason: existingCamp.status === "IN_PROGRESS" ? "스프링캠프가 이미 진행 중입니다." : "올해 스프링캠프는 이미 완료되었습니다." };
+    }
     const loc = options.userCampLocation || "USA";
     const focus = options.trainingFocus || "BALANCED";
     const locMap = {
@@ -2144,6 +2160,8 @@
     };
     context.springCampState = campObj;
     context.activeSpringCamp = campObj;
+    // [수정] 다음 연도 2/1 자동 출발의 기본값으로 유저 선택을 저장한다(직접 고른 캠프지·중점이 이월)
+    context.springCampPreference = { location: loc, focus };
 
     const msg = `✈️ [스프링캠프 출발 완료!] '${locMap[loc] || loc}'로 선수단이 출국했습니다. 앞으로 ${daysTotal}일간(+1일/+7일 진행) 현지 훈련을 소화한 뒤(${formatKoreanDate(expectedEndDate)}) 최종 훈련 결과 리포트가 도착합니다!`;
     return {
@@ -2973,6 +2991,31 @@
           }
         });
       });
+
+      // 2-B-2) [수정] 2/1 리그 자동 스프링캠프 — 유저가 출발 버튼을 누르지 않아도 리그(10구단)는 캠프를 소화한다(버튼 결박 해소).
+      //   유저 구단은 지난해 선택(context.springCampPreference)을 그대로 쓰고, 없으면 국내(저비용) 기본으로 자동 출발한다.
+      if (month === 2 && dayOfMonth === 1 && Number(context._lastCampAutoYear) !== Number(context.currentYear)) {
+        context._lastCampAutoYear = context.currentYear;
+        const campNow = context.springCampState || context.activeSpringCamp;
+        const campActive =
+          campNow &&
+          Number(campNow.year) === Number(context.currentYear) &&
+          (campNow.status === "IN_PROGRESS" || campNow.status === "COMPLETED");
+        if (!campActive) {
+          const campPref = context.springCampPreference || {};
+          const campAutoRes = startSpringCampSchedule(context, {
+            userCampLocation: campPref.location || "DOMESTIC",
+            trainingFocus: campPref.focus || "BALANCED"
+          });
+          if (campAutoRes && campAutoRes.ok) {
+            dailyEvents.push({
+              date: context.currentDate,
+              type: "SPRING_CAMP_START",
+              message: `[스프링캠프 자동 출발] ${campAutoRes.message}`
+            });
+          }
+        }
+      }
 
       // 2-C) [요청 4] 스프링캠프 출발 후 진행 중(IN_PROGRESS)인 경우 일일 훈련 진행 및 14일차 결과 리포트 도착
       const campSt = context.springCampState || context.activeSpringCamp;

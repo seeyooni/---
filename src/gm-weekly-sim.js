@@ -721,6 +721,8 @@
     });
 
     // 구단별 주간 성적에 따른 구단주 신임도(ownerTrust), 팬 민심(fanRatio) 및 주간 입장/중계권 수익 반영
+    // [수정] 적자 신임 페널티(trustPenalty)를 회수해 주간 보고로 피드백한다 — 기존엔 반환값을 버려 원인 귀속이 안 됐다
+    let userDeficitTrustPenalty = 0;
     context.kboTeams.forEach((team) => {
       const d = teamWeeklyDelta[team.id];
       const netWins = d.w - d.l;
@@ -742,7 +744,8 @@
       // 주간 재정 정산: 자체 수입(입장·중계·상품) - 운영비, 적자 시 구단주 신임도 하락 (KBO_GM.Economy)
       const economy = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Economy) || null;
       if (economy && typeof economy.settleWeeklyFinance === "function") {
-        economy.settleWeeklyFinance(context, team, d);
+        const finRes = economy.settleWeeklyFinance(context, team, d);
+        if (finRes && finRes.trustPenalty > 0) userDeficitTrustPenalty += finRes.trustPenalty;
       }
 
       // [요청 23] 외국인 신규 영입: 합류 예정일이 지나면 등록 완료 처리
@@ -780,6 +783,7 @@
       standings,
       injuries: injuryReport.newInjuries,
       recoveries: injuryReport.recoveries,
+      deficitTrustPenalty: userDeficitTrustPenalty, // [수정] 유저 구단 적자 신임 페널티(주간 보고 피드백용)
       draftExecutedThisWeek
     };
   }

@@ -242,7 +242,8 @@
     const year = context.currentYear;
     const rows = [];
     context.kboTeams.forEach((t) => {
-      t.getAllPlayers().forEach((p) => {
+      // [수정] 군 복무(상무) 선수도 어워드 풀에 포함 — 시즌 중 입대자의 성적이 후보에서 사라지던 3중 소멸 중 1곳
+      [...t.getAllPlayers(), ...(t.militaryList || [])].forEach((p) => {
         const rec = p.rec || {};
         if ((rec.g || 0) <= 0) return;
         rows.push({ p, team: t, rec, war: typeof p.getWar === "function" ? p.getWar(rec) : 0 });
@@ -681,7 +682,8 @@
     const pit = [];
     const teams = context && Array.isArray(context.kboTeams) ? context.kboTeams : [];
     teams.forEach((t) => {
-      t.getAllPlayers().forEach((p) => {
+      // [수정] 통산 기록 포함 범위에 군 복무(상무) 선수도 — 복무 18개월간 기록실에서 통째로 사라지던 3중 소멸 중 1곳
+      [...t.getAllPlayers(), ...(t.militaryList || [])].forEach((p) => {
         const tot = careerTotals(p, { includeCurrent: true });
         if (tot.type === "pitcher") {
           if ((tot.pit.ip || 0) <= 0) return;

@@ -3756,7 +3756,9 @@
     // 다안건(출전보장 + 인센티브 + 다년전환) 반영 시 선수가 받아들이는 최소 수용 연봉(BATNA Threshold) 하락
     const totalDiscount = clamp(usageOpt.discountRate + multiOpt.discountRate, 0, 0.25);
     const effectiveOfferValue = offeredBase + Math.round(incOpt.bonusManwon * 0.65);
-    const batnaReservationPrice = round100(fairSalary * (0.94 - totalDiscount));
+    // [수정] 마지노선을 선수 요구액(playerDemand = 공정가×1.08) 기준으로 — 기존엔 공정가×0.72~0.94로 항상 통과했다.
+    //  이제 0.9×공정가·무보장 제안은 대형 선수에게 결렬될 수 있다(조정위 회부 경로 복원). 패키지(보장·다년)가 클수록 마지노선이 내려간다.
+    const batnaReservationPrice = round100(playerDemand * (0.94 - totalDiscount));
 
     const curDate = context.currentDate || `${context.currentYear || 2025}-01-20`;
     const isAgreed = effectiveOfferValue >= batnaReservationPrice;
@@ -3769,6 +3771,7 @@
         player.isMultiYearExtended = true;
       }
       player.guaranteedUsageClause = usageOpt.key;
+      player.incentiveOptionKey = incOpt.key; // [수정] 옵션 사후 정산용 키 — 시즌 전환에서 WAR 달성 시 실지급(기존엔 지급 트리거 0)
       player.incentiveClauseManwon = incOpt.bonusManwon;
       ensurePlayerMorale(player);
       player.morale = clamp(player.morale + 10, 0, 100);
@@ -4469,6 +4472,10 @@
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
 
     const rgm = ensureRealisticGMState(team);
+    // [수정] 진행 중인 집단 항명이 있을 때만 미디어 대응이 유효하다 — 사건 없이 연타해 팬심·사기 부스터로 쓰이던 옆문 제거(사건 1건 = 1회)
+    if (!rgm.activeSquadRebellion || rgm.activeSquadRebellion.resolved) {
+      return { ok: false, reason: "현재 진행 중인 선수단 집단 항명 사태가 없습니다." };
+    }
     const curDate = context.currentDate || `${context.currentYear || 2025}-01-30`;
     let summary = "";
 

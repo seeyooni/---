@@ -768,8 +768,10 @@
 
       team.budget = nextBudget;
 
-      // 3) 새 시즌 구단주 신임도 초기화 (기본 62점 + 기존 신임도 관성 30% 반영)
-      team.ownerTrust = clamp(Math.round(62 * 0.7 + (team.ownerTrust || 60) * 0.3), 45, 85);
+      // 3) 새 시즌 구단주 신임도 초기화 (기본 62점 + 기존 신임도 관성 40% 반영)
+      // [수정] 가중 0.7/0.3·하한 45 로는 신임이 바닥(0)이어도 43.4 로 수렴해 AI 감독 경질 조건(≤42)이 영원히
+      //  성립하지 않았다(경질이 버튼 종속으로 죽어 있던 구조적 원인) → 0.6/0.4·하한 30 으로 완화.
+      team.ownerTrust = clamp(Math.round(62 * 0.6 + (team.ownerTrust || 60) * 0.4), 30, 85);
 
       team.ownerExpectation = {
         year: context.currentYear,
@@ -872,6 +874,38 @@
       // 비FA 다년계약: 지난 시즌 옵션 정산, 새 시즌 연봉표 반영, 리스크 이벤트 (시즌 기록 리셋 전)
       if (KBO_GM && KBO_GM.NonFA && player.nonFAContract && player.nonFAContract.active) {
         KBO_GM.NonFA.processSeasonTransition(context, context.getTeam(player.teamId), player, completedYear, rng);
+      }
+
+      // [수정] BATNA 다안건(출전 보장·성과 옵션) 사후 정산 — 시즌 기록 리셋 전에 이행/위반과 옵션 지급을 정산한다.
+      //  기존엔 guaranteedUsageClause·incentiveClauseManwon·incentiveOptionKey가 어디서도 읽히지 않는 죽은 쓰기였다.
+      if (isKboRoster && (player.guaranteedUsageClause || player.incentiveOptionKey)) {
+        const contractTeam = context.getTeam ? context.getTeam(player.teamId) : null;
+        if (contractTeam) {
+          if (player.guaranteedUsageClause === "FULL_STARTER" || player.guaranteedUsageClause === "SEMI_REGULAR") {
+            const isPitcher = player.type === "pitcher";
+            const need = player.guaranteedUsageClause === "FULL_STARTER" ? (isPitcher ? 140 : 450) : (isPitcher ? 70 : 300);
+            const played = isPitcher ? Number(rec.ip || 0) : Number(rec.pa || 0);
+            if (played < need) {
+              const m0 = Number.isFinite(Number(player.morale)) ? Number(player.morale) : 78;
+              player.morale = clamp(Math.round(m0 - 15), 10, 100);
+              player.tradeDemand = true;
+              player.moraleReason = `[출전 보장 조항 위반] 시즌 ${isPitcher ? `${played.toFixed(1)}이닝` : `${Math.round(played)}타석`} (약속 ${isPitcher ? `${need}이닝` : `${need}타석`}) 미달 — 구단 약속 불이행`;
+            }
+          }
+          if (player.incentiveOptionKey === "MODEST_OPT" || player.incentiveOptionKey === "MAJOR_OPT") {
+            const warThreshold = player.incentiveOptionKey === "MAJOR_OPT" ? 4.0 : 2.5;
+            const bonusAmt = player.incentiveOptionKey === "MAJOR_OPT" ? 8000 : 3000;
+            const war = typeof player.getWar === "function" ? Number(player.getWar(rec)) || 0 : 0;
+            if (war >= warThreshold) {
+              contractTeam.budget = clamp((contractTeam.budget || 3000000) - bonusAmt, -7500000, 10000000);
+              const m1 = Number.isFinite(Number(player.morale)) ? Number(player.morale) : 78;
+              player.morale = clamp(Math.round(m1 + 5), 10, 100); // 옵션 지급 성실 이행 — 선수 만족
+            }
+          }
+        }
+        player.guaranteedUsageClause = null;
+        player.incentiveOptionKey = null;
+        player.incentiveClauseManwon = 0;
       }
 
       // 연간 성장 (시즌 기록 리셋 전: 출전 시간 반영) 및 KBO 등록 시즌 +1
@@ -1138,6 +1172,14 @@
 
     if (options.setupExpectations !== false) {
       setupOwnerExpectations(context, options);
+    }
+
+    // [수정] AI 감독 경질·재선임을 연간 자동 이벤트로 — 기존엔 '코칭스태프 계약 확정' 버튼(manageCoachingStaff)을
+    //  눌러야만 심사가 돌아 AI 감독이 영구 고정됐다. {} 전달 = AI 구단 전용 분기(유저 스태프는 불변, 반복 호출 멱등).
+    try {
+      manageCoachingStaff(context, {});
+    } catch (e) {
+      /* 코칭스태프 자동 심사 실패는 시즌 전환을 막지 않는다 */
     }
 
     if (KBO_GM && typeof KBO_GM.calculateKBOStandings === "function") {

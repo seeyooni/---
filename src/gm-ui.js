@@ -1665,6 +1665,10 @@
           const isMy = recov.teamId === userTeam.id || recov.teamName === userTeam.name;
           push(isMy ? "의무팀" : "리그 소식", "FACT", isMy ? "MINE" : "LEAGUE", `${isMy ? "" : recov.teamName + " "}${recov.playerName} (${recov.pos}) 부상 복귀`, isMy ? "good" : "");
         });
+        // [수정] 적자 운영 신임 페널티 피드백 — 계산만 되고 버려지던 반환값을 재무팀 라인으로 회수
+        if (Number(rep.kbo.deficitTrustPenalty) > 0) {
+          push("재무팀", "FACT", "MINE", `이번 주 적자 운영(수입 < 운영비) — 구단주 신임도 -${rep.kbo.deficitTrustPenalty} 하락`, "bad");
+        }
         if (rep.futures && Array.isArray(rep.futures.growthEvents)) {
           rep.futures.growthEvents
             .filter((g) => g.teamId !== userTeam.id)
@@ -2948,9 +2952,13 @@
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap">
                       <button type="button" class="btn-xs text-bad" data-rgm-trigger-rebellion="1">감봉 집단 항명 발생 시뮬레이션</button>
-                      <button type="button" class="btn-xs ghost" data-rgm-media-response="HARDLINE_PRINCIPLE">강경 원칙론 (구단주+10 / 여론-18)</button>
+                      ${
+                        rgm.activeSquadRebellion && !rgm.activeSquadRebellion.resolved
+                          ? `<button type="button" class="btn-xs ghost" data-rgm-media-response="HARDLINE_PRINCIPLE">강경 원칙론 (구단주+10 / 여론-18)</button>
                       <button type="button" class="btn-xs primary" data-rgm-media-response="CONCILIATORY_BONUS">유화책·보너스 신설 (여론+22 / 사기+20)</button>
-                      <button type="button" class="btn-xs" data-rgm-media-response="TRANSPARENT_REBUILD_PR">리빌딩 재투자 브리핑 (구단주+6 / 여론+16)</button>
+                      <button type="button" class="btn-xs" data-rgm-media-response="TRANSPARENT_REBUILD_PR">리빌딩 재투자 브리핑 (구단주+6 / 여론+16)</button>`
+                          : `<span class="tiny muted">진행 중인 집단 항명 없음 — 사건이 터지면 대응 인터뷰가 열립니다</span>`
+                      }
                     </div>
                   </div>
                 </div>
@@ -3154,6 +3162,25 @@
       btnRunAll.textContent = isDone ? "1~10R 완료됨" : canPickNow ? "1~10R 전 구단 자동 완료" : "9월 23일 일괄 지명 오픈";
     }
 
+    // [수정] 드래프트 등급 리포트 — buildDraftSummaryReport 결과가 저장만 되고 표시가 0이던 피드백을 배너에 회수(위임 지명 경로도 생성)
+    const gradeRep =
+      ctx.lastDraftGradeReport && Number(ctx.lastDraftGradeReport.year) === Number(ctx.currentYear)
+        ? ctx.lastDraftGradeReport
+        : STATE.lastDraftReport && Number(STATE.lastDraftReport.year) === Number(ctx.currentYear)
+          ? STATE.lastDraftReport
+          : null;
+    const uGrade = gradeRep && gradeRep.userTeamSummary;
+    const gradeReportHtml = uGrade
+      ? `<div class="weekly-summary-banner" style="margin-top:8px;border-left:4px solid var(--accent)">
+           <strong>[${gradeRep.year} 드래프트 등급 리포트] 내 구단 ${esc(uGrade.grade)}등급</strong>
+           <span class="sep">·</span> 지명 ${uGrade.draftedCount}명${uGrade.passedCount ? ` (PASS ${uGrade.passedCount})` : ""} · 계약금 총 ${fmtMoney(uGrade.totalSigningBonus || 0)}${
+             uGrade.picks && uGrade.picks.length
+               ? ` · 1순위 ${esc(uGrade.picks[0].playerName || uGrade.picks[0].name || "?")}${uGrade.picks[0].pos ? `(${esc(uGrade.picks[0].pos)})` : ""}`
+               : ""
+           }
+         </div>`
+      : "";
+
     // [요청 4-A] 신인드래프트 지명 순서 때 이름은 뒤의 마스코트 이름(표범즈 등)으로 표기 + 양도 지명권 반영
     const orderMascotLabels = state.draftOrder.map((origTid, i) => {
       const mascot = fmtMascot(origTid);
@@ -3182,6 +3209,7 @@
       </div>
       <div class="tnum" style="margin-top:4px">지명 순서(뒤 이름): ${orderMascotLabels.join(" → ")}</div>
       <div class="tiny muted" style="margin-top:4px">1~3라운드는 단장이 직접 지명하고, 4~10라운드는 스카우트팀이 스카우트 추정치로 지명합니다 (번복 불가). 9월 23일 당일 지명하지 않으면 스카우트팀이 마무리합니다.</div>
+      ${gradeReportHtml}
       ${draftTurnBannerHtml}
     `;
 
@@ -3943,7 +3971,14 @@
                 (c) =>
                   `<div class="tiny" style="margin-top:4px">· [${c.faGrade}등급] <strong>${esc(c.playerName)}</strong>(${c.pos}) → <strong>${esc(c.newTeamName)}</strong> (${c.years}년 총액 ${fmtMoney(c.totalAmount)}) ${c.compensation ? `| ${esc(c.compensation.summary)}` : " (잔류)"}</div>`
               )
-              .join("")}`
+              .join("")}
+            ${
+              (rep.rejectedUserBids || []).length
+                ? `<div class="tiny text-bad" style="margin-top:6px"><strong>무효 처리된 내 입찰 ${rep.rejectedUserBids.length}건:</strong> ${rep.rejectedUserBids
+                    .map((r) => `${esc(r.playerName)} — ${esc(r.reason)}`)
+                    .join(" · ")}</div>`
+                : ""
+            }`
           : "";
         repEl.innerHTML = `<div class="report-box">${directHtml}${batchHtml}</div>`;
       }
@@ -5786,9 +5821,10 @@
       `<th data-rec-sort="${key}" style="cursor:pointer" title="클릭하여 ${label} 기준 정렬">${label} ${rKey === key ? (STATE.recordsSortAsc ? "▲" : "▼") : "↕"}</th>`;
 
     // 모든 KBO 선수 수집
+    // [수정] 군 복무(상무) 선수도 기록실에 보인다 — getAllPlayers()는 3개 로스터만 담아 순위·어워드·통산에서 3중 소멸했다
     const allKBOPlayers = [];
     ctx.kboTeams.forEach((t) => {
-      t.getAllPlayers().forEach((p) => {
+      [...t.getAllPlayers(), ...(t.militaryList || [])].forEach((p) => {
         GM.updatePlayerMetrics(p);
         allKBOPlayers.push({ player: p, teamName: t.name, teamId: t.id });
       });
@@ -6910,9 +6946,13 @@
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
                 <button type="button" class="btn-xs text-bad" data-rgm-trigger-rebellion="1">감봉 집단 항명 발생 시뮬레이션</button>
-                <button type="button" class="btn-xs ghost" data-rgm-media-response="HARDLINE_PRINCIPLE">강경 원칙론 인터뷰 (구단주+10 / 여론-18)</button>
+                ${
+                  rgm.activeSquadRebellion && !rgm.activeSquadRebellion.resolved
+                    ? `<button type="button" class="btn-xs ghost" data-rgm-media-response="HARDLINE_PRINCIPLE">강경 원칙론 인터뷰 (구단주+10 / 여론-18)</button>
                 <button type="button" class="btn-xs primary" data-rgm-media-response="CONCILIATORY_BONUS">유화책·보너스 신설 (여론+22 / 사기+20)</button>
-                <button type="button" class="btn-xs" data-rgm-media-response="TRANSPARENT_REBUILD_PR">리빌딩 재투자 브리핑 (구단주+6 / 여론+16)</button>
+                <button type="button" class="btn-xs" data-rgm-media-response="TRANSPARENT_REBUILD_PR">리빌딩 재투자 브리핑 (구단주+6 / 여론+16)</button>`
+                    : `<span class="tiny muted">진행 중인 집단 항명 없음 — 사건이 터지면 대응 인터뷰가 열립니다</span>`
+                }
               </div>
             </div>
 
@@ -6921,9 +6961,25 @@
               <div class="tiny muted" style="margin:6px 0 10px">
                 보장 출전 타석/이닝 + 성과 옵션 + 비FA 다년 전환 패키지 협상 또는 연봉조정위원회 회부를 결단합니다.
               </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <select id="batnaUsageSel" class="gm-select" style="font-size:12px" aria-label="출전 보장 조항">
+                  <option value="FULL_STARTER" selected>풀타임 주전 보장 (450타석·140이닝)</option>
+                  <option value="SEMI_REGULAR">준주전 보장 (300타석·70이닝)</option>
+                  <option value="NONE">출전 보장 없음</option>
+                </select>
+                <select id="batnaIncentiveSel" class="gm-select" style="font-size:12px" aria-label="성과 옵션">
+                  <option value="MAJOR_OPT" selected>대형 옵션 +8천만 (WAR 4.0+)</option>
+                  <option value="MODEST_OPT">성과 옵션 +3천만 (WAR 2.5+)</option>
+                  <option value="NONE">옵션 없음</option>
+                </select>
+                <select id="batnaMultiSel" class="gm-select" style="font-size:12px" aria-label="계약 기간">
+                  <option value="EXTEND_2Y" selected>2년 다년 전환</option>
+                  <option value="EXTEND_3Y">3년 다년 전환</option>
+                  <option value="SINGLE_1Y">1년 단년 재계약</option>
+                </select>
+                <input id="batnaSalaryInput" class="num-input tnum" type="number" min="3000" step="100" placeholder="기본급(만원) — 비우면 표준 90%" style="width:190px" aria-label="기본급(만원)">
                 <button type="button" class="btn-xs primary" data-rgm-multi-issue-neg="${topStarForSal ? topStarForSal.id : ""}">
-                  핵심 선수 다안건 패키지 협상 타결
+                  다안건 협상 제안
                 </button>
                 <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${topStarForSal ? topStarForSal.id : ""}">
                   연봉조정위원회 판결 실행
@@ -7337,6 +7393,11 @@
       `4~10라운드는 스카우트팀이 지명했습니다: ${picks.map((p) => `${p.playerName}(${p.pos})`).join(", ") || "지명 없음"}`,
       "info"
     );
+    // [수정] 위임 지명(4R+)으로 드래프트가 끝난 경우에도 등급 리포트 생성 — 기존엔 일괄 완료 버튼 경로만 생성했다
+    if (ctx.draftState && (ctx.draftState.isCompleted || ctx.draftState.completedRounds.length >= 10)) {
+      STATE.lastDraftReport = GM.Draft.buildDraftSummaryReport(ctx);
+      ctx.lastDraftGradeReport = STATE.lastDraftReport;
+    }
     return results;
   }
 
@@ -7462,6 +7523,7 @@
     SANGMU_REGULAR_ENLIST: { tab: "roster" },
     RECOVERY: { tab: "roster" },
     FOREIGN_REHAB_READY: { tab: "offseason", sub: "foreign" },
+    SPRING_CAMP_START: { tab: "offseason", sub: "camp" }, // [수정] 2/1 자동 출발 알림 딥링크
     SPRING_CAMP_COMPLETED: { tab: "offseason", sub: "camp" },
     ROOKIE_DRAFT: { tab: "offseason", sub: "draft", draftFace: "ops" },
     ROOKIE_DRAFT_CLOSED: { tab: "offseason", sub: "draft", draftFace: "ops" },
@@ -8761,6 +8823,7 @@
           GM.Draft.runDraftRound(ctx, r, null);
         }
         STATE.lastDraftReport = GM.Draft.buildDraftSummaryReport(ctx);
+        ctx.lastDraftGradeReport = STATE.lastDraftReport; // [수정] 세이브 지속 저장 — 리로드 후에도 드래프트 패널 배너에서 등급 리포트 열람
         showToast(`1~10라운드 전 구단 신인 드래프트 완료! (내 구단 등급: ${STATE.lastDraftReport.userTeamSummary.grade})`, "good");
         renderAll();
       });
@@ -10856,10 +10919,16 @@
         const pid = multiNegBtn.dataset.rgmMultiIssueNeg;
         const rgmMod = GM.RealisticGM || GM.Extensions;
         if (rgmMod && typeof rgmMod.negotiateMultiIssueSalary === "function") {
+          // [수정] 다안건 변수화 — 출전 보장·옵션·계약·기본급을 직접 골라 제안한다(소액·무보장 제안은 결렬 → 조정위 회부 경로 복원)
+          const usageKey = ($("batnaUsageSel") || {}).value || "FULL_STARTER";
+          const incentiveKey = ($("batnaIncentiveSel") || {}).value || "MAJOR_OPT";
+          const multiYearKey = ($("batnaMultiSel") || {}).value || "EXTEND_2Y";
+          const offeredRaw = Number(($("batnaSalaryInput") || {}).value) || 0;
           const res = rgmMod.negotiateMultiIssueSalary(STATE.ctx, STATE.ctx.userTeamId, pid, {
-            guaranteedUsageKey: "FULL_STARTER",
-            incentiveKey: "MAJOR_OPT",
-            multiYearKey: "EXTEND_2Y"
+            guaranteedUsageKey: usageKey,
+            incentiveKey,
+            multiYearKey,
+            offeredSalaryManwon: offeredRaw > 0 ? offeredRaw : undefined
           });
           if (res && res.ok) {
             showToast(res.summary, res.agreed ? "good" : "bad");
