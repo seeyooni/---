@@ -501,15 +501,21 @@
   }
 
   // 팀장의 협상력이 낮으면 '후한 제시'(오버페이), 높으면 '정가'(오버페이 억제) — 스펙 §6
+  // [수정] 아키타입(공격적 FA/합리 재무/데이터 가성비)도 실행 파라미터에 반영 — 기존엔 skill 만 읽어 '팀장을 고른다'가 표시용 장식이었다
   function salaryPolicyFor(head) {
-    return head && head.skill >= 68 ? "FAIR" : "GENEROUS";
+    if (!head || typeof head.skill !== "number") return "GENEROUS";
+    const fairAt = head.archetype === "MONEYBALL" ? 58 : head.archetype === "AGGRESSIVE_FA" ? 78 : head.archetype === "FISCAL" ? 64 : 68;
+    return head.skill >= fairAt ? "FAIR" : "GENEROUS";
   }
 
   // 협상력에 비례한 계약금 절감(0~5%). 엔진의 '협상의 달인' 할인 훅(context.negotiationDiscount)을 그대로 쓴다 — 스펙 §93.
   //   협상력 68 미만은 0(오버페이는 위 GENEROUS 정책이 담당), 68→0%, 92→5% 선형.
   function contractDiscountFor(head) {
     if (!head || typeof head.skill !== "number") return 0;
-    return clamp(((head.skill - 68) / (92 - 68)) * 0.05, 0, 0.05);
+    const base = clamp(((head.skill - 68) / (92 - 68)) * 0.05, 0, 0.05);
+    // [수정] 아키타입 가산 — 데이터 가성비 팀장은 교섭 +1%p, 공격적 FA 팀장은 정가/오버페이 경향(−1%p)
+    const adj = head.archetype === "MONEYBALL" ? 0.01 : head.archetype === "AGGRESSIVE_FA" ? -0.01 : 0;
+    return clamp(base + adj, 0, 0.06);
   }
 
   /* ── 사장·구단주 승인 게이트 (3안) — 되돌릴 수 없고 규모가 큰 결정은 상위 계층 결재가 필요하다.
@@ -688,9 +694,18 @@
       // 미임명 부서는 그 부서의 반복 업무가 전부 단장 몫(=예외)이다. 예외로 올린 기본안도 예외에 포함된다.
       //   [요청] 거부(기각)된 제안은 부서 이슈 집계에서 제외 — 태스크는 단장의 결정 대기함에 그대로 남는다.
       const exceptions = head ? Math.max(0, activePending.length - handled) : activePending.length;
-      if (execute && head) head.stats.exceptions += exceptions;
+      if (execute && head) {
+        // [수정] 진행 1회(같은 날짜)당 1번만 집계 — 진행 전/후 runDelegatedWeek 2회 호출로 예외 카운터가 배증되던 문제
+        if (head.stats._lastExceptionCountDate !== context.currentDate) {
+          head.stats._lastExceptionCountDate = context.currentDate;
+          head.stats.exceptions += exceptions;
+        }
+      }
 
-      let note = meta.noteByArchetype[arch] || "";
+      // [수정] 소견은 실제 발신자(팀장) 아키타입 기준 — 기존엔 구단주 성향(arch) 문구라 발신자와 불일치했다
+      let note = head && head.archetype
+        ? ((meta.archetypes.find((a) => a.key === head.archetype) || {}).desc || meta.noteByArchetype[arch] || "")
+        : meta.noteByArchetype[arch] || "";
       let offers = null;
       if (dept === "trade" && head) {
         const adv = adviseTradeOffers(context, team, head);

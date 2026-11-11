@@ -3159,7 +3159,8 @@
     }
     if (btnRunAll) {
       btnRunAll.disabled = !canPickNow;
-      btnRunAll.textContent = isDone ? "1~10R 완료됨" : canPickNow ? "1~10R 전 구단 자동 완료" : "9월 23일 일괄 지명 오픈";
+      const trLabel = Number(GM.Draft.TOTAL_ROUNDS) || 11; // [수정] 엔진 정본 라운드 수(11R)와 문구 일치
+      btnRunAll.textContent = isDone ? `1~${trLabel}R 완료됨` : canPickNow ? `1~${trLabel}R 전 구단 자동 완료` : "9월 23일 일괄 지명 오픈";
     }
 
     // [수정] 드래프트 등급 리포트 — buildDraftSummaryReport 결과가 저장만 되고 표시가 0이던 피드백을 배너에 회수(위임 지명 경로도 생성)
@@ -3196,7 +3197,7 @@
     });
 
     const dateStatusHtml = isDone
-      ? `<span class="text-good font-bold">금년도 1~10라운드 공식 지명 완료</span>`
+      ? `<span class="text-good font-bold">금년도 전 라운드(1~${Number(GM.Draft.TOTAL_ROUNDS) || 11}R) 공식 지명 완료</span>`
       : canPickNow
         ? `<span class="text-good font-bold">[드래프트 지명 진행 가능] 오늘(9월 23일 이후) 직접 지명 또는 라운드 자동 지명을 실행할 수 있습니다! (현재 ${nextRound}R 차례 · 잔여 ${ctx.draftPool.length}명)</span>`
         : `<span style="color:var(--warn);font-weight:700">[사전 스카우팅 기간] 신인 드래프트 직접 지명은 매년 <strong>9월 23일</strong>에 오픈됩니다. 9월 23일 전까지는 아래에서 스카우트 팀을 파견하고 유망주 스카우트 리포트를 열람하세요!</span>`;
@@ -3208,7 +3209,7 @@
         ${dateStatusHtml}
       </div>
       <div class="tnum" style="margin-top:4px">지명 순서(뒤 이름): ${orderMascotLabels.join(" → ")}</div>
-      <div class="tiny muted" style="margin-top:4px">1~3라운드는 단장이 직접 지명하고, 4~10라운드는 스카우트팀이 스카우트 추정치로 지명합니다 (번복 불가). 9월 23일 당일 지명하지 않으면 스카우트팀이 마무리합니다.</div>
+      <div class="tiny muted" style="margin-top:4px">1~3라운드는 단장이 직접 지명하고, 4~${Number(GM.Draft.TOTAL_ROUNDS) || 11}라운드는 스카우트팀이 스카우트 추정치로 지명합니다 (번복 불가). 9월 23일 당일 지명하지 않으면 스카우트팀이 마무리합니다.</div>
       ${gradeReportHtml}
       ${draftTurnBannerHtml}
     `;
@@ -3225,7 +3226,7 @@
         `<select id="draftPolicyPos${i}" class="gm-select"><option value="">—</option>${Object.entries(O.posGroups).map(([k, v]) => `<option value="${k}" ${pol.positions[i] === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
       policyEl.innerHTML = `
         <div class="report-box" style="margin:12px 0">
-          <strong>스카우트팀 위임 지명 방침 (4~10라운드)</strong>
+          <strong>스카우트팀 위임 지명 방침 (4~${Number(GM.Draft.TOTAL_ROUNDS) || 11}라운드)</strong>
           <span class="tiny muted"> · 스카우트팀은 자기 추정치에 이 방침을 더해 지명합니다. 지명 결과는 번복할 수 없습니다.</span>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">
             <label class="tiny">육성 방향 ${sel("draftPolicyFocus", O.focus, pol.focus)}</label>
@@ -3341,7 +3342,7 @@
     const recEl = $("draftRecGrid");
     if (recEl) {
       if (isDone) {
-        recEl.innerHTML = `<div class="empty-box">금년도 1~10라운드 공식 지명이 모두 완료되었습니다. 아래에서 미지명 육성선수를 추가 영입하거나 신인 입단 수만큼 기존 선수를 방출 정리하세요.</div>`;
+        recEl.innerHTML = `<div class="empty-box">금년도 전 라운드(1~${Number(GM.Draft.TOTAL_ROUNDS) || 11}R) 공식 지명이 모두 완료되었습니다. 아래에서 미지명 육성선수를 추가 영입하거나 신인 입단 수만큼 기존 선수를 방출 정리하세요.</div>`;
       } else {
         recEl.innerHTML = recs
           .map((r, idx) => {
@@ -5599,6 +5600,7 @@
         kind: "etc",
         date: null,
         year: e.year || null,
+        week: e.week != null ? e.week : null, // [수정] 마일스톤 주차 → 정렬용 대략 일자 계산(기존엔 year/week 미사용으로 최하단)
         badge: "마일스톤",
         sub: "milestone",
         teamIds: [e.teamId].filter(Boolean),
@@ -5622,11 +5624,45 @@
       });
     });
 
+    // [수정] 날짜 없는 이벤트(드래프트·PS·CBT·시상·GG·영구결번·은퇴·마일스톤·개명)가 전부 하단으로 밀리던 정렬 —
+    //  소스별 '대략 일자'를 부여해 연도·시즌 순서가 실제처럼 보이게 한다(예: 3시즌차 PS가 1년차 12월 FA보다 위)
+    const approxDateOf = (it) => {
+      if (it.date) return it.date;
+      if (it.year == null) return null;
+      if (it.week != null) {
+        const d = new Date(Date.UTC(Number(it.year), 2, 22) + (Number(it.week) - 1) * 7 * 86400000);
+        return `${it.year}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+      }
+      const sub = it.sub || "";
+      const md =
+        sub === "draft"
+          ? "11-05"
+          : sub === "ps"
+            ? "10-25"
+            : sub === "award"
+              ? "11-15"
+              : sub === "goldglove" || sub === "defenseaward"
+                ? "12-05"
+                : sub === "cbt"
+                  ? "12-10"
+                  : sub === "retire" || sub === "release" || sub === "retirednum"
+                    ? "12-30"
+                    : sub === "rename"
+                      ? "12-25"
+                      : sub === "milestone"
+                        ? "08-15"
+                        : sub === "foreign"
+                          ? "11-25"
+                          : "06-30";
+      return `${it.year}-${md}`;
+    };
     items.sort((a, b) => {
-      if (a.date && b.date) return String(b.date).localeCompare(String(a.date));
-      if (a.date) return -1;
-      if (b.date) return 1;
-      return (b.year || 0) - (a.year || 0);
+      const ad = approxDateOf(a);
+      const bd = approxDateOf(b);
+      if (ad && bd) return String(bd).localeCompare(String(ad));
+      if (ad) return -1;
+      if (bd) return 1;
+      return 0; // 둘 다 날짜·연도 없음 — 원래 순서 유지
     });
     return items;
   }
@@ -7071,7 +7107,7 @@
           const headLine = head
             ? `${esc(headArch.label || head.archetype)} · ${esc(meta.skillLabel)} <strong>${head.skill}</strong> · 연봉 ${fmtMoney(
                 head.salaryManwon
-              )} · 누적 처리 <strong>${(head.stats && head.stats.handled) || 0}</strong>건 · 예외 <strong>${
+              )} · 누적 처리 <strong>${(head.stats && head.stats.handled) || 0}</strong>건 · 누적 예외 <strong>${
                 (head.stats && head.stats.exceptions) || 0
               }</strong>건`
             : `이 부서의 반복 업무가 전부 단장에게 남아 있습니다. 구단 성향에는 <strong>${esc(recLabel)}</strong> 을 추천합니다.`;
@@ -7382,19 +7418,19 @@
     refresh();
   }
 
-  /** 단장 직접 지명(1~3R) 완료 후 4~10라운드 스카우트팀 위임 지명 */
+  /** 단장 직접 지명(1~3R) 완료 후 4~11라운드 스카우트팀 위임 지명 (엔진 TOTAL_ROUNDS 기준) */
   function runDelegatedDraftIfReady(ctx) {
     if (!ctx || !ctx.draftState || !GM.Draft || typeof GM.Draft.runDelegatedRounds !== "function") return null;
     const done = ctx.draftState.completedRounds.length;
-    if (done < (GM.Draft.DELEGATE_FROM_ROUND || 4) - 1 || done >= 10) return null;
+    if (done < (GM.Draft.DELEGATE_FROM_ROUND || 4) - 1 || done >= (Number(GM.Draft.TOTAL_ROUNDS) || 11)) return null;
     const results = GM.Draft.runDelegatedRounds(ctx);
     const picks = results.map((r) => r.userPick).filter(Boolean);
     showToast(
-      `4~10라운드는 스카우트팀이 지명했습니다: ${picks.map((p) => `${p.playerName}(${p.pos})`).join(", ") || "지명 없음"}`,
+      `4~${Number(GM.Draft.TOTAL_ROUNDS) || 11}라운드는 스카우트팀이 지명했습니다: ${picks.map((p) => `${p.playerName}(${p.pos})`).join(", ") || "지명 없음"}`,
       "info"
     );
     // [수정] 위임 지명(4R+)으로 드래프트가 끝난 경우에도 등급 리포트 생성 — 기존엔 일괄 완료 버튼 경로만 생성했다
-    if (ctx.draftState && (ctx.draftState.isCompleted || ctx.draftState.completedRounds.length >= 10)) {
+    if (ctx.draftState && (ctx.draftState.isCompleted || ctx.draftState.completedRounds.length >= (Number(GM.Draft.TOTAL_ROUNDS) || 11))) {
       STATE.lastDraftReport = GM.Draft.buildDraftSummaryReport(ctx);
       ctx.lastDraftGradeReport = STATE.lastDraftReport;
     }
@@ -7902,8 +7938,13 @@
       // §3-16 스토브 다이내믹스 A(2026-10-27 승인 C안): 시즌 밖(11~1월) 주간 진행에 루머 1줄 —
       // 기존 상태(AI 목표·니즈·FA 풀)의 발행일 뿐, 밸런스·시뮬 무관. 저장(주간 회전용)·알림함·메아리(여유 시)에 싣는다.
       if (GM.FrontOffice && typeof GM.FrontOffice.pickStoveRumorForWeek === "function") {
+        const rumorKey =
+          typeof GM.FrontOffice.stoveRumorWeekKey === "function" ? GM.FrontOffice.stoveRumorWeekKey(ctx) : String(ctx.currentDate || "");
         const rumor = GM.FrontOffice.pickStoveRumorForWeek(ctx);
-        if (rumor) {
+        // [수정] 같은 주기(월 내 주차)에는 1줄만 — +1일 연타 시 같은 루머가 매일 중복 적재되고,
+        //  진행 방식(1일 vs 4주)에 따라 뉴스 볼륨이 4배 차이 나던 문제를 회전 키 기준으로 정리
+        if (rumor && ctx._lastStoveRumorKey !== rumorKey) {
+          ctx._lastStoveRumorKey = rumorKey;
           pushNotif(rumor.text, "info");
           if (!Array.isArray(ctx.stoveRumors)) ctx.stoveRumors = [];
           ctx.stoveRumors.push({ date: ctx.currentDate, y: ctx.currentYear, text: rumor.text, teamIds: rumor.teamIds || [] });
@@ -8382,7 +8423,7 @@
             <div><strong>3-1. 구단 재정 (난이도: 쉬움·보통·어려움):</strong> 예산은 한 해 운영 봉투이고 <strong>여유 예산 = 예산 − 연봉총액</strong>입니다. FA 계약금·첫해 연봉·시설 투자·현금 트레이드는 여유 예산 안에서만 가능합니다. 매 시즌 예산은 <strong>모기업 지원금(리그 평균 연봉 × 직전 순위 역순 배율: 1위 1.67배 ~ 10위 2.29배) + 이월금</strong>으로 정해지고, 정규시즌에는 매주 자체 수입과 운영비가 정산됩니다. 적자(여유 예산 마이너스)로 주간 정산을 맞으면 구단주 신임도가 깎이며, 상위권을 지키려면 구단주 증액 요청이 필요할 수 있습니다.</div>
             <div><strong>3-2. 전력 평준화 제도:</strong> 신인 드래프트·2차 드래프트·외국인 선수 영입은 순위 역순으로 진행됩니다. 경쟁균형세 상한은 실제 KBO 고정액(2025년 137.12억, 연 5% 상향)이며, 초과 시 <strong>1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락</strong>(2025-09 이사회 개정)입니다. <span class="tiny">※ 상한액도 실제 KBO와 동일하게 이사회 고정액(2026년 143.97억, 연 5% 상향)을 사용합니다.</span> 비시즌 업무를 직접 처리하지 않으면 마감일(12/1 연봉·FA 공시, 1/15 FA 시장, 1/31 외국인)에 자동 처리됩니다. FA 공시 후 7일은 원소속구단 우선협상 기간으로, 이 기간에도 타 구단 FA는 목록에 공개되지만 협상은 기간이 끝나야 가능합니다.</div>
             <div><strong>3-3. 상무 · MLB 포스팅:</strong> 시작 시 만 25세 이상은 군필, 21~24세는 군필·미필이 섞여 있습니다. 상무는 구단당 4명까지이며 우리 구단 입대는 단장이 직접 결정합니다. MLB 포스팅 제안은 11월 1일~12월 5일에 KBO 7시즌 이상 · 만 31세 이하 · OVR 90+ 또는 단일 능력치 95+ 선수 중 구단당 1명에게만 들어옵니다. 선수는 매 시즌 나이·잠재력·출전 시간에 따라 성장하며, 가끔 각성 시즌이 찾아옵니다.</div>
-            <div><strong>3-4. 신인 드래프트:</strong> <strong>9월 23일 당일</strong> 개최. 1~3라운드는 앞 순번 구단 지명 후 단장 차례에서 직접 고르고, 4~10라운드는 스카우트팀이 스카우트 추정치로 지명합니다(번복 불가). 유망주 잠재력은 스카우트 레벨·조사도·단장 직관에 따라 정확도가 달라지며, 청소년 국가대표 경기(대학 대표 선발전·U-18 평가전·U-18 아시아 선수권·U-16 대회)를 연 3회까지 직관할 수 있습니다. 조사도는 시간이 지나면 낡습니다(주당 −4%p·하한 40%) — 파견을 이어가고, 주가가 급변한 유망주는 '재조사 필요' 배지를 확인하세요.</div>
+            <div><strong>3-4. 신인 드래프트:</strong> <strong>9월 23일 당일</strong> 개최. 1~3라운드는 앞 순번 구단 지명 후 단장 차례에서 직접 고르고, 4~${Number(GM.Draft.TOTAL_ROUNDS) || 11}라운드는 스카우트팀이 스카우트 추정치로 지명합니다(번복 불가). 유망주 잠재력은 스카우트 레벨·조사도·단장 직관에 따라 정확도가 달라지며, 청소년 국가대표 경기(대학 대표 선발전·U-18 평가전·U-18 아시아 선수권·U-16 대회)를 연 3회까지 직관할 수 있습니다. 조사도는 시간이 지나면 낡습니다(주당 −4%p·하한 40%) — 파견을 이어가고, 주가가 급변한 유망주는 '재조사 필요' 배지를 확인하세요.</div>
             <div><strong>3-5. 비FA 다년계약:</strong> 계약금 없이 보장 연봉 + 성과 옵션(시즌 WAR 2.0 이상 지급), 2~11년, 균등·앞쪽·뒤쪽 몰아주기. 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 여유 예산. 포스팅 허용 조항이 없으면 계약 중 포스팅 불가. 7시즌 이상 프랜차이즈 선수 1명은 경쟁균형세 산정 시 연봉 50% 제외. 32세 이상 5년+ 계약은 에이징 커브 파동 위험.</div>
             <div><strong>4. 9월 23일 신인 드래프트 &amp; 스카우트 파견:</strong> 고교 1~3학년 및 대학 리그에 스카우트를 파견해 유망주 오차(Fog of War)를 줄이고 9월 23일에 드래프트를 진행합니다.</div>
             <div><strong>5. 외국인 선수 엄격 제한 &amp; 6주 대체 외인:</strong> 외국인은 육성군 등록이 절대 불가하며 방출 시 영구 퇴출됩니다. 6주 이상 장기 부상 시 6주 단기 대체 외국인을 영입할 수 있습니다. 외국인 후보 조사는 파견제입니다 — <strong>정밀 조사(3일 후 보고·조사도 +25%p)</strong>와 <strong>추가 스카우트(1주 후 보고·조사도 +30%p)</strong> 중 하나를 후보당 1건 진행할 수 있습니다.</div>
@@ -8781,8 +8822,9 @@
           if (!chk.allowed) return showToast(chk.reason, "bad");
         }
         if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
+        const draftTotal = Number(GM.Draft.TOTAL_ROUNDS) || 11; // [수정] 엔진 정본(11R) — 경로별 라운드 수 불일치 제거
         const nextR = ctx.draftState.completedRounds.length + 1;
-        if (nextR > 10) return showToast("이미 10라운드 지명이 모두 완료되었습니다.");
+        if (nextR > draftTotal) return showToast("이미 전 라운드 지명이 모두 완료되었습니다.");
         const res = GM.Draft.runDraftRound(ctx, nextR, null);
         showToast(`${nextR}라운드 지명 완료: ${res.userPick ? res.userPick.playerName : "완료"}`, "good");
         runDelegatedDraftIfReady(ctx);
@@ -8800,8 +8842,9 @@
           if (!chk.allowed) return showToast(chk.reason, "bad");
         }
         if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
+        const draftTotalP = Number(GM.Draft.TOTAL_ROUNDS) || 11;
         const nextR = ctx.draftState.completedRounds.length + 1;
-        if (nextR > 10) return;
+        if (nextR > draftTotalP) return;
         GM.Draft.runDraftRound(ctx, nextR, "PASS");
         showToast(`${nextR}라운드 지명권을 포기(PASS)했습니다.`);
         runDelegatedDraftIfReady(ctx);
@@ -8818,13 +8861,14 @@
           if (!chk.allowed) return showToast(chk.reason, "bad");
         }
         if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
-        while (ctx.draftState.completedRounds.length < 10 && ctx.draftPool.length > 0) {
+        const draftTotalA = Number(GM.Draft.TOTAL_ROUNDS) || 11;
+        while (ctx.draftState.completedRounds.length < draftTotalA && ctx.draftPool.length > 0) {
           const r = ctx.draftState.completedRounds.length + 1;
           GM.Draft.runDraftRound(ctx, r, null);
         }
         STATE.lastDraftReport = GM.Draft.buildDraftSummaryReport(ctx);
         ctx.lastDraftGradeReport = STATE.lastDraftReport; // [수정] 세이브 지속 저장 — 리로드 후에도 드래프트 패널 배너에서 등급 리포트 열람
-        showToast(`1~10라운드 전 구단 신인 드래프트 완료! (내 구단 등급: ${STATE.lastDraftReport.userTeamSummary.grade})`, "good");
+        showToast(`1~${draftTotalA}라운드 전 구단 신인 드래프트 완료! (내 구단 등급: ${STATE.lastDraftReport.userTeamSummary.grade})`, "good");
         renderAll();
       });
     }
@@ -9612,7 +9656,7 @@
         }
         if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
         const nextR = ctx.draftState.completedRounds.length + 1;
-        if (nextR > 10) return showToast("이미 10라운드 지명이 모두 완료되었습니다.");
+        if (nextR > (Number(GM.Draft.TOTAL_ROUNDS) || 11)) return showToast("이미 전 라운드 지명이 모두 완료되었습니다.");
         const res = GM.Draft.runDraftRound(ctx, nextR, pid);
         showToast(
           `${nextR}라운드 지명 완료: ${res.userPick ? `${res.userPick.playerName} (${res.userPick.pos})` : ""}`,

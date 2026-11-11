@@ -314,12 +314,24 @@
     return picked.slice(0, limit);
   }
 
-  /** 주간 메아리용 — 결정적 회전(같은 주 = 같은 루머, 주가 바뀌면 다음 루머) */
+  /** [수정] 스토브 루머 발행 주기 키 — 비시즌엔 currentWeek 가 고정(25/1)이라 '월 내 주차'로 회전한다 (예: 2026-12-W2) */
+  function stoveRumorWeekKey(context) {
+    const d = String((context && context.currentDate) || "");
+    if (d.length >= 10) {
+      const weekOfMonth = Math.floor((Number(d.slice(8, 10)) - 1) / 7);
+      return `${d.slice(0, 7)}-W${weekOfMonth}`;
+    }
+    return `${(context && context.currentYear) || ""}-W${(context && context.currentWeek) || 1}`;
+  }
+
+  /** 주간 메아리용 — 결정적 회전(같은 주기 = 같은 루머, 주기가 바뀌면 다음 루머). 비시즌 week 고정 문제 해소 */
   function pickStoveRumorForWeek(context) {
     const pool = buildStoveRumors(context, { limit: 12 });
     if (!pool.length) return null;
-    const week = Number(context.currentWeek) || 1;
-    return pool[(((week - 1) % pool.length) + pool.length) % pool.length];
+    const key = stoveRumorWeekKey(context);
+    let h = 5381;
+    for (let i = 0; i < key.length; i++) h = ((h * 33) ^ key.charCodeAt(i)) >>> 0;
+    return pool[h % pool.length];
   }
 
   /* ───────────────────────────────────────────────────────────────
@@ -677,6 +689,7 @@
     isStovePeriod,
     buildStoveRumors,
     pickStoveRumorForWeek,
+    stoveRumorWeekKey, // [수정] 발행 주기 키 — gm-ui 중복 방지와 공용
     buildAllStarGame, // [요청] 올스타전(전반기 종료) — 결과·MVP 연도 시드 결정론
     organizeBriefing,
     buildWatchlist,

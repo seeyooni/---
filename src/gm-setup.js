@@ -3222,9 +3222,12 @@
       if (month === 9 && dayOfMonth === 24 && gm && gm.Draft) {
         if (context._lastDraftCompletedYear !== context.currentYear) {
           if (!context.draftState || context.draftState.year !== context.currentYear) gm.Draft.initDraftSession(context);
-          while (context.draftState.completedRounds.length < 10 && (context.draftPool || []).length > 0) {
+          // [수정] 11라운드(TOTAL_ROUNDS)까지 진행 — 기존엔 <10에서 멈춰 11R이 소실되고 isCompleted 도 안 섰다(경로별 지명 수 불일치)
+          const totalRounds = Number(gm.Draft.TOTAL_ROUNDS) || 11;
+          while (context.draftState.completedRounds.length < totalRounds && (context.draftPool || []).length > 0) {
             gm.Draft.runDraftRound(context, context.draftState.completedRounds.length + 1, null);
           }
+          if (context.draftState.completedRounds.length >= totalRounds) context.draftState.isCompleted = true;
           context._lastDraftCompletedYear = context.currentYear;
           dailyEvents.push({
             date: context.currentDate,
@@ -3978,10 +3981,26 @@
       role,
       salary: coachSalaryOf(title, group)
     }));
-    const derive = (role, defaults) => {
-      const found = coaches.find((c) => c.role === role);
+    const derive = (role, defaults, titleKeyword) => {
+      // [수정] role 태그가 없는 시드(예: '수석코치 겸 메인 투수코치')는 직함 키워드로 폴백 —
+      //  폴백 실패 시 기본 스태프(특성 없는 1.06)로 남아 '후보보다 약함' 문제가 재발한다
+      const found =
+        coaches.find((c) => c.role === role) ||
+        (titleKeyword ? coaches.find((c) => c.title && c.title.indexOf(titleKeyword) >= 0) : null);
       return found ? { name: found.name, salary: found.salary, fromSeed: true, ...defaults } : null;
     };
+    // [수정] 실명 시드 코치도 가상 후보와 같은 급으로 — 기존엔 trainBonus 1.06·specialty 없음·tacticsBonus 1.0 고정이라
+    //  후보 풀(1.08~1.14+specialty) 선임이 무조건 이득이었다(판단 왜곡). 이름 해시 기반 결정론으로 특성·보정을 차등 부여.
+    const seedRoll = (name, salt) => {
+      let h = 5381;
+      const s = String(name || "") + ":" + salt;
+      for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+      return (h % 1000) / 1000; // 0~1 결정론 (rng 스트림 무접촉)
+    };
+    const pitName = (coaches.find((c) => c.role === "pitching") || {}).name || "";
+    const hitName = (coaches.find((c) => c.role === "hitting") || {}).name || "";
+    const PIT_SPECS = ["stuff", "control", "movement", "stamina"];
+    const HIT_SPECS = ["contact", "power", "eye", "speed"];
     // [수정] 감독 스타일 프리셋(전술보정·육성 보정 등) 병합 — 가상 감독 후보·감독 교체 흐름과 같은 기준.
     //  미병합 시 실명 시드 감독은 tacticsBonus 가 없어(1.0) 가상 후보보다 약하고, 감독 전술보정이 죽은 값이 된다.
     const stylePresets = (KBO_GM && KBO_GM.SpringCamp && KBO_GM.SpringCamp.MANAGER_STYLES) || null;
@@ -3989,11 +4008,20 @@
       manager: { ...((stylePresets && stylePresets[seed.manager.style]) || {}), ...seed.manager, remainingContractYears: 2 },
       coaches,
       pitchingCoach:
-        derive("pitching", { trainBonus: 1.06, tacticsBonus: 1.0, injuryPrevBonus: 1.0 }) ||
+        derive("pitching", {
+          specialty: PIT_SPECS[Math.floor(seedRoll(pitName, "ps") * PIT_SPECS.length) % PIT_SPECS.length],
+          trainBonus: +(1.08 + seedRoll(pitName, "pt") * 0.05).toFixed(3),
+          tacticsBonus: +(1.02 + seedRoll(pitName, "ptc") * 0.02).toFixed(3),
+          injuryPrevBonus: +(1.04 + seedRoll(pitName, "pi") * 0.06).toFixed(3)
+        }, "투수") ||
         (team.coachingStaff && team.coachingStaff.pitchingCoach) ||
         null,
       hittingCoach:
-        derive("hitting", { trainBonus: 1.06, clutchBonus: 1.0 }) ||
+        derive("hitting", {
+          specialty: HIT_SPECS[Math.floor(seedRoll(hitName, "hs") * HIT_SPECS.length) % HIT_SPECS.length],
+          trainBonus: +(1.08 + seedRoll(hitName, "ht") * 0.05).toFixed(3),
+          clutchBonus: +(1.03 + seedRoll(hitName, "hc") * 0.02).toFixed(3)
+        }, "타격") ||
         (team.coachingStaff && team.coachingStaff.hittingCoach) ||
         null
     };

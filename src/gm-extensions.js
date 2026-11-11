@@ -2518,7 +2518,9 @@
 
     // ─────────────────────────────────────────────────────────────────────
     // managerTrust <= 20 진입 시 단계별 파국(1단계 -> 2단계 -> 3단계) 처리
+    //  [수정] 2단계가 이번 호출에서 막 발동했다면 3단계는 다음 주기로 미룬다 — 청문회 분기(중재/결렬)가 설 자리를 보장
     // ─────────────────────────────────────────────────────────────────────
+    let stage2JustTriggered = false;
     if (!st.stage1Triggered || st.crisisStage < 1) {
       // [1단계] 언론 인터뷰를 통한 프런트 야구 공개 비판 (팬 민심 fanRatio -15)
       st.stage1Triggered = true;
@@ -2541,6 +2543,7 @@
       });
     } else if (!st.stage2Triggered || st.crisisStage === 1 || options.advanceCrisisStage) {
       // [2단계] 감독 자진 사퇴 배수진 및 구단주 이사회 중재 청문회 개최
+      stage2JustTriggered = true; // [수정] 같은 호출에서 3단계까지 연쇄 발동하지 않게(2·3단계 동시 발동 버그)
       st.stage2Triggered = true;
       st.crisisStage = Math.max(st.crisisStage, 2);
       const hearingObj = {
@@ -2578,8 +2581,9 @@
       });
     }
 
-    if (st.managerTrust <= 10 || st.stage2Triggered || options.unlockDismissal) {
+    if (st.managerTrust <= 10 || options.unlockDismissal || (st.stage2Triggered && !stage2JustTriggered)) {
       // [3단계] 단장의 감독 경질 선택지 활성화 (잔여 계약 위약금 예산 차감 조건)
+      //  [수정] 신임도 ≤10 즉시 경질은 그대로, 2단계 경유 경로는 "다음 주기부터" — 기존엔 같은 호출에서 2·3단계가 동시 발동했다
       st.stage3Triggered = true;
       st.crisisStage = 3;
       st.canFireManager = true;
@@ -4966,25 +4970,42 @@
 
     if (taskId === "CALLUP_RECOMMENDATION") {
       // 1군 부상자를 2군으로 내리고 2군 최고 OVR 정상 선수를 1군으로 콜업
+      // [수정] 비서 콜업도 1군 말소 10일 재등록 규칙(movePlayerEntryWithForeignRule)을 거친다 —
+      //  기존엔 team.movePlayerStatus 직접 호출로 10일 잠금을 우회했다(비서만 특혜). 잠금 중 선수는 건너뛰고 다음 후보로.
+      const guardedMove = (pid, status) =>
+        gm && gm.Setup && typeof gm.Setup.movePlayerEntryWithForeignRule === "function"
+          ? gm.Setup.movePlayerEntryWithForeignRule(context, userTeam.id, pid, status)
+          : userTeam.movePlayerStatus(pid, status);
       const injured1G = userTeam.roster1G.filter((p) => p.injury && p.injury.active);
       injured1G.forEach((ip) => {
         if (userTeam.roster2G.length < 30) {
-          userTeam.movePlayerStatus(ip.id, "2GUN");
+          guardedMove(ip.id, "2GUN");
         }
       });
       let calledUp = 0;
+      let skippedByLock = 0;
       while (userTeam.roster1G.length < entryRegLimit(userTeam)) {
-        const best2G = userTeam.roster2G
+        const cands = userTeam.roster2G
           .filter((p) => !p.injury || !p.injury.active)
-          .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
-        if (!best2G) break;
-        const mv = userTeam.movePlayerStatus(best2G.id, "1GUN");
-        if (!mv.ok) break;
-        calledUp += 1;
+          .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())
+          .slice(0, 5);
+        let movedThisRound = false;
+        for (const cand of cands) {
+          const mv = guardedMove(cand.id, "1GUN");
+          if (mv && mv.ok) {
+            calledUp += 1;
+            movedThisRound = true;
+            break;
+          }
+          if (mv && mv.reason && String(mv.reason).indexOf("재등록") >= 0) skippedByLock += 1;
+        }
+        if (!movedThisRound) break;
       }
       return {
         ok: true,
-        summary: `[오늘의 할 일 완료] 1군 부상자 말소 및 2군 우수 선수 ${calledUp}명 1군 승격을 완료했습니다! (현재 1군 ${userTeam.roster1G.length}/${entryRegLimit(userTeam)}명)`
+        summary: `[오늘의 할 일 완료] 1군 부상자 말소 및 2군 우수 선수 ${calledUp}명 1군 승격을 완료했습니다!${
+          skippedByLock ? ` (말소 10일 재등록 잠금으로 ${skippedByLock}명 제외)` : ""
+        } (현재 1군 ${userTeam.roster1G.length}/${entryRegLimit(userTeam)}명)`
       };
     }
 
