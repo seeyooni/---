@@ -1639,6 +1639,10 @@
     if (!context || !Array.isArray(context.kboTeams)) return { ok: false, reports: [] };
     const audit = ensureAuditMetrics(context);
     const year = context.currentYear || 2025;
+    // [수정] 수동 심사(표시 전용) — 연간 확정 상태(예산 제재·제재 이력·1R 지명권 하락·luxuryTaxPenalties)를 바꾸지 않는다.
+    //  기존엔 확정된 지명권 하락이 연중 수동 심사(전면 교체)로 소멸(회피)되고, 연타 시 제재금이 중복 차감됐다.
+    //  실제 확정은 매년 12/10 자동 심사 담당.
+    const manual = Boolean(options.manual);
     const capLimit = options.capLimit || getSalaryCapLimit(context);
     const capFloor = options.capFloor || getSalaryCapFloor(context); // [요청 12] 하한액 미달 시 제재
     const reports = [];
@@ -1660,7 +1664,7 @@
         luxuryTaxFine = round100(overage * tier.rate);
         draftPickDrop = tier.pickDrop;
         penaltyLabel = tier.label;
-        team.budget = clamp((team.budget || 3000000) - luxuryTaxFine, -7500000, 10000000);
+        if (!manual) team.budget = clamp((team.budget || 3000000) - luxuryTaxFine, -7500000, 10000000);
         penalizedTeamIds.push(team.id);
         if (draftPickDrop > 0) pickDropByTeam[team.id] = draftPickDrop;
       }
@@ -1679,7 +1683,7 @@
         underFloorStreak += 1;
         const rate = underFloorStreak >= 3 ? 1.0 : underFloorStreak === 2 ? 0.5 : 0.3;
         floorFine = round100(shortfall * rate);
-        team.budget = clamp((team.budget || 3000000) - floorFine, -7500000, 10000000);
+        if (!manual) team.budget = clamp((team.budget || 3000000) - floorFine, -7500000, 10000000);
         belowFloorTeamIds.push(team.id);
       }
 
@@ -1707,27 +1711,31 @@
       };
       reports.push(item);
 
-      if (!Array.isArray(team.luxuryTaxHistory)) team.luxuryTaxHistory = [];
-      team.luxuryTaxHistory = team.luxuryTaxHistory.filter((h) => Number(h.year) !== Number(year));
-      team.luxuryTaxHistory.push(item);
+      if (!manual) {
+        if (!Array.isArray(team.luxuryTaxHistory)) team.luxuryTaxHistory = [];
+        team.luxuryTaxHistory = team.luxuryTaxHistory.filter((h) => Number(h.year) !== Number(year));
+        team.luxuryTaxHistory.push(item);
+      }
     });
 
-    context.luxuryTaxPenalties = {
-      year,
-      capLimitManwon: capLimit,
-      capFloorManwon: capFloor,
-      penalizedTeamIds,
-      belowFloorTeamIds,
-      pickDropByTeam,
-      reports
-    };
-    if (audit && Object.keys(pickDropByTeam).length > 0) {
-      audit.luxuryTaxPickDropCount = (audit.luxuryTaxPickDropCount || 0) + Object.keys(pickDropByTeam).length;
-    }
+    if (!manual) {
+      context.luxuryTaxPenalties = {
+        year,
+        capLimitManwon: capLimit,
+        capFloorManwon: capFloor,
+        penalizedTeamIds,
+        belowFloorTeamIds,
+        pickDropByTeam,
+        reports
+      };
+      if (audit && Object.keys(pickDropByTeam).length > 0) {
+        audit.luxuryTaxPickDropCount = (audit.luxuryTaxPickDropCount || 0) + Object.keys(pickDropByTeam).length;
+      }
 
-    if (audit) {
-      audit.luxuryTaxEvaluatedCount = (audit.luxuryTaxEvaluatedCount || 0) + 1;
-      audit.luxuryTaxPenalizedCount = (audit.luxuryTaxPenalizedCount || 0) + penalizedTeamIds.length;
+      if (audit) {
+        audit.luxuryTaxEvaluatedCount = (audit.luxuryTaxEvaluatedCount || 0) + 1;
+        audit.luxuryTaxPenalizedCount = (audit.luxuryTaxPenalizedCount || 0) + penalizedTeamIds.length;
+      }
     }
 
     return {

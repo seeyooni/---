@@ -1041,14 +1041,33 @@
         ? { grade: player.faProfile.faGrade }
         : determineGrade(player, options.context || options);
 
+    // [수정] 표시-판정 단일 소스 — 타깃이 없을 때 원래 가치로 되돌리지 않고 '현재 요구액'(감쇠·프리미엄 반영)을 쓴다.
+    //  기존엔 감쇠된 베테랑(breakdown=null)이 원 요구액 기준으로 판정돼, 표시 요구액과 수용 결과가 갈렸다.
+    const demandRef =
+      player.faProfile && Number(player.faProfile.demandTotal) > 0
+        ? {
+            V_req: player.faProfile.demandTotal,
+            grade: player.faProfile.faGrade || gradeInfo.grade,
+            years: player.faProfile.demandYears || 4,
+            annualRequiredManwon: player.faProfile.demandAnnual
+          }
+        : null;
+
     const valuation =
       targetRef && targetRef.V_req != null
         ? targetRef
-        : calculateTargetValuation(player, gradeInfo.grade, options.context || null);
+        : demandRef || calculateTargetValuation(player, gradeInfo.grade, options.context || null);
 
     const targetBreakdown =
       targetRef && targetRef.DP != null && targetRef.BS != null
         ? targetRef
+        : player.faProfile && Number(player.faProfile.demandTotal) > 0
+        ? {
+            DP: player.faProfile.demandSigningBonus || 0,
+            BS: player.faProfile.demandBaseSalaryTotal || 0,
+            Opt: player.faProfile.demandOption || 0,
+            Y: player.faProfile.demandYears || 4
+          }
         : breakdownContract(valuation.V_req, valuation.grade, valuation.years, {
             competitionLevel: options.competitionLevel != null ? options.competitionLevel : 0.5
           });
@@ -1219,6 +1238,25 @@
     const demandAnnual = round100(breakdown.annualBaseSalaryManwon * starMul);
     const demandOption = round100(breakdown.incentivesManwon * starMul);
     const demandTotal = round100(breakdown.totalManwon * starMul);
+
+    // [수정] 표시·판정 단일 소스 — 별 프리미엄(starMul)을 breakdown 자체에 반영한다.
+    //  기존엔 표시 요구액(demand*)만 증폭되고 breakdown(표준 분할·수용확률 판정 타깃)은 미증폭이라
+    //  화면의 요구 총액과 프리뷰/제출/AI 입찰의 실제 협상 기준이 서로 달랐다.
+    breakdown.DP = demandSigningBonus;
+    breakdown.BS = demandBaseSalaryTotal;
+    breakdown.Opt = demandOption;
+    breakdown.Y = demandYears;
+    breakdown.years = demandYears;
+    breakdown.totalManwon = demandTotal;
+    breakdown.total = demandTotal;
+    breakdown.downPayment = demandSigningBonus;
+    breakdown.downPaymentManwon = demandSigningBonus;
+    breakdown.baseSalaryTotalManwon = demandBaseSalaryTotal;
+    breakdown.annualBaseSalaryManwon = demandAnnual;
+    breakdown.annualBaseSalary = demandAnnual;
+    breakdown.incentivesManwon = demandOption;
+    breakdown.annualRequiredManwon = demandAnnual;
+    breakdown.V_req = demandTotal;
 
     return {
       faGrade,
@@ -2522,8 +2560,12 @@
         });
       } else {
         // 미계약(FA 미아) -> 원소속구단 단년 삭감 계약 또는 FA 풀 잔류
+        // [수정] 등급·가치 기반 수용 판정 — 누구든 ×0.75 단년 계약으로 일괄 잔류하던 것을 없앤다(감사: A급 스타도 불만 없이 25% 삭감).
+        //  상위 등급일수록 감봉을 거부하고 시장(FA 풀)에 남아 다음 겨울 재도전한다.
         const fallbackTeam = context.getTeam(faPlayer.formerTeamId);
-        if (fallbackTeam && options.autoSignLeftoverFAs !== false) {
+        const gradeAcceptP = profile.faGrade === "A" ? 0.30 : profile.faGrade === "B" ? 0.70 : 0.90;
+        const acceptsCutDeal = rng() < gradeAcceptP;
+        if (fallbackTeam && options.autoSignLeftoverFAs !== false && acceptsCutDeal) {
           faPlayer.teamId = fallbackTeam.id;
           faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
           faPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)

@@ -10834,14 +10834,33 @@
         ? { grade: player.faProfile.faGrade }
         : determineGrade(player, options.context || options);
 
+    // [수정] 표시-판정 단일 소스 — 타깃이 없을 때 원래 가치로 되돌리지 않고 '현재 요구액'(감쇠·프리미엄 반영)을 쓴다.
+    //  기존엔 감쇠된 베테랑(breakdown=null)이 원 요구액 기준으로 판정돼, 표시 요구액과 수용 결과가 갈렸다.
+    const demandRef =
+      player.faProfile && Number(player.faProfile.demandTotal) > 0
+        ? {
+            V_req: player.faProfile.demandTotal,
+            grade: player.faProfile.faGrade || gradeInfo.grade,
+            years: player.faProfile.demandYears || 4,
+            annualRequiredManwon: player.faProfile.demandAnnual
+          }
+        : null;
+
     const valuation =
       targetRef && targetRef.V_req != null
         ? targetRef
-        : calculateTargetValuation(player, gradeInfo.grade, options.context || null);
+        : demandRef || calculateTargetValuation(player, gradeInfo.grade, options.context || null);
 
     const targetBreakdown =
       targetRef && targetRef.DP != null && targetRef.BS != null
         ? targetRef
+        : player.faProfile && Number(player.faProfile.demandTotal) > 0
+        ? {
+            DP: player.faProfile.demandSigningBonus || 0,
+            BS: player.faProfile.demandBaseSalaryTotal || 0,
+            Opt: player.faProfile.demandOption || 0,
+            Y: player.faProfile.demandYears || 4
+          }
         : breakdownContract(valuation.V_req, valuation.grade, valuation.years, {
             competitionLevel: options.competitionLevel != null ? options.competitionLevel : 0.5
           });
@@ -11012,6 +11031,25 @@
     const demandAnnual = round100(breakdown.annualBaseSalaryManwon * starMul);
     const demandOption = round100(breakdown.incentivesManwon * starMul);
     const demandTotal = round100(breakdown.totalManwon * starMul);
+
+    // [수정] 표시·판정 단일 소스 — 별 프리미엄(starMul)을 breakdown 자체에 반영한다.
+    //  기존엔 표시 요구액(demand*)만 증폭되고 breakdown(표준 분할·수용확률 판정 타깃)은 미증폭이라
+    //  화면의 요구 총액과 프리뷰/제출/AI 입찰의 실제 협상 기준이 서로 달랐다.
+    breakdown.DP = demandSigningBonus;
+    breakdown.BS = demandBaseSalaryTotal;
+    breakdown.Opt = demandOption;
+    breakdown.Y = demandYears;
+    breakdown.years = demandYears;
+    breakdown.totalManwon = demandTotal;
+    breakdown.total = demandTotal;
+    breakdown.downPayment = demandSigningBonus;
+    breakdown.downPaymentManwon = demandSigningBonus;
+    breakdown.baseSalaryTotalManwon = demandBaseSalaryTotal;
+    breakdown.annualBaseSalaryManwon = demandAnnual;
+    breakdown.annualBaseSalary = demandAnnual;
+    breakdown.incentivesManwon = demandOption;
+    breakdown.annualRequiredManwon = demandAnnual;
+    breakdown.V_req = demandTotal;
 
     return {
       faGrade,
@@ -12315,8 +12353,12 @@
         });
       } else {
         // 미계약(FA 미아) -> 원소속구단 단년 삭감 계약 또는 FA 풀 잔류
+        // [수정] 등급·가치 기반 수용 판정 — 누구든 ×0.75 단년 계약으로 일괄 잔류하던 것을 없앤다(감사: A급 스타도 불만 없이 25% 삭감).
+        //  상위 등급일수록 감봉을 거부하고 시장(FA 풀)에 남아 다음 겨울 재도전한다.
         const fallbackTeam = context.getTeam(faPlayer.formerTeamId);
-        if (fallbackTeam && options.autoSignLeftoverFAs !== false) {
+        const gradeAcceptP = profile.faGrade === "A" ? 0.30 : profile.faGrade === "B" ? 0.70 : 0.90;
+        const acceptsCutDeal = rng() < gradeAcceptP;
+        if (fallbackTeam && options.autoSignLeftoverFAs !== false && acceptsCutDeal) {
           faPlayer.teamId = fallbackTeam.id;
           faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
           faPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
@@ -15955,6 +15997,10 @@
     if (!context || !Array.isArray(context.kboTeams)) return { ok: false, reports: [] };
     const audit = ensureAuditMetrics(context);
     const year = context.currentYear || 2025;
+    // [수정] 수동 심사(표시 전용) — 연간 확정 상태(예산 제재·제재 이력·1R 지명권 하락·luxuryTaxPenalties)를 바꾸지 않는다.
+    //  기존엔 확정된 지명권 하락이 연중 수동 심사(전면 교체)로 소멸(회피)되고, 연타 시 제재금이 중복 차감됐다.
+    //  실제 확정은 매년 12/10 자동 심사 담당.
+    const manual = Boolean(options.manual);
     const capLimit = options.capLimit || getSalaryCapLimit(context);
     const capFloor = options.capFloor || getSalaryCapFloor(context); // [요청 12] 하한액 미달 시 제재
     const reports = [];
@@ -15976,7 +16022,7 @@
         luxuryTaxFine = round100(overage * tier.rate);
         draftPickDrop = tier.pickDrop;
         penaltyLabel = tier.label;
-        team.budget = clamp((team.budget || 3000000) - luxuryTaxFine, -7500000, 10000000);
+        if (!manual) team.budget = clamp((team.budget || 3000000) - luxuryTaxFine, -7500000, 10000000);
         penalizedTeamIds.push(team.id);
         if (draftPickDrop > 0) pickDropByTeam[team.id] = draftPickDrop;
       }
@@ -15995,7 +16041,7 @@
         underFloorStreak += 1;
         const rate = underFloorStreak >= 3 ? 1.0 : underFloorStreak === 2 ? 0.5 : 0.3;
         floorFine = round100(shortfall * rate);
-        team.budget = clamp((team.budget || 3000000) - floorFine, -7500000, 10000000);
+        if (!manual) team.budget = clamp((team.budget || 3000000) - floorFine, -7500000, 10000000);
         belowFloorTeamIds.push(team.id);
       }
 
@@ -16023,27 +16069,31 @@
       };
       reports.push(item);
 
-      if (!Array.isArray(team.luxuryTaxHistory)) team.luxuryTaxHistory = [];
-      team.luxuryTaxHistory = team.luxuryTaxHistory.filter((h) => Number(h.year) !== Number(year));
-      team.luxuryTaxHistory.push(item);
+      if (!manual) {
+        if (!Array.isArray(team.luxuryTaxHistory)) team.luxuryTaxHistory = [];
+        team.luxuryTaxHistory = team.luxuryTaxHistory.filter((h) => Number(h.year) !== Number(year));
+        team.luxuryTaxHistory.push(item);
+      }
     });
 
-    context.luxuryTaxPenalties = {
-      year,
-      capLimitManwon: capLimit,
-      capFloorManwon: capFloor,
-      penalizedTeamIds,
-      belowFloorTeamIds,
-      pickDropByTeam,
-      reports
-    };
-    if (audit && Object.keys(pickDropByTeam).length > 0) {
-      audit.luxuryTaxPickDropCount = (audit.luxuryTaxPickDropCount || 0) + Object.keys(pickDropByTeam).length;
-    }
+    if (!manual) {
+      context.luxuryTaxPenalties = {
+        year,
+        capLimitManwon: capLimit,
+        capFloorManwon: capFloor,
+        penalizedTeamIds,
+        belowFloorTeamIds,
+        pickDropByTeam,
+        reports
+      };
+      if (audit && Object.keys(pickDropByTeam).length > 0) {
+        audit.luxuryTaxPickDropCount = (audit.luxuryTaxPickDropCount || 0) + Object.keys(pickDropByTeam).length;
+      }
 
-    if (audit) {
-      audit.luxuryTaxEvaluatedCount = (audit.luxuryTaxEvaluatedCount || 0) + 1;
-      audit.luxuryTaxPenalizedCount = (audit.luxuryTaxPenalizedCount || 0) + penalizedTeamIds.length;
+      if (audit) {
+        audit.luxuryTaxEvaluatedCount = (audit.luxuryTaxEvaluatedCount || 0) + 1;
+        audit.luxuryTaxPenalizedCount = (audit.luxuryTaxPenalizedCount || 0) + penalizedTeamIds.length;
+      }
     }
 
     return {
@@ -23407,8 +23457,10 @@
           if (openFAs.length > 0 && typeof off.runFAMarketSession === "function") {
             const faRes = off.runFAMarketSession(context, {}, { autoDeclareFromRosters: false, allowAutoUserRetention: true });
             const signedCount = faRes && Number.isFinite(faRes.totalSigned) ? faRes.totalSigned : null;
-            stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}.`, {
-              report: { openCount: openFAs.length, signedCount }
+            // [수정] 감봉 잔류를 거부한 잔류 미계약자를 피드백 — 일괄 잔류 제거(등급 기반 수용)의 결과가 보이게
+            const leftoverCnt = faRes && Array.isArray(faRes.unsignedFAs) ? faRes.unsignedFAs.length : 0;
+            stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부해 시장에 남은 ${leftoverCnt}명은 다음 겨울에 재도전합니다` : ""}.`, {
+              report: { openCount: openFAs.length, signedCount, leftoverCount: leftoverCnt }
             });
           }
         }
@@ -33635,7 +33687,7 @@
               <h3 class="panel-title">5. KBO 연봉 상한(예산 상한 초과 세 · 올해 상한 ${fmtMoney(capLimit)}) &amp; 비FA 다년 연장 계약</h3>
               <div class="tiny">상한 = 실제 KBO 고정액(2026년 143.97억, 연 5% 상향). 초과 시 1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락 (매년 12월 10일 심사, 2025-09 이사회 개정)${lastTax && lastTax.isOverCap ? ` — 우리 구단 ${lastTax.year}년 ${lastTax.overCapStreak || 1}회 연속 초과` : ""}</div>
             </div>
-            <button type="button" class="btn-sm" data-eval-luxury-tax="1">10개 구단 예산 상한 초과 심사</button>
+            <button type="button" class="btn-sm" data-eval-luxury-tax="1" title="모의 심사(표시 전용) — 실제 제재·지명권 하락은 매년 12월 10일 자동 심사에서 확정됩니다">10개 구단 예산 상한 초과 모의 심사</button>
           </div>
           <div class="weekly-summary-banner" style="margin-bottom:10px">
             <strong>우리 구단 상위 40인 국내 연봉 총액:</strong>
@@ -41628,15 +41680,17 @@
         return;
       }
 
-      // [PART 4-5B] 10개 구단 경쟁균형세(실제 KBO 고정액(연 5% 상향) 상한) 심사
+      // [PART 4-5B] 10개 구단 경쟁균형세(실제 KBO 고정액(연 5% 상향) 상한) 모의 심사
       if (e.target.closest("[data-eval-luxury-tax]") && GM.Extensions) {
-        const res = GM.Extensions.evaluateLuxuryTaxAndPenalties(STATE.ctx);
+        // [수정] 표시 전용(manual) — 기존엔 확정 상태를 전면 교체해 ①연중 클릭으로 확정된 1R 지명권 하락 회피
+        //  ②연타 시 제재금 중복 차감이 가능했다. 실제 제재·지명권 하락 확정은 매년 12/10 자동 심사 담당.
+        const res = GM.Extensions.evaluateLuxuryTaxAndPenalties(STATE.ctx, { manual: true });
         if (res && res.ok) {
           const cnt = res.penalizedTeamIds.length;
           showToast(
             cnt > 0
-              ? `[경쟁균형세 심사 완료] 상한(${fmtMoney(res.capLimitManwon)}) 초과 ${cnt}개 구단에 연속 초과 횟수별 제재금(30~100%)·3회 연속 시 1R 지명권 하락 부과!`
-              : `[경쟁균형세 심사 완료] 10개 구단 모두 상한(${fmtMoney(res.capLimitManwon)})을 준수했습니다!`,
+              ? `[경쟁균형세 모의 심사] 상한(${fmtMoney(res.capLimitManwon)}) 초과 ${cnt}개 구단 — 제재금·1R 지명권 하락은 매년 12월 10일 자동 심사에서 확정됩니다.`
+              : `[경쟁균형세 모의 심사] 10개 구단 모두 상한(${fmtMoney(res.capLimitManwon)})을 준수했습니다!`,
             cnt > 0 ? "info" : "good"
           );
           renderAll();

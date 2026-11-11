@@ -2640,7 +2640,7 @@
               <h3 class="panel-title">5. KBO 연봉 상한(예산 상한 초과 세 · 올해 상한 ${fmtMoney(capLimit)}) &amp; 비FA 다년 연장 계약</h3>
               <div class="tiny">상한 = 실제 KBO 고정액(2026년 143.97억, 연 5% 상향). 초과 시 1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락 (매년 12월 10일 심사, 2025-09 이사회 개정)${lastTax && lastTax.isOverCap ? ` — 우리 구단 ${lastTax.year}년 ${lastTax.overCapStreak || 1}회 연속 초과` : ""}</div>
             </div>
-            <button type="button" class="btn-sm" data-eval-luxury-tax="1">10개 구단 예산 상한 초과 심사</button>
+            <button type="button" class="btn-sm" data-eval-luxury-tax="1" title="모의 심사(표시 전용) — 실제 제재·지명권 하락은 매년 12월 10일 자동 심사에서 확정됩니다">10개 구단 예산 상한 초과 모의 심사</button>
           </div>
           <div class="weekly-summary-banner" style="margin-bottom:10px">
             <strong>우리 구단 상위 40인 국내 연봉 총액:</strong>
@@ -10633,15 +10633,17 @@
         return;
       }
 
-      // [PART 4-5B] 10개 구단 경쟁균형세(실제 KBO 고정액(연 5% 상향) 상한) 심사
+      // [PART 4-5B] 10개 구단 경쟁균형세(실제 KBO 고정액(연 5% 상향) 상한) 모의 심사
       if (e.target.closest("[data-eval-luxury-tax]") && GM.Extensions) {
-        const res = GM.Extensions.evaluateLuxuryTaxAndPenalties(STATE.ctx);
+        // [수정] 표시 전용(manual) — 기존엔 확정 상태를 전면 교체해 ①연중 클릭으로 확정된 1R 지명권 하락 회피
+        //  ②연타 시 제재금 중복 차감이 가능했다. 실제 제재·지명권 하락 확정은 매년 12/10 자동 심사 담당.
+        const res = GM.Extensions.evaluateLuxuryTaxAndPenalties(STATE.ctx, { manual: true });
         if (res && res.ok) {
           const cnt = res.penalizedTeamIds.length;
           showToast(
             cnt > 0
-              ? `[경쟁균형세 심사 완료] 상한(${fmtMoney(res.capLimitManwon)}) 초과 ${cnt}개 구단에 연속 초과 횟수별 제재금(30~100%)·3회 연속 시 1R 지명권 하락 부과!`
-              : `[경쟁균형세 심사 완료] 10개 구단 모두 상한(${fmtMoney(res.capLimitManwon)})을 준수했습니다!`,
+              ? `[경쟁균형세 모의 심사] 상한(${fmtMoney(res.capLimitManwon)}) 초과 ${cnt}개 구단 — 제재금·1R 지명권 하락은 매년 12월 10일 자동 심사에서 확정됩니다.`
+              : `[경쟁균형세 모의 심사] 10개 구단 모두 상한(${fmtMoney(res.capLimitManwon)})을 준수했습니다!`,
             cnt > 0 ? "info" : "good"
           );
           renderAll();
