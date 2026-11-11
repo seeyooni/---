@@ -2195,11 +2195,12 @@
       `;
     }
 
-    // 스카우트 팀 업그레이드 버튼 상태
+    // 스카우트 팀 업그레이드 버튼 상태 — [수정] 시설(스카우트 본부) 정식 가격 표기로 정합(기존엔 싼 자체 가격 2.4억~6억을 표기)
     const btnUpgradeScout = $r("btnUpgradeScout");
     if (btnUpgradeScout) {
-      const nextLv = ctx.scoutLevel + 1;
-      const upgCost = nextLv * 12000; // 24000 ~ 60000만원
+      const nextLv = (Number(ctx.scoutLevel) || 1) + 1;
+      const scoutSpec = GM.Extensions && GM.Extensions.FACILITY_SPECS ? GM.Extensions.FACILITY_SPECS.scoutHq : null;
+      const upgCost = (scoutSpec && scoutSpec.costsByNextLevel && scoutSpec.costsByNextLevel[nextLv]) || 150000;
       if (ctx.scoutLevel >= 5) {
         btnUpgradeScout.textContent = "스카우트 팀 Lv.5 (최고 단계)";
         btnUpgradeScout.disabled = true;
@@ -3275,11 +3276,11 @@
     const scoutDispEl = $("amateurScoutDispatchBox");
     if (scoutDispEl && GM.Setup) {
       const disp = ctx.scoutDispatch || {
-        maxScouts: clamp((ctx.scoutLevel || 1) + 2, 1, 5),
+        maxScouts: clamp((ctx.scoutLevel || 1) + 2, 3, 7), // [수정] 정원 정본 = Lv+2 (3~7명)
         allocation: { HS_1: 1, HS_2: 1, HS_3: 1, UNIV: 1, IND: 0 }
       };
       const alloc = disp.allocation || { HS_1: 1, HS_2: 1, HS_3: 1, UNIV: 1, IND: 0 };
-      const maxS = disp.maxScouts || clamp((ctx.scoutLevel || 1) + 2, 1, 5);
+      const maxS = disp.maxScouts || clamp((ctx.scoutLevel || 1) + 2, 3, 7);
       const totS = (alloc.HS_1 || 0) + (alloc.HS_2 || 0) + (alloc.HS_3 || 0) + (alloc.UNIV || 0) + (alloc.IND || 0);
       scoutDispEl.innerHTML = `
         <div class="weekly-summary-banner" style="margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
@@ -5058,7 +5059,16 @@
     const pitSel = $("campPitSelect");
     const hitSel = $("campHitSelect");
 
+    // [수정] '현 스태프 유지' 기본 옵션 — 기존엔 후보 1번이 기본 선택이라, 폼을 만지지 않고 확정만 눌러도
+    //  감독·코치가 후보로 교체됐다(실명 시드 감독이 통째로 갈아치워지는 사고).
+    const keepOpt = (label) => {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = `— ${label} —`;
+      return opt;
+    };
     if (mgrSel && !mgrSel.options.length) {
+      mgrSel.appendChild(keepOpt(`현 감독 유지${staff.manager ? ` (${staff.manager.name})` : ""}`));
       cands.managers.forEach((m) => {
         const opt = document.createElement("option");
         opt.value = m.name;
@@ -5067,6 +5077,7 @@
       });
     }
     if (pitSel && !pitSel.options.length) {
+      pitSel.appendChild(keepOpt(`현 투수코치 유지${staff.pitchingCoach ? ` (${staff.pitchingCoach.name})` : ""}`));
       cands.pitchingCoaches.forEach((c) => {
         const opt = document.createElement("option");
         opt.value = c.name;
@@ -5075,6 +5086,7 @@
       });
     }
     if (hitSel && !hitSel.options.length) {
+      hitSel.appendChild(keepOpt(`현 타격코치 유지${staff.hittingCoach ? ` (${staff.hittingCoach.name})` : ""}`));
       cands.hittingCoaches.forEach((c) => {
         const opt = document.createElement("option");
         opt.value = c.name;
@@ -5389,12 +5401,19 @@
 
     (ctx.tradeHistory || []).forEach((t) => {
       if (!t || !t.sentPlayer) return;
+      // [수정] 현금 트레이드(상대 선수 없음)가 "-" 로 표기되던 것을 현금 액수로 — cashOfferManwon 사용
+      const tradeCash = Number(t.cashOfferManwon) || 0;
+      const tradeCounterpart = t.receivedPlayer
+        ? t.receivedPlayer.name
+        : tradeCash
+          ? `현금 ${(Math.abs(tradeCash) / 10000).toFixed(1)}억`
+          : "-";
       items.push({
         kind: "trade",
         date: t.date || null,
         year: yearOf(t.date),
         badge: "트레이드",
-        text: `${t.fromTeamName || "?"} ${t.sentPlayer.name} ↔ ${t.toTeamName || "?"} ${t.receivedPlayer ? t.receivedPlayer.name : "-"}`,
+        text: `${t.fromTeamName || "?"} ${t.sentPlayer.name} ↔ ${t.toTeamName || "?"} ${tradeCounterpart}`,
         sub: "trade",
         teamIds: [t.fromTeamId, t.toTeamId].filter(Boolean),
         tone: "move"
@@ -5432,15 +5451,18 @@
 
     (ctx.releasedForeignArchives || []).forEach((r) => {
       if (!r || !r.name) return;
+      // [수정] 스키마 통일 — 일부 원천은 formerTeamId 만 써서 팀 필터가 비었고, 모든 행이 '재계약 포기'로 오표기됐다.
+      //  note(역수출 이적·대체 계약 만료 등)가 있으면 그 문구를, 없으면 기본 방출 문구를 쓴다.
+      const relTeamId = r.teamId || r.formerTeamId || null;
       items.push({
         kind: "etc",
         date: r.releasedDate || null,
         year: yearOf(r.releasedDate),
         badge: "외국인",
-        text: `${r.name}(${r.pos || "-"}) 방출 — 재계약 포기`,
+        text: r.note ? `${r.name}(${r.pos || "-"}) ${r.note}` : `${r.name}(${r.pos || "-"}) 방출 — 재계약 포기`,
         sub: "foreign",
-        teamIds: [r.teamId].filter(Boolean),
-        tone: "bad"
+        teamIds: [relTeamId].filter(Boolean),
+        tone: r.note && String(r.note).indexOf("역수출") >= 0 ? "move" : "bad"
       });
     });
 
@@ -8794,13 +8816,17 @@
       btnUpgradeScout.addEventListener("click", () => {
         const ctx = STATE.ctx;
         if (ctx.scoutLevel >= 5) return;
-        const cost = (ctx.scoutLevel + 1) * 12000;
-        const userTeam = ctx.getUserTeam();
-        userTeam.budget -= cost;
-        ctx.scoutLevel += 1;
-        ctx.refreshAllScoutingReports();
-        showToast(`스카우트 팀이 Lv.${ctx.scoutLevel}(으)로 증설되어 타구단/유망주 오차 범위가 축소되었습니다!`, "good");
-        renderAll();
+        // [수정] 시설(스카우트 본부) 정식 경로로 단일화 — 기존 이 버튼은 예산 검사 없이 싼 값에 Lv 만 올려
+        //  시설 패널(7억~28억)과 같은 진행을 두 가격에 팔았다. 정식 경로가 예산 검사·시설 Lv·파견 정원·조사 갱신을 모두 동기화한다.
+        if (!GM.Extensions || typeof GM.Extensions.upgradeTeamFacility !== "function") return;
+        const res = GM.Extensions.upgradeTeamFacility(ctx, ctx.userTeamId, "scoutHq");
+        if (res && res.ok) {
+          const maxS = (GM.Extensions.FACILITY_SPECS.scoutHq.maxScoutsByLevel || {})[res.newLevel] || res.newLevel + 2;
+          showToast(`스카우트 팀이 Lv.${res.newLevel}(으)로 증설되어 타구단/유망주 오차 범위가 축소되었습니다! (파견 정원 ${maxS}명)`, "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "스카우트 증설에 실패했습니다.", "bad");
+        }
       });
     });
 
@@ -9004,12 +9030,18 @@
         const mgr = $("campMgrSelect").value;
         const pit = $("campPitSelect").value;
         const hit = $("campHitSelect").value;
+        // [수정] 빈 값(유지 옵션)은 전달하지 않는다 — manageCoachingStaff 는 미전달 슬롯을 그대로 보존한다
+        const picks = [];
+        if (mgr) picks.push(`감독(${mgr})`);
+        if (pit) picks.push(`투수코치(${pit})`);
+        if (hit) picks.push(`타격코치(${hit})`);
         GM.SpringCamp.manageCoachingStaff(STATE.ctx, {
-          manager: mgr,
-          pitchingCoach: pit,
-          hittingCoach: hit
+          ...(mgr ? { manager: mgr } : {}),
+          ...(pit ? { pitchingCoach: pit } : {}),
+          ...(hit ? { hittingCoach: hit } : {})
         });
-        showToast(`감독(${mgr}) · 투수코치(${pit}) · 타격코치(${hit}) 선임이 완료되었습니다!`, "good");
+        if (picks.length) showToast(`${picks.join(" · ")} 선임이 완료되었습니다!`, "good");
+        else showToast("[코칭스태프 계약 확정] 현 스태프를 그대로 유지합니다.", "info");
         renderAll();
       });
     }
@@ -9945,7 +9977,8 @@
             <details class="front-deep">
               <summary><span class="front-deep-title">산출 근거 · 특약 조항</span> <span class="tiny muted">평가식 · 옵션 조건 · 표준 분할</span></summary>
               <div class="tiny" style="line-height:1.8">
-                <div>선수 요구 총액 = 3년가중 WAR <strong>${(prof.WAR_3yr || 2.5).toFixed(2)}</strong> × 8.5억 × 나이계수 <strong>${(prof.D_age || 1.0).toFixed(2)}</strong> × 등급계수 <strong>${(prof.P_grade || 1.0).toFixed(2)}</strong> = <strong>${fmtMoney(prof.demandTotal)}</strong> (${prof.demandYears}년)</div>
+                <div>선수 요구 총액 = 3년가중 WAR <strong>${(prof.WAR_3yr || 2.5).toFixed(2)}</strong> × ${(Number(prof.warUnitValueManwon || (GM.WAR_VALUE_MANWON || 126000)) / 10000).toFixed(1)}억 × 나이계수 <strong>${(prof.D_age || 1.0).toFixed(2)}</strong> × 등급계수 <strong>${(prof.P_grade || 1.0).toFixed(2)}</strong> = <strong>${fmtMoney(prof.demandTotal)}</strong> (${prof.demandYears}년)</div>
+                <!-- [수정] 문구 8.5억은 실수치(1 WAR = 12.6억, gm-schema WAR_VALUE_MANWON)와 불일치 — 실제 계수 표기로 교체 -->
                 <div>표준 분할 = 계약금 <strong>${fmtMoney(bd.DP)}</strong> · 보장연봉 총액 <strong>${fmtMoney(bd.BS)}</strong> · 옵션 <strong>${fmtMoney(bd.Opt)}</strong></div>
                 <div>옵션 조항: ${esc(bd.optionClauseDesc || "-")}</div>
                 <div>평가 계수: 계약금 가중치 1.15배 · 옵션 반영 계수 α = ${evalRes.alpha_player}</div>
@@ -10822,7 +10855,13 @@
         if (mc && typeof mc.generateMidseasonTradeDirective === "function") {
           const res = mc.generateMidseasonTradeDirective(STATE.ctx, STATE.ctx.userTeamId);
           if (res && res.ok && res.directive) {
-            showToast(`${res.directive.docNumber} ${res.directive.title} 공문이 접수되었습니다!`, "info");
+            // [수정] 이미 대기 중인 요청서는 재발행 대신 안내 — 버튼 연타로 공문이 중복 적재되던 문제
+            showToast(
+              res.reused
+                ? `${res.directive.docNumber} 이미 접수되어 대기 중인 요청서입니다 (재발행하지 않음).`
+                : `${res.directive.docNumber} ${res.directive.title} 공문이 접수되었습니다!`,
+              "info"
+            );
             renderAll();
           }
         }

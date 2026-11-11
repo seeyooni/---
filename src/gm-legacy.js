@@ -584,6 +584,9 @@
         age: Math.max(0, (Number(p.age) || 0) - 1),
         teamId: d.teamId || null,
         teamName: team ? team.name : null,
+        // [수정] 지명 정보·평가 스냅샷 보존 — 리그를 떠난 뒤에도 드래프트 클래스 성적(gm-retro buildDraftClassSummary)에 남는다
+        draftInfo: p.draftInfo ? { ...p.draftInfo } : null,
+        trueOvr: typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr) || null,
         firstYear: tot.firstYear,
         lastYear: tot.lastYear,
         seasons: tot.seasonsCount,

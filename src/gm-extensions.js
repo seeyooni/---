@@ -1058,6 +1058,15 @@
       return { ok: false, reason: "이미 병역을 필했거나 면제된 선수입니다." };
     }
 
+    // [수정] 비강제(자발) 입대는 만 19~26세만 — 27세 이상 미필은 매년 6/1 강제 입대 경로(forced) 전용.
+    //  기존엔 나이 검증이 없어 UI 경로로 27세+ 선수가 정상 입대처럼 상무에 들어갈 수 있었다.
+    if (!options.forced && (player.age < 19 || player.age > 26)) {
+      return {
+        ok: false,
+        reason: `상무 입대는 만 19~26세만 가능합니다 (현재 ${player.age}세). 만 27세 이상 미필은 6월 1일 강제 입대 대상입니다.`
+      };
+    }
+
     // 1군 최소 인원(20명) 보호를 위해 필요 시 2군에서 1명 자동 콜업
     if (player.status === "1GUN" && team.roster1G.length <= 21 && team.roster2G.length > 0) {
       const replacement = team.roster2G
@@ -1914,6 +1923,12 @@
     team.ownerTrust = clamp((team.ownerTrust || 60) + 12, 0, 100);
     team.fanRatio = clamp((team.fanRatio || 55) + 8, 0, 100);
 
+    // [수정] 드래프트 클래스 성적용 스냅샷 — 포스팅으로 로스터에서 빠져도 Retro 합산에 남는다.
+    //  kboWar = 지난 시즌들(career) + 이번 시즌(rec) WAR 합 (warSince 와 같은 기준).
+    const priorKboWar = (player.career || []).reduce((s, c) => s + (Number(c && c.war) || 0), 0);
+    const postedKboWar =
+      Math.round((priorKboWar + (typeof player.getWar === "function" ? Number(player.getWar()) || 0 : 0)) * 10) / 10;
+
     const record = {
       year: context.currentYear || 2025,
       date: context.currentDate || `${context.currentYear}-12-05`,
@@ -1924,6 +1939,8 @@
       pos: player.pos,
       age: player.age,
       trueOvr: player.getTrueOvr(),
+      draftInfo: player.draftInfo ? { ...player.draftInfo } : null,
+      kboWar: postedKboWar,
       mlbTeam: candMeta.mlbSuitor,
       postingFeeManwon: feeManwon,
       postingFeeEok: candMeta.postingFeeEok
@@ -2968,6 +2985,15 @@
     const st = ensureManagerConflictState(team);
     const curDate = context.currentDate || `${context.currentYear || 2025}-06-15`;
     const curWeek = context.currentWeek || 12;
+
+    // [수정] 같은 해 PENDING 요청서가 이미 있으면 새로 발행하지 않고 그 문서를 돌려준다 —
+    //  UI 버튼('요청서 수신'·'공문 발행') 연타·재진입 시 공문·pendingEvent 가 중복 적재되던 문제
+    const existingPending = (st.activeTradeDirectives || []).find(
+      (d) => d && d.status === "PENDING" && String(d.id || "").indexOf(`DIRECTIVE_${context.currentYear || 2025}_`) === 0
+    );
+    if (existingPending) {
+      return { ok: true, reused: true, directive: existingPending };
+    }
 
     // 구단 1군 포지션 그룹별 평균 OVR을 분석해 가장 취약한 포지션(불펜 RP/CP, 포수 C, 유격수 SS, 선발 SP 등) 도출
     const posGroups = [

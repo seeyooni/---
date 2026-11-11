@@ -2990,8 +2990,17 @@
           context.releasedForeignArchives.push({
             playerId: fp.id,
             name: fp.name,
+            nationality: fp.nationality,
+            pos: fp.pos,
+            type: fp.type,
+            age: fp.age,
+            war,
+            prevSalary: fp.salary,
             status: "FOREIGN_RELEASED",
-            teamId: team.id // [리그 뉴스] 팀별 필터용
+            teamId: team.id, // [리그 뉴스] 팀별 필터용
+            releasedDate: context.currentDate || `${context.currentYear}-01-01`,
+            // [수정] 기존엔 name 이 없어 collectLeagueNews 가 레코드를 통째로 건너뛰었다(상위리그 이적 소식 누락)
+            note: `${mkt.suitorLeague} ${mkt.suitorClub} 역수출(상위리그) 이적`
           });
           return;
         }

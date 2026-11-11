@@ -183,22 +183,48 @@
   function buildDraftClassSummary(context, userTeamId) {
     const year = context.currentYear;
     const classes = {};
+    const ensureClass = (y) => {
+      if (!classes[y]) classes[y] = { year: y, picks: 0, withUs: 0, war: 0, directWar: 0, delegatedWar: 0, best: null };
+      return classes[y];
+    };
+    const addPick = (d, name, pos, ovr, war, teamName, isWithUs) => {
+      const c = ensureClass(d.year);
+      if (d.method === "DELEGATED") c.delegatedWar = r1(c.delegatedWar + war);
+      else c.directWar = r1(c.directWar + war);
+      c.picks += 1;
+      if (isWithUs) c.withUs += 1;
+      c.war = r1(c.war + war);
+      if (!c.best || war > c.best.war) {
+        c.best = { name, pos, round: d.round, overallPick: d.overallPick, ovr, war: r1(war), teamName };
+      }
+    };
+    // [수정] 리그를 떠난 지명 선수(은퇴·포스팅)가 로스터에서 빠지는 순간 클래스 WAR·지명 수가 소급 감소하던 문제.
+    //  보유 로스터(present) 밖의 아카이브·포스팅 스냅샷도 합산하되, 같은 선수가 양쪽에 있으면 1회만 센다.
+    const presentIds = new Set();
+    (context.kboTeams || []).forEach((t) => teamPlayers(t).forEach((p) => presentIds.add(p.id)));
+
+    // 1) 리그에 남아 있는 지명 선수 — 현재 로스터 기준
     (context.kboTeams || []).forEach((t) => {
       teamPlayers(t).forEach((p) => {
         const d = p.draftInfo;
         if (!d || d.teamId !== userTeamId || typeof d.round !== "number") return;
-        if (!classes[d.year]) classes[d.year] = { year: d.year, picks: 0, withUs: 0, war: 0, directWar: 0, delegatedWar: 0, best: null };
-        const c = classes[d.year];
         const war = warSince(p, d.year, year, () => true);
-        if (d.method === "DELEGATED") c.delegatedWar = r1(c.delegatedWar + war);
-        else c.directWar = r1(c.directWar + war);
-        c.picks += 1;
-        if (t.id === userTeamId) c.withUs += 1;
-        c.war = r1(c.war + war);
-        if (!c.best || war > c.best.war) {
-          c.best = { name: p.name, pos: p.pos, round: d.round, overallPick: d.overallPick, ovr: p.getTrueOvr(), war: r1(war), teamName: t.name };
-        }
+        addPick(d, p.name, p.pos, p.getTrueOvr(), war, t.name, t.id === userTeamId);
       });
+    });
+    // 2) 은퇴·방출 아카이브 — 커리어 총 WAR(아카이브 시점 마감)
+    (context.retiredArchive || []).forEach((e) => {
+      const d = e && e.draftInfo;
+      if (!d || d.teamId !== userTeamId || typeof d.round !== "number") return;
+      if (!e.id || presentIds.has(e.id)) return;
+      addPick(d, e.name, e.pos, e.trueOvr != null ? e.trueOvr : null, Number(e.war) || 0, e.teamName || "", false);
+    });
+    // 3) MLB 포스팅 진출 — 진출 시점 KBO WAR 스냅샷
+    (context.postingHistory || []).forEach((h) => {
+      const d = h && h.draftInfo;
+      if (!d || d.teamId !== userTeamId || typeof d.round !== "number") return;
+      if (!h.playerId || presentIds.has(h.playerId)) return;
+      addPick(d, h.playerName, h.pos, h.trueOvr != null ? h.trueOvr : null, Number(h.kboWar) || 0, "", false);
     });
     return Object.values(classes).sort((a, b) => b.year - a.year);
   }

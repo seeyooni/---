@@ -772,7 +772,9 @@
    */
   function dispatchAmateurScouts(context, allocation = {}) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
-    const maxScouts = clamp((context.scoutLevel || 1) + 2, 1, 5); // 기본 3~5명 보유 (스카우트 레벨 연동)
+    // [수정] 정원 정본 = Lv+2 (Lv1 3명 ~ Lv5 7명) — 시설 스펙(scoutHq.maxScoutsByLevel)과 일치.
+    //  기존 clamp(…,1,5)는 Lv4·5 정원(6·7명)을 5명으로 잘라 시설 패널 표기와 어긋났다.
+    const maxScouts = clamp((context.scoutLevel || 1) + 2, 3, 7);
 
     const cleanAlloc = {
       HS_1: clamp(Math.round(Number(allocation.HS_1) || 0), 0, 5),
@@ -1367,6 +1369,7 @@
       pos: target.pos,
       type: target.type,
       formerTeamId: team.id,
+      teamId: team.id, // [수정] 리그 뉴스 팀 필터 정본 — 소비처(collectLeagueNews)가 teamId/formerTeamId 를 혼재 수용하게 통일
       status: "FOREIGN_RELEASED",
       releasedDate: context.currentDate || `${context.currentYear}-01-01`
     };
@@ -1532,8 +1535,10 @@
         nationality: origPlayer.nationality,
         pos: origPlayer.pos,
         formerTeamId: team.id,
+        teamId: team.id, // [수정] 리그 뉴스 팀 필터 정본
         status: "FOREIGN_RELEASED",
-        releasedDate: context.currentDate || `${context.currentYear}-01-01`
+        releasedDate: context.currentDate || `${context.currentYear}-01-01`,
+        note: "부상 대체 외국인 정식 전환으로 퇴출" // [수정] 소비 문구가 '재계약 포기'로 오표기되던 것 방지
       });
 
       return {
@@ -1558,8 +1563,10 @@
         nationality: tempPlayer.nationality,
         pos: tempPlayer.pos,
         formerTeamId: team.id,
+        teamId: team.id, // [수정] 리그 뉴스 팀 필터 정본
         status: "FOREIGN_RELEASED",
-        releasedDate: context.currentDate || `${context.currentYear}-01-01`
+        releasedDate: context.currentDate || `${context.currentYear}-01-01`,
+        note: "단기 대체 계약 만료 퇴단" // [수정] 소비 문구가 '재계약 포기'로 오표기되던 것 방지
       });
     }
 
@@ -3576,6 +3583,22 @@
             });
           }
         }
+        // [수정] 연말 결산 보정 — 결산 이벤트(4-C2-2)는 이 finalize 이전에 만들어져 '은퇴 0명'·전년(평가 대상) 목표가 실렸다.
+        //  finalize 가 retiredArchive 를 채우고 새해 구단주 목표를 세운 뒤 값을 다시 채운다.
+        //  (결산 생성 자체를 뒤로 옮기지 않는 이유: finance 장부가 finalize 에서 새해로 롤오버되어 결산 수치가 오염된다)
+        {
+          const settleEv = dailyEvents.find((ev) => ev && ev.type === "YEAR_SETTLEMENT" && ev.report);
+          if (settleEv && settleEv.report.people) {
+            const rep = settleEv.report;
+            const userTeam = typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+            rep.people.retired = (context.retiredArchive || []).filter(
+              (e) => e && Number(e.retiredYear) === Number(rep.year)
+            ).length;
+            rep.next = rep.next || {};
+            rep.next.expectation =
+              (userTeam && userTeam.ownerExpectation && (userTeam.ownerExpectation.goalTitle || userTeam.ownerExpectation.title)) || null;
+          }
+        }
         context.currentYear = nextYear;
         context.currentWeek = 1;
         context._regSeasonDayCounter = 0;
@@ -4456,7 +4479,7 @@
 
     // 4) 단장 초기 계약(3년 8억 원) 및 2025년 1월 1일 컨텍스트 생성
     const gmContract = createInitialGMContract(startYear);
-    const maxScouts = clamp(effectiveScoutLevel + 2, 1, 5);
+    const maxScouts = clamp(effectiveScoutLevel + 2, 3, 7); // [수정] 시설 스펙 정본(Lv+2 → 3~7명)
 
     // [이름 조사 반영] 같은 구단 동명이인은 순번을 붙여 식별 (KBO 관행: 김민준53)
     kboTeams.forEach((t) => {
@@ -4487,13 +4510,14 @@
       gmContract,
       scoutDispatch: {
         maxScouts,
-        totalAssigned: Math.min(maxScouts, 4),
+        totalAssigned: maxScouts,
+        // [수정] Lv1(정원 3)에서 배정 합계가 4명이 되어 '정원 초과' 상태로 시작하던 문제 — IND 를 정원 4명 이상일 때만 배치
         allocation: {
           HS_1: 1,
           HS_2: 0,
           HS_3: Math.max(1, maxScouts - 3),
           UNIV: 1,
-          IND: 1
+          IND: maxScouts >= 4 ? 1 : 0
         }
       },
       negotiationDiscount,
@@ -4849,7 +4873,7 @@
       );
 
       // [Step 3] 아마추어/독립리그 스카우트 파견 및 유망주 5대 스탯 팝업 리포트 검증
-      const dispRes = dispatchAmateurScouts(ctx, { HS_1: 1, HS_2: 1, HS_3: 1, UNIV: 1, IND: 0 });
+      const dispRes = dispatchAmateurScouts(ctx, { HS_1: 1, HS_2: 0, HS_3: 1, UNIV: 1, IND: 0 }); // [수정] Lv1 정원 3명 기준 — 기존 4명 요청은 정원 초과로 자가진단 FAIL
       const sampleProspect = ctx.draftPool[0];
       const inspRep = inspectProspectReport(ctx, sampleProspect.id);
       const scoutOk = Boolean(dispRes.ok && inspRep && Array.isArray(inspRep.stats) && inspRep.stats.length === 5);
