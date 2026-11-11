@@ -576,7 +576,10 @@
         if (userStaffAssignments.manager) {
           const uMgr = userStaffAssignments.manager;
           if (typeof uMgr === "string") {
-            const byName = MANAGER_CANDIDATES.find((c) => c.name === uMgr);
+            // [수정] 은퇴 레전드 후보(getCoachingCandidates)까지 이름 조회에 병합 — 기존엔 MANAGER_CANDIDATES 만 찾아
+            //  은퇴 후보를 선임하면 데이터형·0.55억 폴백으로 조용히 대체됐다(카드 표시와 계약 결과 불일치)
+            const candPool = getCoachingCandidates(context).managers;
+            const byName = candPool.find((c) => c.name === uMgr);
             const byStyle = MANAGER_CANDIDATES.find((c) => c.style === uMgr || (MANAGER_STYLES[c.style] && MANAGER_STYLES[c.style].label === uMgr));
             const base = byName || byStyle || { name: uMgr, style: MANAGER_STYLES[uMgr] ? uMgr : "데이터", salary: 5500 };
             const styleMeta = MANAGER_STYLES[base.style] || MANAGER_STYLES.데이터;

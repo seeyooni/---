@@ -10663,6 +10663,13 @@
       const quickTaskBtn = e.target.closest("[data-assistant-quick-task]");
       if (quickTaskBtn && GM.Assistant) {
         const tid = quickTaskBtn.dataset.assistantQuickTask;
+        // [수정] AI 트레이드 오퍼는 비서 자동 처리 분기가 없다(ONE_OFF 카드에 퀵 버튼이 붙어 "처리할 항목 없음" 실패 토스트만)
+        //  — '비서에게 맡기기' 대신 협상실로 이동 안내(수락/거절은 단장 직접)
+        if (tid === "AI_TRADE_OFFER") {
+          navigateTo({ tab: "trade", off: "trade" }, { focus: false });
+          showToast("트레이드 오퍼는 협상실에서 직접 수락/거절합니다 — 협상실로 이동했습니다.", "info");
+          return;
+        }
         const res = GM.Assistant.executeAssistantQuickAction(STATE.ctx, tid);
         if (res && res.ok) {
           showToast(res.summary, "good");

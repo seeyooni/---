@@ -348,6 +348,7 @@
       wantPlayerOvr: want.getTrueOvr(),
       cashGiveManwon: cash,
       createdWeek: context.currentWeek || 1,
+      createdYear: context.currentYear || 2025, // [수정] 시즌 롤오버 만료 판정용 — 주차만 비교하면 연말 오퍼가 영구 미만료였다
       expiresWeek: (context.currentWeek || 1) + 3,
       resolved: false,
       title: `[트레이드 오퍼] ${buyer.name} 단장이 ${want.name}(${want.pos}) 영입을 제안`,
@@ -363,6 +364,11 @@
   function resolveUserOffer(context, offerId, accept) {
     const offer = (context.pendingEvents || []).find((e) => e && e.id === offerId && e.type === "AI_TRADE_OFFER" && !e.resolved);
     if (!offer) return { ok: false, reason: "이미 처리된 오퍼입니다." };
+    // [수정] 시즌 롤오버(주차 1 리셋)로 주차 비교가 성립하지 않던 오퍼를 만료 처리 — 지난 시즌 오퍼 수락 방지
+    if (offer.createdYear != null && Number(offer.createdYear) !== Number(context.currentYear || 0)) {
+      offer.resolved = true;
+      return { ok: false, reason: "시즌이 바뀌어 제안 유효 기간이 지났습니다." };
+    }
     if ((context.currentWeek || 1) > offer.expiresWeek) {
       offer.resolved = true;
       return { ok: false, reason: "제안 유효 기간이 지났습니다." };
@@ -405,11 +411,14 @@
     const rng = options.rng || Math.random;
     ensureSeasonObjectives(context);
 
-    // 만료 오퍼 정리
+    // 만료 오퍼 정리 — [수정] 시즌이 바뀐 오퍼도 만료(주차 롤오버로 주차 비교가 영영 성립하지 않던 문제)
     (context.pendingEvents || []).forEach((e) => {
-      if (e && e.type === "AI_TRADE_OFFER" && !e.resolved && (context.currentWeek || 1) > e.expiresWeek) {
-        e.resolved = true;
-        e.expired = true;
+      if (e && e.type === "AI_TRADE_OFFER" && !e.resolved) {
+        const rolledOver = e.createdYear != null && Number(e.createdYear) !== Number(context.currentYear || 0);
+        if (rolledOver || (context.currentWeek || 1) > e.expiresWeek) {
+          e.resolved = true;
+          e.expired = true;
+        }
       }
     });
 
@@ -426,7 +435,9 @@
     }
 
     // AI→유저 오퍼는 유저가 직접 플레이하는 세션에서만 (밸런스 스위트·자동 시뮬 제외)
-    if (!options.fastSimMode) {
+    //  [수정] 트레이드 금지 기간(마감 후)에는 생성하지 않는다 — 기존엔 게이트 밖에서 매주 생성되어
+    //  수락하면 "마감 이후"로 거절되는 클릭 유도(피드백 루프)가 있었다
+    if (!options.fastSimMode && phase && phase.canTrade) {
       maybeGenerateUserOffer(context, rng);
     }
     return true;
