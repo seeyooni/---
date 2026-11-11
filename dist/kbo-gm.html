@@ -34111,15 +34111,23 @@
                     ${secExposedCands
                       .map((item) => {
                         const p = item.player;
-                        const rep = p.scoutingReport || p.updateScoutingReport(ctx.scoutLevel || 1, false);
+                        // [수정] 표기 정본 — 기존엔 p.scoutingReport(쓰기 0회)·updateScoutingReport 반환값을 읽어
+                        //  OVR·잠재력이 'undefined'로 출력되고, 렌더마다 추정치가 재추첨됐다.
+                        //  조사 데이터(scoutError)가 있으면 읽기 전용 정본 리포트로, 없으면 실제값으로 표기.
+                        const rep =
+                          p.scoutError && GM.Setup && typeof GM.Setup.inspectProspectReport === "function"
+                            ? GM.Setup.inspectProspectReport(ctx, p.id)
+                            : null;
+                        const ovrText = rep ? rep.ovrDisplay : String(typeof p.getTrueOvr === "function" ? p.getTrueOvr() : p.ovr);
+                        const potText = rep ? rep.potentialDisplay : String(p.potential != null ? p.potential : "-");
                         return `
                           <tr>
                             <td><strong>${esc(item.formerTeamName)}</strong></td>
                             <td><span class="pos-code">${esc(p.pos)}</span></td>
                             <td><button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${item.formerTeamId}">${esc(p.name)}</button></td>
                             <td class="tnum">${p.age}세</td>
-                            <td class="tnum"><strong>${esc(rep.ovrDisplay)}</strong></td>
-                            <td class="tnum">${esc(rep.potentialDisplay)}</td>
+                            <td class="tnum"><strong>${esc(ovrText)}</strong></td>
+                            <td class="tnum">${esc(potText)}</td>
                             <td class="tnum">4억 원</td>
                             <td>
                               <button
