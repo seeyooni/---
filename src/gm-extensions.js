@@ -1999,6 +1999,12 @@
       newHit = +clamp(Number(presetKeyOrCustom.hit) || 1.0, 0.90, 1.12).toFixed(2);
     }
 
+    // [수정] 같은 파크팩터 프리셋 재구매 차단 — 기존엔 parkPresetKey를 아무도 쓰지 않아
+    //  개조 후에도 버튼이 활성 상태로 남았고, 연타하면 팬심 +5가 반복 적립되는 파밍이 가능했다(UI "현재 적용 중" 표시도 이 필드를 읽는다)
+    if (typeof presetKeyOrCustom === "string" && team.parkPresetKey === presetKeyOrCustom) {
+      return { ok: false, reason: "해당 파크팩터 프리셋은 이미 적용 중입니다. 다른 프리셋으로 변경할 수 있습니다." };
+    }
+
     if (team.getAvailableBudget() - cost < 0) {
       return {
         ok: false,
@@ -2007,6 +2013,7 @@
     }
 
     team.budget = clamp((team.budget || 3000000) - cost, -7500000, 10000000);
+    team.parkPresetKey = typeof presetKeyOrCustom === "string" ? presetKeyOrCustom : "CUSTOM"; // [수정] 적용 정본 기록(재구매 차단·표시)
     team.park = {
       ...(team.park || { name: `${team.city} 구장`, dome: false }),
       hr: newHr,

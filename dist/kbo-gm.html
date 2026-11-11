@@ -7815,8 +7815,10 @@
             CONTACT: "contact",
             DEFENSE: "defense"
           };
+          // [수정] 구속 교정 확률은 시설 효과(veloBoostChance, Lv1 8%→Lv5 40%)를 실제로 소비한다 — 기존엔 하드코딩 0.35라 Lv3~5 업그레이드가 무효였다
+          const veloChance = facEffects && facEffects.veloBoostChance != null ? facEffects.veloBoostChance : 0.35;
           const keys = p.type === "pitcher"
-            ? (biomechLv >= 2 && rng() < 0.35 ? ["velo", "stuff", "control"] : ["control", "stuff", "velo", "stamina", "movement"])
+            ? (biomechLv >= 2 && rng() < veloChance ? ["velo", "stuff", "control"] : ["control", "stuff", "velo", "stamina", "movement"])
             : ["contact", "power", "speed", "defense", "eye"];
           const mappedFocusKey = p.trainingFocus && FOCUS_STAT_MAP[p.trainingFocus];
           let statKey = mappedFocusKey && keys.includes(mappedFocusKey) && rng() < 0.75 ? mappedFocusKey : pick(keys, rng);
@@ -7839,6 +7841,8 @@
             const newOvr = p.getTrueOvr();
             const statLabel = LABEL_MAP[statKey] || statKey;
             p.lastGrowthNote = `2군 맞춤육성(${p.trainingFocus || "실전"}): ${statLabel} +${gain} (${oldVal}→${p.st[statKey]})`;
+            // [수정] 시즌 누적 성장 태그(선수단 2군 행 "성장 +N") — 기존엔 UI가 읽기만 하고 누적 쓰기가 0이라 영구 미표시였다(연도 전환 시 초기화)
+            if (p.futuresRec) p.futuresRec.statGains = (p.futuresRec.statGains || 0) + gain;
             if (typeof p.updateScoutingReport === "function") {
               p.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId, rng);
             }
@@ -16182,6 +16186,12 @@
       newHit = +clamp(Number(presetKeyOrCustom.hit) || 1.0, 0.90, 1.12).toFixed(2);
     }
 
+    // [수정] 같은 파크팩터 프리셋 재구매 차단 — 기존엔 parkPresetKey를 아무도 쓰지 않아
+    //  개조 후에도 버튼이 활성 상태로 남았고, 연타하면 팬심 +5가 반복 적립되는 파밍이 가능했다(UI "현재 적용 중" 표시도 이 필드를 읽는다)
+    if (typeof presetKeyOrCustom === "string" && team.parkPresetKey === presetKeyOrCustom) {
+      return { ok: false, reason: "해당 파크팩터 프리셋은 이미 적용 중입니다. 다른 프리셋으로 변경할 수 있습니다." };
+    }
+
     if (team.getAvailableBudget() - cost < 0) {
       return {
         ok: false,
@@ -16190,6 +16200,7 @@
     }
 
     team.budget = clamp((team.budget || 3000000) - cost, -7500000, 10000000);
+    team.parkPresetKey = typeof presetKeyOrCustom === "string" ? presetKeyOrCustom : "CUSTOM"; // [수정] 적용 정본 기록(재구매 차단·표시)
     team.park = {
       ...(team.park || { name: `${team.city} 구장`, dome: false }),
       hr: newHr,
@@ -20832,7 +20843,9 @@
 
     const se = player.scoutError || { ovrMin: 55, ovrMax: 68, statRanges: {}, isExact: false, scoutProgress: 20 };
     const isExact = Boolean(isOwnTeam || se.isExact || (se.ovrMin === se.ovrMax));
-    const progress = isOwnTeam ? 100 : Math.round(se.scoutProgress || 25);
+    // [수정] 조사도 정본은 player.scoutProgress(해외 정밀조사가 쓰는 필드) — 기존엔 se.scoutProgress만 읽어
+    //   해외 후보를 75%까지 조사해도 모달이 "조사 25% 고정"이었다(이중 필드)
+    const progress = isOwnTeam ? 100 : Math.round(Number(player.scoutProgress) || se.scoutProgress || 25);
 
     const groupLabel =
       player.origin === "IND"
@@ -32291,7 +32304,9 @@
         }
       } else {
         if (rep.futures) {
-          const myFDelta = rep.futures.teamWeeklyDelta && rep.futures.teamWeeklyDelta[userTeam.id];
+          // [수정] runFuturesWeeklySim 반환 키는 teamDeltas — teamWeeklyDelta(미존재)를 읽어 2군 주간 보고(전적·성장 명단)가 영구 미표시였다
+          const futuresDeltas = rep.futures.teamDeltas || rep.futures.teamWeeklyDelta || {};
+          const myFDelta = futuresDeltas[userTeam.id];
           const myGrowths = (rep.futures.growthEvents || []).filter((g) => g.teamId === userTeam.id);
           if (myFDelta) {
             const gText = myGrowths.length
@@ -32639,7 +32654,8 @@
           return awards;
         }
         case "news": {
-          const newsLen = (ctx.leagueNews || []).length;
+          // [수정] ctx.leagueNews 는 생성처가 없어 항상 0 — 실제 원천(collectLeagueNews)에서 건수를 읽는다
+          const newsLen = typeof collectLeagueNews === "function" ? collectLeagueNews(ctx).length : (ctx.leagueNews || []).length;
           if (valEl) valEl.textContent = newsLen;
           if (noteEl) noteEl.textContent = "리그 뉴스";
           return newsLen;
@@ -34609,14 +34625,38 @@
     const d = new Date(Date.parse(dateStr) + n * 86400000);
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
   }
-  // 조사 진행 적용 — 조사도 +amount, 추정 OVR 범위(오차) 재계산 (정밀조사·1주 추가 파견 공용)
+  // 조사 진행 적용 — 조사도 +amount, 추정 OVR·5스탯 범위(오차) 재계산 (정밀조사·1주 추가 파견 공용)
+  // [수정] ① se.scoutProgress 이중 필드 동기화(모달 조사% 표시) ② 5스탯 범위가 영구 초기 폭이던 문제 —
+  //   진행도에 비례해 범위를 좁히고 중심을 참값으로 수렴시킨다(90%+ = 정밀 분석 완료, 참값 공개). 기존 "진행해도 중앙 편향 동결" 해소.
   function applyNpbScoutProgress(pObj, amount) {
     pObj.scoutProgress = Math.min(100, (Number(pObj.scoutProgress) || 0) + amount);
-    const mid = pObj.scoutError ? Math.round((pObj.scoutError.ovrMin + pObj.scoutError.ovrMax) / 2) : 60;
-    const spread = Math.max(0, 6 - Math.floor(pObj.scoutProgress / 20));
-    if (pObj.scoutError) {
-      pObj.scoutError.ovrMin = mid - spread;
-      pObj.scoutError.ovrMax = mid + spread;
+    const trueOvr = typeof pObj.getTrueOvr === "function" ? pObj.getTrueOvr() : null;
+    const progress = pObj.scoutProgress;
+    const isExact = progress >= 90;
+    const remain = 1 - progress / 100;
+    const spread = isExact ? 0 : Math.max(1, 6 - Math.floor(progress / 20));
+    // 추정 중심(중간값) — 진행도↑ → 참값 쪽으로 수렴 (참값을 알 수 없으면 기존 중심 유지)
+    const se = pObj.scoutError;
+    const prevMid = se ? (Number(se.ovrMin) + Number(se.ovrMax)) / 2 : 60;
+    const mid = trueOvr != null ? Math.round(trueOvr + (prevMid - trueOvr) * remain) : Math.round(prevMid);
+    if (se) {
+      se.scoutProgress = progress; // ① 표시 정본 동기화
+      se.ovrMin = isExact && trueOvr != null ? trueOvr : clamp(mid - spread, 20, 110);
+      se.ovrMax = isExact && trueOvr != null ? trueOvr : clamp(mid + spread, 20, 110);
+      if (isExact && trueOvr != null) se.isExact = true;
+      // ② 5스탯 범위 — 중심을 참값 쪽으로 수렴 + 폭을 진행도에 비례해 축소 (90%+ = 참값)
+      const halfTarget = isExact ? 0 : Math.max(1, Math.round(11 * (1 - progress / 95)));
+      const sr = se.statRanges;
+      if (sr && typeof sr === "object") {
+        Object.keys(sr).forEach((k) => {
+          const r = sr[k];
+          if (!Array.isArray(r)) return;
+          const c = (Number(r[0]) + Number(r[1])) / 2;
+          const tv = pObj.st && pObj.st[k] != null ? Number(pObj.st[k]) : null;
+          const convC = tv != null ? Math.round(tv + (c - tv) * remain) : Math.round(c);
+          sr[k] = isExact && tv != null ? [tv, tv] : [clamp(convC - halfTarget, 20, 110), clamp(convC + halfTarget, 20, 110)];
+        });
+      }
     }
     return { mid, spread };
   }

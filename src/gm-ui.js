@@ -1646,7 +1646,9 @@
         }
       } else {
         if (rep.futures) {
-          const myFDelta = rep.futures.teamWeeklyDelta && rep.futures.teamWeeklyDelta[userTeam.id];
+          // [수정] runFuturesWeeklySim 반환 키는 teamDeltas — teamWeeklyDelta(미존재)를 읽어 2군 주간 보고(전적·성장 명단)가 영구 미표시였다
+          const futuresDeltas = rep.futures.teamDeltas || rep.futures.teamWeeklyDelta || {};
+          const myFDelta = futuresDeltas[userTeam.id];
           const myGrowths = (rep.futures.growthEvents || []).filter((g) => g.teamId === userTeam.id);
           if (myFDelta) {
             const gText = myGrowths.length
@@ -1994,7 +1996,8 @@
           return awards;
         }
         case "news": {
-          const newsLen = (ctx.leagueNews || []).length;
+          // [수정] ctx.leagueNews 는 생성처가 없어 항상 0 — 실제 원천(collectLeagueNews)에서 건수를 읽는다
+          const newsLen = typeof collectLeagueNews === "function" ? collectLeagueNews(ctx).length : (ctx.leagueNews || []).length;
           if (valEl) valEl.textContent = newsLen;
           if (noteEl) noteEl.textContent = "리그 뉴스";
           return newsLen;
@@ -3964,14 +3967,38 @@
     const d = new Date(Date.parse(dateStr) + n * 86400000);
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
   }
-  // 조사 진행 적용 — 조사도 +amount, 추정 OVR 범위(오차) 재계산 (정밀조사·1주 추가 파견 공용)
+  // 조사 진행 적용 — 조사도 +amount, 추정 OVR·5스탯 범위(오차) 재계산 (정밀조사·1주 추가 파견 공용)
+  // [수정] ① se.scoutProgress 이중 필드 동기화(모달 조사% 표시) ② 5스탯 범위가 영구 초기 폭이던 문제 —
+  //   진행도에 비례해 범위를 좁히고 중심을 참값으로 수렴시킨다(90%+ = 정밀 분석 완료, 참값 공개). 기존 "진행해도 중앙 편향 동결" 해소.
   function applyNpbScoutProgress(pObj, amount) {
     pObj.scoutProgress = Math.min(100, (Number(pObj.scoutProgress) || 0) + amount);
-    const mid = pObj.scoutError ? Math.round((pObj.scoutError.ovrMin + pObj.scoutError.ovrMax) / 2) : 60;
-    const spread = Math.max(0, 6 - Math.floor(pObj.scoutProgress / 20));
-    if (pObj.scoutError) {
-      pObj.scoutError.ovrMin = mid - spread;
-      pObj.scoutError.ovrMax = mid + spread;
+    const trueOvr = typeof pObj.getTrueOvr === "function" ? pObj.getTrueOvr() : null;
+    const progress = pObj.scoutProgress;
+    const isExact = progress >= 90;
+    const remain = 1 - progress / 100;
+    const spread = isExact ? 0 : Math.max(1, 6 - Math.floor(progress / 20));
+    // 추정 중심(중간값) — 진행도↑ → 참값 쪽으로 수렴 (참값을 알 수 없으면 기존 중심 유지)
+    const se = pObj.scoutError;
+    const prevMid = se ? (Number(se.ovrMin) + Number(se.ovrMax)) / 2 : 60;
+    const mid = trueOvr != null ? Math.round(trueOvr + (prevMid - trueOvr) * remain) : Math.round(prevMid);
+    if (se) {
+      se.scoutProgress = progress; // ① 표시 정본 동기화
+      se.ovrMin = isExact && trueOvr != null ? trueOvr : clamp(mid - spread, 20, 110);
+      se.ovrMax = isExact && trueOvr != null ? trueOvr : clamp(mid + spread, 20, 110);
+      if (isExact && trueOvr != null) se.isExact = true;
+      // ② 5스탯 범위 — 중심을 참값 쪽으로 수렴 + 폭을 진행도에 비례해 축소 (90%+ = 참값)
+      const halfTarget = isExact ? 0 : Math.max(1, Math.round(11 * (1 - progress / 95)));
+      const sr = se.statRanges;
+      if (sr && typeof sr === "object") {
+        Object.keys(sr).forEach((k) => {
+          const r = sr[k];
+          if (!Array.isArray(r)) return;
+          const c = (Number(r[0]) + Number(r[1])) / 2;
+          const tv = pObj.st && pObj.st[k] != null ? Number(pObj.st[k]) : null;
+          const convC = tv != null ? Math.round(tv + (c - tv) * remain) : Math.round(c);
+          sr[k] = isExact && tv != null ? [tv, tv] : [clamp(convC - halfTarget, 20, 110), clamp(convC + halfTarget, 20, 110)];
+        });
+      }
     }
     return { mid, spread };
   }

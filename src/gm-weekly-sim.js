@@ -1277,8 +1277,10 @@
             CONTACT: "contact",
             DEFENSE: "defense"
           };
+          // [수정] 구속 교정 확률은 시설 효과(veloBoostChance, Lv1 8%→Lv5 40%)를 실제로 소비한다 — 기존엔 하드코딩 0.35라 Lv3~5 업그레이드가 무효였다
+          const veloChance = facEffects && facEffects.veloBoostChance != null ? facEffects.veloBoostChance : 0.35;
           const keys = p.type === "pitcher"
-            ? (biomechLv >= 2 && rng() < 0.35 ? ["velo", "stuff", "control"] : ["control", "stuff", "velo", "stamina", "movement"])
+            ? (biomechLv >= 2 && rng() < veloChance ? ["velo", "stuff", "control"] : ["control", "stuff", "velo", "stamina", "movement"])
             : ["contact", "power", "speed", "defense", "eye"];
           const mappedFocusKey = p.trainingFocus && FOCUS_STAT_MAP[p.trainingFocus];
           let statKey = mappedFocusKey && keys.includes(mappedFocusKey) && rng() < 0.75 ? mappedFocusKey : pick(keys, rng);
@@ -1301,6 +1303,8 @@
             const newOvr = p.getTrueOvr();
             const statLabel = LABEL_MAP[statKey] || statKey;
             p.lastGrowthNote = `2군 맞춤육성(${p.trainingFocus || "실전"}): ${statLabel} +${gain} (${oldVal}→${p.st[statKey]})`;
+            // [수정] 시즌 누적 성장 태그(선수단 2군 행 "성장 +N") — 기존엔 UI가 읽기만 하고 누적 쓰기가 0이라 영구 미표시였다(연도 전환 시 초기화)
+            if (p.futuresRec) p.futuresRec.statGains = (p.futuresRec.statGains || 0) + gain;
             if (typeof p.updateScoutingReport === "function") {
               p.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId, rng);
             }
