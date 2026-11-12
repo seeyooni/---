@@ -64,7 +64,10 @@
       if (!candidates.length) {
         candidates = batters.filter((p) => !usedIds.has(p.id));
       }
-      candidates.sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+      // [요청] 스타팅/백업 지정 반영 — 지정 전(자동)에는 OVR 정렬 그대로(밸런스 무이동).
+      //  주전 지정자는 같은 포지션에서 OVR이 조금 낮아도 우선 배정되고, 백업 지정자는 뒤로 밀린다.
+      const lineupRank = (p) => (p.lineupRole === "STARTER" ? 2 : p.lineupRole === "BACKUP" ? 0 : 1);
+      candidates.sort((a, b) => lineupRank(b) - lineupRank(a) || b.getTrueOvr() - a.getTrueOvr());
       const chosen = candidates[0] || batters[0];
       if (chosen) {
         usedIds.add(chosen.id);
@@ -110,9 +113,16 @@
       bullpenPool.slice().sort((a, b) => (b.st.stuff + b.st.velo) - (a.st.stuff + a.st.velo))[0] ||
       null;
 
+    // [요청] 불펜 역할 반영 — 필승조 지정은 셋업 상위(승리조), 패전조는 중간/추격으로 밀린다.
+    //  지정 전(자동)에는 전원 동순위 → 기존 OVR 정렬 그대로(밸런스 무이동).
+    const penRank = (p) => (p.bullpenRole === "HIGH_LEVERAGE" ? 2 : p.bullpenRole === "MOP_UP" ? 0 : 1);
     const restBullpen = bullpenPool
       .filter((p) => !cpCandidate || p.id !== cpCandidate.id)
-      .sort((a, b) => (b.getTrueOvr() - (b.fatigue || 0) * 0.3) - (a.getTrueOvr() - (a.fatigue || 0) * 0.3));
+      .sort(
+        (a, b) =>
+          penRank(b) - penRank(a) ||
+          (b.getTrueOvr() - (b.fatigue || 0) * 0.3) - (a.getTrueOvr() - (a.fatigue || 0) * 0.3)
+      );
 
     const setupMen = restBullpen.slice(0, 2);
     // [규약] 경기 출석 인원(27/28/32) — 9명 야수 + 투수진(SP1+CP1+셋업2+중간)으로 환산해 불펜 풀 제한
@@ -245,7 +255,9 @@
       }
     } else {
       // 구원투수 교체 조건
-      if (curP.pitchCount >= effLimit || curP.outs >= 5) {
+      // [요청] 롱릴리프 지정 투수는 더 긴 이닝 소화(자동·그 외는 기존과 동일한 5아웃 기준 — 밸런스 무이동)
+      const stintOuts = curP.playerRef && curP.playerRef.bullpenRole === "LONG" ? 8 : 5;
+      if (curP.pitchCount >= effLimit || curP.outs >= stintOuts) {
         shouldChange = true;
       } else if (inning >= 9 && scoreDiffForDef >= 1 && scoreDiffForDef <= 3 && defState.closer && curP.playerId !== defState.closer.id && !defState.usedPitcherIds.has(defState.closer.id) && outs === 0) {
         shouldChange = true;
@@ -265,7 +277,12 @@
                     defState.middleRelievers.find((p) => !defState.usedPitcherIds.has(p.id)) ||
                     (defState.closer && !defState.usedPitcherIds.has(defState.closer.id) ? defState.closer : null);
     } else {
-      nextPitcher = defState.middleRelievers.find((p) => !defState.usedPitcherIds.has(p.id)) ||
+      // [요청] 불펜 역할 반영 — 접전 아닌 중간 이닝은 롱릴리프 우선, 대차(±5점) 상황은 패전조 우선.
+      //  지정 전에는 두 번째 find 가 전원 통과 → 기존 단순 순서와 동일(밸런스 무이동).
+      const blowout = Math.abs(scoreDiffForDef) >= 5;
+      nextPitcher = defState.middleRelievers.find((p) => !defState.usedPitcherIds.has(p.id) && p.bullpenRole === (blowout ? "MOP_UP" : "LONG")) ||
+                    defState.middleRelievers.find((p) => !defState.usedPitcherIds.has(p.id) && (blowout || p.bullpenRole !== "MOP_UP")) ||
+                    defState.middleRelievers.find((p) => !defState.usedPitcherIds.has(p.id)) ||
                     defState.setupMen.find((p) => !defState.usedPitcherIds.has(p.id));
     }
 

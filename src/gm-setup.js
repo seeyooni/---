@@ -1377,6 +1377,7 @@
       context.releasedForeignArchives = [];
     }
     context.releasedForeignArchives.push(archiveEntry);
+    archiveReleasedPoolExit(context, target, "FOREIGN_RELEASE", team.id); // [수정·감사] 통산 성적 스냅샷 보존(영구 퇴출)
 
     return {
       ok: true,
@@ -1540,6 +1541,7 @@
         releasedDate: context.currentDate || `${context.currentYear}-01-01`,
         note: "부상 대체 외국인 정식 전환으로 퇴출" // [수정] 소비 문구가 '재계약 포기'로 오표기되던 것 방지
       });
+      archiveReleasedPoolExit(context, origPlayer, "FOREIGN_RELEASE", team.id); // [수정·감사] 통산 성적 스냅샷 보존
 
       return {
         ok: true,
@@ -1568,6 +1570,7 @@
         releasedDate: context.currentDate || `${context.currentYear}-01-01`,
         note: "단기 대체 계약 만료 퇴단" // [수정] 소비 문구가 '재계약 포기'로 오표기되던 것 방지
       });
+      archiveReleasedPoolExit(context, tempPlayer, "FOREIGN_RELEASE", team.id); // [수정·감사] 통산 성적 스냅샷 보존
     }
 
     team.enlistPlayer(origPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
@@ -1939,6 +1942,20 @@
     return null;
   }
 
+  /** [수정·감사] 방출 풀에서 영구 제거되는 선수의 커리어 스냅샷을 남긴다 — 기존엔 80명 캡 초과분·2/1 시장 정리에서
+   *  아카이브 없이 사라져 통산 기록이 무음 소멸했다(출전 기록 보유 선수 포함). 재계약된 선수는 제거 시점 전에
+   *  풀에서 빠지므로 아카이브되지 않는다(영구 이탈 시점에만 기록). */
+  function archiveReleasedPoolExit(context, players, reason, teamIdOverride) {
+    const legacy = KBO_GM && KBO_GM.Legacy;
+    if (!legacy || typeof legacy.archiveDepartures !== "function") return 0;
+    const list = (Array.isArray(players) ? players : [players])
+      .filter((p) => p && p.id)
+      .map((p) => ({ player: p, teamId: teamIdOverride || p.formerTeamId || null, reason: reason || "ROSTER_TRIM" }));
+    if (!list.length) return 0;
+    const summary = legacy.archiveDepartures(context, list);
+    return (summary && summary.archived) || 0;
+  }
+
   function releaseDomesticPlayer(context, teamId, playerId) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
@@ -1985,7 +2002,10 @@
       target.formerTeamId = team.id;
       target.releasedDate = context.currentDate;
       context.releasedPool.push(target);
-      if (context.releasedPool.length > 80) context.releasedPool.splice(0, context.releasedPool.length - 80);
+      if (context.releasedPool.length > 80) {
+        const dropped = context.releasedPool.splice(0, context.releasedPool.length - 80);
+        archiveReleasedPoolExit(context, dropped, "ROSTER_TRIM", team.id); // [수정·감사] 캡 초과분 기록 보존
+      }
     }
     if (team.id === context.userTeamId) {
       context.releasedCountThisYear = (Number(context.releasedCountThisYear) || 0) + 1;
@@ -2059,6 +2079,96 @@
       releasedNames,
       totalSavedManwon,
       summary: `[2군·육성선수 정리 완료] 하위 전력 ${releasedNames.length}명(${releasedNames.join(", ")})을 방출하고 운영 예산 총 +${(totalSavedManwon / 10000).toFixed(2)}억 원(${totalSavedManwon.toLocaleString()}만 원)을 절감했습니다!`
+    };
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [요청] 선수 역할 지정 기능 3종
+   *  ① 집중 육성 — 팀당 5명. '무조건 키우겠다'는 유망주 지정. 해외 유학(향후) 파견 시 우선 고려 소스.
+   *     (getFocusTrainPlayers 가 우선순위 정본 — 잠재력 내림차순)
+   *  ② 스타팅/백업 — 1군 야수 라인업 역할(주전/백업/자동). 경기 시뮬 라인업 선택에 반영.
+   *  ③ 불펜 역할 — 1군 불펜(필승조/롱릴리프/패전조/자동). 경기 시뮬 불펜 운영에 반영.
+   *  모두 '지정 전 = 기존 로직 그대로(자동)' — 밸런스 무이동, 유저 지정 시에만 행동이 바뀐다.
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const FOCUS_TRAIN_MAX = 5;
+  const LINEUP_ROLE_LABELS = { STARTER: "주전(스타팅)", BACKUP: "백업" };
+  const BULLPEN_ROLE_LABELS = { HIGH_LEVERAGE: "필승조", LONG: "롱릴리프", MOP_UP: "패전조" };
+
+  function getFocusTrainPlayers(context, teamId) {
+    const team = context && typeof context.getTeam === "function" ? context.getTeam(teamId || context.userTeamId) : null;
+    if (!team) return [];
+    // 우선순위: 잠재력(미래 가치) 내림차순 — 향후 해외 유학 파견 후보 선정의 정본 순서
+    return team
+      .getAllPlayers()
+      .filter((p) => p && p.focusTrain)
+      .sort((a, b) => (b.potential || 0) - (a.potential || 0));
+  }
+
+  function setFocusTraining(context, teamId, playerId, on) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const player =
+      team.getAllPlayers().find((p) => p.id === playerId) ||
+      (team.militaryList || []).find((p) => p.id === playerId);
+    if (!player) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+    if (on) {
+      const cur = team.getAllPlayers().filter((p) => p.focusTrain);
+      if (!player.focusTrain && cur.length >= FOCUS_TRAIN_MAX) {
+        return { ok: false, reason: `집중 육성은 팀당 ${FOCUS_TRAIN_MAX}명까지 지정할 수 있습니다 (현재 ${cur.length}명).` };
+      }
+      const wasOn = Boolean(player.focusTrain);
+      player.focusTrain = true;
+      player.focusTrainYear = context.currentYear || 2025;
+      const cnt = wasOn ? cur.length : cur.length + 1;
+      return {
+        ok: true,
+        player,
+        summary: `[집중 육성 지정] ${player.name}(${player.pos}) — 구단이 우선 육성할 선수로 지정했습니다. (${cnt}/${FOCUS_TRAIN_MAX}명) 해외 유학 파견 시 우선 고려됩니다.`
+      };
+    }
+    delete player.focusTrain;
+    delete player.focusTrainYear;
+    return { ok: true, player, summary: `[집중 육성 해제] ${player.name}(${player.pos}) 집중 육성 지정을 해제했습니다.` };
+  }
+
+  function setLineupRole(context, teamId, playerId, role) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const player = team.getAllPlayers().find((p) => p.id === playerId);
+    if (!player) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+    if (player.type !== "batter") return { ok: false, reason: "스타팅/백업 지정은 야수에게만 적용됩니다 (투수는 불펜 역할)." };
+    if (role == null || role === "CLEAR") {
+      delete player.lineupRole;
+      return { ok: true, player, summary: `[라인업 역할] ${player.name}(${player.pos}) — 자동(OVR 기준)으로 되돌렸습니다.` };
+    }
+    if (!LINEUP_ROLE_LABELS[role]) return { ok: false, reason: "유효하지 않은 역할입니다." };
+    player.lineupRole = role;
+    return {
+      ok: true,
+      player,
+      summary: `[라인업 역할] ${player.name}(${player.pos}) — ${LINEUP_ROLE_LABELS[role]}으로 지정했습니다. 경기 라인업 선택에 반영됩니다.`
+    };
+  }
+
+  function setBullpenRole(context, teamId, playerId, role) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const player = team.getAllPlayers().find((p) => p.id === playerId);
+    if (!player) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+    if (player.type !== "pitcher") return { ok: false, reason: "불펜 역할은 투수에게만 적용됩니다." };
+    if (role == null || role === "CLEAR") {
+      delete player.bullpenRole;
+      return { ok: true, player, summary: `[불펜 역할] ${player.name}(${player.pos}) — 자동으로 되돌렸습니다.` };
+    }
+    if (!BULLPEN_ROLE_LABELS[role]) return { ok: false, reason: "유효하지 않은 역할입니다." };
+    player.bullpenRole = role;
+    return {
+      ok: true,
+      player,
+      summary: `[불펜 역할] ${player.name}(${player.pos}) — ${BULLPEN_ROLE_LABELS[role]}으로 지정했습니다. 경기 불펜 운영에 반영됩니다.`
     };
   }
 
@@ -3332,7 +3442,12 @@
         }
         if (month === 1 && dayOfMonth === 15) {
           const openFAs = (context.faPool || []).filter((p) => !p.teamId || p.status === "FA");
-          if (openFAs.length > 0 && typeof off.runFAMarketSession === "function") {
+          // [수정·감사] 이미 마감(수동·위임 포함)된 겨울은 재실행하지 않는다 — 잔여 FA 재경매·중복 계약 방지
+          if (
+            openFAs.length > 0 &&
+            typeof off.runFAMarketSession === "function" &&
+            (!off.isStoveStepDone || !off.isStoveStepDone(context, "faMarket"))
+          ) {
             const faRes = off.runFAMarketSession(context, {}, { autoDeclareFromRosters: false, allowAutoUserRetention: true });
             const signedCount = faRes && Number.isFinite(faRes.totalSigned) ? faRes.totalSigned : null;
             // [수정] 감봉 잔류를 거부한 잔류 미계약자를 피드백 — 일괄 잔류 제거(등급 기반 수용)의 결과가 보이게
@@ -3344,7 +3459,13 @@
         }
         // 2월 1일: 지난해 방출된 자유계약 선수 중 계약하지 못한 선수는 시장에서 빠진다
         if (month === 2 && dayOfMonth === 1 && Array.isArray(context.releasedPool)) {
-          context.releasedPool = context.releasedPool.filter((p) => String(p.releasedDate || "") >= `${context.currentYear}-01-01`);
+          // [수정·감사] 시장 정리로 풀에서 빠지는 방출자 기록 보존(무음 소멸 방지) — 재계약자는 이미 풀에서 빠져 있음
+          const keepReleased = context.releasedPool.filter(
+            (p) => String(p.releasedDate || "") >= `${context.currentYear}-01-01`
+          );
+          const dropReleased = context.releasedPool.filter((p) => keepReleased.indexOf(p) < 0);
+          archiveReleasedPoolExit(context, dropReleased, "ROSTER_TRIM", null);
+          context.releasedPool = keepReleased;
         }
         // [규약] 1월 30일: 12월에 접수된 연봉조정 케이스를 일괄 판정 (신청 마감 1/10 · 종결 1/30)
         if (month === 1 && dayOfMonth === 30 && typeof off.processArbitrationHearings === "function") {
@@ -4105,6 +4226,9 @@
       const found =
         coaches.find((c) => c.role === role) ||
         (titleKeyword ? coaches.find((c) => c.title && c.title.indexOf(titleKeyword) >= 0) : null);
+      // [수정·감사] 직함 폴백으로 다른 역할 슬롯을 파생 코치로 겸할 때 역할 재태깅 —
+      //  기존엔 bench 등 원역할로 남아 연봉총액 이중계상(파생 salary + 원 슬롯 salary)이 생겼다(SAM 20,000·LOT 8,000 실측)
+      if (found && found.role !== role) found.role = role;
       return found ? { name: found.name, salary: found.salary, fromSeed: true, ...defaults } : null;
     };
     // [수정] 실명 시드 코치도 가상 후보와 같은 급으로 — 기존엔 trainBonus 1.06·specialty 없음·tacticsBonus 1.0 고정이라
@@ -6005,6 +6129,14 @@
     isWaiverWindowDate,
     runWaiverClaims,
     autoTrimRosterForDraftees,
+    // [요청] 선수 역할 지정 3종 — 집중 육성(5명)·스타팅/백업·불펜 역할
+    FOCUS_TRAIN_MAX,
+    LINEUP_ROLE_LABELS,
+    BULLPEN_ROLE_LABELS,
+    getFocusTrainPlayers,
+    setFocusTraining,
+    setLineupRole,
+    setBullpenRole,
     checkKBOTradeDeadline,
     startSpringCampSchedule,
     evaluateTradePackage,

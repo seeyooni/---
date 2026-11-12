@@ -922,7 +922,14 @@
           this.assignNumber(player);
         }
       }
-      if (preferred === "1GUN" && this.roster1G.length < ((this.entryLimits && this.entryLimits.register) || 29)) {
+      // [수정·감사] 말소 10일 잠금(registeredOutDate)·IL 등재 선수는 1군 즉시 배치 금지 —
+      //  트레이드·영입 공용 배치(enlistPlayer)가 잠금·IL 게이트를 우회하던 마지막 관문을 여기서 닫는다(2군/육성으로 배치).
+      if (
+        preferred === "1GUN" &&
+        !player.registeredOutDate &&
+        !player.ilActive &&
+        this.roster1G.length < ((this.entryLimits && this.entryLimits.register) || 29)
+      ) {
         player.status = "1GUN";
         this.roster1G.push(player);
         return { ok: true, level: "1GUN" };

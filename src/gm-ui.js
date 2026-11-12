@@ -2391,6 +2391,33 @@
                 .join("")}</div>`
             );
           }
+          // [요청] 역할 지정 3종 — 집중 육성(전 리그) · 스타팅/백업(1군 야수) · 불펜 역할(1군 불펜)
+          menuItems.push(
+            `<button type="button" data-focus-train="${p.id}">${
+              p.focusTrain ? "집중 육성 해제" : `집중 육성 지정 (최대 ${(GM.Setup && GM.Setup.FOCUS_TRAIN_MAX) || 5}명)`
+            }</button>`
+          );
+          if (p.status === "1GUN" && p.type === "batter") {
+            menuItems.push(
+              `<div class="row-menu-label">라인업 역할 (스타팅/백업)</div>
+              <div class="row-menu-grid">
+                <button type="button" data-lineup-role="${p.id}" data-role-value="STARTER">주전(스타팅)${p.lineupRole === "STARTER" ? " ✓" : ""}</button>
+                <button type="button" data-lineup-role="${p.id}" data-role-value="BACKUP">백업${p.lineupRole === "BACKUP" ? " ✓" : ""}</button>
+                <button type="button" data-lineup-role="${p.id}" data-role-value="CLEAR">자동(OVR)${!p.lineupRole ? " ✓" : ""}</button>
+              </div>`
+            );
+          }
+          if (p.status === "1GUN" && p.type === "pitcher" && p.pos !== "SP") {
+            menuItems.push(
+              `<div class="row-menu-label">불펜 역할</div>
+              <div class="row-menu-grid">
+                <button type="button" data-bullpen-role="${p.id}" data-role-value="HIGH_LEVERAGE">필승조${p.bullpenRole === "HIGH_LEVERAGE" ? " ✓" : ""}</button>
+                <button type="button" data-bullpen-role="${p.id}" data-role-value="LONG">롱릴리프${p.bullpenRole === "LONG" ? " ✓" : ""}</button>
+                <button type="button" data-bullpen-role="${p.id}" data-role-value="MOP_UP">패전조${p.bullpenRole === "MOP_UP" ? " ✓" : ""}</button>
+                <button type="button" data-bullpen-role="${p.id}" data-role-value="CLEAR">자동${!p.bullpenRole ? " ✓" : ""}</button>
+              </div>`
+            );
+          }
           // [규약] 부상자 명단(IL) 10/15/30일 선택 — 1군 자리를 비우고 등록일수를 인정
           if (p.injury && p.injury.active && p.status === "1GUN" && !p.ilActive) {
             const ilRemain = 30 - Number(p.ilPlannedDaysThisSeason || 0);
@@ -2441,12 +2468,30 @@
                 ? `<span class="inline-tag" style="background:var(--opinion-soft);color:var(--opinion)">독립리그 출신</span>`
                 : "";
 
+        // [요청] 역할 배지 — 집중 육성 / 라인업 역할(주전·백업) / 불펜 역할(필승조·롱릴리프·패전조)
+        const roleBadges = `${
+          p.focusTrain
+            ? `<span class="inline-tag" style="background:var(--good-soft);color:var(--good)" title="집중 육성 — 해외 유학 파견 시 우선 고려되는 선수">집중육성</span>`
+            : ""
+        }${
+          p.status === "1GUN" && p.type === "batter" && p.lineupRole
+            ? `<span class="inline-tag" title="라인업 역할">${p.lineupRole === "STARTER" ? "주전" : "백업"}</span>`
+            : ""
+        }${
+          p.status === "1GUN" && p.type === "pitcher" && p.bullpenRole
+            ? `<span class="inline-tag" title="불펜 역할">${
+                p.bullpenRole === "HIGH_LEVERAGE" ? "필승조" : p.bullpenRole === "LONG" ? "롱릴리프" : "패전조"
+              }</span>`
+            : ""
+        }`;
+
         return `
           <tr class="player-row" data-player-modal="${p.id}" data-team-id="${viewTeam.id}">
             <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
             <td>
               <strong>${esc(p.name)}</strong>
               ${originBadge}
+              ${roleBadges}
             </td>
             <td class="tnum num">${p.age}</td>
             <td>${esc(fmtHand(p))}</td>
@@ -9491,6 +9536,39 @@
         return;
       }
 
+      // [요청] 역할 지정 3종 — 집중 육성(5명) / 스타팅·백업 / 불펜 역할(필승조·롱릴리프·패전조)
+      const focusBtn = e.target.closest("[data-focus-train]");
+      if (focusBtn && GM.Setup && typeof GM.Setup.setFocusTraining === "function") {
+        const userTeam = STATE.ctx.getUserTeam();
+        const pid = focusBtn.dataset.focusTrain;
+        const pl =
+          userTeam.getAllPlayers().find((x) => x.id === pid) ||
+          (userTeam.militaryList || []).find((x) => x.id === pid);
+        const res = GM.Setup.setFocusTraining(STATE.ctx, userTeam.id, pid, !(pl && pl.focusTrain));
+        if (res && res.ok) showToast(res.summary, "good");
+        else if (res) showToast(res.reason, "bad");
+        renderAll();
+        return;
+      }
+      const lineRoleBtn = e.target.closest("[data-lineup-role]");
+      if (lineRoleBtn && GM.Setup && typeof GM.Setup.setLineupRole === "function") {
+        const userTeam = STATE.ctx.getUserTeam();
+        const res = GM.Setup.setLineupRole(STATE.ctx, userTeam.id, lineRoleBtn.dataset.lineupRole, lineRoleBtn.dataset.roleValue);
+        if (res && res.ok) showToast(res.summary, "good");
+        else if (res) showToast(res.reason, "bad");
+        renderAll();
+        return;
+      }
+      const penRoleBtn = e.target.closest("[data-bullpen-role]");
+      if (penRoleBtn && GM.Setup && typeof GM.Setup.setBullpenRole === "function") {
+        const userTeam = STATE.ctx.getUserTeam();
+        const res = GM.Setup.setBullpenRole(STATE.ctx, userTeam.id, penRoleBtn.dataset.bullpenRole, penRoleBtn.dataset.roleValue);
+        if (res && res.ok) showToast(res.summary, "good");
+        else if (res) showToast(res.reason, "bad");
+        renderAll();
+        return;
+      }
+
       const ilRegBtn = e.target.closest("[data-il-register]");
       if (ilRegBtn) {
         const userTeam = STATE.ctx.getUserTeam();
@@ -10670,7 +10748,9 @@
           showToast("트레이드 오퍼는 협상실에서 직접 수락/거절합니다 — 협상실로 이동했습니다.", "info");
           return;
         }
-        const res = GM.Assistant.executeAssistantQuickAction(STATE.ctx, tid);
+        // [수정·감사] 비서 버튼도 마감을 존중한다(FA 시장 1/15·외국인 1/31을 앞당겨 소비하지 않음) + 클릭 즉시 버튼 잠금(연타 차단)
+        quickTaskBtn.disabled = true;
+        const res = GM.Assistant.executeAssistantQuickAction(STATE.ctx, tid, { respectDeadlines: true });
         if (res && res.ok) {
           showToast(res.summary, "good");
           if (STATE.quickDoneIds) STATE.quickDoneIds.add(tid);
@@ -10685,6 +10765,9 @@
           }, 900);
         } else if (res) {
           showToast(res.reason || "처리할 항목이 없습니다.", "info");
+          quickTaskBtn.disabled = false; // 실패 시 재시도 가능하게 복원
+        } else {
+          quickTaskBtn.disabled = false;
         }
         return;
       }

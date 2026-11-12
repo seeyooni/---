@@ -349,12 +349,18 @@
     const cand = (fo.candidates[dept] || []).find((c) => c.id === candidateId);
     if (!cand) return { ok: false, reason: "후보를 찾을 수 없습니다." };
 
+    // [수정·감사] 같은 후보 재선임은 무동작 — 기존엔 해임(위약금 50%·신임 −3) 후 재선임으로 조용히 차감됐다(멱등성)
+    if (fo.heads[dept] && fo.heads[dept].id === cand.id) {
+      return { ok: true, already: true, summary: `${DEPT_META[dept].label} 팀장 ${cand.name} — 이미 선임되어 있습니다(변경 없음).` };
+    }
+
     let replacedNote = "";
     if (fo.heads[dept]) {
       const dis = dismissHead(context, team, dept);
       if (dis && dis.ok) replacedNote = " · 이전 팀장 교체";
     }
-    team.budget = Math.max(0, Math.round((Number(team.budget) || 0) - cand.salaryManwon));
+    // [수정·감사] 예산 증감은 공통 하한(-750,000)으로 — 기존 Math.max(0,…)는 적자 예산을 0으로 소거했다
+    team.budget = clamp(Math.round((Number(team.budget) || 0) - cand.salaryManwon), -750000, 10000000);
     fo.heads[dept] = Object.assign({}, cand, {
       years: 1,
       appointedDate: context && context.currentDate ? context.currentDate : null,
@@ -373,7 +379,7 @@
     const head = fo && fo.heads ? fo.heads[dept] : null;
     if (!head) return { ok: false, reason: "해임할 팀장이 없습니다." };
     const penalty = Math.round((Number(head.salaryManwon) || 0) * DISMISS_RATE);
-    team.budget = Math.max(0, Math.round((Number(team.budget) || 0) - penalty));
+    team.budget = clamp(Math.round((Number(team.budget) || 0) - penalty), -750000, 10000000); // [수정·감사] 공통 하한
     team.ownerTrust = clamp(Math.round(Number(team.ownerTrust) || 0) - DISMISS_TRUST, 0, 100);
     fo.heads[dept] = null;
     return {
@@ -390,6 +396,10 @@
     if (!fo) return null;
     const open = DEPTS.filter((d) => !fo.heads[d]);
     if (!open.length) return null;
+    // [수정·감사] 자동 기본 인선 유예용 — 카드가 처음 노출된 날을 기억한다(스펙 "시즌 첫 주를 넘기면 자동 임명" —
+    //   기존엔 첫 진행 클릭의 pre-call에서 6부서가 일괄 자동 임명되어 단장이 고를 창구가 사라졌다)
+    const seenKey = `_deptHeadsSeenDate_${context.currentYear || ""}`;
+    if (!context[seenKey]) context[seenKey] = String(context.currentDate || "");
     return {
       id: "APPOINT_HEADS",
       priority: "MUST_DO",
@@ -800,6 +810,12 @@
     const fo = ensureFrontOffice(context, team);
     if (!fo) return [];
     if (!DEPTS.some((d) => !fo.heads[d])) return [];
+    // [수정·감사] 카드 첫 노출 후 7일이 지나기 전에는 자동 인선을 보류 — 단장의 인선 선택 창구 보장(스펙 §5)
+    const seen = context[`_deptHeadsSeenDate_${context.currentYear || ""}`];
+    if (seen) {
+      const elapsed = Math.round((Date.parse(context.currentDate) - Date.parse(seen)) / 86400000);
+      if (Number.isFinite(elapsed) && elapsed < 7) return [];
+    }
     const res = autoAppointDefaults(context);
     return res && res.ok && Array.isArray(res.appointed) ? res.appointed : [];
   }

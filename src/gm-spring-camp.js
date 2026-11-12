@@ -235,7 +235,9 @@
         const injuryPrev = (staff.pitchingCoach && staff.pitchingCoach.injuryPrevBonus) || 1.0;
         injProb /= injuryPrev;
 
-        if (rng() < injProb) {
+        // [수정·감사] 기존 부상이 있으면 부상 판정으로 덮어쓰지 않는다(난수는 기존과 동일하게 소비 — 스트림 유지)
+        const alreadyInjured = Boolean(p.injury && p.injury.active);
+        if (rng() < injProb && !alreadyInjured) {
           const weeks = randInt(1, 3, rng);
           const label = locKey === "DOMESTIC" ? "꽃샘추위 근육 경직/염좌" : "스프링캠프 훈련 중 경미 염좌";
           p.injury = {
@@ -256,6 +258,7 @@
           });
           return; // 부상 시 캠프 성장 제외
         }
+        if (alreadyInjured) return; // 이월된 부상 — 캠프 성장 제외(부상 시계 무접촉)
 
         // 연령 및 잠재력 여유분에 따른 성장 계수
         const trueOvr = p.getTrueOvr();
@@ -571,7 +574,21 @@
       let nextPitCoach = curStaff.pitchingCoach;
       let nextHitCoach = curStaff.hittingCoach;
 
+      let managerChangeBlocked = false;
       if (isUserTeam && userStaffAssignments && Object.keys(userStaffAssignments).length > 0) {
+        // [수정·감사] 시즌 중(4~10월) 감독 교체 금지 — 캠프 폼은 무비용·무검증이었고, 위약금/청문회 상태와 이원화됐다.
+        //  시즌 중 교체는 코칭스태프 탭의 경질 절차(파국 3단계·위약금)로만 가능하다.
+        const mmNow = Number(String(context.currentDate || "").slice(5, 7)) || 1;
+        if (
+          userStaffAssignments.manager &&
+          curStaff.manager &&
+          mmNow >= 4 &&
+          mmNow <= 10 &&
+          String(userStaffAssignments.manager) !== String(curStaff.manager.name)
+        ) {
+          userStaffAssignments = Object.assign({}, userStaffAssignments, { manager: null });
+          managerChangeBlocked = true;
+        }
         // 1) 감독 지정 처리 (이름, 스타일명, 또는 객체로 전달 지원)
         if (userStaffAssignments.manager) {
           const uMgr = userStaffAssignments.manager;
@@ -635,6 +652,30 @@
       //   팬 화제성만 +2 (교체 의식이 팬을 만족시킨다).
       if (curStaff.manager && nextManager && curStaff.manager.name !== nextManager.name) {
         team.fanRatio = clamp((team.fanRatio || 55) + 2, 0, 100);
+        // [수정·감사] 감독 갈등 상태 동기화 — 기존엔 managerConflictState 의 연봉·잔여계약·청문회가 옛 감독 기준으로
+        //  남아 타워 표시·경질 위약금(11억)이 신임 감독과 어긋났다. 새 감독 기준으로 재무·파국 상태를 리셋한다.
+        const mgrMod = KBO_GM && (KBO_GM.ManagerConflict || KBO_GM.RealisticGM || KBO_GM.Extensions);
+        if (mgrMod && typeof mgrMod.ensureManagerConflictState === "function") {
+          const st = mgrMod.ensureManagerConflictState(team);
+          st.managerName = nextManager.name;
+          st.managerStyle = nextManager.style || st.managerStyle;
+          st.annualSalaryManwon =
+            Number(nextManager.salary != null ? nextManager.salary : nextManager.annualSalaryManwon) ||
+            st.annualSalaryManwon ||
+            5000;
+          st.remainingContractYears = 2;
+          st.managerTrust = 65;
+          st.conflictGauge = 35;
+          st.mediaLeakProb = 0.05;
+          st.crisisStage = 0;
+          st.stage1Triggered = false;
+          st.stage2Triggered = false;
+          st.stage3Triggered = false;
+          st.canFireManager = false;
+          st.pendingBoardHearing = null;
+          st.pendingMandateModal = null;
+          st.pendingTradeVetoModal = null;
+        }
       }
 
       team.coachingStaff = {
@@ -643,6 +684,35 @@
         pitchingCoach: nextPitCoach,
         hittingCoach: nextHitCoach
       };
+
+      // [수정·감사] 파생 투수·타격 코치를 coaches[] 슬롯과 동기화 — 기존엔 파생 객체만 교체되어
+      //  코치 효과표(computeCoachEffects)가 옛 시드 코치를 계속 쓰고 감독 탭 명단과 이원화됐다.
+      {
+        const list = team.coachingStaff.coaches;
+        if (!Array.isArray(list)) team.coachingStaff.coaches = [];
+        const arr = team.coachingStaff.coaches;
+        const syncDerivedSlot = (role, coach, fallbackTitle) => {
+          if (!coach || !coach.name) return;
+          const byRole = arr.findIndex((c) => c && c.role === role);
+          if (byRole >= 0) {
+            const slot = arr[byRole];
+            if (slot.name !== coach.name) {
+              slot.name = coach.name;
+              slot.salary = coach.salary || slot.salary;
+            }
+            return;
+          }
+          const byName = arr.findIndex((c) => c && c.name === coach.name);
+          if (byName >= 0) {
+            // 직함 폴백으로 타 역할 슬롯이 파생 코치를 겸하던 경우 — 역할을 정본으로 재태깅(연봉 이중계상 방지)
+            arr[byName].role = role;
+            return;
+          }
+          arr.push({ group: "1군", title: fallbackTitle, role, name: coach.name, salary: coach.salary || 2000 });
+        };
+        syncDerivedSlot("pitching", team.coachingStaff.pitchingCoach, "투수코치");
+        syncDerivedSlot("hitting", team.coachingStaff.hittingCoach, "타격코치");
+      }
 
       const totalStaffSalary =
         ((nextManager && nextManager.salary) || 5000) +
@@ -658,7 +728,8 @@
         pitchingCoach: team.coachingStaff.pitchingCoach,
         hittingCoach: team.coachingStaff.hittingCoach,
         totalStaffSalary,
-        remainingBudget: team.budget
+        remainingBudget: team.budget,
+        managerChangeBlocked: isUserTeam ? managerChangeBlocked : false // [수정·감사] 시즌 중 교체 차단 여부(UI 안내용)
       };
     });
 
@@ -1070,6 +1141,10 @@
 
     context.npbPool = (context.npbPool || []).filter((p) => (p.age || 28) < 38 && p.status !== "FOREIGN_RELEASED");
     context.npbPool.forEach((p) => transitionPlayerToNewSeason(p, false, false));
+    // [수정·감사] FA 풀·방출 풀도 시즌 이관 — 기존 누락으로 ①새 시즌이 지난 시즌 rec 으로 시작 ②career 시즌 누락
+    //  ③나이 +1 영구 누락(영입 후에도 동료보다 1살 어림)이 생겼다. 계약 전이어도 마감·리셋·나이 증가는 필요하다.
+    (context.faPool || []).forEach((p) => transitionPlayerToNewSeason(p, false, true));
+    (context.releasedPool || []).forEach((p) => transitionPlayerToNewSeason(p, false, true));
 
     if (typeof genPlayerFn === "function") {
       while (context.npbPool.length < 300) {

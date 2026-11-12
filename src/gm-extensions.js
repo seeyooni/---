@@ -870,7 +870,9 @@
         } else if (!p.inRehab && injured && p.status === "1GUN") {
           // [규약] IL(부상자명단)은 1군 등록 선수의 제도 — 2군 부상·치료·재활 명단은 FA 등록일수 소급 대상이 아니다.
           //  IL 등재 시에는 등재 시점에 선택 기간만큼 일괄 인정(registerInjuredList).
-          p.ilDaysThisSeason = (p.ilDaysThisSeason || 0) + 7;
+          // [수정·감사] 시즌 IL 한도(30일)로 캡 — 기존엔 무캡 적립이라 방치 시 잔여가 음수로 표시되며
+          //  UI는 버튼을 계속 노출하고 판정은 전부 거부하는 모순 상태가 됐다.
+          p.ilDaysThisSeason = Math.min(30, (p.ilDaysThisSeason || 0) + 7);
         }
       });
     });
@@ -1153,10 +1155,15 @@
             team.postseasonEligibleIds.push(mp.id);
           }
 
+          // [수정·감사] 전역 시 원 부상은 복무(540일) 중 치유된 것으로 정리 — 기존엔 입대 전 부상이 그대로 붙어 복귀했다
+          if (mp.injury && mp.injury.active) {
+            mp.injury = { active: false, name: null, part: null, label: null, weeksLeft: 0, daysLeft: 0, major: false };
+          }
+          // [수정·감사] 정원 판정을 IL 제외 카운트로 통일(다른 배치 경로와 동일 기준) — 기존 원시 카운트라 자리가 있어도 육성군 강등됐다
           if (team.roster1G.length < entryRegLimit(team) && mp.getTrueOvr() >= 72) {
             mp.status = "1GUN";
             team.roster1G.push(mp);
-          } else if (team.roster2G.length < 30) {
+          } else if (team.roster2G.filter((x) => !x.ilActive).length < 30) {
             mp.status = "2GUN";
             team.roster2G.push(mp);
           } else {
@@ -1645,6 +1652,23 @@
     const manual = Boolean(options.manual);
     const capLimit = options.capLimit || getSalaryCapLimit(context);
     const capFloor = options.capFloor || getSalaryCapFloor(context); // [요청 12] 하한액 미달 시 제재
+    // [수정·감사] 자동 심사 멱등 가드 — 같은 연도에 일일(12/10)과 주간(32주차) 경로가 모두 돌면 제재금이 이중 차감됐다.
+    //  capLimit 명시 호출(배선감사의 승격 단계 프로브)은 의도적 재평가이므로 가드를 우회한다.
+    if (!manual && !options.force && !options.capLimit && Number(context._lastLuxuryTaxAuditYear) === Number(year)) {
+      const prev = context.luxuryTaxPenalties || {};
+      return {
+        ok: true,
+        skipped: true,
+        year,
+        capLimitManwon: capLimit,
+        capFloorManwon: capFloor,
+        penalizedTeamIds: prev.penalizedTeamIds || [],
+        belowFloorTeamIds: prev.belowFloorTeamIds || [],
+        pickDropByTeam: prev.pickDropByTeam || {},
+        reports: prev.reports || [],
+        userTeamReport: (prev.reports || []).find((r) => r.teamId === context.userTeamId) || null
+      };
+    }
     const reports = [];
     const penalizedTeamIds = [];
     const belowFloorTeamIds = [];
@@ -1719,6 +1743,7 @@
     });
 
     if (!manual) {
+      context._lastLuxuryTaxAuditYear = year; // [수정·감사] 멱등 가드 마커
       context.luxuryTaxPenalties = {
         year,
         capLimitManwon: capLimit,
@@ -1904,12 +1929,20 @@
     }
 
     // 1군 최소 엔트리 유지를 위해 2군에서 대체 선수 자동 콜업
+    // [수정·감사] 무게이트 직접 push → 정규 게이트(말소 10일·IL·재활) 경유, 게이트에 걸리면 다음 후보로
     if (player.status === "1GUN" && team.roster2G.length > 0) {
-      const callup = team.roster2G.slice().sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
-      if (callup) {
-        team.roster2G = team.roster2G.filter((p) => p.id !== callup.id);
-        callup.status = "1GUN";
-        team.roster1G.push(callup);
+      const GMp = getGM();
+      const guardedCallup =
+        GMp && GMp.Setup && typeof GMp.Setup.movePlayerEntryWithForeignRule === "function"
+          ? (pid) => GMp.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, "1GUN")
+          : (pid) => team.movePlayerStatus(pid, "1GUN");
+      const callupCands = team.roster2G
+        .slice()
+        .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())
+        .slice(0, 5);
+      for (const cand of callupCands) {
+        const mv = guardedCallup(cand.id);
+        if (mv && mv.ok) break;
       }
     }
 
@@ -2257,15 +2290,20 @@
           summary: `[1군 주전 기용 약속] ${player.name}(${player.pos}) 선수의 사기가 ${player.morale}(으)로 회복되었으며 트레이드 요구를 철회했습니다!`
         };
       }
+      // [수정·감사] 승격·강등도 정규 게이트(10일 재등록·IL·재활)를 경유 — 기존 직접 movePlayerStatus 는 잠금을 우회했다
+      const guardedMove = (pid, status) =>
+        gm && gm.Setup && typeof gm.Setup.movePlayerEntryWithForeignRule === "function"
+          ? gm.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
+          : team.movePlayerStatus(pid, status);
       if (team.roster1G.length >= entryRegLimit(team) && team.roster2G.length < 30) {
         // 1군 최하위 OVR 1명을 2군으로 내리고 콜업
         const lowest1G = team.roster1G.slice().sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
         if (lowest1G) {
-          team.movePlayerStatus(lowest1G.id, "2GUN");
+          guardedMove(lowest1G.id, "2GUN");
         }
       }
-      const mv = team.movePlayerStatus(player.id, "1GUN");
-      if (!mv.ok) return mv;
+      const mv = guardedMove(player.id, "1GUN");
+      if (!mv || !mv.ok) return mv && mv.reason ? mv : { ok: false, reason: "1군 승격 게이트(말소 10일·IL)에 걸렸습니다." };
       player.morale = clamp(player.morale + 28, 0, 100);
       player.tradeDemand = false;
       player.moraleReason = "1군 전격 승격으로 사기 대폭 상승";
@@ -2994,13 +3032,30 @@
     const curDate = context.currentDate || `${context.currentYear || 2025}-06-15`;
     const curWeek = context.currentWeek || 12;
 
-    // [수정] 같은 해 PENDING 요청서가 이미 있으면 새로 발행하지 않고 그 문서를 돌려준다 —
-    //  UI 버튼('요청서 수신'·'공문 발행') 연타·재진입 시 공문·pendingEvent 가 중복 적재되던 문제
-    const existingPending = (st.activeTradeDirectives || []).find(
-      (d) => d && d.status === "PENDING" && String(d.id || "").indexOf(`DIRECTIVE_${context.currentYear || 2025}_`) === 0
+    // [수정·감사] 지난 시즌 미처리 공문 만료 — 연도 간 누적(영입 1건으로 복수 문서 이행 +18×N)을 차단
+    (st.activeTradeDirectives || []).forEach((d) => {
+      if (d && d.status === "PENDING" && String(d.id || "").indexOf(`DIRECTIVE_${context.currentYear || 2025}_`) !== 0) {
+        d.status = "EXPIRED";
+      }
+    });
+    // [수정·감사] 발행 창구 제한 — 정규시즌 중반(12주차)부터. 기존엔 1월 오프시즌에도 발행·즉시 이행이 가능했다.
+    if (!(Number(curWeek) >= 12 && Number(curWeek) <= 25)) {
+      return { ok: false, reason: "감독 수혈 요청서는 정규시즌 중반(12주차~시즌 말)에만 발행됩니다." };
+    }
+
+    // [수정] 같은 해 요청서가 이미 있으면 새로 발행하지 않는다 — 연타·재진입 중복 적재 방지(기존) +
+    //  감사 보강: 이행/기각 완료 후 재발행(연 1회 원장)도 차단
+    const sameYearDoc = (st.activeTradeDirectives || []).find(
+      (d) => d && String(d.id || "").indexOf(`DIRECTIVE_${context.currentYear || 2025}_`) === 0
     );
-    if (existingPending) {
-      return { ok: true, reused: true, directive: existingPending };
+    if (sameYearDoc) {
+      if (sameYearDoc.status === "PENDING") return { ok: true, reused: true, directive: sameYearDoc };
+      return {
+        ok: false,
+        reason: `올해 감독 요청서(${sameYearDoc.docNumber || sameYearDoc.id})는 이미 ${
+          sameYearDoc.status === "FULFILLED" ? "이행 완료" : "기각"
+        }되었습니다 — 새 요청서는 다음 시즌에 발행됩니다.`
+      };
     }
 
     // 구단 1군 포지션 그룹별 평균 OVR을 분석해 가장 취약한 포지션(불펜 RP/CP, 포수 C, 유격수 SS, 선발 SP 등) 도출
@@ -3113,6 +3168,13 @@
     if (!team) return { ok: false, fulfilled: false };
 
     const st = ensureManagerConflictState(team);
+    // [수정·감사] 당해 연도 PENDING 만 이행 대상 — 기존엔 지난해 미처리 문서가 남아 영입 1건으로 복수 이행(+18×N)됐다.
+    //  지난해 문서는 만료 처리(시즌 단위 공문).
+    (st.activeTradeDirectives || []).forEach((d) => {
+      if (d && d.status === "PENDING" && String(d.id || "").indexOf(`DIRECTIVE_${context.currentYear || 2025}_`) !== 0) {
+        d.status = "EXPIRED";
+      }
+    });
     const pendingList = (st.activeTradeDirectives || []).filter((d) => d.status === "PENDING");
     if (pendingList.length === 0) return { ok: true, fulfilled: false };
 
@@ -3121,11 +3183,13 @@
     const fulfilledDocs = [];
 
     pendingList.forEach((doc) => {
+      // [수정·감사] 판정을 공문 기준(만 28세+ · OVR 70+)의 AND 조건으로 — 기존 OR 는 23세 OVR 72 도 '베테랑 수혈'로 인정했다
       const matchedPlayer = plrs.find(
         (p) =>
           p &&
           ((doc.matchPositions && doc.matchPositions.includes(p.pos)) || p.pos === doc.weakPosCode) &&
-          (p.age >= 27 || p.getTrueOvr() >= (doc.minRequiredOvr || 70))
+          p.age >= (doc.minVeteranAge || 28) &&
+          p.getTrueOvr() >= (doc.minRequiredOvr || 70)
       );
       if (matchedPlayer) {
         doc.status = "FULFILLED";
@@ -3164,8 +3228,10 @@
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
 
     const st = ensureManagerConflictState(team);
+    // [수정·감사] PENDING 문서만 처리 — 기존엔 상태 필터가 없어 같은 id 재호출(연타)이 신임도를 중복 차감하고,
+    //  이미 기각(REJECTED)된 문서 id 로 AUTO_ACQUIRE 를 실행하면 트레이드가 체결되는 멱등성 위반이 있었다.
     const doc =
-      (st.activeTradeDirectives || []).find((d) => d.id === directiveId) ||
+      (st.activeTradeDirectives || []).find((d) => d.id === directiveId && d.status === "PENDING") ||
       (st.activeTradeDirectives || []).find((d) => d.status === "PENDING");
     if (!doc) return { ok: false, reason: "처리할 감독 트레이드 공식 요청 문서가 없습니다." };
 
@@ -3190,23 +3256,37 @@
     }
 
     // AUTO_ACQUIRE: 감독 요청 트레이드도 정규 트레이드 경로(가치 평가·마감 시한·연간 상한·기록)로만 체결한다 — 옆문 제거
-    const targetInfo = doc.topTarget || (doc.recommendedTargets && doc.recommendedTargets[0]);
-    if (!targetInfo) {
+    // [수정·감사] 타깃-반대급부 국적 트랙 일치를 실행 단계에서 보장 — 외국인 타깃인데 같은 트랙(외국인) 칩이 없으면
+    //  차순위 타깃으로 넘어간다(기존: 내국인 칩 폴백 → 국적 규정 거부로 상시 실패, 실측 20/30 실패).
+    const targetCandidates = [doc.topTarget, ...(doc.recommendedTargets || [])].filter(
+      (t, i, arr) => t && arr.findIndex((x) => x && x.playerId === t.playerId) === i
+    );
+    let targetInfo = null;
+    let partnerTeam = null;
+    let targetPlayer = null;
+    let tradeChip = null;
+    for (const t of targetCandidates) {
+      const partner = context.getTeam(t.teamId);
+      const tp = partner && partner.getAllPlayers().find((p) => p.id === t.playerId);
+      if (!partner || !tp) continue;
+      const tIsForeign = Boolean(tp.nationality && tp.nationality !== "KOR");
+      const chipPool0 = team.roster2G.filter((p) => !doc.matchPositions.includes(p.pos));
+      const sameTrack0 = chipPool0.filter((p) => Boolean(p.nationality && p.nationality !== "KOR") === tIsForeign);
+      const chip = sameTrack0.length
+        ? sameTrack0.sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0]
+        : tIsForeign
+        ? null
+        : (chipPool0.sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0] || team.roster2G[0] || null);
+      if (!chip) continue; // 외국인 타깃 + 외국인 트랙 칩 없음 → 다음 타깃
+      targetInfo = t;
+      partnerTeam = partner;
+      targetPlayer = tp;
+      tradeChip = chip;
+      break;
+    }
+    if (!targetInfo || !targetPlayer) {
       return { ok: false, reason: "타 구단에 영입 가능한 해당 포지션 베테랑 타깃이 없습니다." };
     }
-    const partnerTeam = context.getTeam(targetInfo.teamId);
-    const targetPlayer = partnerTeam && partnerTeam.getAllPlayers().find((p) => p.id === targetInfo.playerId);
-    if (!partnerTeam || !targetPlayer) {
-      return { ok: false, reason: "대상 선수가 이미 이적했거나 로스터에 없습니다." };
-    }
-
-    // 반대급부 칩: 요청 포지션 밖 2군 선수 — 대상과 같은 국적 트랙(내국인↔내국인 / 외국인↔외국인) 우선
-    const targetIsForeign = Boolean(targetPlayer.nationality && targetPlayer.nationality !== "KOR");
-    const chipPool = team.roster2G.filter((p) => !doc.matchPositions.includes(p.pos));
-    const sameTrack = chipPool.filter((p) => Boolean(p.nationality && p.nationality !== "KOR") === targetIsForeign);
-    const tradeChip =
-      (sameTrack.length ? sameTrack : chipPool).sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0] || team.roster2G[0];
-
     if (!tradeChip) {
       return { ok: false, reason: "트레이드 반대급부로 제시할 2군 선수가 부족합니다." };
     }
@@ -3238,6 +3318,16 @@
 
     fulfillTradeDirective(context, team.id, [targetPlayer]);
 
+    // [수정·감사] 자동 조율 지출(현금·지명권)을 요약에 명시 — 기존엔 최대 61억 현금·지명권 1장이 무표기로 차감됐다
+    const spentCash = Number(spec.cashOfferManwon) || 0;
+    const spentPicks = Array.isArray(spec.myPickRounds)
+      ? spec.myPickRounds.length
+      : Array.isArray(spec.myPickOffers)
+      ? spec.myPickOffers.length
+      : 0;
+    const spendNote = `${spentCash > 0 ? ` · 현금 ${(spentCash / 10000).toFixed(1)}억 지출` : ""}${
+      spentPicks > 0 ? ` · 지명권 ${spentPicks}장 지출` : ""
+    }`;
     return {
       ok: true,
       action: "AUTO_ACQUIRE",
@@ -3245,7 +3335,7 @@
       sentPlayer: tradeChip,
       managerTrust: st.managerTrust,
       conflictGauge: st.conflictGauge,
-      summary: `[핀포인트 트레이드 타결!] ${st.managerName} 감독의 공식 요청(${doc.docNumber})에 따라 ${partnerTeam.name} 베테랑 ${targetPlayer.name}(${targetPlayer.pos}, OVR ${targetPlayer.getTrueOvr()}) 선수를 영입했습니다! (반대급부: ${tradeChip.name} · 감독 신임도 +18 → ${st.managerTrust})`
+      summary: `[핀포인트 트레이드 타결!] ${st.managerName} 감독의 공식 요청(${doc.docNumber})에 따라 ${partnerTeam.name} 베테랑 ${targetPlayer.name}(${targetPlayer.pos}, OVR ${targetPlayer.getTrueOvr()}) 선수를 영입했습니다! (반대급부: ${tradeChip.name}${spendNote} · 감독 신임도 +18 → ${st.managerTrust})`
     };
   }
 
@@ -3328,7 +3418,10 @@
 
     const dismissedManagerName = st.managerName;
     const prevBudget = team.budget || 3000000;
-    team.budget = Math.max(2250000, prevBudget - severancePayManwon);
+    // [수정·감사] 예산 하한은 공통 규칙(-750,000) — 기존 Math.max(2,250,000, …)은 저예산 구단에서 '차감'이
+    //  오히려 예산을 +225억까지 되돌리는 역전을 만들었다(실측 +64.8억). 요약에는 실제 차감액을 표기한다.
+    team.budget = clamp(prevBudget - severancePayManwon, -750000, 10000000);
+    const actualSeverancePaid = Math.max(0, prevBudget - team.budget);
 
     let cand =
       REPLACEMENT_MANAGER_CANDIDATES.find(
@@ -3380,11 +3473,12 @@
     st.pendingBoardHearing = null;
     st.lockedMandatePlayers = { FA_20: [], FA_25: [], DRAFT_35: [] };
 
-    const summary = `[감독 전격 경질 및 신임 감독 선임] ${dismissedManagerName} 감독을 경질하고 잔여 계약 위약금 ${(severancePayManwon / 10000).toFixed(
-      1
-    )}억 원(${severancePayManwon.toLocaleString()}만 원)을 예산에서 지급했습니다. (잔여 예산 ${(team.budget / 10000).toFixed(
-      1
-    )}억 원) → 신임 ${cand.name} 감독(${cand.style}) 부임 완료${ownerNomination}!`;
+    // [수정·감사] 부과액과 실제 차감액이 다를 수 있다(예산 하한) — 요약은 실제 차감액 기준으로 표기
+    const summary = `[감독 전격 경질 및 신임 감독 선임] ${dismissedManagerName} 감독을 경질하고 잔여 계약 위약금 ${(
+      actualSeverancePaid / 10000
+    ).toFixed(1)}억 원(${actualSeverancePaid.toLocaleString()}만 원)을 예산에서 지급했습니다.${
+      actualSeverancePaid < severancePayManwon ? ` (부과 ${(severancePayManwon / 10000).toFixed(1)}억 중 하한 적용)` : ""
+    } (잔여 예산 ${(team.budget / 10000).toFixed(1)}억 원) → 신임 ${cand.name} 감독(${cand.style}) 부임 완료${ownerNomination}!`;
 
     st.conflictLogs.unshift({
       date: curDate,
@@ -4337,12 +4431,20 @@
     // [수정] 마감 시한·연간 상한·가치 평가는 아래 정규 트레이드 경로(evaluateTradePackage→executePackageTrade)가 단일 검사한다.
 
     const rgm = ensureRealisticGMState(userTeam);
+    // [수정·감사] ① 7월(마감월)에만 체결 — 기존엔 연중 아무 날짜에나 체결됐다(익년 5월 '작년 7/31 딜' 실측)
+    //  ② 지난 시즌 제안 id 폴백 제거 — id 불일치 시 남은 첫 제안으로 낙하해 다른 선수가 체결되던 문제
+    const mdNow = String(context.currentDate || "").slice(5, 7);
+    if (mdNow !== "07") {
+      return { ok: false, reason: "7/31 마감일 스탠스 딜은 7월(마감 시즌)에만 체결할 수 있습니다." };
+    }
     if (!Array.isArray(rgm.deadlineProposals) || rgm.deadlineProposals.length === 0) {
       generateDeadlineTradeProposals(context);
     }
-    const deal =
-      rgm.deadlineProposals.find((p) => p.id === proposalId) || rgm.deadlineProposals[0];
-    if (!deal) return { ok: false, reason: "체결 가능한 마감일 트레이드 오퍼가 없습니다." };
+    const yearTag = String(context.currentYear || 2025);
+    const deal = proposalId
+      ? rgm.deadlineProposals.find((p) => p.id === proposalId && String(p.id).indexOf(yearTag) >= 0) || null
+      : rgm.deadlineProposals.find((p) => String(p.id).indexOf(yearTag) >= 0) || null;
+    if (!deal) return { ok: false, reason: proposalId ? "이미 처리되었거나 지난 시즌 제안입니다. (7월에 재생성)" : "체결 가능한 마감일 트레이드 오퍼가 없습니다." };
 
     const partnerTeam = context.getTeam(deal.partnerTeamId);
     if (!partnerTeam) return { ok: false, reason: "상대 구단을 찾을 수 없습니다." };
@@ -4395,7 +4497,14 @@
 
     rgm.deadlineProposals = rgm.deadlineProposals.filter((p) => p.id !== deal.id);
     const curDate = context.currentDate || `${context.currentYear || 2025}-07-31`;
-    const summary = `[7/31 트레이드 마감일 ${deal.userStance} 딜 타결!] ${deal.headline}`;
+    // [수정·감사] 자동 조율 지출·수급(현금·지명권)을 요약에 명시 — 기존엔 무표기 차감이 있었다
+    const dlCash = Number(spec.cashOfferManwon) || 0;
+    const dlPicksGiven = Array.isArray(spec.myPickRounds) ? spec.myPickRounds.length : 0;
+    const dlPicksGot = Array.isArray(spec.targetPickRounds) ? spec.targetPickRounds.length : 0;
+    const dlNote = `${dlCash > 0 ? ` · 현금 ${(dlCash / 10000).toFixed(1)}억 지출` : ""}${
+      dlPicksGiven > 0 ? ` · 지명권 ${dlPicksGiven}장 지출` : ""
+    }${dlPicksGot > 0 ? ` · 지명권 ${dlPicksGot}장 수급` : ""}`;
+    const summary = `[7/31 트레이드 마감일 ${deal.userStance} 딜 타결!] ${deal.headline}${dlNote}`;
 
     rgm.realisticLogs.unshift({
       date: curDate,
@@ -4657,8 +4766,8 @@
         id: "DRAFT_WEEK",
         priority: "MUST_DO",
         badge: "🔴 필수",
-        title: `[9월 3주차 · 9월 23일] ${context.currentYear} KBO 신인 드래프트 직접 지명 (${nextR}~10R)`,
-        desc: `드래프트 지명일이 도래했습니다! 유망주 ${context.draftPool.length}명 대상 1~10라운드 직접 지명을 진행하세요.`,
+        title: `[9월 3주차 · 9월 23일] ${context.currentYear} KBO 신인 드래프트 직접 지명 (${nextR}~11R)`,
+        desc: `드래프트 지명일이 도래했습니다! 유망주 ${context.draftPool.length}명 대상 1~3라운드 직접 지명·4~11라운드 스카우트팀 위임을 진행하세요.`,
         targetTab: "offseason",
         targetSubTab: "draft",
         quickActionLabel: "1~11R 자동 지명 완료"
@@ -4744,7 +4853,8 @@
       (ev) => ev.type === "AI_TRADE_OFFER" && ev.teamId === userTeam.id && !ev.resolved
     );
     if (aiTradeOffer) {
-      mustDo.push({
+      // [수정·감사] 오퍼는 '추천'이다 — mustDo 에 담겨 필수 결정 배지·시트·must-do 차단이 오퍼를 필수로 계산했다
+      recommended.push({
         id: "AI_TRADE_OFFER",
         priority: "RECOMMENDED",
         badge: "🔥 협상",
@@ -4937,34 +5047,41 @@
 
     if (taskId === "STOVE_LEAGUE_RENEWAL_FA") {
       if (gm && gm.Offseason) {
+        const stoveDone = (step) =>
+          typeof gm.Offseason.isStoveStepDone === "function" ? gm.Offseason.isStoveStepDone(context, step) : false;
         // 기본은 '적정(FAIR)'. 부서 팀장 위임 시에는 팀장의 협상력에 따라 정책이 달라진다(예외 관리형).
-        gm.Offseason.processSalaryRenewals(context, {
-          userPolicy: options.salaryPolicy || "FAIR",
-          negotiationDiscount: options.negotiationDiscount // 팀장 협상력 계수(위임 시) — 없으면 undefined 로 기존 경로
-        });
-        if (!context.faPool || context.faPool.length === 0) {
+        // [수정·감사] 단계 멱등 가드 — 재클릭마다 급여 재계약·FA 재공시가 다시 돌던 문제(카드 경로 비멱등)를 차단.
+        if (!stoveDone("salary")) {
+          gm.Offseason.processSalaryRenewals(context, {
+            userPolicy: options.salaryPolicy || "FAIR",
+            negotiationDiscount: options.negotiationDiscount // 팀장 협상력 계수(위임 시) — 없으면 undefined 로 기존 경로
+          });
+        }
+        if (!stoveDone("declared") && (!context.faPool || context.faPool.length === 0)) {
           gm.Offseason.declareEligibleFAPlayers(context);
         }
         // [버그 수정] 위임 자동 처리(respectDeadlines)는 아직 오지 않은 마감을 앞당기지 않는다 —
         //   FA 시장(1/15)·외국인(1/31)은 마감일이 지난 뒤에만 정리하고, 평소엔 단장의 영업 창구를 남긴다.
-        //   (기존: 12월 초 위임이 FA 시장을 통째로 닫아 선수 30명이 12/3에 몰려 계약 — '1/15까지 협상' 계약을 위반)
         const mm = Number(String(context.currentDate || "").slice(5, 7)) || 0;
         const dd = Number(String(context.currentDate || "").slice(8, 10)) || 0;
-        // 해 넘김 주의: 겨울은 11~12월 → 다음 해 1월이다. '마감 후'는 1/15(외인 1/31) 이후이거나
-        //   다음 시즌 중(2~11월)일 때만 — mm>=2 만 쓰면 12월(12>=2)이 '마감 후'로 오판된다.
-        const afterFaDeadline = (mm === 1 && dd >= 15) || (mm >= 2 && mm <= 11);
-        const afterForeignDeadline = (mm === 1 && dd >= 31) || (mm >= 2 && mm <= 11);
-        if (!options.respectDeadlines || afterFaDeadline) {
+        // [수정·감사] 마감 판정은 '해당 겨울의 마감일이 지났는가'로만 본다 — 기존 `(mm>=2 && mm<=11)` 조항은
+        //   11월(브리핑 STOVE 카드 시즌)을 '마감 후'로 오판해 겨울 시장 전체(FA 공시·시장·외국인)를 앞당겨 소비했다.
+        //   연봉·공시는 스토브 기간(11~1월) 내내 허용, FA 시장은 1/15 이후, 외국인은 1/31 이후에만 정리.
+        const afterFaDeadline = mm === 1 && dd >= 15;
+        const afterForeignDeadline = mm === 1 && dd >= 31;
+        if ((!options.respectDeadlines || afterFaDeadline) && !stoveDone("faMarket")) {
           gm.Offseason.runFAMarketSession(context, {}, { autoDeclareFromRosters: false });
         }
-        if (!options.respectDeadlines || afterForeignDeadline) {
+        if ((!options.respectDeadlines || afterForeignDeadline) && !stoveDone("foreign")) {
           gm.Offseason.processForeignPlayerContracts(context, null);
         }
+        // 브리핑 카드 잔존·다음 해 재실행 방지(위임 경로와 같은 부작용 플래그)
+        context._lastOffseasonProcessedYear = context.currentYear;
         return {
           ok: true,
           summary:
             options.respectDeadlines && !afterFaDeadline
-              ? `[팀장 위임] 연봉 재계약(적정안)과 FA 공시를 처리했습니다 — FA 시장(1/15 마감)·외국인(1/31 마감)은 마감일에 자동 정리되며, 그전까지 단장이 직접 협상할 수 있습니다.`
+              ? `[자동 처리] 연봉 재계약(적정안)과 FA 공시를 처리했습니다 — FA 시장(1/15 마감)·외국인(1/31 마감)은 마감일에 자동 정리되며, 그전까지 단장이 직접 협상할 수 있습니다.`
               : `[오늘의 할 일 완료] 비시즌 연봉 재계약(적정안), FA 시장 마감, 외국인 선수 재계약을 일괄 처리했습니다!`
         };
       }

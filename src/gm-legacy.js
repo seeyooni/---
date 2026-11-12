@@ -236,19 +236,32 @@
    * - 신인왕 = 국내 신인 경로(HS/UNIV/IND) + kboSeasons≤5 + career[] 누적 ≤30이닝/≤60타석 [근사].
    * - 시뮬 무관: rng 0회 · 값 읽기 + 기록만. 보상 0(밸런스 불변).
    */
+  /** [수정·감사] 시즌 시상 공통 후보 풀 — 로스터 + 군보류 + 외국인 재활 + 겨울 이탈 풀(FA 공시·방출).
+   *  기존엔 12/1 FA 공시·방출로 로스터를 뗀 선수가 1/1 시상에서 통째로 빠져 MVP·타이틀·GG 가 비었다(실측 MVP=null). */
+  function seasonAwardRows(context, withWar = true) {
+    const rows = [];
+    const push = (p, team) => {
+      const rec = p && p.rec;
+      if (!rec || (rec.g || 0) <= 0) return;
+      rows.push(withWar ? { p, team, rec, war: typeof p.getWar === "function" ? p.getWar(rec) : 0 } : { p, team, rec });
+    };
+    (context.kboTeams || []).forEach((t) => {
+      [...t.getAllPlayers(), ...(t.militaryList || []), ...(t.foreignRehabList || [])].forEach((p) => push(p, t));
+    });
+    const poolSide = (arr) =>
+      (arr || []).forEach((p) =>
+        push(p, (p.formerTeamId && typeof context.getTeam === "function" && context.getTeam(p.formerTeamId)) || null)
+      );
+    poolSide(context.faPool);
+    poolSide(context.releasedPool);
+    return rows;
+  }
+
   function computeSeasonAwards(context) {
     if (!context || !Array.isArray(context.kboTeams)) return null;
     ensureLegacyState(context);
     const year = context.currentYear;
-    const rows = [];
-    context.kboTeams.forEach((t) => {
-      // [수정] 군 복무(상무) 선수도 어워드 풀에 포함 — 시즌 중 입대자의 성적이 후보에서 사라지던 3중 소멸 중 1곳
-      [...t.getAllPlayers(), ...(t.militaryList || [])].forEach((p) => {
-        const rec = p.rec || {};
-        if ((rec.g || 0) <= 0) return;
-        rows.push({ p, team: t, rec, war: typeof p.getWar === "function" ? p.getWar(rec) : 0 });
-      });
-    });
+    const rows = seasonAwardRows(context, true);
     const poolOf = (type) => rows.filter((x) => (x.p.type || "batter") === type);
     const qualOf = (x) => ((x.p.type || "batter") === "pitcher" ? (x.rec.ip || 0) >= QUAL_IP : (x.rec.pa || 0) >= QUAL_PA);
 
@@ -264,7 +277,14 @@
       const bestVal = best ? spec.value(best.rec) : 0;
       titles[spec.key] =
         best && (!spec.count || bestVal > 0)
-          ? { playerId: best.p.id, name: best.p.name, pos: best.p.pos, teamId: best.team.id, teamName: best.team.name, value: +Number(bestVal).toFixed(4) }
+          ? {
+              playerId: best.p.id,
+              name: best.p.name,
+              pos: best.p.pos,
+              teamId: best.team ? best.team.id : null,
+              teamName: best.team ? best.team.name : "FA/방출",
+              value: +Number(bestVal).toFixed(4)
+            }
           : null;
     });
 
@@ -329,14 +349,8 @@
     const entry = (context.awardsHistory || []).find((a) => a && a.year === context.currentYear) || null;
     const titleHolders = new Set();
     Object.values((entry && entry.titles) || {}).forEach((t) => { if (t) titleHolders.add(t.playerId); });
-    const rows = [];
-    context.kboTeams.forEach((t) => {
-      t.getAllPlayers().forEach((p) => {
-        const rec = p.rec || {};
-        if ((rec.g || 0) <= 0) return;
-        rows.push({ p, team: t, rec, war: typeof p.getWar === "function" ? p.getWar(rec) : 0 });
-      });
-    });
+    // [수정·감사] 군 복무·외국인 재활·FA/방출 풀까지 후보 풀 통일(기존엔 로스터만)
+    const rows = seasonAwardRows(context, true);
     const picked = new Set();
     const out = {};
     GG_POSITIONS.forEach((pos) => {
@@ -363,7 +377,14 @@
       const best = pool.filter((x) => !picked.has(x.p.id)).sort((a, b) => b.war - a.war)[0] || null;
       if (best) picked.add(best.p.id);
       out[pos] = best
-        ? { playerId: best.p.id, name: best.p.name, pos, teamId: best.team.id, teamName: best.team.name, war: best.war }
+        ? {
+            playerId: best.p.id,
+            name: best.p.name,
+            pos,
+            teamId: best.team ? best.team.id : null,
+            teamName: best.team ? best.team.name : "FA/방출",
+            war: best.war
+          }
         : null;
     });
     return out;
@@ -380,14 +401,8 @@
    */
   function computeDefenseAward(context) {
     if (!context || !Array.isArray(context.kboTeams)) return null;
-    const rows = [];
-    context.kboTeams.forEach((t) => {
-      t.getAllPlayers().forEach((p) => {
-        const rec = p.rec || {};
-        if ((rec.g || 0) <= 0) return;
-        rows.push({ p, team: t, rec });
-      });
-    });
+    // [수정·감사] 후보 풀 통일(군 복무·외국인 재활·FA/방출 포함)
+    const rows = seasonAwardRows(context, false);
     const picked = new Set();
     const out = {};
     KDA_POSITIONS.forEach((pos) => {
@@ -421,7 +436,16 @@
       const best = pool.slice().sort((a, b) => b.score - a.score || b.inn - a.inn || String(a.p.id).localeCompare(String(b.p.id)))[0] || null;
       if (best) picked.add(best.p.id);
       out[pos] = best
-        ? { playerId: best.p.id, name: best.p.name, pos, teamId: best.team.id, teamName: best.team.name, score: +best.score.toFixed(1), inn: best.inn, def: best.def }
+        ? {
+            playerId: best.p.id,
+            name: best.p.name,
+            pos,
+            teamId: best.team ? best.team.id : null,
+            teamName: best.team ? best.team.name : "FA/방출",
+            score: +best.score.toFixed(1),
+            inn: best.inn,
+            def: best.def
+          }
         : null;
     });
     return out;

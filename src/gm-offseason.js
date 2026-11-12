@@ -2244,6 +2244,7 @@
       throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
     }
     const rng = options.rng || Math.random;
+    markStoveStep(context, "faMarket"); // [수정·감사] 1/15 자동 마감·위임·비서 경로의 재실행(잔여 FA 재경매) 방지 단계 플래그
 
     if (options.autoDeclareFromRosters !== false) {
       declareEligibleFAPlayers(context);
