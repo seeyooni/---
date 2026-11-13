@@ -108,12 +108,14 @@
     return ALL_GROUPS.filter((k) => g[k] != null).sort((a, b) => g[a] - g[b]).slice(0, 2);
   }
 
-  /* 매도 목록: 리빌딩 → 1군 국내 베테랑(30세+ OVR 74+)·외인 에이스급(28세+ OVR 75+) / 윈나우 → 2군·육성 유망주 */
+  /* 매도 목록: 리빌딩 → 1군 국내 베테랑·외인 에이스급 / 윈나우 → 2군·육성 유망주 */
   function sellList(team) {
     const obj = team.aiGmObjective || "STEADY";
     if (obj === "REBUILD") {
+      // [수정·감사] 매도 풀 완화 — 기존(30세+·74 / 외인 28·75)은 리그 전체 매수-매도 교집합이 1~2조합뿐이라
+      //  AI↔AI 트레이드가 시즌 0~1건(기획 월 1~2건)으로 정지해 있었다(3시드×300회 실측). 연령·가치 컷을 1~2 낮춘다.
       return (team.roster1G || []).filter(
-        (p) => healthy(p) && (isForeign(p) ? p.age >= 28 && p.getTrueOvr() >= 75 : p.age >= 30 && p.getTrueOvr() >= 74)
+        (p) => healthy(p) && (isForeign(p) ? p.age >= 27 && p.getTrueOvr() >= 73 : p.age >= 29 && p.getTrueOvr() >= 72)
       );
     }
     if (obj === "WIN_NOW") {
@@ -262,7 +264,7 @@
           payPlayer = prospects.sort((a, b) => playerVal(context, b) - playerVal(context, a)).slice(0, 2)[Math.floor(rng() * Math.min(2, prospects.length))];
         } else {
           const avail = buyer.getAvailableBudget ? buyer.getAvailableBudget() : 0;
-          if (avail < 80000) continue; // 유망주도 없고 현금 여력도 없으면 패스
+          if (avail < 50000) continue; // [수정·감사] 현금 딜 문턱 완화(0.8억→0.5억) — 유망주 칩 부족 구단의 참여 확대
           cash = Math.round(clamp(playerVal(context, veteran) * (0.9 + rng() * 0.2), 0, avail - 50000));
         }
       }
@@ -271,7 +273,7 @@
       //   (현금은 만원 그대로 가치 1:1 — 예전 *8000 '점수→만원' 환산은 단일 통화 통일로 제거)
       const buyerGain = playerVal(context, veteran) * 1.12 * mHeat - (payPlayer ? playerVal(context, payPlayer) : 0) - cash;
       const sellerGain = (payPlayer ? playerVal(context, payPlayer) * prospectPremium(context, payPlayer) : 0) + cash - playerVal(context, veteran);
-      if (buyerGain < 8000 || sellerGain < 0) continue; // 매수 이득 최소 0.8억
+      if (buyerGain < 4000 || sellerGain < 0) continue; // [수정·감사] 매수 이득 최소 0.4억 — 0.8억 컷이 체결 교집합을 과도하게 좁혔다
 
       const res = executeTeamTrade(context, seller, buyer, veteran, payPlayer, cash);
       if (res.ok) {
@@ -387,6 +389,11 @@
     if (!want) {
       offer.resolved = true;
       return { ok: false, reason: "제안 대상 선수가 이미 우리 구단에 없습니다." };
+    }
+    // [수정·감사] 제시 선수가 이미 이적해 사라졌다면 조용한 '현금 단독' 수락 대신 오퍼 무효 처리(재확인 안내)
+    if (offer.givePlayerId && !give) {
+      offer.resolved = true;
+      return { ok: false, reason: `${buyer.name}이(가) 제시한 선수가 이미 다른 구단으로 이동해 오퍼가 무효화되었습니다 (카드 조건 변경).` };
     }
     // 유저 구단 연간 상한(gm-retro) 준수
     const retro = KBO_GM.Retro;
@@ -599,6 +606,7 @@
     maybeGenerateUserOffer,
     resolveUserOffer,
     runWeeklyLeagueActivity,
+    tradesThisYearByTeam, // [수정·감사] 유저 개시 트레이드의 상대 구단 상한 검사 공용
     // §구 트랙 B R1(2026-10-28) — 반응형 AI 카운터
     registerUserActionReaction,
     reactionEventFromPlayers,

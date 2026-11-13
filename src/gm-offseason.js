@@ -240,6 +240,17 @@
     if (!context || !Array.isArray(context.kboTeams)) {
       throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
     }
+    // [수정·감사] 스토브 창구 가드(비시즌 11~2월만) — 8월 실행이 2025 스토브키를 소모한 뒤 12/1(2026 키)이 재실행되어
+    //  한 시즌에 FA 연차가 2회 누적되던 문제를 원천 차단한다(연차 증가·감액 판정은 그 해 비시즌 1회만).
+    const mmNow = Number(String(context.currentDate || "").slice(5, 7)) || 12;
+    if (!options.ignoreWindow && mmNow >= 3 && mmNow <= 10) {
+      return {
+        ok: false,
+        alreadyDone: false,
+        outOfWindow: true,
+        reason: "연봉 재계약은 비시즌(11월~1월)에만 일괄 실행할 수 있습니다."
+      };
+    }
     // 같은 스토브리그에서 이미 처리된 단계면 재실행하지 않는다 (버튼 반복 클릭 시 연봉이 계속 깎이는 문제 방지)
     if (isStoveStepDone(context, "salary")) {
       return {
@@ -382,6 +393,10 @@
             const holdoutAllowance = calculateHoldoutAllowance(oldSalary);
             team.budget = clamp((team.budget || 3000000) - holdoutAllowance, -7500000, 10000000);
             finalSalary = Math.max(minSalaryOf(context), finalSalary - holdoutAllowance);
+            // [수정·감사] 규약 제46조 감액 상한(하한)을 최종 타결액에도 적용 — 기존엔 적정가 산정에만 적용돼
+            //  Holdout 타결액이 법정 하한(prev×(1−상한))을 밑돌 수 있었다(실측 -42.8% vs 상한 -40%).
+            const holdoutCutCap = oldSalary >= 20000 ? 0.4 : oldSalary >= 10000 ? 0.3 : 1.0;
+            finalSalary = Math.max(finalSalary, round100(oldSalary * (1 - holdoutCutCap)));
             p.cond = 0.90;
             p.fatigue = clamp((p.fatigue || 0) + 22, 0, 100);
 
@@ -1538,7 +1553,8 @@
           formerTeam.budget = clamp((formerTeam.budget || 3000000) - split.DP, -7500000, 10000000);
           faPlayer.teamId = formerTeam.id;
           faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
-          faPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
+          // [수정·감사] 원소속 잔류는 구단 연속 시즌(teamSinceYear) 유지 — 기존엔 매 잔류마다 리셋되어
+          //  프랜차이즈 예외(7시즌, CBT 산정 50% 제외) 자격이 소멸했다.
           faPlayer.wantsMarketTest = false; // 새 계약 체결로 시장 평가 욕구 해소
           faPlayer.salary = split.annualBaseSalaryManwon;
           faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), years);
@@ -1686,7 +1702,8 @@
         return ob - oa;
       }
       if (sortBy === "WAR") {
-        return (pb.war3yr || 0) - (pa.war3yr || 0);
+        // [수정·감사] 프로파일 필드명은 WAR_3yr — 기존 pb.war3yr(미존재)로 항상 0 → 무정렬이었다
+        return (pb.WAR_3yr || 0) - (pa.WAR_3yr || 0);
       }
       if (sortBy === "AGE") {
         return (a.age || 30) - (b.age || 30);
@@ -1900,7 +1917,8 @@
       const formerTeam = context.getTeam ? context.getTeam(faPlayer.formerTeamId) : null;
       faPlayer.teamId = userTeam.id;
       faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
-      faPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
+      // [수정·감사] 잔류(원소속 재계약)는 연속 시즌 유지 — 타 구단 영입만 리셋(프랜차이즈 예외 자격 보존)
+      if (faPlayer.formerTeamId !== userTeam.id) faPlayer.teamSinceYear = context.currentYear || 2025;
       faPlayer.wantsMarketTest = false; // 새 계약 체결로 시장 평가 욕구 해소
       faPlayer.salary = annualSalary;
       faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), offerY);
@@ -2097,8 +2115,9 @@
 
     if (profile.faGrade === "C") {
       const cashComp = Math.round(prevSalary * gradeRule.cashOnlyMultiplier);
-      signingTeam.budget = (signingTeam.budget || 0) - cashComp;
-      formerTeam.budget = (formerTeam.budget || 0) + cashComp;
+      // [수정·감사] 예산 공통 클램프(-75억~1000억) — 기존 C등급 경로만 무클램프로 하한을 이탈할 수 있었다
+      signingTeam.budget = clamp((signingTeam.budget || 0) - cashComp, -7500000, 10000000);
+      formerTeam.budget = clamp((formerTeam.budget || 0) + cashComp, -7500000, 10000000);
       return {
         faGrade: "C",
         fromTeamId: signingTeam.id,
@@ -2467,7 +2486,12 @@
         }
 
         // [PDF 14 · 계획서 P-2] 구단당 FA 영입 한도 초과 시 미영입 처리(선수는 무소속 FA로 잔류)
-        if ((faSignCountByTeam[winTeam.id] || 0) >= faSignLimit) {
+        // [수정·감사] 유저 구단은 직접 협상 성사분도 같은 한도에 산입 — 기존엔 일괄입찰이 직접 영입 수를 세지 않아
+        //  한도(예: 1명)를 넘겨 이번 겨울 OPEN 영입 2명이 가능했다(실측).
+        const effectiveFASigns =
+          (faSignCountByTeam[winTeam.id] || 0) +
+          (winTeam.id === context.userTeamId ? countUserFASignsThisStove(context) : 0);
+        if (effectiveFASigns >= faSignLimit) {
           return;
         }
 
@@ -2481,7 +2505,8 @@
 
         faPlayer.teamId = winTeam.id;
         faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
-        faPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
+        // [수정·감사] 원소속 잔류(낙찰 포함)는 연속 시즌 유지 — 타 구단 이적만 리셋
+        if (faPlayer.formerTeamId !== winTeam.id) faPlayer.teamSinceYear = context.currentYear || 2025;
         faPlayer.wantsMarketTest = false; // 새 계약 체결로 시장 평가 욕구 해소
         faPlayer.salary = winningBid.annualSalary;
         faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), winningBid.years);
@@ -2569,7 +2594,7 @@
         if (fallbackTeam && options.autoSignLeftoverFAs !== false && acceptsCutDeal) {
           faPlayer.teamId = fallbackTeam.id;
           faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
-          faPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
+          // [수정·감사] 원소속 단년 잔류 — 연속 시즌 유지(프랜차이즈 예외 자격 보존)
           faPlayer.wantsMarketTest = false; // 새 계약 체결로 시장 평가 욕구 해소
           faPlayer.salary = Math.max(minSalaryOf(context), round100(profile.prevSalary * 0.75));
           faPlayer.contractYears = 1;

@@ -4817,23 +4817,30 @@
       //   (2군→1군 WHIP R²≈0.11 vs 타자 OPS ≈0.94). 신규 필드·rng 호출 없음.
       const pitcherMul = !isOwnTeam && this.type === "pitcher" ? 1.4 : 1;
       const baseSpread = Math.max(1, Math.round((isOwnTeam ? 1 : Math.max(2, 12 - scoutLevel * 2)) * (errorMul || 1) * pitcherMul));
-      const bias = Math.round((rng() * 2 - 1) * (baseSpread * 0.6));
+      // [수정·감사] 정밀 완료 리포트 보존 — 스카우트 파견 파이프라인(applyDailyScoutProgress)은 조사 90%+ 를
+      //  isExact(정확값)로 판정하는데, 스카우트 본부 증축 재계산(refreshAllScoutingReports)이
+      //  조사 96%·정밀(60~60) 리포트를 난수 범위(49~71)로 덮어써 표시(조사%)와 판정(오차범위)이 불일치했다.
+      //  임계(90)는 파이프라인 isExact 와 단일 기준 — 그 미만은 기존 레벨 기반 오차 그대로(검증 04-N 계약 유지).
+      const prog = clamp(Number(this.scoutProgress) || 0, 0, 100);
+      const precise = !isOwnTeam && prog >= 90;
+      const effectiveSpread = precise ? 0 : baseSpread;
+      const bias = precise ? 0 : Math.round((rng() * 2 - 1) * (effectiveSpread * 0.6));
       const perceivedCenter = clamp(trueOvr + bias, 20, 110);
 
       const statRanges = {};
       const keys = this.type === "pitcher" ? P_KEYS : B_KEYS;
       keys.forEach((k) => {
         const tv = this.st[k];
-        const sb = Math.round((rng() * 2 - 1) * (baseSpread * 0.6));
+        const sb = precise ? 0 : Math.round((rng() * 2 - 1) * (Math.max(1, effectiveSpread) * 0.6));
         statRanges[k] = [
-          clamp(tv + sb - baseSpread, 20, 110),
-          clamp(tv + sb + baseSpread, 20, 110)
+          clamp(tv + sb - effectiveSpread, 20, 110),
+          clamp(tv + sb + effectiveSpread, 20, 110)
         ];
       });
 
       this.scoutError = {
-        ovrMin: clamp(perceivedCenter - baseSpread, 20, 110),
-        ovrMax: clamp(perceivedCenter + baseSpread, 20, 110),
+        ovrMin: clamp(perceivedCenter - effectiveSpread, 20, 110),
+        ovrMax: clamp(perceivedCenter + effectiveSpread, 20, 110),
         statRanges,
         scoutedAtLevel: scoutLevel
       };
@@ -5328,9 +5335,10 @@
         status: "ACTIVE"
       };
       // [규정 4] 고교 1~3학년 및 대학 리그 스카우트 파견 현황
+      // [수정·감사] 기본 배정도 정원(시설 Lv1 = 3명) 정합 — 기존 기본 합 5 vs 정원 3~4 로 "5/3명" 과배정 표시가 있었다
       this.scoutDispatch = init.scoutDispatch || {
-        maxScouts: Math.max(3, this.scoutLevel + 2),
-        allocation: { HS_1: 1, HS_2: 1, HS_3: 2, UNIV: 1 }
+        maxScouts: 3,
+        allocation: { HS_1: 1, HS_2: 0, HS_3: 1, UNIV: 1, IND: 0 }
       };
       this.releasedForeignArchives = Array.isArray(init.releasedForeignArchives)
         ? init.releasedForeignArchives
@@ -5687,8 +5695,12 @@
   /**
    * 1군 로스터에서 선발 라인업(1~9번 타순)과 투수진(SP 1명 + RP/CP 불펜)을 자동 구성
    */
-  function buildMatchLineup(team) {
-    const available = (p) => !(p.injury && p.injury.active) && !(p.discipline && p.discipline.active); // [규약 §151]
+  function buildMatchLineup(team, todayISO = "") {
+    // [수정·감사] 합류 예정(joinDate) 게이트 — 해외 영입 후 입국·검진 대기(+10일) 중인 선수가 라인업에 즉시 출전하던 문제.
+    const available = (p) =>
+      !(p.injury && p.injury.active) &&
+      !(p.discipline && p.discipline.active) && // [규약 §151]
+      !(p.joinDate && todayISO && String(p.joinDate) > todayISO);
     let roster = (team.roster1G && team.roster1G.length ? team.roster1G : team.getAllPlayers()).filter(available);
 
     // 장기 세이브에서 1군 가용 투수가 0명이 되면(부상·출장정지 누적) 선발이 undefined 가 되어 시뮬이 멈춘다.
@@ -6074,9 +6086,12 @@
         ? options.weather
         : WEATHER_PRESETS[weatherKey] || WEATHER_PRESETS.clear;
 
-    // 양 팀 라인업 및 투수진 구성
-    const homePlan = buildMatchLineup(homeTeam);
-    const awayPlan = buildMatchLineup(awayTeam);
+    // 양 팀 라인업 및 투수진 구성 — joinDate 게이트용 현재 날짜(options.currentDate 우선, 전역 컨텍스트 폴백)
+    const todayISO = String(
+      options.currentDate || (KBO_GM && KBO_GM.context && KBO_GM.context.currentDate) || ""
+    );
+    const homePlan = buildMatchLineup(homeTeam, todayISO);
+    const awayPlan = buildMatchLineup(awayTeam, todayISO);
 
     const createTeamMatchState = (team, plan) => {
       const batterBoxes = plan.lineup.map((item, idx) => createBatterBox(item.player, item.fieldPos, idx + 1));
@@ -6890,9 +6905,17 @@
           // [C-3] 재활군코치 있으면 주간 10% 확률로 추가 1일 회복
           const coachHeal = team.getCoachEffect && team.getCoachEffect("rehabSpeed") > 0 && rng() < team.getCoachEffect("rehabSpeed") ? 1 : 0;
           const baseWeeks = options.dailyTicked ? 0 : 1; // 일일 루프가 7일을 이미 차감한 경로에서는 기본 -1주 생략
-          p.injury.weeksLeft = Math.max(0, (p.injury.weeksLeft || 1) - baseWeeks - extraHeal - rehabFocusHeal - coachHeal);
-          if (p.injury.daysLeft != null) {
-            p.injury.daysLeft = Math.max(0, p.injury.weeksLeft * 7);
+          if (options.dailyTicked && p.injury.daysLeft != null) {
+            // [수정·감사] 일일 차감이 단독 시계인 경로에선 주 단위 재계산(weeksLeft*7)이 일일 차감분을 되돌렸다(18→21).
+            //  보너스 회복(주 단위)만 일 단위로 환산해 차감하고, weeksLeft 는 일일 루프와 같은 ceil 규칙으로 동기화한다.
+            const bonusDays = (extraHeal + rehabFocusHeal + coachHeal) * 7;
+            p.injury.daysLeft = Math.max(0, p.injury.daysLeft - bonusDays);
+            p.injury.weeksLeft = Math.ceil(p.injury.daysLeft / 7);
+          } else {
+            p.injury.weeksLeft = Math.max(0, (p.injury.weeksLeft || 1) - baseWeeks - extraHeal - rehabFocusHeal - coachHeal);
+            if (p.injury.daysLeft != null) {
+              p.injury.daysLeft = Math.max(0, p.injury.weeksLeft * 7);
+            }
           }
           if (p.injury.weeksLeft === 0) {
             recoveries.push({
@@ -7238,7 +7261,7 @@
 
       const res = options.fastSimMode
         ? simulateQuickMatchForAudit(homeTeam, awayTeam, rng)
-        : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true });
+        : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true, currentDate: context.currentDate }); // [수정·감사] joinDate 합류 게이트용 날짜
 
       // [논문 반영 2-B] 최근 폼(연승·연패) — 최대 10경기 W/L 윈도우. 관중 수요의 폼 항(허태성·오민석 2025, 중요도 8.60%)
       const pushForm = (t, won) => {
@@ -9229,7 +9252,9 @@
     if (roundNumber <= 3) {
       if (team.roster2G.length >= 30) {
         const demoteTarget = team.roster2G
-          .filter((p) => !p.draftInfo || p.draftInfo.year !== (context.currentYear || 2026))
+          // [수정·감사] 육성군은 국내 전용 — 국적 필터가 없어 2군 최저 전력이 외국인이면(6주 대체·복귀 외인)
+          //  그를 육성군으로 강등하던 위반 경로 차단(다른 강등 캐스케이드는 모두 KOR 필터 보유).
+          .filter((p) => p.nationality === "KOR" && (!p.draftInfo || p.draftInfo.year !== (context.currentYear || 2026)))
           .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
         if (demoteTarget) {
           team.roster2G = team.roster2G.filter((p) => p.id !== demoteTarget.id);
@@ -10057,6 +10082,17 @@
     if (!context || !Array.isArray(context.kboTeams)) {
       throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
     }
+    // [수정·감사] 스토브 창구 가드(비시즌 11~2월만) — 8월 실행이 2025 스토브키를 소모한 뒤 12/1(2026 키)이 재실행되어
+    //  한 시즌에 FA 연차가 2회 누적되던 문제를 원천 차단한다(연차 증가·감액 판정은 그 해 비시즌 1회만).
+    const mmNow = Number(String(context.currentDate || "").slice(5, 7)) || 12;
+    if (!options.ignoreWindow && mmNow >= 3 && mmNow <= 10) {
+      return {
+        ok: false,
+        alreadyDone: false,
+        outOfWindow: true,
+        reason: "연봉 재계약은 비시즌(11월~1월)에만 일괄 실행할 수 있습니다."
+      };
+    }
     // 같은 스토브리그에서 이미 처리된 단계면 재실행하지 않는다 (버튼 반복 클릭 시 연봉이 계속 깎이는 문제 방지)
     if (isStoveStepDone(context, "salary")) {
       return {
@@ -10199,6 +10235,10 @@
             const holdoutAllowance = calculateHoldoutAllowance(oldSalary);
             team.budget = clamp((team.budget || 3000000) - holdoutAllowance, -7500000, 10000000);
             finalSalary = Math.max(minSalaryOf(context), finalSalary - holdoutAllowance);
+            // [수정·감사] 규약 제46조 감액 상한(하한)을 최종 타결액에도 적용 — 기존엔 적정가 산정에만 적용돼
+            //  Holdout 타결액이 법정 하한(prev×(1−상한))을 밑돌 수 있었다(실측 -42.8% vs 상한 -40%).
+            const holdoutCutCap = oldSalary >= 20000 ? 0.4 : oldSalary >= 10000 ? 0.3 : 1.0;
+            finalSalary = Math.max(finalSalary, round100(oldSalary * (1 - holdoutCutCap)));
             p.cond = 0.90;
             p.fatigue = clamp((p.fatigue || 0) + 22, 0, 100);
 
@@ -11355,7 +11395,8 @@
           formerTeam.budget = clamp((formerTeam.budget || 3000000) - split.DP, -7500000, 10000000);
           faPlayer.teamId = formerTeam.id;
           faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
-          faPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
+          // [수정·감사] 원소속 잔류는 구단 연속 시즌(teamSinceYear) 유지 — 기존엔 매 잔류마다 리셋되어
+          //  프랜차이즈 예외(7시즌, CBT 산정 50% 제외) 자격이 소멸했다.
           faPlayer.wantsMarketTest = false; // 새 계약 체결로 시장 평가 욕구 해소
           faPlayer.salary = split.annualBaseSalaryManwon;
           faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), years);
@@ -11503,7 +11544,8 @@
         return ob - oa;
       }
       if (sortBy === "WAR") {
-        return (pb.war3yr || 0) - (pa.war3yr || 0);
+        // [수정·감사] 프로파일 필드명은 WAR_3yr — 기존 pb.war3yr(미존재)로 항상 0 → 무정렬이었다
+        return (pb.WAR_3yr || 0) - (pa.WAR_3yr || 0);
       }
       if (sortBy === "AGE") {
         return (a.age || 30) - (b.age || 30);
@@ -11717,7 +11759,8 @@
       const formerTeam = context.getTeam ? context.getTeam(faPlayer.formerTeamId) : null;
       faPlayer.teamId = userTeam.id;
       faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
-      faPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
+      // [수정·감사] 잔류(원소속 재계약)는 연속 시즌 유지 — 타 구단 영입만 리셋(프랜차이즈 예외 자격 보존)
+      if (faPlayer.formerTeamId !== userTeam.id) faPlayer.teamSinceYear = context.currentYear || 2025;
       faPlayer.wantsMarketTest = false; // 새 계약 체결로 시장 평가 욕구 해소
       faPlayer.salary = annualSalary;
       faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), offerY);
@@ -11914,8 +11957,9 @@
 
     if (profile.faGrade === "C") {
       const cashComp = Math.round(prevSalary * gradeRule.cashOnlyMultiplier);
-      signingTeam.budget = (signingTeam.budget || 0) - cashComp;
-      formerTeam.budget = (formerTeam.budget || 0) + cashComp;
+      // [수정·감사] 예산 공통 클램프(-75억~1000억) — 기존 C등급 경로만 무클램프로 하한을 이탈할 수 있었다
+      signingTeam.budget = clamp((signingTeam.budget || 0) - cashComp, -7500000, 10000000);
+      formerTeam.budget = clamp((formerTeam.budget || 0) + cashComp, -7500000, 10000000);
       return {
         faGrade: "C",
         fromTeamId: signingTeam.id,
@@ -12284,7 +12328,12 @@
         }
 
         // [PDF 14 · 계획서 P-2] 구단당 FA 영입 한도 초과 시 미영입 처리(선수는 무소속 FA로 잔류)
-        if ((faSignCountByTeam[winTeam.id] || 0) >= faSignLimit) {
+        // [수정·감사] 유저 구단은 직접 협상 성사분도 같은 한도에 산입 — 기존엔 일괄입찰이 직접 영입 수를 세지 않아
+        //  한도(예: 1명)를 넘겨 이번 겨울 OPEN 영입 2명이 가능했다(실측).
+        const effectiveFASigns =
+          (faSignCountByTeam[winTeam.id] || 0) +
+          (winTeam.id === context.userTeamId ? countUserFASignsThisStove(context) : 0);
+        if (effectiveFASigns >= faSignLimit) {
           return;
         }
 
@@ -12298,7 +12347,8 @@
 
         faPlayer.teamId = winTeam.id;
         faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
-        faPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
+        // [수정·감사] 원소속 잔류(낙찰 포함)는 연속 시즌 유지 — 타 구단 이적만 리셋
+        if (faPlayer.formerTeamId !== winTeam.id) faPlayer.teamSinceYear = context.currentYear || 2025;
         faPlayer.wantsMarketTest = false; // 새 계약 체결로 시장 평가 욕구 해소
         faPlayer.salary = winningBid.annualSalary;
         faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), winningBid.years);
@@ -12386,7 +12436,7 @@
         if (fallbackTeam && options.autoSignLeftoverFAs !== false && acceptsCutDeal) {
           faPlayer.teamId = fallbackTeam.id;
           faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
-          faPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
+          // [수정·감사] 원소속 단년 잔류 — 연속 시즌 유지(프랜차이즈 예외 자격 보존)
           faPlayer.wantsMarketTest = false; // 새 계약 체결로 시장 평가 욕구 해소
           faPlayer.salary = Math.max(minSalaryOf(context), round100(profile.prevSalary * 0.75));
           faPlayer.contractYears = 1;
@@ -15708,6 +15758,9 @@
    */
   function autoManageDecemberSangmuEnlistment(context, rng = Math.random) {
     if (!context || !Array.isArray(context.kboTeams)) return [];
+    // [수정·감사] 연 단위 멱등 가드 — 같은 해 재호출(일간 12/10 + 주간 32주차 등 경로 중복) 시 구단당 2명씩 추가 입대하던 문제.
+    if (context._lastDecEnlistYear === (context.currentYear || 2025)) return [];
+    context._lastDecEnlistYear = context.currentYear || 2025;
     const enlistedLogs = [];
 
     context.kboTeams.forEach((team) => {
@@ -15824,6 +15877,15 @@
   /**
    * 구단 인프라 시설 업그레이드 실행 (Lv.1 -> Lv.5)
    */
+  /** [수정·감사] 스카우트 파견 정원 정본 — 시설(스카우트 본부) Lv 기준(3~7명).
+   *  특성 보너스(scoutLevel +1)는 '오차 축소(품질)'에만 관여한다. 표기(시설 배너)·엔진(파견 검증)·초기 배정 단일 소스.
+   *  (기존: 엔진은 특성 포함 scoutLevel+2, 표기는 시설 Lv 기준이라 DATA_ANALYST 구단에서 3 vs 4 이원화 + 증축 무효과) */
+  function getScoutDispatchCap(context, team) {
+    const t = team || (context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null);
+    const lv = clamp(Number(t && t.facilities && t.facilities.scoutHq) || 1, 1, 5);
+    return FACILITY_SPECS.scoutHq.maxScoutsByLevel[lv] || lv + 2;
+  }
+
   function upgradeTeamFacility(context, teamId, facilityKey) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
@@ -16594,6 +16656,10 @@
       return { ok: false, reason: `${player.name}(${player.pos})은 ${playerRole === "pitcher" ? "투수" : "타자"}라서 '${prog.label}' 과제를 받을 수 없습니다.` };
     }
 
+    // [수정·감사] 동일 과제 재지정은 무변경(멱등) — 기존엔 A→B→A 토글마다 사기 +3이 중첩되어 무한 파밍이 가능했다.
+    if (player.trainingFocus === prog.key) {
+      return { ok: true, already: true, playerId: player.id, playerName: player.name, trainingFocus: prog.key, summary: `${player.name} 선수는 이미 '${prog.label}' 과제 수행 중입니다.` };
+    }
     player.trainingFocus = prog.key;
     player.morale = clamp((player.morale ?? 78) + 3, 0, 100);
 
@@ -18324,8 +18390,21 @@
 
     const rgm = ensureRealisticGMState(team);
     const gm = getGM();
-    const player = team.getAllPlayers().find((p) => p.id === playerId) || team.roster1G[0];
+    // [수정·감사] 대상 필수(roster1G[0] 폴백 제거) + 비시즌·연 1회·다년계약 중 금지 —
+    //  기존엔 시즌 중 같은 선수에 반복 적용해 계약 연수·급여를 무한 재설정할 수 있었다(실측 6/10 2회).
+    const player = team.getAllPlayers().find((p) => p.id === playerId);
     if (!player) return { ok: false, reason: "협상 대상 선수를 찾을 수 없습니다." };
+    const batnaMM = Number(String(context.currentDate || "").slice(5, 7)) || 0;
+    if (batnaMM >= 3 && batnaMM <= 10) {
+      return { ok: false, reason: "BATNA 다안건 연봉 협상은 비시즌(11~2월)에만 진행할 수 있습니다." };
+    }
+    if (player.batnaLastYear === context.currentYear) {
+      return { ok: false, reason: `${player.name} 선수는 올해 이미 BATNA 협상을 진행했습니다 (연 1회).` };
+    }
+    if ((player.contractYears || 1) > 1) {
+      return { ok: false, reason: `${player.name} 선수는 이미 다년 계약 중입니다 — 다년 협상 대상이 아닙니다.` };
+    }
+    player.batnaLastYear = context.currentYear || 2025;
 
     const calcFair =
       gm && gm.Offseason && typeof gm.Offseason.calculateFairSalary === "function"
@@ -18435,15 +18514,41 @@
    * 1월 말 협상 결렬 시 [KBO 연봉조정위원회] 판결 실행
    * - 승리(CLUB_WON) 시: 구단 제시액으로 연봉 절감 성공, 그러나 해당 선수 사기(morale) -50 및 구단 신뢰도(clubTrustScore) -50 락바텀 하락!
    */
-  function runSalaryArbitrationHearing(context, teamId, playerId, clubBriefSalaryManwon = null) {
+  function runSalaryArbitrationHearing(context, teamId, playerId, clubBriefSalaryManwon = null, options = {}) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
 
     const rgm = ensureRealisticGMState(team);
     const gm = getGM();
-    const player = team.getAllPlayers().find((p) => p.id === playerId) || team.roster1G[0];
+    const curMM = Number(String(context.currentDate || "").slice(5, 7)) || 0;
+    // [수정·감사] ①판결 기간(1월·1/30 일괄 판정) 밖 실행 금지 ②대상 필수(roster1G[0] 무단 폴백 제거)
+    //  ③대상 미지정 시 12월 신청 접수분이 있으면 1/30 일괄 판정 실행 ④같은 해 재판정·반복 차감 금지
+    if (!options.forceIfNeeded && curMM !== 1) {
+      return { ok: false, reason: "연봉조정위 판결은 1월(1/30 일괄 판정 기간)에만 실행할 수 있습니다." };
+    }
+    if (!playerId) {
+      const pendingCount = Array.isArray(context.pendingArbitrationCases) ? context.pendingArbitrationCases.length : 0;
+      if (pendingCount > 0 && gm && gm.Offseason && typeof gm.Offseason.processArbitrationHearings === "function") {
+        const rep = gm.Offseason.processArbitrationHearings(context) || {};
+        const decided = rep.decidedCount != null ? rep.decidedCount : pendingCount;
+        const playerWins = Array.isArray(rep.cases) ? rep.cases.filter((c) => c && c.winner === "PLAYER").length : 0;
+        return {
+          ok: true,
+          delegated: true,
+          summary: `[1/30 연봉조정위 일괄 판정] 접수 ${decided}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${decided - playerWins}건`
+        };
+      }
+      return { ok: false, reason: "판정 대상 선수를 지정해야 합니다 (또는 12월 신청 접수 케이스가 있어야 합니다)." };
+    }
+    const player = team.getAllPlayers().find((p) => p.id === playerId);
     if (!player) return { ok: false, reason: "연봉조정 대상 선수가 없습니다." };
+    if ((context.pendingArbitrationCases || []).some((c) => c && c.playerId === player.id)) {
+      return { ok: false, reason: `${player.name} 선수는 12월 접수된 조정 케이스가 있습니다 — 1/30 일괄 판정으로 처리됩니다.` };
+    }
+    if ((rgm.arbitrationHistory || []).some((c) => c && c.playerId === player.id && Number(c.year) === Number(context.currentYear))) {
+      return { ok: false, reason: `${player.name} 선수는 올해 이미 판결이 완료되었습니다 (연 1회).` };
+    }
 
     const calcFair =
       gm && gm.Offseason && typeof gm.Offseason.calculateFairSalary === "function"
@@ -18473,7 +18578,8 @@
     if (clubWon) {
       // [구단 승소 딜레마]: 연봉은 절감했으나 해당 선수 사기 -50 및 구단 신뢰도 -50 락바텀 추락!
       const prevMorale = player.morale || 72;
-      const prevTrust = rgm.clubTrustScore || 75;
+      // [수정·감사] `|| 75` 는 신뢰도 0 을 falsy 로 삼켜 판결마다 0→25 로 부활시켰다 — 0 을 0 으로 유지
+      const prevTrust = Number.isFinite(Number(rgm.clubTrustScore)) ? Number(rgm.clubTrustScore) : 75;
       player.morale = clamp(prevMorale - 50, 5, 100);
       player.cond = 0.88;
       player.tradeDemand = true;
@@ -19499,6 +19605,11 @@
         if (gm.Setup && typeof gm.Setup.autoTrimRosterForDraftees === "function") {
           gm.Setup.autoTrimRosterForDraftees(context, userTeam.id);
         }
+        // [수정·감사] 비서 완주분도 드래프트 등급 리포트 저장 — 백스톱/비서 경로는 저장이 없어 '내 구단 등급' 배너가 영구 미표시였다
+        if (gm.Draft && typeof gm.Draft.buildDraftSummaryReport === "function") {
+          const gradeRep = gm.Draft.buildDraftSummaryReport(context);
+          if (gradeRep) context.lastDraftGradeReport = gradeRep;
+        }
         return {
           ok: true,
           summary: `[오늘의 할 일 완료] ${context.currentYear} KBO 신인 드래프트 1~11R 지명(${res.totalPicks}명) 및 로스터 정리를 완료했습니다!`
@@ -20288,6 +20399,7 @@
     ensureTeamFacilities,
     getTeamFacilityEffects,
     upgradeTeamFacility,
+    getScoutDispatchCap, // [수정·감사] 파견 정원 정본(시설 Lv 기준 3~7명) — 표기·엔진·초기 배정 공용
     getNonFAExtensionCandidates,
     offerNonFAMultiYearExtension,
     getTop40DomesticPayroll,
@@ -21114,9 +21226,13 @@
    */
   function dispatchAmateurScouts(context, allocation = {}) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
-    // [수정] 정원 정본 = Lv+2 (Lv1 3명 ~ Lv5 7명) — 시설 스펙(scoutHq.maxScoutsByLevel)과 일치.
-    //  기존 clamp(…,1,5)는 Lv4·5 정원(6·7명)을 5명으로 잘라 시설 패널 표기와 어긋났다.
-    const maxScouts = clamp((context.scoutLevel || 1) + 2, 3, 7);
+    // [수정·감사] 정원 정본 = 시설(스카우트 본부) Lv 기준(3~7명) 단일 소스 — 특성 보너스(scoutLevel+1)는 품질(오차)에만 관여.
+    //  (기존: 엔진은 특성 포함 scoutLevel+2, 표기는 시설 Lv 기준이라 DATA_ANALYST 구단에서 3 vs 4 이원화 + 증축 무효과)
+    const extMod = (KBO_GM && KBO_GM.Extensions) || (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Extensions);
+    const maxScouts =
+      extMod && typeof extMod.getScoutDispatchCap === "function"
+        ? extMod.getScoutDispatchCap(context)
+        : clamp((context.scoutLevel || 1) + 2, 3, 7);
 
     const cleanAlloc = {
       HS_1: clamp(Math.round(Number(allocation.HS_1) || 0), 0, 5),
@@ -21161,12 +21277,16 @@
     const P_KEYS = (gm && gm.P_KEYS) || ["control", "stuff", "velo", "stamina", "movement"];
     const B_KEYS = (gm && gm.B_KEYS) || ["contact", "power", "speed", "defense", "eye"];
 
+    // [수정·감사] 폴백 배정도 정원 내로(기존 합 4명 — Lv1 정원 3 초과 상태로 조사가 진행됐다)
+    const extDaily = (KBO_GM && KBO_GM.Extensions) || (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Extensions);
+    const fallbackCap =
+      extDaily && typeof extDaily.getScoutDispatchCap === "function" ? extDaily.getScoutDispatchCap(context) : 3;
     const alloc = (context.scoutDispatch && context.scoutDispatch.allocation) || {
       HS_1: 1,
       HS_2: 0,
       HS_3: 1,
-      UNIV: 1,
-      IND: 1
+      UNIV: fallbackCap >= 4 ? 1 : 0,
+      IND: fallbackCap >= 5 ? 1 : 0
     };
 
     context.draftPool.forEach((p) => {
@@ -21434,7 +21554,9 @@
       if (md >= ENTRY_SECOND_HALF_MD) return ENTRY_LIMITS.SECOND_HALF;
       return ENTRY_LIMITS.NORMAL;
     }
-    if (md >= "10-01" && md <= "10-31") return ENTRY_LIMITS.SECOND_HALF; // 포스트시즌(PS 엔트리 30/28) — 와일드카드~한시리즈
+    // [수정·감사] PS 엔트리(30/28)는 가을야구 기간(11/15)까지 — 기존 10-31 상한 탓에 11월 진행 시 29/27로 축소되어
+    //  가을야구 중인 구단의 30번째 선수가 강제 강등(10일 잠금)되고 PS가 29명으로 시뮬레이션됐다.
+    if (md >= "10-01" && md <= "11-15") return ENTRY_LIMITS.SECOND_HALF;
     return ENTRY_LIMITS.NORMAL;
   }
   // 시즌 종료 후 정원 축소 — 확대(34)/후반기(30) 로스터를 정규 정원(29)으로 강등 (2군→육성 캐스케이드, 시즌 후 말소 관행)
@@ -21590,15 +21712,17 @@
     // [요청 20] 1군 말소 후 10일 재등록 제한
     if (target && targetStatus === "1GUN" && target.status !== "1GUN" && target.registeredOutDate) {
       // 조사 반영(규약 제27조): 말소 공시 당일을 1일 차로 세어 '만 10일'이 지난 11일 차부터 재등록 가능
+      // [수정·감사] 게이트가 requiredDays(11) 기준이라 11일 차(dateDiff 10)에도 "잔여 1일"로 거부 → 12일 차부터 허용되던
+      //  오프바이원. 만 10일 기준(elapsed < 10)으로 정정해 문구·규정 해석과 일치시킨다.
       const elapsed = daysBetweenISO(target.registeredOutDate, context.currentDate);
-      const requiredDays = REREGISTER_LOCK_DAYS + 1;
-      if (elapsed < requiredDays) {
+      if (elapsed < REREGISTER_LOCK_DAYS) {
         return {
           ok: false,
-          reason: `1군 말소 후 만 ${REREGISTER_LOCK_DAYS}일이 지나야 재등록할 수 있습니다 (${requiredDays}일 차부터 재등록 가능 · 잔여 ${requiredDays - elapsed}일).`
+          reason: `1군 말소 후 만 ${REREGISTER_LOCK_DAYS}일이 지나야 재등록할 수 있습니다 (${REREGISTER_LOCK_DAYS + 1}일 차부터 재등록 가능 · 잔여 ${REREGISTER_LOCK_DAYS - elapsed}일).`
         };
       }
     }
+    const prevStatus = target ? target.status : null; // [수정·감사] 잠금 시계 부여 판정용 이전 상태
     const res = team.movePlayerStatus(playerId, targetStatus);
     if (res && res.ok && target) {
       if (targetStatus === "1GUN") {
@@ -21611,8 +21735,10 @@
         target.ilExtensionUsed = false;
         delete target.inRehab;
         delete target.rehabStartDate;
-      } else if (targetStatus === "2GUN" || targetStatus === "YUKSEONG") {
-        target.registeredOutDate = context.currentDate || target.registeredOutDate;
+      } else if ((targetStatus === "2GUN" || targetStatus === "YUKSEONG") && prevStatus === "1GUN") {
+        // [수정·감사] 공시일은 '1군에서 벗어나는 이동'에만 기록 — 기존엔 2군↔육성군 하향 이동마다 재부여되어
+        //  잠금 시계가 리셋(05-01 말소 → 05-06 육성 이동 시 05-12 승격이 '잔여 5일'로 차단)됐다.
+        if (!target.registeredOutDate) target.registeredOutDate = context.currentDate || target.registeredOutDate;
       }
     }
     return res;
@@ -21947,6 +22073,13 @@
     const targetTeam = context.getTeam(targetTeamId);
     if (!userTeam || !targetTeam || userTeam.id === targetTeam.id) {
       return { ok: false, reason: "유효한 상대 구단을 선택해 주세요." };
+    }
+    // [수정·감사] 상대 구단의 연간 트레이드 상한(12건)도 검사 — 유저 개시 경로는 본인 장부만 봤다(AI↔AI 실행기는 양팀 검사)
+    {
+      const aigm = KBO_GM && KBO_GM.AIGM;
+      if (aigm && typeof aigm.tradesThisYearByTeam === "function" && aigm.tradesThisYearByTeam(context, targetTeam.id) >= 12) {
+        return { ok: false, reason: `상대 구단(${targetTeam.name})의 연간 트레이드 상한(12건)에 도달했습니다.` };
+      }
     }
 
     const myPlayer = userTeam.getAllPlayers().find((p) => p.id === myPlayerId);
@@ -22829,6 +22962,13 @@
     if (!userTeam || !targetTeam) {
       return { ok: false, reason: "상대 구단을 먼저 선택해 주세요." };
     }
+    // [수정·감사] 상대 구단 연간 트레이드 상한(12건) 검사 — 유저 패키지 경로 누락 보완
+    {
+      const aigm = KBO_GM && KBO_GM.AIGM;
+      if (aigm && typeof aigm.tradesThisYearByTeam === "function" && aigm.tradesThisYearByTeam(context, targetTeam.id) >= 12) {
+        return { ok: false, reason: `상대 구단(${targetTeam.name})의 연간 트레이드 상한(12건)에 도달했습니다.` };
+      }
+    }
 
     // 아무 카드도 없으면 현재 트레이드 모드(내국인 vs 외국인)에 맞춰 상대 주전급 1명 + 내 동급 선수 1명 자동 세팅
     if (
@@ -23241,7 +23381,7 @@
       for (let g = 0; g < 3; g++) {
         let res = null;
         try {
-          res = simulate(home, away, { rng, updateSeasonRecord: false });
+          res = simulate(home, away, { rng, updateSeasonRecord: false, currentDate: context.currentDate });
         } catch (e) {
           res = null;
         }
@@ -23333,13 +23473,6 @@
     let matchesSimulated = 0;
 
     for (let dIdx = 0; dIdx < stepDays; dIdx++) {
-      // [규약] 시기별 1군 엔트리 정원을 구단에 탑재 (스키마·시뮬·AI 소비 — 29/27 → 30/28 → 34/32)
-      //   시즌 종료 후 정원 축소: 9/30이 지나 한도가 29로 돌아오면 확대분을 자동 강등한다(2군→육성 캐스케이드).
-      const entryLimits = getEntryLimits(context);
-      context.kboTeams.forEach((t) => {
-        t.entryLimits = entryLimits;
-        if ((t.roster1G || []).length > entryLimits.register) trimEntryRoster(t, entryLimits.register, context.currentDate);
-      });
       // 시즌 회고용 일일 기록: 트레이드 선수 누적 WAR(리그를 떠나도 보존) · 구단주 증액 이후 최저 여유 예산
       if (gm && gm.Retro && typeof gm.Retro.refreshDaily === "function") gm.Retro.refreshDaily(context);
       const prevDateObj = parseDateISO(context.currentDate || `${context.currentYear}-01-01`);
@@ -23354,6 +23487,13 @@
       context.currentDate = formatDateISO(nextDateObj);
       const month = nextDateObj.getUTCMonth() + 1;
       const dayOfMonth = nextDateObj.getUTCDate();
+      // [수정·감사] 시기별 1군 엔트리 정원 탑재를 날짜 증가 '이후'로 이동 — 기존엔 증가 전 날짜로 산출해
+      //  7/20·8/25 당일에 확대 정원(30/34)이 적용되지 않고 하루 지연됐다(30번째 승격 거부 → 다음 날 허용).
+      const entryLimits = getEntryLimits(context);
+      context.kboTeams.forEach((t) => {
+        t.entryLimits = entryLimits;
+        if ((t.roster1G || []).length > entryLimits.register) trimEntryRoster(t, entryLimits.register, context.currentDate);
+      });
 
       // 1) 아마추어 스카우트 파견 일일 진행 (유망주 Fog of War 축소) 및 상무 피닉스 군보류 일일 진행
       applyDailyScoutProgress(context, 1);
@@ -23688,6 +23828,11 @@
           }
           if (context.draftState.completedRounds.length >= totalRounds) context.draftState.isCompleted = true;
           context._lastDraftCompletedYear = context.currentYear;
+          // [수정·감사] 백스톱 완주분도 등급 리포트 저장 — 9/23 미지명으로 마감된 해에도 드래프트 패널 '내 구단 등급' 배너 회수
+          if (gm.Draft.buildDraftSummaryReport) {
+            const gradeRep = gm.Draft.buildDraftSummaryReport(context);
+            if (gradeRep) context.lastDraftGradeReport = gradeRep;
+          }
           dailyEvents.push({
             date: context.currentDate,
             type: "ROOKIE_DRAFT_CLOSED",
@@ -25043,7 +25188,13 @@
 
     // 4) 단장 초기 계약(3년 8억 원) 및 2025년 1월 1일 컨텍스트 생성
     const gmContract = createInitialGMContract(startYear);
-    const maxScouts = clamp(effectiveScoutLevel + 2, 3, 7); // [수정] 시설 스펙 정본(Lv+2 → 3~7명)
+    // [수정·감사] 초기 파견 정원도 시설 정본(스카우트 본부 Lv1 = 3명) — 특성 보너스는 품질에만 관여
+    const userTeamInstanceForCap = kboTeams.find((t) => t.id === userTeamId);
+    const extModInit = (KBO_GM && KBO_GM.Extensions) || (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Extensions);
+    const maxScouts =
+      extModInit && typeof extModInit.getScoutDispatchCap === "function"
+        ? extModInit.getScoutDispatchCap(null, userTeamInstanceForCap)
+        : clamp(effectiveScoutLevel + 2, 3, 7);
 
     // [이름 조사 반영] 같은 구단 동명이인은 순번을 붙여 식별 (KBO 관행: 김민준53)
     kboTeams.forEach((t) => {
@@ -25800,7 +25951,8 @@
               before: p.faYears || 0,
               credit: gm.Offseason.computeFAServiceCredit(p)
             }));
-          const salRep = gm.Offseason.processSalaryRenewals(ctx, { userPolicy: "FAIR" });
+          // [수정·감사] 하니스는 달력과 무관하게 시즌 말 오프시즌을 재현한다 — 창구 가드(11~2월) 우회 옵션 명시
+          const salRep = gm.Offseason.processSalaryRenewals(ctx, { userPolicy: "FAIR", ignoreWindow: true });
           gm.Offseason.declareEligibleFAPlayers(ctx);
           const faRep = gm.Offseason.runFAMarketSession(ctx, {}, { autoDeclareFromRosters: false });
           const forRep = gm.Offseason.processForeignPlayerContracts(ctx, null);
@@ -27695,6 +27847,7 @@
     SECONDARY_DRAFT: "2차 드래프트",
     DEV: "육성선수 영입",
     FREE_AGENT_RELEASED: "자유계약(방출) 영입",
+    WAIVER: "웨이버 영입", // [수정·감사] gm-setup 발급 경로가 WAIVER 로 기록되는데 라벨이 없어 전부 "기타 합류"로 뭉쳤다
     OTHER: "기타 합류"
   };
 
@@ -27821,9 +27974,14 @@
       let departed = 0;
       const side = (ids, key) =>
         ids.reduce((s, id) => {
-          const found = findPlayerAnywhere(context, id);
-          if (found) return s + warSince(found.player, t.year, year, sides[key]);
           const booked = t.warBook && t.warBook[id];
+          const found = findPlayerAnywhere(context, id);
+          if (found) {
+            const live = warSince(found.player, t.year, year, sides[key]);
+            // [수정·감사] 재이적하면 이번 시즌분이 살아있는 계산에서 빠진다(warSince 는 현 소속 기준 게이트) —
+            //  장부 스냅샷(warBook)과 큰 쪽을 쓴다. 실측: 장부 2.8 → 재이적 후 gainedWar 0 이 되던 문제.
+            return s + (booked ? Math.max(live, Number(booked.war) || 0) : live);
+          }
           if (booked) {
             departed += 1;
             return s + (Number(booked.war) || 0);
@@ -28111,6 +28269,7 @@
     TRADE_SEASON_CAP,
     refreshDaily,
     warSince,
+    buildTradeLedgerSummary, // [수정·감사] 프로브·점검용 공개(내부 계산은 buildSeasonRetrospective 와 동일)
     takeRosterSnapshot,
     buildSeasonRetrospective,
     buildYearSettlement
@@ -31057,12 +31216,14 @@
     return ALL_GROUPS.filter((k) => g[k] != null).sort((a, b) => g[a] - g[b]).slice(0, 2);
   }
 
-  /* 매도 목록: 리빌딩 → 1군 국내 베테랑(30세+ OVR 74+)·외인 에이스급(28세+ OVR 75+) / 윈나우 → 2군·육성 유망주 */
+  /* 매도 목록: 리빌딩 → 1군 국내 베테랑·외인 에이스급 / 윈나우 → 2군·육성 유망주 */
   function sellList(team) {
     const obj = team.aiGmObjective || "STEADY";
     if (obj === "REBUILD") {
+      // [수정·감사] 매도 풀 완화 — 기존(30세+·74 / 외인 28·75)은 리그 전체 매수-매도 교집합이 1~2조합뿐이라
+      //  AI↔AI 트레이드가 시즌 0~1건(기획 월 1~2건)으로 정지해 있었다(3시드×300회 실측). 연령·가치 컷을 1~2 낮춘다.
       return (team.roster1G || []).filter(
-        (p) => healthy(p) && (isForeign(p) ? p.age >= 28 && p.getTrueOvr() >= 75 : p.age >= 30 && p.getTrueOvr() >= 74)
+        (p) => healthy(p) && (isForeign(p) ? p.age >= 27 && p.getTrueOvr() >= 73 : p.age >= 29 && p.getTrueOvr() >= 72)
       );
     }
     if (obj === "WIN_NOW") {
@@ -31211,7 +31372,7 @@
           payPlayer = prospects.sort((a, b) => playerVal(context, b) - playerVal(context, a)).slice(0, 2)[Math.floor(rng() * Math.min(2, prospects.length))];
         } else {
           const avail = buyer.getAvailableBudget ? buyer.getAvailableBudget() : 0;
-          if (avail < 80000) continue; // 유망주도 없고 현금 여력도 없으면 패스
+          if (avail < 50000) continue; // [수정·감사] 현금 딜 문턱 완화(0.8억→0.5억) — 유망주 칩 부족 구단의 참여 확대
           cash = Math.round(clamp(playerVal(context, veteran) * (0.9 + rng() * 0.2), 0, avail - 50000));
         }
       }
@@ -31220,7 +31381,7 @@
       //   (현금은 만원 그대로 가치 1:1 — 예전 *8000 '점수→만원' 환산은 단일 통화 통일로 제거)
       const buyerGain = playerVal(context, veteran) * 1.12 * mHeat - (payPlayer ? playerVal(context, payPlayer) : 0) - cash;
       const sellerGain = (payPlayer ? playerVal(context, payPlayer) * prospectPremium(context, payPlayer) : 0) + cash - playerVal(context, veteran);
-      if (buyerGain < 8000 || sellerGain < 0) continue; // 매수 이득 최소 0.8억
+      if (buyerGain < 4000 || sellerGain < 0) continue; // [수정·감사] 매수 이득 최소 0.4억 — 0.8억 컷이 체결 교집합을 과도하게 좁혔다
 
       const res = executeTeamTrade(context, seller, buyer, veteran, payPlayer, cash);
       if (res.ok) {
@@ -31336,6 +31497,11 @@
     if (!want) {
       offer.resolved = true;
       return { ok: false, reason: "제안 대상 선수가 이미 우리 구단에 없습니다." };
+    }
+    // [수정·감사] 제시 선수가 이미 이적해 사라졌다면 조용한 '현금 단독' 수락 대신 오퍼 무효 처리(재확인 안내)
+    if (offer.givePlayerId && !give) {
+      offer.resolved = true;
+      return { ok: false, reason: `${buyer.name}이(가) 제시한 선수가 이미 다른 구단으로 이동해 오퍼가 무효화되었습니다 (카드 조건 변경).` };
     }
     // 유저 구단 연간 상한(gm-retro) 준수
     const retro = KBO_GM.Retro;
@@ -31548,6 +31714,7 @@
     maybeGenerateUserOffer,
     resolveUserOffer,
     runWeeklyLeagueActivity,
+    tradesThisYearByTeam, // [수정·감사] 유저 개시 트레이드의 상대 구단 상한 검사 공용
     // §구 트랙 B R1(2026-10-28) — 반응형 AI 카운터
     registerUserActionReaction,
     reactionEventFromPlayers,
@@ -33914,6 +34081,14 @@
           p.ilActive && p.ilStartDate
             ? Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.ilStartDate)) / 86400000))
             : 0;
+        // [수정·감사] 재등록 잠금 잔여일 — 엔진 게이트(elapsed<10)와 단일 기준, 만료 후엔 배지 숨김(상시 '0일' 표시 제거)
+        const regElapsed = p.registeredOutDate
+          ? Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.registeredOutDate)) / 86400000))
+          : null;
+        const regBadge =
+          regElapsed != null && regElapsed < 10
+            ? ` · <strong class="text-bad">재등록까지 ${10 - regElapsed}일</strong>`
+            : "";
         const ilBadge = p.ilActive
           ? `<strong class="text-bad">IL ${p.ilType}일 D+${Math.min(999, ilElapsed)}/${p.ilRequiredDays}</strong>`
           : "";
@@ -33922,7 +34097,7 @@
             ? `<span class="status-text good">상무 복무중 (전역 D-${p.militaryDaysLeft || 0}일${p.lastGrowthNote ? " · 복무 성장 중" : ""})</span>`
             : p.injury && p.injury.active
               ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${p.inRehab ? " · 재활군 전념" : ""}${ilBadge ? ` · ${ilBadge}` : ""}</span>`
-              : `<span class="status-text good">정상(피로 ${p.fatigue || 0})${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${p.registeredOutDate ? ` · <strong class="text-bad">재등록까지 ${Math.max(0, 11 - Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.registeredOutDate)) / 86400000)))}일</strong>` : ""}${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? ` · <strong>재활군 전념</strong>` : ""}</span>`;
+              : `<span class="status-text good">정상(피로 ${p.fatigue || 0})${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${regBadge}${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? ` · <strong>재활군 전념</strong>` : ""}</span>`;
         // [규약 §151] 품위손상 제재 배지 — 출장정지 잔여 경기 / 실격 기간
         const disc = p.discipline;
         const discBadge =
@@ -34000,7 +34175,8 @@
           if (p.inRehab) menuItems.push(`<button type="button" data-rehab-exit="${p.id}">재활군에서 복귀</button>`);
           if (p.nationality === "KOR") {
             if (p.status !== "YUKSEONG") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="YUKSEONG">육성군으로</button>`);
-            if (milStatus === "UNFULFILLED" && p.age >= 19 && p.age <= 27) {
+            // [수정·감사] 자발 입대 판정은 19~26세(엔진) — 메뉴 게이트 `<=27`이 27세 미필에게 항상 실패하는 버튼을 노출했다.
+            if (milStatus === "UNFULFILLED" && p.age >= 19 && p.age <= 26) {
               menuItems.push(`<button type="button" data-enlist-sangmu="${p.id}">상무 입대 (18개월)</button>`);
             }
             const estSave = Math.max(1000, Math.round((p.salary || 3000) * (p.status === "YUKSEONG" ? 1.0 : 0.85)));
@@ -34888,12 +35064,17 @@
 
     const scoutDispEl = $("amateurScoutDispatchBox");
     if (scoutDispEl && GM.Setup) {
+      // [수정·감사] 정원 정본 = 시설(스카우트 본부) Lv 기준 — 표기·엔진·초기 배정 단일 소스
+      const capFn =
+        GM.Extensions && typeof GM.Extensions.getScoutDispatchCap === "function"
+          ? GM.Extensions.getScoutDispatchCap(ctx)
+          : clamp((ctx.scoutLevel || 1) + 2, 3, 7);
       const disp = ctx.scoutDispatch || {
-        maxScouts: clamp((ctx.scoutLevel || 1) + 2, 3, 7), // [수정] 정원 정본 = Lv+2 (3~7명)
-        allocation: { HS_1: 1, HS_2: 1, HS_3: 1, UNIV: 1, IND: 0 }
+        maxScouts: capFn,
+        allocation: { HS_1: 1, HS_2: 0, HS_3: 1, UNIV: 1, IND: 0 }
       };
-      const alloc = disp.allocation || { HS_1: 1, HS_2: 1, HS_3: 1, UNIV: 1, IND: 0 };
-      const maxS = disp.maxScouts || clamp((ctx.scoutLevel || 1) + 2, 3, 7);
+      const alloc = disp.allocation || { HS_1: 1, HS_2: 0, HS_3: 1, UNIV: 1, IND: 0 };
+      const maxS = disp.maxScouts || capFn;
       const totS = (alloc.HS_1 || 0) + (alloc.HS_2 || 0) + (alloc.HS_3 || 0) + (alloc.UNIV || 0) + (alloc.IND || 0);
       scoutDispEl.innerHTML = `
         <div class="weekly-summary-banner" style="margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
@@ -39222,7 +39403,11 @@
     GM_CONTRACT_EVALUATED: { tab: "pennant" },
     PLAYER_RETIREMENT: { tab: "news" },
     SEASON_AWARDS: { tab: "records", sub: "history" },
-    MILESTONE: { tab: "records", sub: "career" }
+    MILESTONE: { tab: "records", sub: "career" },
+    // [수정·감사] 알림·메아리에서 이동 불가였던 주요 이벤트 딥링크 보강(겨울 최대 이벤트 FA 개시 포함)
+    FA_OPEN_MARKET_STARTED: { tab: "offseason", sub: "fa" },
+    STOVE_ARBITRATION_DECIDED: { tab: "offseason", sub: "salary" },
+    YEAR_SETTLEMENT: { tab: "records", sub: "history" }
   };
 
   // 진행 결과 → 메아리 줄 (전적 → 부상 → 일일 이벤트 순, 이벤트 전량은 알림함에 적재)
@@ -39614,8 +39799,8 @@
       const championEvent = (res.dailyEvents || []).find(
         (ev) => ev && ev.type === "POSTSEASON_COMPLETED" && ev.report && ev.report.championTeamId === ctx.userTeamId
       );
+      // [수정·감사] 연말 결산 알림은 buildEcho가 적재(딥링크 포함) — 여기서 또 넣어 알림함에 2번 쌓이던 중복 제거.
       const yearSettleEvent = (res.dailyEvents || []).find((ev) => ev && ev.type === "YEAR_SETTLEMENT" && ev.report);
-      if (yearSettleEvent) pushNotif(yearSettleEvent.message || `[연말 결산] ${yearSettleEvent.report.headline}`, "info");
       // [디자인] 순간 톤 확장 — 드래프트 당일 D-day(9/23) · FA 시장 마감(1/15): 가을·겨울의 긴장과 마감을 모먼트로
       const faClosedEvent = (res.dailyEvents || []).find((ev) => ev && ev.type === "STOVE_FA_MARKET_CLOSED");
       const momentPayload = championEvent
@@ -40531,6 +40716,10 @@
         });
         if (salReport && salReport.alreadyDone) {
           showToast("이번 비시즌 연봉 재계약은 이미 처리되었습니다. (반복 실행 방지)", "bad");
+          return;
+        }
+        if (salReport && salReport.outOfWindow) {
+          showToast(salReport.reason || "연봉 재계약은 비시즌(11월~1월)에만 실행할 수 있습니다.", "bad"); // [수정·감사] 시즌 중 실행 차단 안내
           return;
         }
         STATE.lastSalaryReport = salReport;
@@ -42005,7 +42194,11 @@
 
       const quickCashBtn = e.target.closest("[data-trade-quick-cash]");
       if (quickCashBtn) {
-        STATE.tradeCashToPartner = Number(quickCashBtn.dataset.tradeQuickCash || 0);
+        // [수정·감사] 라벨 '+2억/+5억'인데 동작은 절대값 치환이었다 — 누적 가산으로 변경(상한 30억)
+        STATE.tradeCashToPartner = Math.min(
+          300000,
+          (Number(STATE.tradeCashToPartner) || 0) + Number(quickCashBtn.dataset.tradeQuickCash || 0)
+        );
         renderTradeSubPanel();
         return;
       }

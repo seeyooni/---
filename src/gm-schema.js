@@ -507,23 +507,30 @@
       //   (2군→1군 WHIP R²≈0.11 vs 타자 OPS ≈0.94). 신규 필드·rng 호출 없음.
       const pitcherMul = !isOwnTeam && this.type === "pitcher" ? 1.4 : 1;
       const baseSpread = Math.max(1, Math.round((isOwnTeam ? 1 : Math.max(2, 12 - scoutLevel * 2)) * (errorMul || 1) * pitcherMul));
-      const bias = Math.round((rng() * 2 - 1) * (baseSpread * 0.6));
+      // [수정·감사] 정밀 완료 리포트 보존 — 스카우트 파견 파이프라인(applyDailyScoutProgress)은 조사 90%+ 를
+      //  isExact(정확값)로 판정하는데, 스카우트 본부 증축 재계산(refreshAllScoutingReports)이
+      //  조사 96%·정밀(60~60) 리포트를 난수 범위(49~71)로 덮어써 표시(조사%)와 판정(오차범위)이 불일치했다.
+      //  임계(90)는 파이프라인 isExact 와 단일 기준 — 그 미만은 기존 레벨 기반 오차 그대로(검증 04-N 계약 유지).
+      const prog = clamp(Number(this.scoutProgress) || 0, 0, 100);
+      const precise = !isOwnTeam && prog >= 90;
+      const effectiveSpread = precise ? 0 : baseSpread;
+      const bias = precise ? 0 : Math.round((rng() * 2 - 1) * (effectiveSpread * 0.6));
       const perceivedCenter = clamp(trueOvr + bias, 20, 110);
 
       const statRanges = {};
       const keys = this.type === "pitcher" ? P_KEYS : B_KEYS;
       keys.forEach((k) => {
         const tv = this.st[k];
-        const sb = Math.round((rng() * 2 - 1) * (baseSpread * 0.6));
+        const sb = precise ? 0 : Math.round((rng() * 2 - 1) * (Math.max(1, effectiveSpread) * 0.6));
         statRanges[k] = [
-          clamp(tv + sb - baseSpread, 20, 110),
-          clamp(tv + sb + baseSpread, 20, 110)
+          clamp(tv + sb - effectiveSpread, 20, 110),
+          clamp(tv + sb + effectiveSpread, 20, 110)
         ];
       });
 
       this.scoutError = {
-        ovrMin: clamp(perceivedCenter - baseSpread, 20, 110),
-        ovrMax: clamp(perceivedCenter + baseSpread, 20, 110),
+        ovrMin: clamp(perceivedCenter - effectiveSpread, 20, 110),
+        ovrMax: clamp(perceivedCenter + effectiveSpread, 20, 110),
         statRanges,
         scoutedAtLevel: scoutLevel
       };
@@ -1018,9 +1025,10 @@
         status: "ACTIVE"
       };
       // [규정 4] 고교 1~3학년 및 대학 리그 스카우트 파견 현황
+      // [수정·감사] 기본 배정도 정원(시설 Lv1 = 3명) 정합 — 기존 기본 합 5 vs 정원 3~4 로 "5/3명" 과배정 표시가 있었다
       this.scoutDispatch = init.scoutDispatch || {
-        maxScouts: Math.max(3, this.scoutLevel + 2),
-        allocation: { HS_1: 1, HS_2: 1, HS_3: 2, UNIV: 1 }
+        maxScouts: 3,
+        allocation: { HS_1: 1, HS_2: 0, HS_3: 1, UNIV: 1, IND: 0 }
       };
       this.releasedForeignArchives = Array.isArray(init.releasedForeignArchives)
         ? init.releasedForeignArchives

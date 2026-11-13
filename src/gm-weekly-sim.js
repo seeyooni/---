@@ -328,9 +328,17 @@
           // [C-3] 재활군코치 있으면 주간 10% 확률로 추가 1일 회복
           const coachHeal = team.getCoachEffect && team.getCoachEffect("rehabSpeed") > 0 && rng() < team.getCoachEffect("rehabSpeed") ? 1 : 0;
           const baseWeeks = options.dailyTicked ? 0 : 1; // 일일 루프가 7일을 이미 차감한 경로에서는 기본 -1주 생략
-          p.injury.weeksLeft = Math.max(0, (p.injury.weeksLeft || 1) - baseWeeks - extraHeal - rehabFocusHeal - coachHeal);
-          if (p.injury.daysLeft != null) {
-            p.injury.daysLeft = Math.max(0, p.injury.weeksLeft * 7);
+          if (options.dailyTicked && p.injury.daysLeft != null) {
+            // [수정·감사] 일일 차감이 단독 시계인 경로에선 주 단위 재계산(weeksLeft*7)이 일일 차감분을 되돌렸다(18→21).
+            //  보너스 회복(주 단위)만 일 단위로 환산해 차감하고, weeksLeft 는 일일 루프와 같은 ceil 규칙으로 동기화한다.
+            const bonusDays = (extraHeal + rehabFocusHeal + coachHeal) * 7;
+            p.injury.daysLeft = Math.max(0, p.injury.daysLeft - bonusDays);
+            p.injury.weeksLeft = Math.ceil(p.injury.daysLeft / 7);
+          } else {
+            p.injury.weeksLeft = Math.max(0, (p.injury.weeksLeft || 1) - baseWeeks - extraHeal - rehabFocusHeal - coachHeal);
+            if (p.injury.daysLeft != null) {
+              p.injury.daysLeft = Math.max(0, p.injury.weeksLeft * 7);
+            }
           }
           if (p.injury.weeksLeft === 0) {
             recoveries.push({
@@ -676,7 +684,7 @@
 
       const res = options.fastSimMode
         ? simulateQuickMatchForAudit(homeTeam, awayTeam, rng)
-        : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true });
+        : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true, currentDate: context.currentDate }); // [수정·감사] joinDate 합류 게이트용 날짜
 
       // [논문 반영 2-B] 최근 폼(연승·연패) — 최대 10경기 W/L 윈도우. 관중 수요의 폼 항(허태성·오민석 2025, 중요도 8.60%)
       const pushForm = (t, won) => {

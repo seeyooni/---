@@ -1247,6 +1247,9 @@
    */
   function autoManageDecemberSangmuEnlistment(context, rng = Math.random) {
     if (!context || !Array.isArray(context.kboTeams)) return [];
+    // [수정·감사] 연 단위 멱등 가드 — 같은 해 재호출(일간 12/10 + 주간 32주차 등 경로 중복) 시 구단당 2명씩 추가 입대하던 문제.
+    if (context._lastDecEnlistYear === (context.currentYear || 2025)) return [];
+    context._lastDecEnlistYear = context.currentYear || 2025;
     const enlistedLogs = [];
 
     context.kboTeams.forEach((team) => {
@@ -1363,6 +1366,15 @@
   /**
    * 구단 인프라 시설 업그레이드 실행 (Lv.1 -> Lv.5)
    */
+  /** [수정·감사] 스카우트 파견 정원 정본 — 시설(스카우트 본부) Lv 기준(3~7명).
+   *  특성 보너스(scoutLevel +1)는 '오차 축소(품질)'에만 관여한다. 표기(시설 배너)·엔진(파견 검증)·초기 배정 단일 소스.
+   *  (기존: 엔진은 특성 포함 scoutLevel+2, 표기는 시설 Lv 기준이라 DATA_ANALYST 구단에서 3 vs 4 이원화 + 증축 무효과) */
+  function getScoutDispatchCap(context, team) {
+    const t = team || (context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null);
+    const lv = clamp(Number(t && t.facilities && t.facilities.scoutHq) || 1, 1, 5);
+    return FACILITY_SPECS.scoutHq.maxScoutsByLevel[lv] || lv + 2;
+  }
+
   function upgradeTeamFacility(context, teamId, facilityKey) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
@@ -2133,6 +2145,10 @@
       return { ok: false, reason: `${player.name}(${player.pos})은 ${playerRole === "pitcher" ? "투수" : "타자"}라서 '${prog.label}' 과제를 받을 수 없습니다.` };
     }
 
+    // [수정·감사] 동일 과제 재지정은 무변경(멱등) — 기존엔 A→B→A 토글마다 사기 +3이 중첩되어 무한 파밍이 가능했다.
+    if (player.trainingFocus === prog.key) {
+      return { ok: true, already: true, playerId: player.id, playerName: player.name, trainingFocus: prog.key, summary: `${player.name} 선수는 이미 '${prog.label}' 과제 수행 중입니다.` };
+    }
     player.trainingFocus = prog.key;
     player.morale = clamp((player.morale ?? 78) + 3, 0, 100);
 
@@ -3863,8 +3879,21 @@
 
     const rgm = ensureRealisticGMState(team);
     const gm = getGM();
-    const player = team.getAllPlayers().find((p) => p.id === playerId) || team.roster1G[0];
+    // [수정·감사] 대상 필수(roster1G[0] 폴백 제거) + 비시즌·연 1회·다년계약 중 금지 —
+    //  기존엔 시즌 중 같은 선수에 반복 적용해 계약 연수·급여를 무한 재설정할 수 있었다(실측 6/10 2회).
+    const player = team.getAllPlayers().find((p) => p.id === playerId);
     if (!player) return { ok: false, reason: "협상 대상 선수를 찾을 수 없습니다." };
+    const batnaMM = Number(String(context.currentDate || "").slice(5, 7)) || 0;
+    if (batnaMM >= 3 && batnaMM <= 10) {
+      return { ok: false, reason: "BATNA 다안건 연봉 협상은 비시즌(11~2월)에만 진행할 수 있습니다." };
+    }
+    if (player.batnaLastYear === context.currentYear) {
+      return { ok: false, reason: `${player.name} 선수는 올해 이미 BATNA 협상을 진행했습니다 (연 1회).` };
+    }
+    if ((player.contractYears || 1) > 1) {
+      return { ok: false, reason: `${player.name} 선수는 이미 다년 계약 중입니다 — 다년 협상 대상이 아닙니다.` };
+    }
+    player.batnaLastYear = context.currentYear || 2025;
 
     const calcFair =
       gm && gm.Offseason && typeof gm.Offseason.calculateFairSalary === "function"
@@ -3974,15 +4003,41 @@
    * 1월 말 협상 결렬 시 [KBO 연봉조정위원회] 판결 실행
    * - 승리(CLUB_WON) 시: 구단 제시액으로 연봉 절감 성공, 그러나 해당 선수 사기(morale) -50 및 구단 신뢰도(clubTrustScore) -50 락바텀 하락!
    */
-  function runSalaryArbitrationHearing(context, teamId, playerId, clubBriefSalaryManwon = null) {
+  function runSalaryArbitrationHearing(context, teamId, playerId, clubBriefSalaryManwon = null, options = {}) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
 
     const rgm = ensureRealisticGMState(team);
     const gm = getGM();
-    const player = team.getAllPlayers().find((p) => p.id === playerId) || team.roster1G[0];
+    const curMM = Number(String(context.currentDate || "").slice(5, 7)) || 0;
+    // [수정·감사] ①판결 기간(1월·1/30 일괄 판정) 밖 실행 금지 ②대상 필수(roster1G[0] 무단 폴백 제거)
+    //  ③대상 미지정 시 12월 신청 접수분이 있으면 1/30 일괄 판정 실행 ④같은 해 재판정·반복 차감 금지
+    if (!options.forceIfNeeded && curMM !== 1) {
+      return { ok: false, reason: "연봉조정위 판결은 1월(1/30 일괄 판정 기간)에만 실행할 수 있습니다." };
+    }
+    if (!playerId) {
+      const pendingCount = Array.isArray(context.pendingArbitrationCases) ? context.pendingArbitrationCases.length : 0;
+      if (pendingCount > 0 && gm && gm.Offseason && typeof gm.Offseason.processArbitrationHearings === "function") {
+        const rep = gm.Offseason.processArbitrationHearings(context) || {};
+        const decided = rep.decidedCount != null ? rep.decidedCount : pendingCount;
+        const playerWins = Array.isArray(rep.cases) ? rep.cases.filter((c) => c && c.winner === "PLAYER").length : 0;
+        return {
+          ok: true,
+          delegated: true,
+          summary: `[1/30 연봉조정위 일괄 판정] 접수 ${decided}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${decided - playerWins}건`
+        };
+      }
+      return { ok: false, reason: "판정 대상 선수를 지정해야 합니다 (또는 12월 신청 접수 케이스가 있어야 합니다)." };
+    }
+    const player = team.getAllPlayers().find((p) => p.id === playerId);
     if (!player) return { ok: false, reason: "연봉조정 대상 선수가 없습니다." };
+    if ((context.pendingArbitrationCases || []).some((c) => c && c.playerId === player.id)) {
+      return { ok: false, reason: `${player.name} 선수는 12월 접수된 조정 케이스가 있습니다 — 1/30 일괄 판정으로 처리됩니다.` };
+    }
+    if ((rgm.arbitrationHistory || []).some((c) => c && c.playerId === player.id && Number(c.year) === Number(context.currentYear))) {
+      return { ok: false, reason: `${player.name} 선수는 올해 이미 판결이 완료되었습니다 (연 1회).` };
+    }
 
     const calcFair =
       gm && gm.Offseason && typeof gm.Offseason.calculateFairSalary === "function"
@@ -4012,7 +4067,8 @@
     if (clubWon) {
       // [구단 승소 딜레마]: 연봉은 절감했으나 해당 선수 사기 -50 및 구단 신뢰도 -50 락바텀 추락!
       const prevMorale = player.morale || 72;
-      const prevTrust = rgm.clubTrustScore || 75;
+      // [수정·감사] `|| 75` 는 신뢰도 0 을 falsy 로 삼켜 판결마다 0→25 로 부활시켰다 — 0 을 0 으로 유지
+      const prevTrust = Number.isFinite(Number(rgm.clubTrustScore)) ? Number(rgm.clubTrustScore) : 75;
       player.morale = clamp(prevMorale - 50, 5, 100);
       player.cond = 0.88;
       player.tradeDemand = true;
@@ -5038,6 +5094,11 @@
         if (gm.Setup && typeof gm.Setup.autoTrimRosterForDraftees === "function") {
           gm.Setup.autoTrimRosterForDraftees(context, userTeam.id);
         }
+        // [수정·감사] 비서 완주분도 드래프트 등급 리포트 저장 — 백스톱/비서 경로는 저장이 없어 '내 구단 등급' 배너가 영구 미표시였다
+        if (gm.Draft && typeof gm.Draft.buildDraftSummaryReport === "function") {
+          const gradeRep = gm.Draft.buildDraftSummaryReport(context);
+          if (gradeRep) context.lastDraftGradeReport = gradeRep;
+        }
         return {
           ok: true,
           summary: `[오늘의 할 일 완료] ${context.currentYear} KBO 신인 드래프트 1~11R 지명(${res.totalPicks}명) 및 로스터 정리를 완료했습니다!`
@@ -5827,6 +5888,7 @@
     ensureTeamFacilities,
     getTeamFacilityEffects,
     upgradeTeamFacility,
+    getScoutDispatchCap, // [수정·감사] 파견 정원 정본(시설 Lv 기준 3~7명) — 표기·엔진·초기 배정 공용
     getNonFAExtensionCandidates,
     offerNonFAMultiYearExtension,
     getTop40DomesticPayroll,

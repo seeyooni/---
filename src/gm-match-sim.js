@@ -38,8 +38,12 @@
   /**
    * 1군 로스터에서 선발 라인업(1~9번 타순)과 투수진(SP 1명 + RP/CP 불펜)을 자동 구성
    */
-  function buildMatchLineup(team) {
-    const available = (p) => !(p.injury && p.injury.active) && !(p.discipline && p.discipline.active); // [규약 §151]
+  function buildMatchLineup(team, todayISO = "") {
+    // [수정·감사] 합류 예정(joinDate) 게이트 — 해외 영입 후 입국·검진 대기(+10일) 중인 선수가 라인업에 즉시 출전하던 문제.
+    const available = (p) =>
+      !(p.injury && p.injury.active) &&
+      !(p.discipline && p.discipline.active) && // [규약 §151]
+      !(p.joinDate && todayISO && String(p.joinDate) > todayISO);
     let roster = (team.roster1G && team.roster1G.length ? team.roster1G : team.getAllPlayers()).filter(available);
 
     // 장기 세이브에서 1군 가용 투수가 0명이 되면(부상·출장정지 누적) 선발이 undefined 가 되어 시뮬이 멈춘다.
@@ -425,9 +429,12 @@
         ? options.weather
         : WEATHER_PRESETS[weatherKey] || WEATHER_PRESETS.clear;
 
-    // 양 팀 라인업 및 투수진 구성
-    const homePlan = buildMatchLineup(homeTeam);
-    const awayPlan = buildMatchLineup(awayTeam);
+    // 양 팀 라인업 및 투수진 구성 — joinDate 게이트용 현재 날짜(options.currentDate 우선, 전역 컨텍스트 폴백)
+    const todayISO = String(
+      options.currentDate || (KBO_GM && KBO_GM.context && KBO_GM.context.currentDate) || ""
+    );
+    const homePlan = buildMatchLineup(homeTeam, todayISO);
+    const awayPlan = buildMatchLineup(awayTeam, todayISO);
 
     const createTeamMatchState = (team, plan) => {
       const batterBoxes = plan.lineup.map((item, idx) => createBatterBox(item.player, item.fieldPos, idx + 1));

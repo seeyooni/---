@@ -2354,6 +2354,14 @@
           p.ilActive && p.ilStartDate
             ? Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.ilStartDate)) / 86400000))
             : 0;
+        // [수정·감사] 재등록 잠금 잔여일 — 엔진 게이트(elapsed<10)와 단일 기준, 만료 후엔 배지 숨김(상시 '0일' 표시 제거)
+        const regElapsed = p.registeredOutDate
+          ? Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.registeredOutDate)) / 86400000))
+          : null;
+        const regBadge =
+          regElapsed != null && regElapsed < 10
+            ? ` · <strong class="text-bad">재등록까지 ${10 - regElapsed}일</strong>`
+            : "";
         const ilBadge = p.ilActive
           ? `<strong class="text-bad">IL ${p.ilType}일 D+${Math.min(999, ilElapsed)}/${p.ilRequiredDays}</strong>`
           : "";
@@ -2362,7 +2370,7 @@
             ? `<span class="status-text good">상무 복무중 (전역 D-${p.militaryDaysLeft || 0}일${p.lastGrowthNote ? " · 복무 성장 중" : ""})</span>`
             : p.injury && p.injury.active
               ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${p.inRehab ? " · 재활군 전념" : ""}${ilBadge ? ` · ${ilBadge}` : ""}</span>`
-              : `<span class="status-text good">정상(피로 ${p.fatigue || 0})${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${p.registeredOutDate ? ` · <strong class="text-bad">재등록까지 ${Math.max(0, 11 - Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.registeredOutDate)) / 86400000)))}일</strong>` : ""}${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? ` · <strong>재활군 전념</strong>` : ""}</span>`;
+              : `<span class="status-text good">정상(피로 ${p.fatigue || 0})${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${regBadge}${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? ` · <strong>재활군 전념</strong>` : ""}</span>`;
         // [규약 §151] 품위손상 제재 배지 — 출장정지 잔여 경기 / 실격 기간
         const disc = p.discipline;
         const discBadge =
@@ -2440,7 +2448,8 @@
           if (p.inRehab) menuItems.push(`<button type="button" data-rehab-exit="${p.id}">재활군에서 복귀</button>`);
           if (p.nationality === "KOR") {
             if (p.status !== "YUKSEONG") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="YUKSEONG">육성군으로</button>`);
-            if (milStatus === "UNFULFILLED" && p.age >= 19 && p.age <= 27) {
+            // [수정·감사] 자발 입대 판정은 19~26세(엔진) — 메뉴 게이트 `<=27`이 27세 미필에게 항상 실패하는 버튼을 노출했다.
+            if (milStatus === "UNFULFILLED" && p.age >= 19 && p.age <= 26) {
               menuItems.push(`<button type="button" data-enlist-sangmu="${p.id}">상무 입대 (18개월)</button>`);
             }
             const estSave = Math.max(1000, Math.round((p.salary || 3000) * (p.status === "YUKSEONG" ? 1.0 : 0.85)));
@@ -3328,12 +3337,17 @@
 
     const scoutDispEl = $("amateurScoutDispatchBox");
     if (scoutDispEl && GM.Setup) {
+      // [수정·감사] 정원 정본 = 시설(스카우트 본부) Lv 기준 — 표기·엔진·초기 배정 단일 소스
+      const capFn =
+        GM.Extensions && typeof GM.Extensions.getScoutDispatchCap === "function"
+          ? GM.Extensions.getScoutDispatchCap(ctx)
+          : clamp((ctx.scoutLevel || 1) + 2, 3, 7);
       const disp = ctx.scoutDispatch || {
-        maxScouts: clamp((ctx.scoutLevel || 1) + 2, 3, 7), // [수정] 정원 정본 = Lv+2 (3~7명)
-        allocation: { HS_1: 1, HS_2: 1, HS_3: 1, UNIV: 1, IND: 0 }
+        maxScouts: capFn,
+        allocation: { HS_1: 1, HS_2: 0, HS_3: 1, UNIV: 1, IND: 0 }
       };
-      const alloc = disp.allocation || { HS_1: 1, HS_2: 1, HS_3: 1, UNIV: 1, IND: 0 };
-      const maxS = disp.maxScouts || clamp((ctx.scoutLevel || 1) + 2, 3, 7);
+      const alloc = disp.allocation || { HS_1: 1, HS_2: 0, HS_3: 1, UNIV: 1, IND: 0 };
+      const maxS = disp.maxScouts || capFn;
       const totS = (alloc.HS_1 || 0) + (alloc.HS_2 || 0) + (alloc.HS_3 || 0) + (alloc.UNIV || 0) + (alloc.IND || 0);
       scoutDispEl.innerHTML = `
         <div class="weekly-summary-banner" style="margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
@@ -7662,7 +7676,11 @@
     GM_CONTRACT_EVALUATED: { tab: "pennant" },
     PLAYER_RETIREMENT: { tab: "news" },
     SEASON_AWARDS: { tab: "records", sub: "history" },
-    MILESTONE: { tab: "records", sub: "career" }
+    MILESTONE: { tab: "records", sub: "career" },
+    // [수정·감사] 알림·메아리에서 이동 불가였던 주요 이벤트 딥링크 보강(겨울 최대 이벤트 FA 개시 포함)
+    FA_OPEN_MARKET_STARTED: { tab: "offseason", sub: "fa" },
+    STOVE_ARBITRATION_DECIDED: { tab: "offseason", sub: "salary" },
+    YEAR_SETTLEMENT: { tab: "records", sub: "history" }
   };
 
   // 진행 결과 → 메아리 줄 (전적 → 부상 → 일일 이벤트 순, 이벤트 전량은 알림함에 적재)
@@ -8054,8 +8072,8 @@
       const championEvent = (res.dailyEvents || []).find(
         (ev) => ev && ev.type === "POSTSEASON_COMPLETED" && ev.report && ev.report.championTeamId === ctx.userTeamId
       );
+      // [수정·감사] 연말 결산 알림은 buildEcho가 적재(딥링크 포함) — 여기서 또 넣어 알림함에 2번 쌓이던 중복 제거.
       const yearSettleEvent = (res.dailyEvents || []).find((ev) => ev && ev.type === "YEAR_SETTLEMENT" && ev.report);
-      if (yearSettleEvent) pushNotif(yearSettleEvent.message || `[연말 결산] ${yearSettleEvent.report.headline}`, "info");
       // [디자인] 순간 톤 확장 — 드래프트 당일 D-day(9/23) · FA 시장 마감(1/15): 가을·겨울의 긴장과 마감을 모먼트로
       const faClosedEvent = (res.dailyEvents || []).find((ev) => ev && ev.type === "STOVE_FA_MARKET_CLOSED");
       const momentPayload = championEvent
@@ -8971,6 +8989,10 @@
         });
         if (salReport && salReport.alreadyDone) {
           showToast("이번 비시즌 연봉 재계약은 이미 처리되었습니다. (반복 실행 방지)", "bad");
+          return;
+        }
+        if (salReport && salReport.outOfWindow) {
+          showToast(salReport.reason || "연봉 재계약은 비시즌(11월~1월)에만 실행할 수 있습니다.", "bad"); // [수정·감사] 시즌 중 실행 차단 안내
           return;
         }
         STATE.lastSalaryReport = salReport;
@@ -10445,7 +10467,11 @@
 
       const quickCashBtn = e.target.closest("[data-trade-quick-cash]");
       if (quickCashBtn) {
-        STATE.tradeCashToPartner = Number(quickCashBtn.dataset.tradeQuickCash || 0);
+        // [수정·감사] 라벨 '+2억/+5억'인데 동작은 절대값 치환이었다 — 누적 가산으로 변경(상한 30억)
+        STATE.tradeCashToPartner = Math.min(
+          300000,
+          (Number(STATE.tradeCashToPartner) || 0) + Number(quickCashBtn.dataset.tradeQuickCash || 0)
+        );
         renderTradeSubPanel();
         return;
       }

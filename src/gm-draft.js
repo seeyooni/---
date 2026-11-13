@@ -416,7 +416,9 @@
     if (roundNumber <= 3) {
       if (team.roster2G.length >= 30) {
         const demoteTarget = team.roster2G
-          .filter((p) => !p.draftInfo || p.draftInfo.year !== (context.currentYear || 2026))
+          // [수정·감사] 육성군은 국내 전용 — 국적 필터가 없어 2군 최저 전력이 외국인이면(6주 대체·복귀 외인)
+          //  그를 육성군으로 강등하던 위반 경로 차단(다른 강등 캐스케이드는 모두 KOR 필터 보유).
+          .filter((p) => p.nationality === "KOR" && (!p.draftInfo || p.draftInfo.year !== (context.currentYear || 2026)))
           .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
         if (demoteTarget) {
           team.roster2G = team.roster2G.filter((p) => p.id !== demoteTarget.id);

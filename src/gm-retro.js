@@ -39,6 +39,7 @@
     SECONDARY_DRAFT: "2차 드래프트",
     DEV: "육성선수 영입",
     FREE_AGENT_RELEASED: "자유계약(방출) 영입",
+    WAIVER: "웨이버 영입", // [수정·감사] gm-setup 발급 경로가 WAIVER 로 기록되는데 라벨이 없어 전부 "기타 합류"로 뭉쳤다
     OTHER: "기타 합류"
   };
 
@@ -165,9 +166,14 @@
       let departed = 0;
       const side = (ids, key) =>
         ids.reduce((s, id) => {
-          const found = findPlayerAnywhere(context, id);
-          if (found) return s + warSince(found.player, t.year, year, sides[key]);
           const booked = t.warBook && t.warBook[id];
+          const found = findPlayerAnywhere(context, id);
+          if (found) {
+            const live = warSince(found.player, t.year, year, sides[key]);
+            // [수정·감사] 재이적하면 이번 시즌분이 살아있는 계산에서 빠진다(warSince 는 현 소속 기준 게이트) —
+            //  장부 스냅샷(warBook)과 큰 쪽을 쓴다. 실측: 장부 2.8 → 재이적 후 gainedWar 0 이 되던 문제.
+            return s + (booked ? Math.max(live, Number(booked.war) || 0) : live);
+          }
           if (booked) {
             departed += 1;
             return s + (Number(booked.war) || 0);
@@ -455,6 +461,7 @@
     TRADE_SEASON_CAP,
     refreshDaily,
     warSince,
+    buildTradeLedgerSummary, // [수정·감사] 프로브·점검용 공개(내부 계산은 buildSeasonRetrospective 와 동일)
     takeRosterSnapshot,
     buildSeasonRetrospective,
     buildYearSettlement
