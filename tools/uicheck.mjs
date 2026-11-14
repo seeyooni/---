@@ -262,10 +262,16 @@ const collectCase = (viewport) => {
   for (const el of $$("button, a, input, select")) {
     if (!isVisible(el)) continue;
     if (el.id === "bottomBar") continue; // EGO 브라우저가 body 에 주입하는 자체 UI (게임 마크업 아님 — 2026-10-23 round-02 실측)
+    // 접근성 이름 계산은 표준(aria-label → aria-labelledby → label[for] → 감싼 <label> → 자기 텍스트)을 따른다.
+    // 감싼 label 누락은 오탐이었다(uicheck 2026-11-14: 알림 설정 체크박스 4개가 label 래핑인데도 '이름 없음'으로 집계).
+    const labelledBy = (el.getAttribute("aria-labelledby") || "").split(/\s+/)[0];
+    const wrappingLabel = el.closest ? el.closest("label") : null;
     const name = (
       el.getAttribute("aria-label") ||
+      (labelledBy && document.getElementById(labelledBy) ? "labelledby" : "") ||
       el.getAttribute("title") ||
       (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`) ? "label" : "") ||
+      (wrappingLabel ? String(wrappingLabel.textContent || "").trim() : "") ||
       (el.textContent || "").trim()
     );
     if (!name) noName.push(desc(el));

@@ -1278,16 +1278,17 @@
     .card-muted .fo-card-title {
       color: var(--text-muted);
     }
-    [data-team="KIA"] { --team: #94795A; --team-soft: rgba(148, 121, 90, 0.14); --team-hover: #A88E72; }  /* 고양이 털빛(캐멀) */
-    [data-team="SAM"] { --team: #A68A2E; --team-soft: rgba(166, 138, 46, 0.14); --team-hover: #BA9F44; }  /* 표범 황금 */
-    [data-team="LG"]  { --team: #8A5A86; --team-soft: rgba(138, 90, 134, 0.14); --team-hover: #9E709A; }  /* 쌍둥이자리 모브 */
-    [data-team="DOO"] { --team: #5F6875; --team-soft: rgba(95, 104, 117, 0.14); --team-hover: #727C88; }  /* 판다 흑백 슬레이트 */
-    [data-team="KT"]  { --team: #427E76; --team-soft: rgba(66, 126, 118, 0.14); --team-hover: #54928A; }  /* 도깨비불 청록 */
-    [data-team="SSG"] { --team: #4E7BA6; --team-soft: rgba(78, 123, 166, 0.14); --team-hover: #628FBA; }  /* 물범 강청 */
-    [data-team="LOT"] { --team: #3E8CA6; --team-soft: rgba(62, 140, 166, 0.14); --team-hover: #52A0BA; }  /* 갈매기 하늘청 */
-    [data-team="HAN"] { --team: #7E4A38; --team-soft: rgba(126, 74, 56, 0.14); --team-hover: #925E4C; }   /* 송골매 깃털 적갈 */
-    [data-team="NC"]  { --team: #6E8F5A; --team-soft: rgba(110, 143, 90, 0.14); --team-hover: #82A36E; }  /* 도마뱀 세이지 */
-    [data-team="KIW"] { --team: #8F4A5E; --team-soft: rgba(143, 74, 94, 0.14); --team-hover: #A35E72; }   /* 용사 와인 */
+    /* --team-deep: 흰 글자 AA(4.5) 확보용 심화색(×0.8) — 엠블럼 배지 등 흰 텍스트 배경 전용 (uicheck 2026-11-14: 원값 최저 3.34) */
+    [data-team="KIA"] { --team: #94795A; --team-soft: rgba(148, 121, 90, 0.14); --team-hover: #A88E72; --team-deep: #766148; }  /* 고양이 털빛(캐멀) */
+    [data-team="SAM"] { --team: #A68A2E; --team-soft: rgba(166, 138, 46, 0.14); --team-hover: #BA9F44; --team-deep: #856E25; }  /* 표범 황금 */
+    [data-team="LG"]  { --team: #8A5A86; --team-soft: rgba(138, 90, 134, 0.14); --team-hover: #9E709A; --team-deep: #6E486B; }  /* 쌍둥이자리 모브 */
+    [data-team="DOO"] { --team: #5F6875; --team-soft: rgba(95, 104, 117, 0.14); --team-hover: #727C88; --team-deep: #4C535E; }  /* 판다 흑백 슬레이트 */
+    [data-team="KT"]  { --team: #427E76; --team-soft: rgba(66, 126, 118, 0.14); --team-hover: #54928A; --team-deep: #35655E; }  /* 도깨비불 청록 */
+    [data-team="SSG"] { --team: #4E7BA6; --team-soft: rgba(78, 123, 166, 0.14); --team-hover: #628FBA; --team-deep: #3E6285; }  /* 물범 강청 */
+    [data-team="LOT"] { --team: #3E8CA6; --team-soft: rgba(62, 140, 166, 0.14); --team-hover: #52A0BA; --team-deep: #327085; }  /* 갈매기 하늘청 */
+    [data-team="HAN"] { --team: #7E4A38; --team-soft: rgba(126, 74, 56, 0.14); --team-hover: #925E4C; --team-deep: #653B2D; }   /* 송골매 깃털 적갈 */
+    [data-team="NC"]  { --team: #6E8F5A; --team-soft: rgba(110, 143, 90, 0.14); --team-hover: #82A36E; --team-deep: #587248; }  /* 도마뱀 세이지 */
+    [data-team="KIW"] { --team: #8F4A5E; --team-soft: rgba(143, 74, 94, 0.14); --team-hover: #A35E72; --team-deep: #723B4B; }   /* 용사 와인 */
     html[data-theme="dark"] {
       --bg: #0E1117;
       --surface: #161B23;
@@ -1687,7 +1688,7 @@
       width: 26px;
       height: 26px;
       border-radius: 8px;
-      background: var(--team);
+      background: var(--team-deep, var(--team)); /* 흰 10px 글자 AA 4.5 확보 — 원색(--team)은 최저 3.34였음 */
       color: #fff;
       font-size: 10px;
       font-weight: 800;
@@ -2704,6 +2705,20 @@
       }
       .brand-title .brand-team {
         display: none;
+      }
+    }
+
+    /* [수선 2026-11-14] 좁은 폭: top-bar 고정 높이(56) 밖으로 액션 줄이 넘쳐(줄바꿈, 랩 임계 ~425px)
+       업무 밴드 1행을 가리던 문제(375 실측 4664px² — uicheck) — 자연 높이로 늘리고 밴드는 비고정으로. */
+    @media (max-width: 480px) {
+      .top-bar {
+        height: auto;
+        min-height: 56px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+      }
+      .area-nav {
+        position: static;
       }
     }
 
