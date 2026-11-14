@@ -122,7 +122,9 @@
   };
   const HOME_GAMES_PER_WEEK = 3;     // 주 6경기 중 홈 3경기
   const OPERATING_SEASON = 2860000;  // 2군·육성 30 + 코칭 25 + 구장 22 + 선수단 활동비 등 ≈ 286억
-  const WEEKS_REGULAR = 26;          // 정규시즌 주수
+  // [수정·3b] 정규시즌 실주수 24주(144경기÷6) — 기존 26으로 나누면 연 운영비 286억 중 본전산 264억만 청구되고
+  //  MD 45억 중 41.5억만 들어와 구단 전원에 시즌당 ≈+18.5억이 일방적으로 남았다(감사8 실측: 정산 24회 고정).
+  const WEEKS_REGULAR = 24;          // 정규시즌 주수 = 정산 주수(isRegularSeasonEnd 24주차와 일치)
   // 예산 수치 안전 범위 (적자 허용) [×2.5]
   const BUDGET_MIN = -7500000;
   const BUDGET_MAX = 10000000;
@@ -368,7 +370,7 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 6. 새 시즌 예산 책정 (setupOwnerExpectations 에서 구단별 호출)
    *    새 예산 = 모기업 지원금(역순) + 이월금
-   *    이월금 = clamp(장부 마감 시 여유 예산, -30억, 난이도별 상한) - 마감 이후 현금성 지출
+   *    이월금 = clamp(마감 여유 예산 - 마감 이후 현금성 지출, -75억, 난이도별 상한)
    * ═══════════════════════════════════════════════════════════════════════ */
   function computeNewSeasonBudget(context, team, prevRank) {
     const preset = presetForTeam(context, team);
@@ -383,7 +385,10 @@
     } else {
       baseCarry = availableBudget(team);
     }
-    const carryover = round100(clamp(baseCarry, MAX_DEFICIT_CARRY, preset.carryCap) - stoveCashSpend);
+    // [수정·3b] 상한(clamp)은 마감 후 증감을 합산한 뒤 마지막에 적용 — 기존엔 clamp 를 먼저 하고 지출을 빼서
+    //  마감(11/3) 뒤 수입(11/25 중계권 4차·2차 드래프트 이적료)이 상한 밖으로 새어 나갔다
+    //  (표시 '보통 50억' vs 실측 이월 74.75~81.75억). 이제 이월금은 항상 [−75억, 난이도 상한] 안에서 확정된다.
+    const carryover = round100(clamp(baseCarry - stoveCashSpend, MAX_DEFICIT_CARRY, preset.carryCap));
     const subsidy = computeSeasonSubsidy(context, team, prevRank);
     const budget = clamp(round100(subsidy + carryover), BUDGET_MIN, BUDGET_MAX);
 

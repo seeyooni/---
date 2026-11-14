@@ -1054,10 +1054,13 @@
       throwsBats: formatHandedness(player.throws, player.bats),
       groupLabel,
       // [요청 31] 드래프트 참가 자격: 고교 3학년(졸업예정) · 대학 2학년(얼리) · 대학 4학년(졸업예정) · 독립리그
+      //  [3b] 규칙 정본은 gm-draft › isProspectDraftEligible — 이제 지명에도 같은 규칙이 집행된다(표시·집행 단일 출처).
       isDraftEligible:
-        player.origin === "IND" ||
-        (player.origin === "UNIV" && ((player.gradeYear || 4) === 2 || (player.gradeYear || 4) >= 4)) ||
-        (player.origin !== "UNIV" && (player.gradeYear || 3) >= 3),
+        (typeof KBO_GM !== "undefined" && KBO_GM.Draft && typeof KBO_GM.Draft.isProspectDraftEligible === "function")
+          ? KBO_GM.Draft.isProspectDraftEligible(player)
+          : player.origin === "IND" ||
+            (player.origin === "UNIV" && ((player.gradeYear || 4) === 2 || (player.gradeYear || 4) >= 4)) ||
+            (player.origin !== "UNIV" && (player.gradeYear || 3) >= 3),
       scoutProgress: progress,
       isExact,
       ovrDisplay: isExact ? `${player.getTrueOvr()} (${gradeFn(player.getTrueOvr())}) [정밀 분석 완료]` : `${se.ovrMin}~${se.ovrMax} (오차 ±${Math.round((se.ovrMax - se.ovrMin) / 2)})`,

@@ -478,6 +478,8 @@
               team.roster2G[idx2] = injP;
             }
           }
+          // [수정·3b] 말소 공시일 기록 — AI 대체 경로만 공시일이 없어 10일 재등록 잠금 자체가 빠져 있었다.
+          if (injP.status === "2GUN" && !injP.registeredOutDate) injP.registeredOutDate = context.currentDate;
         });
       }
     });
@@ -1594,7 +1596,10 @@
       morale: moraleReport,
       military: militaryReport,
       calendarLifecycleEvents,
-      todaysTasks
+      todaysTasks,
+      // [수정·3b] 감독 갈등·언론 유출 판정 결과를 주간 보고에 동승 — 기존엔 계산만 되고 소비처가 0이라
+      //  파국 1단계(팬심 -15)·언론 유출이 코칭스태프 탭을 열어야만 보였다.
+      managerConflictReport
     };
 
     if (!Array.isArray(context.weeklyLogs)) {

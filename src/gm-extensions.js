@@ -2307,9 +2307,11 @@
         };
       }
       // [수정·감사] 승격·강등도 정규 게이트(10일 재등록·IL·재활)를 경유 — 기존 직접 movePlayerStatus 는 잠금을 우회했다
+      // [수정·3b] 첫 수정이 미정의 식별자(gm)를 참조해 ReferenceError 크래시 — 공용 접근자(getGM)로 교정.
+      const gmMod = getGM();
       const guardedMove = (pid, status) =>
-        gm && gm.Setup && typeof gm.Setup.movePlayerEntryWithForeignRule === "function"
-          ? gm.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
+        gmMod && gmMod.Setup && typeof gmMod.Setup.movePlayerEntryWithForeignRule === "function"
+          ? gmMod.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
           : team.movePlayerStatus(pid, status);
       if (team.roster1G.length >= entryRegLimit(team) && team.roster2G.length < 30) {
         // 1군 최하위 OVR 1명을 2군으로 내리고 콜업
@@ -2537,6 +2539,8 @@
     st.conflictGauge = clamp(100 - st.managerTrust, 0, 100);
     st.mediaLeakProb = +clamp(Number(st.mediaLeakProb) || 0.05, 0, 0.98).toFixed(2);
     st.canFireManager = Boolean(st.crisisStage >= 3 || st.managerTrust <= 20);
+    // [수정·3b] 구상태 보강 — 필드가 없으면 12주차 지시서 생성(st.activeTradeDirectives.length)이 크래시한다.
+    if (!Array.isArray(st.activeTradeDirectives)) st.activeTradeDirectives = [];
     return st;
   }
 
@@ -3724,11 +3728,19 @@
       const newTeamMorale = applyTeamMoraleDelta(team, -12);
       rgm.farmSystemHealth = clamp(rgm.farmSystemHealth + 6, 0, 100);
 
+      // [수정·3b] 콜업도 정규 게이트(말소 10일·IL·재활) 경유 — 기존 직접 movePlayerStatus 는 잠금을 우회해
+      //  IL 선수가 1군에 올라가 ilActive 가 잔존하는 모순을 만들었다. 게이트에 걸리면 사유를 요약에 남긴다.
+      let promoteBlocked = null;
       if (targetPlayer) {
         targetPlayer.benchedByManager = false;
         targetPlayer.morale = clamp((targetPlayer.morale || 70) + 15, 0, 100);
         if (targetPlayer.status !== "1GUN" && team.roster1G.length < entryRegLimit(team)) {
-          team.movePlayerStatus(targetPlayer.id, "1GUN");
+          const gmMod = getGM();
+          const mv =
+            gmMod && gmMod.Setup && typeof gmMod.Setup.movePlayerEntryWithForeignRule === "function"
+              ? gmMod.Setup.movePlayerEntryWithForeignRule(context, team.id, targetPlayer.id, "1GUN")
+              : team.movePlayerStatus(targetPlayer.id, "1GUN");
+          if (!mv || !mv.ok) promoteBlocked = (mv && mv.reason) || "1군 승격 게이트에 걸렸습니다.";
         }
       }
 
@@ -3740,9 +3752,10 @@
       if (activeModal) activeModal.resolved = true;
       rgm.pendingUsageRefusalModal = null;
 
-      const summary = `[기용권 경고 강행 · 감독 요구 무시] ${st.managerName} 감독에게 프런트 육성 기조 준수를 공식 경고하고 ${
-        targetPlayer ? targetPlayer.name : "유망주"
-      } 선수를 1군 선발 라인업에 강제 투입했습니다! (감독 신임도 -30 → ${st.managerTrust}${
+      const playerClause = promoteBlocked
+        ? `${targetPlayer ? targetPlayer.name : "유망주"} 선수 콜업은 보류되었습니다 (${promoteBlocked})`
+        : `${targetPlayer ? targetPlayer.name : "유망주"} 선수를 1군 선발 라인업에 강제 투입했습니다!`;
+      const summary = `[기용권 경고 강행 · 감독 요구 무시] ${st.managerName} 감독에게 프런트 육성 기조 준수를 공식 경고하고 ${playerClause} (감독 신임도 -30 → ${st.managerTrust}${
         st.managerTrust <= 20 ? " [감독 사퇴 배수진 발동!]" : ""
       }, 팀 사기 -12 → ${newTeamMorale}, 팜 시스템 건전성 +6 → ${rgm.farmSystemHealth})`;
 

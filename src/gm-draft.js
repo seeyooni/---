@@ -336,6 +336,18 @@
   }
 
   /**
+   * [규약·감사 3b] 드래프트 참가 자격 — 고3(졸업예정)·대2(얼리)·대4(졸업예정)·독립리그.
+   *  고1·2/대1·3은 다음 해 대상. inspectProspectReport(스카우팅 리포트)와 같은 규칙의 단일 정본 —
+   *  기존엔 리포트에만 표시되고 지명(유저 선택·추천·AI)에 전혀 집행되지 않아 비자격 유망주가 실제로 지명됐다.
+   */
+  function isProspectDraftEligible(p) {
+    if (!p) return false;
+    if (p.origin === "IND") return true;
+    if (p.origin === "UNIV") return (p.gradeYear || 4) === 2 || (p.gradeYear || 4) >= 4;
+    return (p.gradeYear || 3) >= 3;
+  }
+
+  /**
    * 특정 구단(특히 플레이어 구단) 차례에 지명 추천 유망주 Top N 리스트 반환
    */
   function getRecommendedPicks(context, teamId = null, count = 5, roundNumber = 1) {
@@ -344,7 +356,7 @@
     if (!team || !Array.isArray(context.draftPool)) return [];
 
     const needs = analyzeTeamNeeds(team);
-    const evaluated = context.draftPool.map((p) => {
+    const evaluated = context.draftPool.filter((p) => isProspectDraftEligible(p)).map((p) => {
       // [요청 26] 조사도(정밀도)가 낮을수록 추정치 흔들림이 커져 추천 순위가 실제로 바뀐다 (정밀 조사 후 고정)
       const precision = Math.max(0, Math.min(1, ((p.scoutProgress != null ? p.scoutProgress : 40) || 40) / 100));
       const seedNum = Number(String(p.id).replace(/\D/g, "")) || 0;
@@ -564,7 +576,8 @@
           })
           .sort((a, b) => b.policyScore - a.policyScore);
         const topRecId = recs[0] && recs[0].playerId;
-        chosenProspect = context.draftPool.find((p) => p.id === topRecId) || context.draftPool[0];
+        // [3b] 폴백도 자격자 한정 — 비자격(고1·2/대1·3)만 남으면 지명 없이 PASS 로 흐른다
+        chosenProspect = context.draftPool.find((p) => p.id === topRecId) || context.draftPool.find((p) => isProspectDraftEligible(p)) || null;
         selectionMethod = "SCOUT_DELEGATED";
       } else if (isUserTeam) {
         const recs = getRecommendedPicks(context, team.id, 5, round);
@@ -581,24 +594,28 @@
           isPass = true;
           selectionMethod = "USER_PASS";
         } else if (typeof resolvedChoice === "string") {
-          chosenProspect = context.draftPool.find((p) => p.id === resolvedChoice) || null;
-          if (chosenProspect) {
+          // [3b] 유저 선택도 자격 집행 — 비자격 유망주는 지명되지 않는다(추천 1순위 자동 지명으로 폴백)
+          const manualCand = context.draftPool.find((p) => p.id === resolvedChoice) || null;
+          if (manualCand && isProspectDraftEligible(manualCand)) {
+            chosenProspect = manualCand;
             selectionMethod = "USER_MANUAL";
           }
         }
 
-        // 수동 지명 선수가 없거나 유효하지 않으면 추천 1순위 자동 지명
+        // 수동 지명 선수가 없거나 유효하지 않으면 추천 1순위 자동 지명 ([3b] 폴백도 자격자 한정)
         if (!isPass && !chosenProspect) {
           const topRecId = recs[0] && recs[0].playerId;
-          chosenProspect = context.draftPool.find((p) => p.id === topRecId) || context.draftPool[0];
+          chosenProspect = context.draftPool.find((p) => p.id === topRecId) || context.draftPool.find((p) => isProspectDraftEligible(p)) || null;
           selectionMethod = "USER_AUTO";
         }
       } else {
         // AI 구단 지명: BPA + 포지션 약점(Need) + 스카우팅 오차(Fog of War) 종합 최고점 유망주 선택
+        //  [3b] 비자격(고1·2/대1·3)은 후보에서 제외 — HS1/2 가 2~4R 에 뽑히던 실측(감사6)을 막는다
         const needs = analyzeTeamNeeds(team);
         let bestScore = -Infinity;
         for (let pIdx = 0; pIdx < context.draftPool.length; pIdx++) {
           const cand = context.draftPool[pIdx];
+          if (!isProspectDraftEligible(cand)) continue;
           const ev = evaluateProspectForTeam(team, cand, context, round, needs, rng);
           if (ev.totalScore > bestScore) {
             bestScore = ev.totalScore;
@@ -989,6 +1006,7 @@
     analyzeTeamNeeds,
     evaluateProspectForTeam,
     getRecommendedPicks,
+    isProspectDraftEligible,
     initDraftSession,
     runDraftRound,
     runFullDraft,

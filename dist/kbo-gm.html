@@ -7070,6 +7070,8 @@
               team.roster2G[idx2] = injP;
             }
           }
+          // [수정·3b] 말소 공시일 기록 — AI 대체 경로만 공시일이 없어 10일 재등록 잠금 자체가 빠져 있었다.
+          if (injP.status === "2GUN" && !injP.registeredOutDate) injP.registeredOutDate = context.currentDate;
         });
       }
     });
@@ -8186,7 +8188,10 @@
       morale: moraleReport,
       military: militaryReport,
       calendarLifecycleEvents,
-      todaysTasks
+      todaysTasks,
+      // [수정·3b] 감독 갈등·언론 유출 판정 결과를 주간 보고에 동승 — 기존엔 계산만 되고 소비처가 0이라
+      //  파국 1단계(팬심 -15)·언론 유출이 코칭스태프 탭을 열어야만 보였다.
+      managerConflictReport
     };
 
     if (!Array.isArray(context.weeklyLogs)) {
@@ -9187,6 +9192,18 @@
   }
 
   /**
+   * [규약·감사 3b] 드래프트 참가 자격 — 고3(졸업예정)·대2(얼리)·대4(졸업예정)·독립리그.
+   *  고1·2/대1·3은 다음 해 대상. inspectProspectReport(스카우팅 리포트)와 같은 규칙의 단일 정본 —
+   *  기존엔 리포트에만 표시되고 지명(유저 선택·추천·AI)에 전혀 집행되지 않아 비자격 유망주가 실제로 지명됐다.
+   */
+  function isProspectDraftEligible(p) {
+    if (!p) return false;
+    if (p.origin === "IND") return true;
+    if (p.origin === "UNIV") return (p.gradeYear || 4) === 2 || (p.gradeYear || 4) >= 4;
+    return (p.gradeYear || 3) >= 3;
+  }
+
+  /**
    * 특정 구단(특히 플레이어 구단) 차례에 지명 추천 유망주 Top N 리스트 반환
    */
   function getRecommendedPicks(context, teamId = null, count = 5, roundNumber = 1) {
@@ -9195,7 +9212,7 @@
     if (!team || !Array.isArray(context.draftPool)) return [];
 
     const needs = analyzeTeamNeeds(team);
-    const evaluated = context.draftPool.map((p) => {
+    const evaluated = context.draftPool.filter((p) => isProspectDraftEligible(p)).map((p) => {
       // [요청 26] 조사도(정밀도)가 낮을수록 추정치 흔들림이 커져 추천 순위가 실제로 바뀐다 (정밀 조사 후 고정)
       const precision = Math.max(0, Math.min(1, ((p.scoutProgress != null ? p.scoutProgress : 40) || 40) / 100));
       const seedNum = Number(String(p.id).replace(/\D/g, "")) || 0;
@@ -9415,7 +9432,8 @@
           })
           .sort((a, b) => b.policyScore - a.policyScore);
         const topRecId = recs[0] && recs[0].playerId;
-        chosenProspect = context.draftPool.find((p) => p.id === topRecId) || context.draftPool[0];
+        // [3b] 폴백도 자격자 한정 — 비자격(고1·2/대1·3)만 남으면 지명 없이 PASS 로 흐른다
+        chosenProspect = context.draftPool.find((p) => p.id === topRecId) || context.draftPool.find((p) => isProspectDraftEligible(p)) || null;
         selectionMethod = "SCOUT_DELEGATED";
       } else if (isUserTeam) {
         const recs = getRecommendedPicks(context, team.id, 5, round);
@@ -9432,24 +9450,28 @@
           isPass = true;
           selectionMethod = "USER_PASS";
         } else if (typeof resolvedChoice === "string") {
-          chosenProspect = context.draftPool.find((p) => p.id === resolvedChoice) || null;
-          if (chosenProspect) {
+          // [3b] 유저 선택도 자격 집행 — 비자격 유망주는 지명되지 않는다(추천 1순위 자동 지명으로 폴백)
+          const manualCand = context.draftPool.find((p) => p.id === resolvedChoice) || null;
+          if (manualCand && isProspectDraftEligible(manualCand)) {
+            chosenProspect = manualCand;
             selectionMethod = "USER_MANUAL";
           }
         }
 
-        // 수동 지명 선수가 없거나 유효하지 않으면 추천 1순위 자동 지명
+        // 수동 지명 선수가 없거나 유효하지 않으면 추천 1순위 자동 지명 ([3b] 폴백도 자격자 한정)
         if (!isPass && !chosenProspect) {
           const topRecId = recs[0] && recs[0].playerId;
-          chosenProspect = context.draftPool.find((p) => p.id === topRecId) || context.draftPool[0];
+          chosenProspect = context.draftPool.find((p) => p.id === topRecId) || context.draftPool.find((p) => isProspectDraftEligible(p)) || null;
           selectionMethod = "USER_AUTO";
         }
       } else {
         // AI 구단 지명: BPA + 포지션 약점(Need) + 스카우팅 오차(Fog of War) 종합 최고점 유망주 선택
+        //  [3b] 비자격(고1·2/대1·3)은 후보에서 제외 — HS1/2 가 2~4R 에 뽑히던 실측(감사6)을 막는다
         const needs = analyzeTeamNeeds(team);
         let bestScore = -Infinity;
         for (let pIdx = 0; pIdx < context.draftPool.length; pIdx++) {
           const cand = context.draftPool[pIdx];
+          if (!isProspectDraftEligible(cand)) continue;
           const ev = evaluateProspectForTeam(team, cand, context, round, needs, rng);
           if (ev.totalScore > bestScore) {
             bestScore = ev.totalScore;
@@ -9840,6 +9862,7 @@
     analyzeTeamNeeds,
     evaluateProspectForTeam,
     getRecommendedPicks,
+    isProspectDraftEligible,
     initDraftSession,
     runDraftRound,
     runFullDraft,
@@ -16833,9 +16856,11 @@
         };
       }
       // [수정·감사] 승격·강등도 정규 게이트(10일 재등록·IL·재활)를 경유 — 기존 직접 movePlayerStatus 는 잠금을 우회했다
+      // [수정·3b] 첫 수정이 미정의 식별자(gm)를 참조해 ReferenceError 크래시 — 공용 접근자(getGM)로 교정.
+      const gmMod = getGM();
       const guardedMove = (pid, status) =>
-        gm && gm.Setup && typeof gm.Setup.movePlayerEntryWithForeignRule === "function"
-          ? gm.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
+        gmMod && gmMod.Setup && typeof gmMod.Setup.movePlayerEntryWithForeignRule === "function"
+          ? gmMod.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
           : team.movePlayerStatus(pid, status);
       if (team.roster1G.length >= entryRegLimit(team) && team.roster2G.length < 30) {
         // 1군 최하위 OVR 1명을 2군으로 내리고 콜업
@@ -17063,6 +17088,8 @@
     st.conflictGauge = clamp(100 - st.managerTrust, 0, 100);
     st.mediaLeakProb = +clamp(Number(st.mediaLeakProb) || 0.05, 0, 0.98).toFixed(2);
     st.canFireManager = Boolean(st.crisisStage >= 3 || st.managerTrust <= 20);
+    // [수정·3b] 구상태 보강 — 필드가 없으면 12주차 지시서 생성(st.activeTradeDirectives.length)이 크래시한다.
+    if (!Array.isArray(st.activeTradeDirectives)) st.activeTradeDirectives = [];
     return st;
   }
 
@@ -18250,11 +18277,19 @@
       const newTeamMorale = applyTeamMoraleDelta(team, -12);
       rgm.farmSystemHealth = clamp(rgm.farmSystemHealth + 6, 0, 100);
 
+      // [수정·3b] 콜업도 정규 게이트(말소 10일·IL·재활) 경유 — 기존 직접 movePlayerStatus 는 잠금을 우회해
+      //  IL 선수가 1군에 올라가 ilActive 가 잔존하는 모순을 만들었다. 게이트에 걸리면 사유를 요약에 남긴다.
+      let promoteBlocked = null;
       if (targetPlayer) {
         targetPlayer.benchedByManager = false;
         targetPlayer.morale = clamp((targetPlayer.morale || 70) + 15, 0, 100);
         if (targetPlayer.status !== "1GUN" && team.roster1G.length < entryRegLimit(team)) {
-          team.movePlayerStatus(targetPlayer.id, "1GUN");
+          const gmMod = getGM();
+          const mv =
+            gmMod && gmMod.Setup && typeof gmMod.Setup.movePlayerEntryWithForeignRule === "function"
+              ? gmMod.Setup.movePlayerEntryWithForeignRule(context, team.id, targetPlayer.id, "1GUN")
+              : team.movePlayerStatus(targetPlayer.id, "1GUN");
+          if (!mv || !mv.ok) promoteBlocked = (mv && mv.reason) || "1군 승격 게이트에 걸렸습니다.";
         }
       }
 
@@ -18266,9 +18301,10 @@
       if (activeModal) activeModal.resolved = true;
       rgm.pendingUsageRefusalModal = null;
 
-      const summary = `[기용권 경고 강행 · 감독 요구 무시] ${st.managerName} 감독에게 프런트 육성 기조 준수를 공식 경고하고 ${
-        targetPlayer ? targetPlayer.name : "유망주"
-      } 선수를 1군 선발 라인업에 강제 투입했습니다! (감독 신임도 -30 → ${st.managerTrust}${
+      const playerClause = promoteBlocked
+        ? `${targetPlayer ? targetPlayer.name : "유망주"} 선수 콜업은 보류되었습니다 (${promoteBlocked})`
+        : `${targetPlayer ? targetPlayer.name : "유망주"} 선수를 1군 선발 라인업에 강제 투입했습니다!`;
+      const summary = `[기용권 경고 강행 · 감독 요구 무시] ${st.managerName} 감독에게 프런트 육성 기조 준수를 공식 경고하고 ${playerClause} (감독 신임도 -30 → ${st.managerTrust}${
         st.managerTrust <= 20 ? " [감독 사퇴 배수진 발동!]" : ""
       }, 팀 사기 -12 → ${newTeamMorale}, 팜 시스템 건전성 +6 → ${rgm.farmSystemHealth})`;
 
@@ -21523,10 +21559,13 @@
       throwsBats: formatHandedness(player.throws, player.bats),
       groupLabel,
       // [요청 31] 드래프트 참가 자격: 고교 3학년(졸업예정) · 대학 2학년(얼리) · 대학 4학년(졸업예정) · 독립리그
+      //  [3b] 규칙 정본은 gm-draft › isProspectDraftEligible — 이제 지명에도 같은 규칙이 집행된다(표시·집행 단일 출처).
       isDraftEligible:
-        player.origin === "IND" ||
-        (player.origin === "UNIV" && ((player.gradeYear || 4) === 2 || (player.gradeYear || 4) >= 4)) ||
-        (player.origin !== "UNIV" && (player.gradeYear || 3) >= 3),
+        (typeof KBO_GM !== "undefined" && KBO_GM.Draft && typeof KBO_GM.Draft.isProspectDraftEligible === "function")
+          ? KBO_GM.Draft.isProspectDraftEligible(player)
+          : player.origin === "IND" ||
+            (player.origin === "UNIV" && ((player.gradeYear || 4) === 2 || (player.gradeYear || 4) >= 4)) ||
+            (player.origin !== "UNIV" && (player.gradeYear || 3) >= 3),
       scoutProgress: progress,
       isExact,
       ovrDisplay: isExact ? `${player.getTrueOvr()} (${gradeFn(player.getTrueOvr())}) [정밀 분석 완료]` : `${se.ovrMin}~${se.ovrMax} (오차 ±${Math.round((se.ovrMax - se.ovrMin) / 2)})`,
@@ -26794,7 +26833,9 @@
   };
   const HOME_GAMES_PER_WEEK = 3;     // 주 6경기 중 홈 3경기
   const OPERATING_SEASON = 2860000;  // 2군·육성 30 + 코칭 25 + 구장 22 + 선수단 활동비 등 ≈ 286억
-  const WEEKS_REGULAR = 26;          // 정규시즌 주수
+  // [수정·3b] 정규시즌 실주수 24주(144경기÷6) — 기존 26으로 나누면 연 운영비 286억 중 본전산 264억만 청구되고
+  //  MD 45억 중 41.5억만 들어와 구단 전원에 시즌당 ≈+18.5억이 일방적으로 남았다(감사8 실측: 정산 24회 고정).
+  const WEEKS_REGULAR = 24;          // 정규시즌 주수 = 정산 주수(isRegularSeasonEnd 24주차와 일치)
   // 예산 수치 안전 범위 (적자 허용) [×2.5]
   const BUDGET_MIN = -7500000;
   const BUDGET_MAX = 10000000;
@@ -27040,7 +27081,7 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 6. 새 시즌 예산 책정 (setupOwnerExpectations 에서 구단별 호출)
    *    새 예산 = 모기업 지원금(역순) + 이월금
-   *    이월금 = clamp(장부 마감 시 여유 예산, -30억, 난이도별 상한) - 마감 이후 현금성 지출
+   *    이월금 = clamp(마감 여유 예산 - 마감 이후 현금성 지출, -75억, 난이도별 상한)
    * ═══════════════════════════════════════════════════════════════════════ */
   function computeNewSeasonBudget(context, team, prevRank) {
     const preset = presetForTeam(context, team);
@@ -27055,7 +27096,10 @@
     } else {
       baseCarry = availableBudget(team);
     }
-    const carryover = round100(clamp(baseCarry, MAX_DEFICIT_CARRY, preset.carryCap) - stoveCashSpend);
+    // [수정·3b] 상한(clamp)은 마감 후 증감을 합산한 뒤 마지막에 적용 — 기존엔 clamp 를 먼저 하고 지출을 빼서
+    //  마감(11/3) 뒤 수입(11/25 중계권 4차·2차 드래프트 이적료)이 상한 밖으로 새어 나갔다
+    //  (표시 '보통 50억' vs 실측 이월 74.75~81.75억). 이제 이월금은 항상 [−75억, 난이도 상한] 안에서 확정된다.
+    const carryover = round100(clamp(baseCarry - stoveCashSpend, MAX_DEFICIT_CARRY, preset.carryCap));
     const subsidy = computeSeasonSubsidy(context, team, prevRank);
     const budget = clamp(round100(subsidy + carryover), BUDGET_MIN, BUDGET_MAX);
 
@@ -32313,6 +32357,38 @@
     }
   }
 
+  /** [3b] 감독 기용 거부(벤치 방치) 딜레마 모달 — 코칭 탭 수동 버튼과 주간 진행 자동 표시가 공용으로 쓴다.
+      ev 는 checkPlayerUsageRefusal 산출물. onClose 는 어떤 닫기 경로든 1회 호출(showMoment 와 같은 감시). */
+  function showUsageRefusalModal(ev, onClose) {
+    if (!ev) return;
+    $("gmModalTitle").textContent = `${ev.title}`;
+    $("gmModalBody").innerHTML = `
+      <div class="weekly-summary-banner" style="margin-bottom:12px;border-left:4px solid var(--bad)">
+        <div><strong>감독 아키타입:</strong> ${esc(ev.managerArchetypeLabel)} · <strong>벤치 방치 대상:</strong> ${esc(ev.playerName)}(${esc(ev.pos)}, ${ev.age}세, OVR ${ev.ovr} / 포텐 ${ev.potential})</div>
+        <div style="margin-top:8px;font-size:14px;line-height:1.6">${esc(ev.quote)}</div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button type="button" class="btn-sm text-bad" data-rgm-resolve-usage="FORCE_PLAY_WARNING" data-rgm-player="${esc(ev.playerId)}">
+          ${esc(ev.dilemmaOptions.ignoreManagerAndForcePlay)}
+        </button>
+        <button type="button" class="btn-sm primary" data-rgm-resolve-usage="ACCEPT_BENCHING" data-rgm-player="${esc(ev.playerId)}">
+          ${esc(ev.dilemmaOptions.acceptManagerBenching)}
+        </button>
+      </div>
+    `;
+    const bd = $("gmModalBackdrop");
+    bd.hidden = false;
+    if (typeof onClose === "function") {
+      const obs = new MutationObserver(() => {
+        if (bd.hidden) {
+          obs.disconnect();
+          onClose();
+        }
+      });
+      obs.observe(bd, { attributes: true, attributeFilter: ["hidden"] });
+    }
+  }
+
   /** 이번 진행이 3/22 정규시즌 개막일을 지났는가 (YYYY-MM-DD 문자열 비교) */
   function openingCrossed(beforeDate, afterDate) {
     const after = String(afterDate || "");
@@ -35211,6 +35287,8 @@
               : p.origin === "UNIV"
                 ? `대학(${p.gradeYear || 4}학년·${p.age}세)`
                 : `고교(${p.gradeYear || 3}학년·${p.age}세)`;
+          // [3b] 지명 자격 — 비자격(고1·2/대1·3)은 버튼 대신 안내(지명은 다음 해에)
+          const dEligible = GM.Draft && typeof GM.Draft.isProspectDraftEligible === "function" ? GM.Draft.isProspectDraftEligible(p) : true;
           const progPct = Math.round(p.scoutProgress || 25);
           // [요청] 조사도 스테일화 — 주가 급변으로 낡은 리포트가 된 선수는 배지로 재조사를 안내한다
           const recheckBadge = p.needsRecheck ? ` <span class="text-bad" title="주가가 크게 변동했습니다 — 스카우트를 다시 파견해 조사하세요">재조사 필요</span>` : "";
@@ -35228,7 +35306,9 @@
                 ${
                   !isDone
                     ? canPickNow
-                      ? `<button type="button" class="btn-xs primary" data-draft-pick="${p.id}">${nextRound}R 지명</button>`
+                      ? dEligible
+                        ? `<button type="button" class="btn-xs primary" data-draft-pick="${p.id}">${nextRound}R 지명</button>`
+                        : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 올해 지명 대상입니다">올해 지명 대상 아님</span>`
                       : `<span class="tiny muted">9/23부터</span>`
                     : `<button type="button" class="btn-xs" data-sign-undrafted="${p.id}">육성 영입</button>`
                 }
@@ -39444,6 +39524,17 @@
       pushNotif(msg, "info", ECHO_TARGET[ev.type] || null); // [요청] 알림 클릭 직통 — 메아리와 같은 딥링크
       lines.push({ kind: "event", date: ev.date || ctx.currentDate, ...(ECHO_TARGET[ev.type] || { tab: "pennant" }), text: msg });
     });
+    // [수정·3b] 감독 갈등·언론 유출 — 주간 심의(managerConflictReport)를 메아리·알림함으로 전달.
+    //  기존엔 계산돼도 소비처가 0이라 파국 1단계(팬심 -15)·언론 유출을 코칭스태프 탭에서 직접 찾아야 했다.
+    const mgrRep = rep && rep.managerConflictReport;
+    if (mgrRep && Array.isArray(mgrRep.triggeredEvents)) {
+      mgrRep.triggeredEvents.forEach((ev) => {
+        if (!ev.message) return;
+        const msg = plainText(ev.message);
+        pushNotif(msg, "bad", { tab: "manager" });
+        lines.push({ kind: "event", tab: "manager", text: msg });
+      });
+    }
     archiveEcho(ctx, lines); // 밑단 축적 — 시즌 회고·우승 정점에서 선별 노출 (스트립 아카이브)
     const shown = lines.slice(0, 3);
     STATE.echo = shown.length ? { date: ctx.currentDate, lines: shown, overflow: lines.length - shown.length } : null;
@@ -39697,6 +39788,41 @@
       : `<li class="empty-box">아직 기록한 메모가 없습니다. 위 입력칸에 메모를 남기고 [메모 추가]를 누르세요. (예: "김철수 FA 영입 검토 — 4년 60억까지")</li>`;
   }
 
+  /** [부서 팀장 위임] 선임된 부서의 기본안 태스크를 팀장이 1주 처리 — advanceDaysUI·개막일 직행(3b) 공용.
+      처리 항목은 quickDoneIds 로 넘겨 결정 대기함·배지에서 퇴장(기존 '비서에게 맡기기'와 같은 메커니즘),
+      미처리 인선은 기본안으로 채운다(스펙 §5). 반환: 처리 보고 목록(주간 요약 1줄용, 스펙 §7). */
+  function runDelegatedWeekTasks(ctx) {
+    const reports = [];
+    if (!(GM.DeptHeads && typeof GM.DeptHeads.runDelegatedWeek === "function")) return reports;
+    const dh = GM.DeptHeads.runDelegatedWeek(ctx);
+    if (dh && dh.handledIds) dh.handledIds.forEach((id) => STATE.quickDoneIds.add(id));
+    if (dh && dh.reports && dh.reports.length) dh.reports.forEach((r) => reports.push(r));
+    if (dh && dh.appointed && dh.appointed.length) {
+      const labels = dh.appointed.map((d) => (GM.DeptHeads.DEPT_META[d] || {}).label || d).join(" / ");
+      pushNotif(`[부서장 자동 인선] 미처리된 인선을 기본안으로 채웠습니다 — ${labels}`, "info");
+    }
+    return reports;
+  }
+
+  /** §3-16 스토브 다이내믹스 A — 시즌 밖 주간 진행에 루머 1줄(알림함·메아리·저장 광고판).
+      advanceDaysUI·개막일 직행(3b) 공용 — 같은 주기(회전 키)에는 1줄만. */
+  function publishStoveRumor(ctx) {
+    if (!(GM.FrontOffice && typeof GM.FrontOffice.pickStoveRumorForWeek === "function")) return;
+    const rumorKey =
+      typeof GM.FrontOffice.stoveRumorWeekKey === "function" ? GM.FrontOffice.stoveRumorWeekKey(ctx) : String(ctx.currentDate || "");
+    const rumor = GM.FrontOffice.pickStoveRumorForWeek(ctx);
+    if (rumor && ctx._lastStoveRumorKey !== rumorKey) {
+      ctx._lastStoveRumorKey = rumorKey;
+      pushNotif(rumor.text, "info");
+      if (!Array.isArray(ctx.stoveRumors)) ctx.stoveRumors = [];
+      ctx.stoveRumors.push({ date: ctx.currentDate, y: ctx.currentYear, text: rumor.text, teamIds: rumor.teamIds || [] });
+      if (ctx.stoveRumors.length > 40) ctx.stoveRumors.splice(0, ctx.stoveRumors.length - 40);
+      const line = { kind: "event", date: ctx.currentDate, ...(rumor.target || { tab: "offseason", sub: "fa" }), text: rumor.text };
+      if (STATE.echo && STATE.echo.lines.length < 3) STATE.echo.lines.push(line);
+      else if (!STATE.echo) STATE.echo = { date: ctx.currentDate, lines: [line], overflow: 0 };
+    }
+  }
+
   function advanceDaysUI(days = 1) {
     const ctx = STATE.ctx;
     if (!ctx) return;
@@ -39736,14 +39862,7 @@
     //   - 미처리 인선은 기본안으로 채운다(스펙 §5) — 방치해도 팀장 없는 시즌이 흘러가지 않게
     const weekReports = []; // 이번 진행에서 팀장이 마친 일 — 끝에 알림함 1줄로 요약한다(스펙 §7)
     const runDelegation = () => {
-      if (!(GM.DeptHeads && typeof GM.DeptHeads.runDelegatedWeek === "function")) return;
-      const dh = GM.DeptHeads.runDelegatedWeek(ctx);
-      if (dh && dh.handledIds) dh.handledIds.forEach((id) => STATE.quickDoneIds.add(id));
-      if (dh && dh.reports && dh.reports.length) dh.reports.forEach((r) => weekReports.push(r));
-      if (dh && dh.appointed && dh.appointed.length) {
-        const labels = dh.appointed.map((d) => (GM.DeptHeads.DEPT_META[d] || {}).label || d).join(" / ");
-        pushNotif(`[부서장 자동 인선] 미처리된 인선을 기본안으로 채웠습니다 — ${labels}`, "info");
-      }
+      runDelegatedWeekTasks(ctx).forEach((r) => weekReports.push(r));
     };
 
     if (GM.Setup && typeof GM.Setup.advanceDays === "function") {
@@ -39772,23 +39891,7 @@
       buildEcho(res, ctx);
       // §3-16 스토브 다이내믹스 A(2026-10-27 승인 C안): 시즌 밖(11~1월) 주간 진행에 루머 1줄 —
       // 기존 상태(AI 목표·니즈·FA 풀)의 발행일 뿐, 밸런스·시뮬 무관. 저장(주간 회전용)·알림함·메아리(여유 시)에 싣는다.
-      if (GM.FrontOffice && typeof GM.FrontOffice.pickStoveRumorForWeek === "function") {
-        const rumorKey =
-          typeof GM.FrontOffice.stoveRumorWeekKey === "function" ? GM.FrontOffice.stoveRumorWeekKey(ctx) : String(ctx.currentDate || "");
-        const rumor = GM.FrontOffice.pickStoveRumorForWeek(ctx);
-        // [수정] 같은 주기(월 내 주차)에는 1줄만 — +1일 연타 시 같은 루머가 매일 중복 적재되고,
-        //  진행 방식(1일 vs 4주)에 따라 뉴스 볼륨이 4배 차이 나던 문제를 회전 키 기준으로 정리
-        if (rumor && ctx._lastStoveRumorKey !== rumorKey) {
-          ctx._lastStoveRumorKey = rumorKey;
-          pushNotif(rumor.text, "info");
-          if (!Array.isArray(ctx.stoveRumors)) ctx.stoveRumors = [];
-          ctx.stoveRumors.push({ date: ctx.currentDate, y: ctx.currentYear, text: rumor.text, teamIds: rumor.teamIds || [] });
-          if (ctx.stoveRumors.length > 40) ctx.stoveRumors.splice(0, ctx.stoveRumors.length - 40);
-          const line = { kind: "event", date: ctx.currentDate, ...(rumor.target || { tab: "offseason", sub: "fa" }), text: rumor.text };
-          if (STATE.echo && STATE.echo.lines.length < 3) STATE.echo.lines.push(line);
-          else if (!STATE.echo) STATE.echo = { date: ctx.currentDate, lines: [line], overflow: 0 };
-        }
-      }
+      publishStoveRumor(ctx);
       ctx.echoNote = STATE.echo; // 재진입 노트: 메아리를 저장 대상으로 승격 (불러오기에서 복원, 구세이브엔 없음)
       const retroEvent = (res.dailyEvents || []).find((ev) => ev.type === "SEASON_RETRO");
       if (retroEvent) {
@@ -39829,10 +39932,24 @@
               : faClosedEvent
                 ? faDeadlineMomentPayload(faClosedEvent, ctx)
                 : null;
+      // [수정·3b] 감독 기용 거부 딜레마(8주차 자동 트리거) — 진행 직후 자동 표시(기존: 코칭 탭 수동 버튼을 눌러야 드러남).
+      //  같은 모달은 1회만 자동 표시(닫아도 미해결이면 수동 버튼·다음 트리거로 확인 가능).
+      const pendingRefusal = (() => {
+        const ut = ctx.getUserTeam ? ctx.getUserTeam() : null;
+        const rgmSt = ut && ut.realisticGMState;
+        const ev = rgmSt && rgmSt.pendingUsageRefusalModal;
+        return ev && !ev.resolved && ev.id !== STATE._usageRefusalShownId ? ev : null;
+      })();
+      if (pendingRefusal) STATE._usageRefusalShownId = pendingRefusal.id;
+      const afterMoment = pendingRefusal
+        ? () => showUsageRefusalModal(pendingRefusal, newItems.length ? () => openEchoDecisionSheet(newItems) : null)
+        : newItems.length
+          ? () => openEchoDecisionSheet(newItems)
+          : null;
       if (momentPayload) {
-        showMoment(Object.assign(momentPayload, newItems.length ? { onClose: () => openEchoDecisionSheet(newItems) } : {}));
-      } else if (newItems.length) {
-        openEchoDecisionSheet(newItems);
+        showMoment(Object.assign(momentPayload, afterMoment ? { onClose: afterMoment } : {}));
+      } else if (afterMoment) {
+        afterMoment();
       }
       return;
     }
@@ -40905,27 +41022,52 @@
         }
         const targetYear = month >= 10 ? ctx.currentYear + 1 : ctx.currentYear;
         const target = `${targetYear}-03-22`;
-        if (!window.confirm(`${target.replace(/-/g, ".")} 개막일까지 날짜를 진행합니다. 그 사이 비시즌 마감(연봉·FA·외국인)은 자동 처리됩니다. 계속할까요?`)) return;
+        if (!window.confirm(`${target.replace(/-/g, ".")} 개막일까지 날짜를 진행합니다. 그 사이 가을야구·연말 결산·비시즌 마감(연봉·FA·외국인)은 자동 처리되고, 주요 소식은 알림함·메아리로 정리됩니다. 계속할까요?`)) return;
         let guard = 0;
+        const collected = [];
         while (String(ctx.currentDate) < target && guard++ < 40) {
           const left = Math.round((Date.parse(target) - Date.parse(ctx.currentDate)) / 86400000);
+          runDelegatedWeekTasks(ctx); // [3b] 진행 전 팀장 처리 — 엔진 마감 자동처리가 팀장 기본안을 가로채지 않게(advanceDaysUI 와 같은 순서)
           const r = GM.Setup.advanceDays(ctx, Math.max(1, Math.min(30, left)));
+          runDelegatedWeekTasks(ctx); // 진행 중 새로 생긴 일도 이어서 처리
+          if (r) {
+            // [3b] advanceDaysUI 와 같은 후처리 표면 — 기존엔 이 버튼이 dailyEvents 를 전부 버려
+            //  가을야구 완료·연말 결산·FA 마감·2차 드래프트 소식이 알림함·메아리·스토브 패널에서 통째로 사라졌다.
+            buildEcho(r, ctx);
+            publishStoveRumor(ctx);
+            collected.push(r);
+          }
           if (r && r.blocked) break;
         }
         const reached = String(ctx.currentDate) >= target;
-        const res = { newYear: ctx.currentYear };
         STATE.lastWeeklyReport = null;
         STATE.lastDraftReport = null;
         STATE.lastSalaryReport = null;
         STATE.lastFAReport = null;
         STATE.lastForeignReport = null;
         STATE.lastCampReport = null;
-        await GM.Storage.saveGame("auto_save", STATE.ctx, { label: `${res.newYear}시즌 개막 자동저장` });
+        await GM.Storage.saveGame("auto_save", STATE.ctx, { label: `${ctx.currentYear}시즌 개막 자동저장` });
         STATE.activeTab = "pennant";
         renderAll();
-        // 순간 톤-2 개막: 개막일 도달 시 정점 조판 (blocked 로 미도달이면 기존 토스트)
-        if (reached) showMoment(openingMomentPayload(ctx));
-        else showToast(`${res.newYear}시즌 개막일입니다. 정규시즌 일정을 진행하세요.`, "good");
+        // [3b] 순간 톤 — 스킵 구간의 정점(우승·연말 결산)과 개막을 순서대로 1회씩 조판.
+        //  (기존: 개막만, 우승·결산 순간은 소리 없이 지나갔다 — 감사10)
+        const mergedEvents = collected.flatMap((r) => (r && Array.isArray(r.dailyEvents) ? r.dailyEvents : []));
+        const championEvent = mergedEvents.find(
+          (ev) => ev && ev.type === "POSTSEASON_COMPLETED" && ev.report && ev.report.championTeamId === ctx.userTeamId
+        );
+        const yearSettleEvent = mergedEvents.find((ev) => ev && ev.type === "YEAR_SETTLEMENT" && ev.report);
+        const faClosedEvent = mergedEvents.find((ev) => ev && ev.type === "STOVE_FA_MARKET_CLOSED");
+        const momentQueue = [];
+        if (championEvent) momentQueue.push(championMomentPayload(championEvent.report, ctx));
+        if (yearSettleEvent) momentQueue.push(yearSettlementMomentPayload(yearSettleEvent.report, ctx));
+        if (faClosedEvent) momentQueue.push(faDeadlineMomentPayload(faClosedEvent, ctx)); // 1/15 겨울 영업 종료
+        if (reached) momentQueue.push(openingMomentPayload(ctx));
+        const showMomentChain = () => {
+          const head = momentQueue.shift();
+          if (head) showMoment(Object.assign(head, momentQueue.length ? { onClose: showMomentChain } : {}));
+        };
+        if (momentQueue.length) showMomentChain();
+        else showToast(`${ctx.currentYear}시즌 개막일입니다. 정규시즌 일정을 진행하세요.`, "good");
       });
     }
 
@@ -41535,6 +41677,17 @@
             showToast(chk.reason, "bad");
             return;
           }
+        }
+        // [3b] 지명 자격 집행 — 고1·2/대1·3은 올해 지명 대상이 아니다 (추천 목록은 이미 제외, 전체 표 폴백 방어)
+        const targetProspect = (ctx.draftPool || []).find((p) => p.id === pid);
+        if (
+          targetProspect &&
+          GM.Draft &&
+          typeof GM.Draft.isProspectDraftEligible === "function" &&
+          !GM.Draft.isProspectDraftEligible(targetProspect)
+        ) {
+          showToast(`${targetProspect.name} 선수는 올해 지명 대상이 아닙니다 (고3·대2 얼리·대4·독립리그만 지명 가능).`, "bad");
+          return;
         }
         if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
         const nextR = ctx.draftState.completedRounds.length + 1;
@@ -42826,25 +42979,7 @@
         const rgmMod = GM.RealisticGM || GM.Extensions;
         if (rgmMod && typeof rgmMod.checkPlayerUsageRefusal === "function") {
           const res = rgmMod.checkPlayerUsageRefusal(STATE.ctx, STATE.ctx.userTeamId, { forceTrigger: true });
-          if (res && res.ok && res.modalEvent) {
-            const ev = res.modalEvent;
-            $("gmModalTitle").textContent = `${ev.title}`;
-            $("gmModalBody").innerHTML = `
-              <div class="weekly-summary-banner" style="margin-bottom:12px;border-left:4px solid var(--bad)">
-                <div><strong>감독 아키타입:</strong> ${esc(ev.managerArchetypeLabel)} · <strong>벤치 방치 대상:</strong> ${esc(ev.playerName)}(${esc(ev.pos)}, ${ev.age}세, OVR ${ev.ovr} / 포텐 ${ev.potential})</div>
-                <div style="margin-top:8px;font-size:14px;line-height:1.6">${esc(ev.quote)}</div>
-              </div>
-              <div style="display:flex;gap:10px;flex-wrap:wrap">
-                <button type="button" class="btn-sm text-bad" data-rgm-resolve-usage="FORCE_PLAY_WARNING" data-rgm-player="${esc(ev.playerId)}">
-                  ${esc(ev.dilemmaOptions.ignoreManagerAndForcePlay)}
-                </button>
-                <button type="button" class="btn-sm primary" data-rgm-resolve-usage="ACCEPT_BENCHING" data-rgm-player="${esc(ev.playerId)}">
-                  ${esc(ev.dilemmaOptions.acceptManagerBenching)}
-                </button>
-              </div>
-            `;
-            $("gmModalBackdrop").hidden = false;
-          }
+          if (res && res.ok && res.modalEvent) showUsageRefusalModal(res.modalEvent);
         }
         return;
       }
