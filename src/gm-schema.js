@@ -1055,6 +1055,10 @@
       this.faPool = Array.isArray(init.faPool)
         ? init.faPool.map((p) => (p instanceof Player ? p : new Player(p)))
         : [];
+      // [감사3] MLB 포스팅 진출자 잔존 명단 — 시상 후보 풀(seasonAwardRows)용. 구세이브엔 필드가 없다(빈 배열 폴백).
+      this.postingPool = Array.isArray(init.postingPool)
+        ? init.postingPool.map((p) => (p instanceof Player ? p : new Player(p)))
+        : [];
       this.standings = Array.isArray(init.standings) ? init.standings : [];
       this.weeklyLogs = Array.isArray(init.weeklyLogs) ? init.weeklyLogs : [];
 

@@ -940,6 +940,10 @@
     // 재진입 노트 복원: 저장된 메아리에 '지난 진행' 라벨 (복제해서 restored 플래그가 세이브에 되쓰이지 않게)
     STATE.echo = ctx.echoNote ? { ...ctx.echoNote, restored: true } : null;
     STATE.quickDoneIds = new Set(); // 비서 처리 항목도 게임 단위로 초기화
+    // [감사3] 등록한 FA 입찰서를 컨텍스트와 '같은 객체'로 공유 — +4주·개막일 직행이 1/15 마감을 자동 통과할 때도
+    //  엔진이 등록 입찰을 반영한다(기존: UI 상태에만 있어 빈 입찰로 돌아 무음 폐기, 감사2 P14·감사4).
+    STATE.userFABids = ctx.userFABids && typeof ctx.userFABids === "object" ? ctx.userFABids : {};
+    ctx.userFABids = STATE.userFABids;
     document.documentElement.dataset.team = ctx.userTeamId; // 구단색(정체성 층) 전역 적용
     $("lobbyContainer").hidden = true;
     const lobbyThemeBtn = $("btnLobbyTheme");
@@ -3524,7 +3528,9 @@
                         ? `<button type="button" class="btn-xs primary" data-draft-pick="${p.id}">${nextRound}R 지명</button>`
                         : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 올해 지명 대상입니다">올해 지명 대상 아님</span>`
                       : `<span class="tiny muted">9/23부터</span>`
-                    : `<button type="button" class="btn-xs" data-sign-undrafted="${p.id}">육성 영입</button>`
+                    : dEligible
+                      ? `<button type="button" class="btn-xs" data-sign-undrafted="${p.id}">육성 영입</button>`
+                      : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 계약 가능합니다">영입 대상 아님</span>`
                 }
               </td>
             </tr>
@@ -5486,16 +5492,25 @@
       });
     });
 
+    // [감사3·감사10] 같은 트레이드가 장부(tradeLedger)·이력(tradeHistory) 두 원천에서 카드 2장으로 중복 발행되던 것 —
+    //  장부(선수 이름 전량)를 정본으로 삼고 현금을 병기, 이력은 장부에 없는 거래(AI↔AI 등)만 발행한다.
+    const ledgerCovered = new Map();
+    (ctx.tradeLedger || []).forEach((t) => {
+      if (!t) return;
+      const d = String(t.date || "");
+      [...(t.sentNames || []), ...(t.receivedNames || [])].forEach((n) => ledgerCovered.set(`${d}|${String(n || "").split("(")[0]}`, true));
+    });
     (ctx.tradeLedger || []).forEach((t) => {
       if (!t) return;
       const sent = (t.sentNames || []).join(", ") || "-";
       const got = (t.receivedNames || []).join(", ") || "-";
+      const cashNote = Number(t.cashManwon) ? ` · 현금 ${eok(Math.abs(t.cashManwon))}` : ""; // [감사3] 장부 카드에 현금 병기(기존엔 이력 카드에만 있던 정보)
       items.push({
         kind: "trade",
         date: t.date || null,
         year: t.year || yearOf(t.date),
         badge: "트레이드",
-        text: `${t.partnerTeamName || "?"}와 트레이드 — 보냄 [${sent}] / 받음 [${got}]`,
+        text: `${t.partnerTeamName || "?"}와 트레이드 — 보냄 [${sent}] / 받음 [${got}]${cashNote}`,
         sub: "trade",
         teamIds: [t.partnerTeamId, ctx.userTeamId].filter(Boolean),
         tone: "move"
@@ -5504,6 +5519,9 @@
 
     (ctx.tradeHistory || []).forEach((t) => {
       if (!t || !t.sentPlayer) return;
+      // [감사3] 위 장부 카드가 이미 다룬 거래는 건너뛴다(중복 2장 방지)
+      const coveredNames = [t.sentPlayer && t.sentPlayer.name, t.receivedPlayer && t.receivedPlayer.name].filter(Boolean);
+      if (coveredNames.some((n) => ledgerCovered.has(`${String(t.date || "")}|${n}`))) return;
       // [수정] 현금 트레이드(상대 선수 없음)가 "-" 로 표기되던 것을 현금 액수로 — cashOfferManwon 사용
       const tradeCash = Number(t.cashOfferManwon) || 0;
       const tradeCounterpart = t.receivedPlayer
@@ -6199,7 +6217,7 @@
                     <td class="tnum">${e.firstYear || "-"}~${e.lastYear || "-"}</td>
                     <td class="tnum">${e.seasons || 0}</td>
                     <td class="tnum font-bold ${e.legend ? "text-good" : ""}">${Number(e.war || 0).toFixed(2)}</td>
-                    <td>${e.legend ? "레전드" : e.reason === "RETIRE" ? "은퇴" : "방출"}</td>
+                    <td>${e.legend ? "레전드" : e.reason === "RETIRE" ? "은퇴" : e.reason === "MLB_POSTING" ? "MLB 진출" : "방출"}</td>
                   </tr>`
                 )
                 .join("")}
@@ -9106,7 +9124,8 @@
         STATE.lastFAReport = GM.Offseason.runFAMarketSession(STATE.ctx, STATE.userFABids, {
           autoDeclareFromRosters: STATE.ctx.faPool.length === 0
         });
-        STATE.userFABids = {};
+        // [감사3] 컨텍스트와 공유 중인 객체라 '비우기'로 초기화(참조 교체 금지)
+        Object.keys(STATE.userFABids).forEach((k) => delete STATE.userFABids[k]);
         showToast(`FA 시장 비공개 경쟁 입찰 및 보상선수 지명이 완료되었습니다!`, "good");
         renderAll();
       });
@@ -9145,12 +9164,18 @@
         const releaseIds = curForeigns.map((p) => p.id).filter((id) => !STATE.userForeignKeepIds.has(id));
         const signIds = Array.from(STATE.userForeignSignIds);
 
-        STATE.lastForeignReport = GM.Offseason.processForeignPlayerContracts(STATE.ctx, {
+        const foreignResult = GM.Offseason.processForeignPlayerContracts(STATE.ctx, {
           keepIds,
           releaseIds,
           signIds,
           salaryOffers: STATE.userForeignSalaryOffers
         });
+        // [감사3] 이미 확정된 비시즌의 재클릭 — 엔진이 멱등 가드로 무시. 이전 리포트를 유지하고 안내만 한다.
+        if (foreignResult && foreignResult.alreadyDone) {
+          showToast("이미 이번 비시즌 외국인 계약이 확정되었습니다. (재실행해도 조건은 바뀌지 않습니다)", "info");
+          return;
+        }
+        STATE.lastForeignReport = foreignResult;
         // 확정 후 새로운 외국인 명단에 맞춰 유지 ID 동기화
         STATE.userForeignSignIds.clear();
         STATE.foreignKeepInitializedYear = STATE.ctx.currentYear;
@@ -9923,6 +9948,9 @@
         if (res.ok) {
           showToast(`미지명 유망주 ${res.player.name} 선수를 육성선수로 영입했습니다!`, "good");
           renderAll();
+        } else if (res.reason) {
+          // [감사3] 실패 사유 표시 — 자격 미달(고1·2 등) 영입 시도가 무반응이던 것
+          showToast(res.reason, "bad");
         }
         return;
       }
@@ -10577,10 +10605,12 @@
       const quickCashBtn = e.target.closest("[data-trade-quick-cash]");
       if (quickCashBtn) {
         // [수정·감사] 라벨 '+2억/+5억'인데 동작은 절대값 치환이었다 — 누적 가산으로 변경(상한 30억)
-        STATE.tradeCashToPartner = Math.min(
-          300000,
-          (Number(STATE.tradeCashToPartner) || 0) + Number(quickCashBtn.dataset.tradeQuickCash || 0)
-        );
+        const quickCashVal = Number(quickCashBtn.dataset.tradeQuickCash || 0);
+        // [감사3] '리셋'(dataset=0)은 가산이 아니라 대입 — 가산식 전환(f1b63b4) 후 0을 더해 무동작이던 회귀 수정
+        STATE.tradeCashToPartner =
+          quickCashVal === 0
+            ? 0
+            : Math.min(300000, (Number(STATE.tradeCashToPartner) || 0) + quickCashVal);
         renderTradeSubPanel();
         return;
       }

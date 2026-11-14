@@ -675,6 +675,15 @@
     const idx = context.draftPool.findIndex((p) => p.id === playerId);
     if (idx === -1) return { ok: false, reason: "해당 유망주가 드래프트 풀에 없습니다." };
 
+    // [감사3] 미지명 육성 영입도 지명 자격을 따른다 — 고1·2/대1·3(재학생) 무제한 영입 차단(감사6 실측: 잔여 풀 상위 20명 중 14~19명이 비자격)
+    const undraftedEligibleCheck = context.draftPool[idx];
+    if (!isProspectDraftEligible(undraftedEligibleCheck)) {
+      return {
+        ok: false,
+        reason: `${undraftedEligibleCheck.name} 선수는 올해 영입 대상이 아닙니다 (고3·대2 얼리·대4·독립리그만 계약 가능).`
+      };
+    }
+
     const prospect = context.draftPool.splice(idx, 1)[0];
     prospect.teamId = team.id;
     prospect.acquiredVia = { type: "DRAFT", date: context.currentDate || null, fromTeamId: prospect.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로

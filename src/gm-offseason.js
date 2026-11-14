@@ -2481,6 +2481,9 @@
               : Math.round((profile.prevSalary || 15000) * (profile.faGrade === "A" ? 2.0 : profile.faGrade === "B" ? 1.0 : 1.5));
           if (winTeam.getAvailableBudget() < winningBid.signingBonus + winningBid.annualSalary + expComp2) {
             rejectedUserBids.push({ playerId: faPlayer.id, playerName: faPlayer.name, reason: "여유 예산 부족으로 낙찰 무효" });
+            // [감사3] 낙찰 무효 선수를 풀에 복귀 — 이 return 이 그대로 빠져나가 선수가 어디에도 없이 소멸했다(감사4 실측: 1겨울 6명 무음 소멸)
+            context.faPool.push(faPlayer);
+            unsignedFAs.push({ playerId: faPlayer.id, name: faPlayer.name, pos: faPlayer.pos, faGrade: profile.faGrade, demandTotal: profile.demandTotal, note: "낙찰 무효(여유 예산 부족)" });
             return;
           }
         }
@@ -2492,6 +2495,9 @@
           (faSignCountByTeam[winTeam.id] || 0) +
           (winTeam.id === context.userTeamId ? countUserFASignsThisStove(context) : 0);
         if (effectiveFASigns >= faSignLimit) {
+          // [감사3] 한도 초과 낙찰도 '무소속 FA 잔류' 주석대로 풀에 복귀 — 기존 return 은 선수를 무음 소멸시켰다(감사4 실측)
+          context.faPool.push(faPlayer);
+          unsignedFAs.push({ playerId: faPlayer.id, name: faPlayer.name, pos: faPlayer.pos, faGrade: profile.faGrade, demandTotal: profile.demandTotal, note: "구단당 영입 한도 초과(낙찰 무효)" });
           return;
         }
 
@@ -2951,6 +2957,17 @@
     if (!context || !Array.isArray(context.kboTeams)) {
       throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
     }
+    // [감사3] 같은 비시즌 확정 멱등 가드 — 수동 확정 버튼 재클릭·연타가 전 구단 외국인 재계약을 다시 돌려
+    //  연봉을 15%씩 복리 인상(40,000→43,200→46,700 실측)하고 수수료를 재차감하던 문제(감사4). 연도 키(_stoveDone)라 다음 비시즌엔 정상 실행.
+    if (isStoveStepDone(context, "foreign")) {
+      return {
+        year: context.currentYear,
+        alreadyDone: true,
+        teamForeignReports: {},
+        userTeamReport: null,
+        remainingNPBPoolCount: (context.npbPool || []).length
+      };
+    }
     markStoveStep(context, "foreign");
     const rng = options.rng || Math.random;
 
@@ -3070,6 +3087,10 @@
             // [수정] 기존엔 name 이 없어 collectLeagueNews 가 레코드를 통째로 건너뛰었다(상위리그 이적 소식 누락)
             note: `${mkt.suitorLeague} ${mkt.suitorClub} 역수출(상위리그) 이적`
           });
+          // [감사3] 역수출도 리그 영구 이탈 — 통산 스냅샷 보존(기존엔 이름 한 줄만 남고 retiredArchive 미등록, 감사9 치명)
+          if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.archiveReleasedPoolExit === "function") {
+            KBO_GM.Setup.archiveReleasedPoolExit(context, fp, "FOREIGN_RELEASED", team.id);
+          }
           return;
         }
 
@@ -3155,6 +3176,10 @@
             context.releasedForeignArchives = [];
           }
           context.releasedForeignArchives.push(releaseRecord);
+          // [감사3] 재계약 포기 방출도 리그 영구 이탈 — 통산 스냅샷 보존(경로별로 아카이브가 빠져 통산이 소멸하던 문제, 감사9 치명)
+          if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.archiveReleasedPoolExit === "function") {
+            KBO_GM.Setup.archiveReleasedPoolExit(context, fp, "FOREIGN_RELEASED", team.id);
+          }
         }
       });
 

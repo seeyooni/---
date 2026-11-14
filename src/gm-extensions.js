@@ -1964,6 +1964,15 @@
     team.rosterDev = team.rosterDev.filter((p) => p.id !== player.id);
     player.status = "MLB_POSTED";
     player.teamId = "MLB";
+    // [감사3] 시상 후보 풀(postseason) 잔존 명단 — 포스팅 진출자도 그 시즌 KBO 기록으로 시상(MVP·타이틀·GG·수비상)에 남는다.
+    player.postingFromTeamId = team.id; // [감사3] 시상 행·표시의 소속 해석용(팀 탈퇴 후에도 출신 구단 유지)
+    player.postingFromTeamName = team.name;
+    if (!Array.isArray(context.postingPool)) context.postingPool = [];
+    if (!context.postingPool.some((p) => p.id === player.id)) context.postingPool.push(player);
+    // [감사3] 통산 스냅샷 보존 — 기록실 통산에 남지 않던 잔여(감사9): 리그 영구 이탈 시점에 아카이브.
+    if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.archiveReleasedPoolExit === "function") {
+      KBO_GM.Setup.archiveReleasedPoolExit(context, player, "MLB_POSTING", team.id);
+    }
     if (player.nonFAContract && player.nonFAContract.active) {
       player.nonFAContract.active = false; // 포스팅 진출로 비FA 다년계약 자동 파기
       player.nonFAContract.voidedByPosting = true;
@@ -2313,15 +2322,25 @@
         gmMod && gmMod.Setup && typeof gmMod.Setup.movePlayerEntryWithForeignRule === "function"
           ? gmMod.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
           : team.movePlayerStatus(pid, status);
-      if (team.roster1G.length >= entryRegLimit(team) && team.roster2G.length < 30) {
+      // [감사3] 자리 만들기 강등은 '성공했을 때'만 기억 — 승격이 게이트에 걸리면 원복한다(거부 응답인데
+      //  1군 최하위가 강등·공시일 부여된 채 남던 문제, 감사3 N1 실측). 2군 여유도 IL 제외 실정원으로 판정.
+      let demotedForPromotion = null;
+      if (team.roster1G.length >= entryRegLimit(team) && team.roster2G.filter((x) => !x.ilActive).length < 30) {
         // 1군 최하위 OVR 1명을 2군으로 내리고 콜업
         const lowest1G = team.roster1G.slice().sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
         if (lowest1G) {
-          guardedMove(lowest1G.id, "2GUN");
+          const dm = guardedMove(lowest1G.id, "2GUN");
+          if (dm && dm.ok) demotedForPromotion = lowest1G;
         }
       }
       const mv = guardedMove(player.id, "1GUN");
-      if (!mv || !mv.ok) return mv && mv.reason ? mv : { ok: false, reason: "1군 승격 게이트(말소 10일·IL)에 걸렸습니다." };
+      if (!mv || !mv.ok) {
+        if (demotedForPromotion) {
+          team.movePlayerStatus(demotedForPromotion.id, "1GUN");
+          delete demotedForPromotion.registeredOutDate;
+        }
+        return mv && mv.reason ? mv : { ok: false, reason: "1군 승격 게이트(말소 10일·IL)에 걸렸습니다." };
+      }
       player.morale = clamp(player.morale + 28, 0, 100);
       player.tradeDemand = false;
       player.moraleReason = "1군 전격 승격으로 사기 대폭 상승";
@@ -2667,12 +2686,15 @@
     if (st.managerTrust <= 10 || options.unlockDismissal || (st.stage2Triggered && !stage2JustTriggered)) {
       // [3단계] 단장의 감독 경질 선택지 활성화 (잔여 계약 위약금 예산 차감 조건)
       //  [수정] 신임도 ≤10 즉시 경질은 그대로, 2단계 경유 경로는 "다음 주기부터" — 기존엔 같은 호출에서 2·3단계가 동시 발동했다
+      //  [감사3] 로그·이벤트는 '단계 진입' 시 1회만 — 파국 유지 중 매주 재발행되던 알림 스팸 제거(감사10·7·1 교차 실측).
+      //   경질 시 플래그가 리셋되므로 2차 사이클은 다시 1회 발행된다(기존 로그 .some 가드의 비대칭도 함께 해소).
+      const stage3FirstTime = !st.stage3Triggered;
       st.stage3Triggered = true;
       st.crisisStage = 3;
       st.canFireManager = true;
       const severanceManwon = st.remainingContractYears * st.annualSalaryManwon;
       const msg3 = `[파국 3단계 · 감독 경질 선택지 활성화] 감독-프런트 관계가 파국(신임도 ${st.managerTrust})에 달해 단장 직권 [감독 경질] 권한이 활성화되었습니다. (경질 시 잔여 ${st.remainingContractYears}년 위약금 ${(severanceManwon / 10000).toFixed(1)}억 원 예산 차감)`;
-      if (!st.conflictLogs.some((l) => l.type === "CRISIS_STAGE_3")) {
+      if (stage3FirstTime) {
         st.conflictLogs.unshift({
           date: curDate,
           type: "CRISIS_STAGE_3",
@@ -2680,14 +2702,14 @@
           severanceManwon,
           message: msg3
         });
+        triggeredEvents.push({
+          stage: 3,
+          type: "STAGE_3_DISMISSAL_ENABLED",
+          canFireManager: true,
+          severanceManwon,
+          message: msg3
+        });
       }
-      triggeredEvents.push({
-        stage: 3,
-        type: "STAGE_3_DISMISSAL_ENABLED",
-        canFireManager: true,
-        severanceManwon,
-        message: msg3
-      });
     }
 
     if (Array.isArray(context.pendingEvents) && triggeredEvents.length > 0) {
@@ -5558,12 +5580,13 @@
       stoveCtx.currentYear = 2025;
       for (let i = 0; i < 12; i++) gm.Setup.advanceDays(stoveCtx, 7);
       const stoveKey = 2026;
-      const openFAsLeft = (stoveCtx.faPool || []).filter((p) => !p.teamId || p.status === "FA").length;
+      // [수정·감사3] 기존 `미계약 FA 0명` 강제는 무음 소멸(감사4: 한도 초과 낙찰 소실)을 정상 상태로 굳힌 검사였다 —
+      //  잔류(감봉 거부·한도 초과 낙찰 복귀)는 "다음 겨울 재도전"이라는 정상 설계. 대신 '1/15 마감 세션이 실제로 돌았는가'를 본다.
       stoveAutomationVerified =
         gm.Offseason.isStoveStepDone(stoveCtx, "salary", stoveKey) &&
         gm.Offseason.isStoveStepDone(stoveCtx, "declared", stoveKey) &&
         gm.Offseason.isStoveStepDone(stoveCtx, "foreign", stoveKey) &&
-        openFAsLeft === 0;
+        gm.Offseason.isStoveStepDone(stoveCtx, "faMarket", stoveKey);
     }
     assert(
       stoveAutomationVerified,

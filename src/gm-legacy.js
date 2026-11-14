@@ -250,10 +250,18 @@
     });
     const poolSide = (arr) =>
       (arr || []).forEach((p) =>
-        push(p, (p.formerTeamId && typeof context.getTeam === "function" && context.getTeam(p.formerTeamId)) || null)
+        push(
+          p,
+          (p.formerTeamId && typeof context.getTeam === "function" && context.getTeam(p.formerTeamId)) ||
+            (p.postingFromTeamId && typeof context.getTeam === "function" && context.getTeam(p.postingFromTeamId)) ||
+            null
+        )
       );
     poolSide(context.faPool);
     poolSide(context.releasedPool);
+    // [감사3] MLB 포스팅 진출자도 그 시즌 KBO 기록(rec)으로 시상 후보에 포함 — 기존엔 로스터·FA·방출 풀 어디에도 없어
+    //  GG·타이틀 수상자가 포스팅 승인 뒤 2관 소멸했다(감사9 실측). executeMLBPosting 이 postingPool 에 남긴다.
+    poolSide(context.postingPool);
     return rows;
   }
 
@@ -313,7 +321,8 @@
     });
     const rookieRow = rookies.slice().sort((a, b) => b.war - a.war)[0] || null;
 
-    const brief = (x) => ({ playerId: x.p.id, name: x.p.name, pos: x.p.pos, teamId: x.team.id, teamName: x.team.name, war: x.war });
+    // [감사3] 팀 미해석 풀 선수(포스팅 진출 등 — formerTeamId 해석 실패)에서도 크래시하지 않게 널 허용(감사9 [참고] 잠복 버그).
+    const brief = (x) => ({ playerId: x.p.id, name: x.p.name, pos: x.p.pos, teamId: x.team ? x.team.id : x.p.postingFromTeamId || null, teamName: x.team ? x.team.name : x.p.postingFromTeamName || "해외 진출", war: x.war });
     const entry = {
       year,
       mvp: mvpRow ? brief(mvpRow) : null,
@@ -584,17 +593,21 @@
    * - 1군 실적(합산 PA/IP > 0) 보유 선수만 기록 — 무실적 정리 방출은 제외(캡 보호).
    * - 시뮬 무관: rng 0회, 값 읽기 + 아카이브 기록만.
    * @param departures [{ player, teamId, reason: "RETIRE"|"ROSTER_TRIM" }]
+   * @param options.midSeason 시즌 중 즉시 호출(방출·캡 정리) — 현재 시즌 rec 를 실적 판정·스냅샷에 포함하고
+   *   나이 보정(-1, 최종화 경로가 +1 이후 호출이라는 전제)을 끈다. [감사3] career 빈 1년차 외국인이
+   *   실적(110이닝)이 있어도 아카이브에서 통째로 빠지던 문제(감사9 N1·N2) 수정.
    * @returns {{ total, archived, entries }} — entries 는 이번에 보관된 아카이브 항목
    */
-  function archiveDepartures(context, departures) {
+  function archiveDepartures(context, departures, options = {}) {
     ensureLegacyState(context);
+    const midSeason = Boolean(options.midSeason);
     const summary = { total: Array.isArray(departures) ? departures.length : 0, archived: 0, entries: [] };
     if (!Array.isArray(departures) || !departures.length) return summary;
 
     departures.forEach((d) => {
       const p = d && d.player;
       if (!p) return;
-      const tot = careerTotals(p, { includeCurrent: false });
+      const tot = careerTotals(p, { includeCurrent: midSeason });
       const hasRecord = tot.type === "pitcher" ? (tot.pit.ip || 0) > 0 : (tot.bat.pa || 0) > 0;
       if (!hasRecord) return;
 
@@ -605,7 +618,7 @@
         pos: p.pos,
         type: p.type,
         nationality: p.nationality || "KOR",
-        age: Math.max(0, (Number(p.age) || 0) - 1),
+        age: Math.max(0, (Number(p.age) || 0) - (midSeason ? 0 : 1)), // [감사3] 즉시 호출은 현재 나이 — 기존 -1은 최종화(+1) 경로 전제였다(감사9 N2)
         teamId: d.teamId || null,
         teamName: team ? team.name : null,
         // [수정] 지명 정보·평가 스냅샷 보존 — 리그를 떠난 뒤에도 드래프트 클래스 성적(gm-retro buildDraftClassSummary)에 남는다

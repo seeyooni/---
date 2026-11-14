@@ -1976,7 +1976,8 @@
       .filter((p) => p && p.id)
       .map((p) => ({ player: p, teamId: teamIdOverride || p.formerTeamId || null, reason: reason || "ROSTER_TRIM" }));
     if (!list.length) return 0;
-    const summary = legacy.archiveDepartures(context, list);
+    // [감사3] 이 함수의 호출은 전부 '시즌 중 즉시'(방출·캡 정리·풀 정리·외국인 퇴출) — midSeason 으로 현재 시즌 성적 포함
+    const summary = legacy.archiveDepartures(context, list, { midSeason: true });
     return (summary && summary.archived) || 0;
   }
 
@@ -2605,6 +2606,15 @@
     if (capInfo && !capInfo.ok) {
       return { ok: false, reason: `연간 트레이드 상한(${capInfo.cap}건)에 도달했습니다. (현재 ${capInfo.used}건)` };
     }
+    // [감사3] 상대 구단 연간 상한도 '실행기' 단일 관문에서 검사 — 직접 제안(runTradeExecute)·탐색 오퍼 즉시 수락·
+    //  AUTO_ACQUIRE 첫 평가 수락 카드는 autoBalanceTradePackage 검사를 거치지 않아 12→13건이 체결되던 우회(감사5 실측)를 봉쇄.
+    {
+      const aigm = KBO_GM && KBO_GM.AIGM;
+      if (aigm && typeof aigm.tradesThisYearByTeam === "function" && resolvedPartnerId && aigm.tradesThisYearByTeam(context, resolvedPartnerId) >= 12) {
+        const partnerTeam = context.getTeam(resolvedPartnerId);
+        return { ok: false, reason: `상대 구단(${partnerTeam ? partnerTeam.name : resolvedPartnerId})의 연간 트레이드 상한(12건)에 도달했습니다.` };
+      }
+    }
     if (!ev.isAcceptable) {
       return {
         ok: false,
@@ -2615,6 +2625,19 @@
 
     const gm = KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM);
     const mgrConflict = gm && (gm.ManagerConflict || gm.RealisticGM || gm.Extensions);
+
+    const userTeam = context.getUserTeam();
+    const targetTeam = context.getTeam(resolvedPartnerId);
+    const cash = ev.cashOfferManwon;
+
+    // [감사3] 현금 지급 가능 검사를 강행 결재 '이전'으로 — 거부권 강행(FORCE_TRADE) 비용(신임도 -25·언론여론 +0.35)이
+    //  체결 실패(예산 부족)에도 선차감되던 문제(감사5 실측: 미체결인데 신임도 65→40, mediaLeak 0.05→0.40).
+    if (cash > 0 && userTeam.getAvailableBudget() - cash < 0) {
+      return { ok: false, reason: "여유 예산(예산 - 연봉총액)이 부족합니다. 현금 지급액을 낮춰 주세요." };
+    }
+    if (cash < 0 && targetTeam.getAvailableBudget() - Math.abs(cash) < 0) {
+      return { ok: false, reason: "상대 구단의 잔여 예산이 부족하여 해당 현금 요구액을 지불할 수 없습니다." };
+    }
 
     // [감독 트레이드 거부권 행사 검증] 단장이 OVR 상위 핵심 선수를 트레이드 카드로 지정 시 감독이 거부권 행사
     //   [수정] skipTradeVeto — 마감일 스탠스 딜·감독 본인 요청처럼 프런트가 이미 합의한 정규 생성 딜은 제외
@@ -2642,17 +2665,6 @@
       typeof mgrConflict.resolveTradeVeto === "function"
     ) {
       mgrConflict.resolveTradeVeto(context, context.userTeamId, "FORCE_TRADE");
-    }
-
-    const userTeam = context.getUserTeam();
-    const targetTeam = context.getTeam(resolvedPartnerId);
-    const cash = ev.cashOfferManwon;
-
-    if (cash > 0 && userTeam.getAvailableBudget() - cash < 0) {
-      return { ok: false, reason: "여유 예산(예산 - 연봉총액)이 부족합니다. 현금 지급액을 낮춰 주세요." };
-    }
-    if (cash < 0 && targetTeam.getAvailableBudget() - Math.abs(cash) < 0) {
-      return { ok: false, reason: "상대 구단의 잔여 예산이 부족하여 해당 현금 요구액을 지불할 수 없습니다." };
     }
 
     // 1) 선수 이동
@@ -3484,11 +3496,16 @@
             typeof off.runFAMarketSession === "function" &&
             (!off.isStoveStepDone || !off.isStoveStepDone(context, "faMarket"))
           ) {
-            const faRes = off.runFAMarketSession(context, {}, { autoDeclareFromRosters: false, allowAutoUserRetention: true });
+            // [감사3] 단장이 화면에서 등록해 둔 입찰서(ctx.userFABids, UI와 같은 객체)를 마감 정리에 그대로 반영 —
+            //  기존엔 빈 입찰({})로 돌아 등록서가 조용히 폐기됐다(감사2 P14·감사4 실측).
+            const userBids = context.userFABids && typeof context.userFABids === "object" ? context.userFABids : {};
+            const userBidCount = Object.keys(userBids).length;
+            const faRes = off.runFAMarketSession(context, userBids, { autoDeclareFromRosters: false, allowAutoUserRetention: true });
+            Object.keys(userBids).forEach((k) => delete userBids[k]); // 소비 완료 — 참조 유지한 채 비운다
             const signedCount = faRes && Number.isFinite(faRes.totalSigned) ? faRes.totalSigned : null;
             // [수정] 감봉 잔류를 거부한 잔류 미계약자를 피드백 — 일괄 잔류 제거(등급 기반 수용)의 결과가 보이게
             const leftoverCnt = faRes && Array.isArray(faRes.unsignedFAs) ? faRes.unsignedFAs.length : 0;
-            stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부해 시장에 남은 ${leftoverCnt}명은 다음 겨울에 재도전합니다` : ""}.`, {
+            stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${userBidCount ? ` · 단장 등록 입찰 ${userBidCount}건 반영` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부해 시장에 남은 ${leftoverCnt}명은 다음 겨울에 재도전합니다` : ""}.`, {
               report: { openCount: openFAs.length, signedCount, leftoverCount: leftoverCnt }
             });
           }
@@ -6160,6 +6177,7 @@
     signSixWeekReplacementForeigner,
     getEntryLimits,
     resolveReturnedForeignPlayer,
+    archiveReleasedPoolExit,
     executePlayerTrade,
     previewBudgetRequestOdds,
     requestBudgetIncrease,

@@ -5380,6 +5380,10 @@
       this.faPool = Array.isArray(init.faPool)
         ? init.faPool.map((p) => (p instanceof Player ? p : new Player(p)))
         : [];
+      // [감사3] MLB 포스팅 진출자 잔존 명단 — 시상 후보 풀(seasonAwardRows)용. 구세이브엔 필드가 없다(빈 배열 폴백).
+      this.postingPool = Array.isArray(init.postingPool)
+        ? init.postingPool.map((p) => (p instanceof Player ? p : new Player(p)))
+        : [];
       this.standings = Array.isArray(init.standings) ? init.standings : [];
       this.weeklyLogs = Array.isArray(init.weeklyLogs) ? init.weeklyLogs : [];
 
@@ -9531,6 +9535,15 @@
     const idx = context.draftPool.findIndex((p) => p.id === playerId);
     if (idx === -1) return { ok: false, reason: "해당 유망주가 드래프트 풀에 없습니다." };
 
+    // [감사3] 미지명 육성 영입도 지명 자격을 따른다 — 고1·2/대1·3(재학생) 무제한 영입 차단(감사6 실측: 잔여 풀 상위 20명 중 14~19명이 비자격)
+    const undraftedEligibleCheck = context.draftPool[idx];
+    if (!isProspectDraftEligible(undraftedEligibleCheck)) {
+      return {
+        ok: false,
+        reason: `${undraftedEligibleCheck.name} 선수는 올해 영입 대상이 아닙니다 (고3·대2 얼리·대4·독립리그만 계약 가능).`
+      };
+    }
+
     const prospect = context.draftPool.splice(idx, 1)[0];
     prospect.teamId = team.id;
     prospect.acquiredVia = { type: "DRAFT", date: context.currentDate || null, fromTeamId: prospect.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
@@ -12361,6 +12374,9 @@
               : Math.round((profile.prevSalary || 15000) * (profile.faGrade === "A" ? 2.0 : profile.faGrade === "B" ? 1.0 : 1.5));
           if (winTeam.getAvailableBudget() < winningBid.signingBonus + winningBid.annualSalary + expComp2) {
             rejectedUserBids.push({ playerId: faPlayer.id, playerName: faPlayer.name, reason: "여유 예산 부족으로 낙찰 무효" });
+            // [감사3] 낙찰 무효 선수를 풀에 복귀 — 이 return 이 그대로 빠져나가 선수가 어디에도 없이 소멸했다(감사4 실측: 1겨울 6명 무음 소멸)
+            context.faPool.push(faPlayer);
+            unsignedFAs.push({ playerId: faPlayer.id, name: faPlayer.name, pos: faPlayer.pos, faGrade: profile.faGrade, demandTotal: profile.demandTotal, note: "낙찰 무효(여유 예산 부족)" });
             return;
           }
         }
@@ -12372,6 +12388,9 @@
           (faSignCountByTeam[winTeam.id] || 0) +
           (winTeam.id === context.userTeamId ? countUserFASignsThisStove(context) : 0);
         if (effectiveFASigns >= faSignLimit) {
+          // [감사3] 한도 초과 낙찰도 '무소속 FA 잔류' 주석대로 풀에 복귀 — 기존 return 은 선수를 무음 소멸시켰다(감사4 실측)
+          context.faPool.push(faPlayer);
+          unsignedFAs.push({ playerId: faPlayer.id, name: faPlayer.name, pos: faPlayer.pos, faGrade: profile.faGrade, demandTotal: profile.demandTotal, note: "구단당 영입 한도 초과(낙찰 무효)" });
           return;
         }
 
@@ -12831,6 +12850,17 @@
     if (!context || !Array.isArray(context.kboTeams)) {
       throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
     }
+    // [감사3] 같은 비시즌 확정 멱등 가드 — 수동 확정 버튼 재클릭·연타가 전 구단 외국인 재계약을 다시 돌려
+    //  연봉을 15%씩 복리 인상(40,000→43,200→46,700 실측)하고 수수료를 재차감하던 문제(감사4). 연도 키(_stoveDone)라 다음 비시즌엔 정상 실행.
+    if (isStoveStepDone(context, "foreign")) {
+      return {
+        year: context.currentYear,
+        alreadyDone: true,
+        teamForeignReports: {},
+        userTeamReport: null,
+        remainingNPBPoolCount: (context.npbPool || []).length
+      };
+    }
     markStoveStep(context, "foreign");
     const rng = options.rng || Math.random;
 
@@ -12950,6 +12980,10 @@
             // [수정] 기존엔 name 이 없어 collectLeagueNews 가 레코드를 통째로 건너뛰었다(상위리그 이적 소식 누락)
             note: `${mkt.suitorLeague} ${mkt.suitorClub} 역수출(상위리그) 이적`
           });
+          // [감사3] 역수출도 리그 영구 이탈 — 통산 스냅샷 보존(기존엔 이름 한 줄만 남고 retiredArchive 미등록, 감사9 치명)
+          if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.archiveReleasedPoolExit === "function") {
+            KBO_GM.Setup.archiveReleasedPoolExit(context, fp, "FOREIGN_RELEASED", team.id);
+          }
           return;
         }
 
@@ -13035,6 +13069,10 @@
             context.releasedForeignArchives = [];
           }
           context.releasedForeignArchives.push(releaseRecord);
+          // [감사3] 재계약 포기 방출도 리그 영구 이탈 — 통산 스냅샷 보존(경로별로 아카이브가 빠져 통산이 소멸하던 문제, 감사9 치명)
+          if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.archiveReleasedPoolExit === "function") {
+            KBO_GM.Setup.archiveReleasedPoolExit(context, fp, "FOREIGN_RELEASED", team.id);
+          }
         }
       });
 
@@ -16513,6 +16551,13 @@
     team.rosterDev = team.rosterDev.filter((p) => p.id !== player.id);
     player.status = "MLB_POSTED";
     player.teamId = "MLB";
+    // [감사3] 시상 후보 풀(postseason) 잔존 명단 — 포스팅 진출자도 그 시즌 KBO 기록으로 시상(MVP·타이틀·GG·수비상)에 남는다.
+    if (!Array.isArray(context.postingPool)) context.postingPool = [];
+    if (!context.postingPool.some((p) => p.id === player.id)) context.postingPool.push(player);
+    // [감사3] 통산 스냅샷 보존 — 기록실 통산에 남지 않던 잔여(감사9): 리그 영구 이탈 시점에 아카이브.
+    if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.archiveReleasedPoolExit === "function") {
+      KBO_GM.Setup.archiveReleasedPoolExit(context, player, "MLB_POSTING", team.id);
+    }
     if (player.nonFAContract && player.nonFAContract.active) {
       player.nonFAContract.active = false; // 포스팅 진출로 비FA 다년계약 자동 파기
       player.nonFAContract.voidedByPosting = true;
@@ -16862,15 +16907,25 @@
         gmMod && gmMod.Setup && typeof gmMod.Setup.movePlayerEntryWithForeignRule === "function"
           ? gmMod.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
           : team.movePlayerStatus(pid, status);
-      if (team.roster1G.length >= entryRegLimit(team) && team.roster2G.length < 30) {
+      // [감사3] 자리 만들기 강등은 '성공했을 때'만 기억 — 승격이 게이트에 걸리면 원복한다(거부 응답인데
+      //  1군 최하위가 강등·공시일 부여된 채 남던 문제, 감사3 N1 실측). 2군 여유도 IL 제외 실정원으로 판정.
+      let demotedForPromotion = null;
+      if (team.roster1G.length >= entryRegLimit(team) && team.roster2G.filter((x) => !x.ilActive).length < 30) {
         // 1군 최하위 OVR 1명을 2군으로 내리고 콜업
         const lowest1G = team.roster1G.slice().sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
         if (lowest1G) {
-          guardedMove(lowest1G.id, "2GUN");
+          const dm = guardedMove(lowest1G.id, "2GUN");
+          if (dm && dm.ok) demotedForPromotion = lowest1G;
         }
       }
       const mv = guardedMove(player.id, "1GUN");
-      if (!mv || !mv.ok) return mv && mv.reason ? mv : { ok: false, reason: "1군 승격 게이트(말소 10일·IL)에 걸렸습니다." };
+      if (!mv || !mv.ok) {
+        if (demotedForPromotion) {
+          team.movePlayerStatus(demotedForPromotion.id, "1GUN");
+          delete demotedForPromotion.registeredOutDate;
+        }
+        return mv && mv.reason ? mv : { ok: false, reason: "1군 승격 게이트(말소 10일·IL)에 걸렸습니다." };
+      }
       player.morale = clamp(player.morale + 28, 0, 100);
       player.tradeDemand = false;
       player.moraleReason = "1군 전격 승격으로 사기 대폭 상승";
@@ -17216,12 +17271,15 @@
     if (st.managerTrust <= 10 || options.unlockDismissal || (st.stage2Triggered && !stage2JustTriggered)) {
       // [3단계] 단장의 감독 경질 선택지 활성화 (잔여 계약 위약금 예산 차감 조건)
       //  [수정] 신임도 ≤10 즉시 경질은 그대로, 2단계 경유 경로는 "다음 주기부터" — 기존엔 같은 호출에서 2·3단계가 동시 발동했다
+      //  [감사3] 로그·이벤트는 '단계 진입' 시 1회만 — 파국 유지 중 매주 재발행되던 알림 스팸 제거(감사10·7·1 교차 실측).
+      //   경질 시 플래그가 리셋되므로 2차 사이클은 다시 1회 발행된다(기존 로그 .some 가드의 비대칭도 함께 해소).
+      const stage3FirstTime = !st.stage3Triggered;
       st.stage3Triggered = true;
       st.crisisStage = 3;
       st.canFireManager = true;
       const severanceManwon = st.remainingContractYears * st.annualSalaryManwon;
       const msg3 = `[파국 3단계 · 감독 경질 선택지 활성화] 감독-프런트 관계가 파국(신임도 ${st.managerTrust})에 달해 단장 직권 [감독 경질] 권한이 활성화되었습니다. (경질 시 잔여 ${st.remainingContractYears}년 위약금 ${(severanceManwon / 10000).toFixed(1)}억 원 예산 차감)`;
-      if (!st.conflictLogs.some((l) => l.type === "CRISIS_STAGE_3")) {
+      if (stage3FirstTime) {
         st.conflictLogs.unshift({
           date: curDate,
           type: "CRISIS_STAGE_3",
@@ -17229,14 +17287,14 @@
           severanceManwon,
           message: msg3
         });
+        triggeredEvents.push({
+          stage: 3,
+          type: "STAGE_3_DISMISSAL_ENABLED",
+          canFireManager: true,
+          severanceManwon,
+          message: msg3
+        });
       }
-      triggeredEvents.push({
-        stage: 3,
-        type: "STAGE_3_DISMISSAL_ENABLED",
-        canFireManager: true,
-        severanceManwon,
-        message: msg3
-      });
     }
 
     if (Array.isArray(context.pendingEvents) && triggeredEvents.length > 0) {
@@ -22481,7 +22539,8 @@
       .filter((p) => p && p.id)
       .map((p) => ({ player: p, teamId: teamIdOverride || p.formerTeamId || null, reason: reason || "ROSTER_TRIM" }));
     if (!list.length) return 0;
-    const summary = legacy.archiveDepartures(context, list);
+    // [감사3] 이 함수의 호출은 전부 '시즌 중 즉시'(방출·캡 정리·풀 정리·외국인 퇴출) — midSeason 으로 현재 시즌 성적 포함
+    const summary = legacy.archiveDepartures(context, list, { midSeason: true });
     return (summary && summary.archived) || 0;
   }
 
@@ -23110,6 +23169,15 @@
     if (capInfo && !capInfo.ok) {
       return { ok: false, reason: `연간 트레이드 상한(${capInfo.cap}건)에 도달했습니다. (현재 ${capInfo.used}건)` };
     }
+    // [감사3] 상대 구단 연간 상한도 '실행기' 단일 관문에서 검사 — 직접 제안(runTradeExecute)·탐색 오퍼 즉시 수락·
+    //  AUTO_ACQUIRE 첫 평가 수락 카드는 autoBalanceTradePackage 검사를 거치지 않아 12→13건이 체결되던 우회(감사5 실측)를 봉쇄.
+    {
+      const aigm = KBO_GM && KBO_GM.AIGM;
+      if (aigm && typeof aigm.tradesThisYearByTeam === "function" && resolvedPartnerId && aigm.tradesThisYearByTeam(context, resolvedPartnerId) >= 12) {
+        const partnerTeam = context.getTeam(resolvedPartnerId);
+        return { ok: false, reason: `상대 구단(${partnerTeam ? partnerTeam.name : resolvedPartnerId})의 연간 트레이드 상한(12건)에 도달했습니다.` };
+      }
+    }
     if (!ev.isAcceptable) {
       return {
         ok: false,
@@ -23120,6 +23188,19 @@
 
     const gm = KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM);
     const mgrConflict = gm && (gm.ManagerConflict || gm.RealisticGM || gm.Extensions);
+
+    const userTeam = context.getUserTeam();
+    const targetTeam = context.getTeam(resolvedPartnerId);
+    const cash = ev.cashOfferManwon;
+
+    // [감사3] 현금 지급 가능 검사를 강행 결재 '이전'으로 — 거부권 강행(FORCE_TRADE) 비용(신임도 -25·언론여론 +0.35)이
+    //  체결 실패(예산 부족)에도 선차감되던 문제(감사5 실측: 미체결인데 신임도 65→40, mediaLeak 0.05→0.40).
+    if (cash > 0 && userTeam.getAvailableBudget() - cash < 0) {
+      return { ok: false, reason: "여유 예산(예산 - 연봉총액)이 부족합니다. 현금 지급액을 낮춰 주세요." };
+    }
+    if (cash < 0 && targetTeam.getAvailableBudget() - Math.abs(cash) < 0) {
+      return { ok: false, reason: "상대 구단의 잔여 예산이 부족하여 해당 현금 요구액을 지불할 수 없습니다." };
+    }
 
     // [감독 트레이드 거부권 행사 검증] 단장이 OVR 상위 핵심 선수를 트레이드 카드로 지정 시 감독이 거부권 행사
     //   [수정] skipTradeVeto — 마감일 스탠스 딜·감독 본인 요청처럼 프런트가 이미 합의한 정규 생성 딜은 제외
@@ -23147,17 +23228,6 @@
       typeof mgrConflict.resolveTradeVeto === "function"
     ) {
       mgrConflict.resolveTradeVeto(context, context.userTeamId, "FORCE_TRADE");
-    }
-
-    const userTeam = context.getUserTeam();
-    const targetTeam = context.getTeam(resolvedPartnerId);
-    const cash = ev.cashOfferManwon;
-
-    if (cash > 0 && userTeam.getAvailableBudget() - cash < 0) {
-      return { ok: false, reason: "여유 예산(예산 - 연봉총액)이 부족합니다. 현금 지급액을 낮춰 주세요." };
-    }
-    if (cash < 0 && targetTeam.getAvailableBudget() - Math.abs(cash) < 0) {
-      return { ok: false, reason: "상대 구단의 잔여 예산이 부족하여 해당 현금 요구액을 지불할 수 없습니다." };
     }
 
     // 1) 선수 이동
@@ -23989,11 +24059,16 @@
             typeof off.runFAMarketSession === "function" &&
             (!off.isStoveStepDone || !off.isStoveStepDone(context, "faMarket"))
           ) {
-            const faRes = off.runFAMarketSession(context, {}, { autoDeclareFromRosters: false, allowAutoUserRetention: true });
+            // [감사3] 단장이 화면에서 등록해 둔 입찰서(ctx.userFABids, UI와 같은 객체)를 마감 정리에 그대로 반영 —
+            //  기존엔 빈 입찰({})로 돌아 등록서가 조용히 폐기됐다(감사2 P14·감사4 실측).
+            const userBids = context.userFABids && typeof context.userFABids === "object" ? context.userFABids : {};
+            const userBidCount = Object.keys(userBids).length;
+            const faRes = off.runFAMarketSession(context, userBids, { autoDeclareFromRosters: false, allowAutoUserRetention: true });
+            Object.keys(userBids).forEach((k) => delete userBids[k]); // 소비 완료 — 참조 유지한 채 비운다
             const signedCount = faRes && Number.isFinite(faRes.totalSigned) ? faRes.totalSigned : null;
             // [수정] 감봉 잔류를 거부한 잔류 미계약자를 피드백 — 일괄 잔류 제거(등급 기반 수용)의 결과가 보이게
             const leftoverCnt = faRes && Array.isArray(faRes.unsignedFAs) ? faRes.unsignedFAs.length : 0;
-            stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부해 시장에 남은 ${leftoverCnt}명은 다음 겨울에 재도전합니다` : ""}.`, {
+            stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${userBidCount ? ` · 단장 등록 입찰 ${userBidCount}건 반영` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부해 시장에 남은 ${leftoverCnt}명은 다음 겨울에 재도전합니다` : ""}.`, {
               report: { openCount: openFAs.length, signedCount, leftoverCount: leftoverCnt }
             });
           }
@@ -26665,6 +26740,7 @@
     signSixWeekReplacementForeigner,
     getEntryLimits,
     resolveReturnedForeignPlayer,
+    archiveReleasedPoolExit,
     executePlayerTrade,
     previewBudgetRequestOdds,
     requestBudgetIncrease,
@@ -28593,6 +28669,9 @@
       );
     poolSide(context.faPool);
     poolSide(context.releasedPool);
+    // [감사3] MLB 포스팅 진출자도 그 시즌 KBO 기록(rec)으로 시상 후보에 포함 — 기존엔 로스터·FA·방출 풀 어디에도 없어
+    //  GG·타이틀 수상자가 포스팅 승인 뒤 2관 소멸했다(감사9 실측). executeMLBPosting 이 postingPool 에 남긴다.
+    poolSide(context.postingPool);
     return rows;
   }
 
@@ -28923,17 +29002,21 @@
    * - 1군 실적(합산 PA/IP > 0) 보유 선수만 기록 — 무실적 정리 방출은 제외(캡 보호).
    * - 시뮬 무관: rng 0회, 값 읽기 + 아카이브 기록만.
    * @param departures [{ player, teamId, reason: "RETIRE"|"ROSTER_TRIM" }]
+   * @param options.midSeason 시즌 중 즉시 호출(방출·캡 정리) — 현재 시즌 rec 를 실적 판정·스냅샷에 포함하고
+   *   나이 보정(-1, 최종화 경로가 +1 이후 호출이라는 전제)을 끈다. [감사3] career 빈 1년차 외국인이
+   *   실적(110이닝)이 있어도 아카이브에서 통째로 빠지던 문제(감사9 N1·N2) 수정.
    * @returns {{ total, archived, entries }} — entries 는 이번에 보관된 아카이브 항목
    */
-  function archiveDepartures(context, departures) {
+  function archiveDepartures(context, departures, options = {}) {
     ensureLegacyState(context);
+    const midSeason = Boolean(options.midSeason);
     const summary = { total: Array.isArray(departures) ? departures.length : 0, archived: 0, entries: [] };
     if (!Array.isArray(departures) || !departures.length) return summary;
 
     departures.forEach((d) => {
       const p = d && d.player;
       if (!p) return;
-      const tot = careerTotals(p, { includeCurrent: false });
+      const tot = careerTotals(p, { includeCurrent: midSeason });
       const hasRecord = tot.type === "pitcher" ? (tot.pit.ip || 0) > 0 : (tot.bat.pa || 0) > 0;
       if (!hasRecord) return;
 
@@ -28944,7 +29027,7 @@
         pos: p.pos,
         type: p.type,
         nationality: p.nationality || "KOR",
-        age: Math.max(0, (Number(p.age) || 0) - 1),
+        age: Math.max(0, (Number(p.age) || 0) - (midSeason ? 0 : 1)), // [감사3] 즉시 호출은 현재 나이 — 기존 -1은 최종화(+1) 경로 전제였다(감사9 N2)
         teamId: d.teamId || null,
         teamName: team ? team.name : null,
         // [수정] 지명 정보·평가 스냅샷 보존 — 리그를 떠난 뒤에도 드래프트 클래스 성적(gm-retro buildDraftClassSummary)에 남는다
@@ -32726,6 +32809,10 @@
     // 재진입 노트 복원: 저장된 메아리에 '지난 진행' 라벨 (복제해서 restored 플래그가 세이브에 되쓰이지 않게)
     STATE.echo = ctx.echoNote ? { ...ctx.echoNote, restored: true } : null;
     STATE.quickDoneIds = new Set(); // 비서 처리 항목도 게임 단위로 초기화
+    // [감사3] 등록한 FA 입찰서를 컨텍스트와 '같은 객체'로 공유 — +4주·개막일 직행이 1/15 마감을 자동 통과할 때도
+    //  엔진이 등록 입찰을 반영한다(기존: UI 상태에만 있어 빈 입찰로 돌아 무음 폐기, 감사2 P14·감사4).
+    STATE.userFABids = ctx.userFABids && typeof ctx.userFABids === "object" ? ctx.userFABids : {};
+    ctx.userFABids = STATE.userFABids;
     document.documentElement.dataset.team = ctx.userTeamId; // 구단색(정체성 층) 전역 적용
     $("lobbyContainer").hidden = true;
     const lobbyThemeBtn = $("btnLobbyTheme");
@@ -35310,7 +35397,9 @@
                         ? `<button type="button" class="btn-xs primary" data-draft-pick="${p.id}">${nextRound}R 지명</button>`
                         : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 올해 지명 대상입니다">올해 지명 대상 아님</span>`
                       : `<span class="tiny muted">9/23부터</span>`
-                    : `<button type="button" class="btn-xs" data-sign-undrafted="${p.id}">육성 영입</button>`
+                    : dEligible
+                      ? `<button type="button" class="btn-xs" data-sign-undrafted="${p.id}">육성 영입</button>`
+                      : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 계약 가능합니다">영입 대상 아님</span>`
                 }
               </td>
             </tr>
@@ -37272,16 +37361,25 @@
       });
     });
 
+    // [감사3·감사10] 같은 트레이드가 장부(tradeLedger)·이력(tradeHistory) 두 원천에서 카드 2장으로 중복 발행되던 것 —
+    //  장부(선수 이름 전량)를 정본으로 삼고 현금을 병기, 이력은 장부에 없는 거래(AI↔AI 등)만 발행한다.
+    const ledgerCovered = new Map();
+    (ctx.tradeLedger || []).forEach((t) => {
+      if (!t) return;
+      const d = String(t.date || "");
+      [...(t.sentNames || []), ...(t.receivedNames || [])].forEach((n) => ledgerCovered.set(`${d}|${String(n || "").split("(")[0]}`, true));
+    });
     (ctx.tradeLedger || []).forEach((t) => {
       if (!t) return;
       const sent = (t.sentNames || []).join(", ") || "-";
       const got = (t.receivedNames || []).join(", ") || "-";
+      const cashNote = Number(t.cashManwon) ? ` · 현금 ${eok(Math.abs(t.cashManwon))}` : ""; // [감사3] 장부 카드에 현금 병기(기존엔 이력 카드에만 있던 정보)
       items.push({
         kind: "trade",
         date: t.date || null,
         year: t.year || yearOf(t.date),
         badge: "트레이드",
-        text: `${t.partnerTeamName || "?"}와 트레이드 — 보냄 [${sent}] / 받음 [${got}]`,
+        text: `${t.partnerTeamName || "?"}와 트레이드 — 보냄 [${sent}] / 받음 [${got}]${cashNote}`,
         sub: "trade",
         teamIds: [t.partnerTeamId, ctx.userTeamId].filter(Boolean),
         tone: "move"
@@ -37290,6 +37388,9 @@
 
     (ctx.tradeHistory || []).forEach((t) => {
       if (!t || !t.sentPlayer) return;
+      // [감사3] 위 장부 카드가 이미 다룬 거래는 건너뛴다(중복 2장 방지)
+      const coveredNames = [t.sentPlayer && t.sentPlayer.name, t.receivedPlayer && t.receivedPlayer.name].filter(Boolean);
+      if (coveredNames.some((n) => ledgerCovered.has(`${String(t.date || "")}|${n}`))) return;
       // [수정] 현금 트레이드(상대 선수 없음)가 "-" 로 표기되던 것을 현금 액수로 — cashOfferManwon 사용
       const tradeCash = Number(t.cashOfferManwon) || 0;
       const tradeCounterpart = t.receivedPlayer
@@ -37985,7 +38086,7 @@
                     <td class="tnum">${e.firstYear || "-"}~${e.lastYear || "-"}</td>
                     <td class="tnum">${e.seasons || 0}</td>
                     <td class="tnum font-bold ${e.legend ? "text-good" : ""}">${Number(e.war || 0).toFixed(2)}</td>
-                    <td>${e.legend ? "레전드" : e.reason === "RETIRE" ? "은퇴" : "방출"}</td>
+                    <td>${e.legend ? "레전드" : e.reason === "RETIRE" ? "은퇴" : e.reason === "MLB_POSTING" ? "MLB 진출" : "방출"}</td>
                   </tr>`
                 )
                 .join("")}
@@ -40892,7 +40993,8 @@
         STATE.lastFAReport = GM.Offseason.runFAMarketSession(STATE.ctx, STATE.userFABids, {
           autoDeclareFromRosters: STATE.ctx.faPool.length === 0
         });
-        STATE.userFABids = {};
+        // [감사3] 컨텍스트와 공유 중인 객체라 '비우기'로 초기화(참조 교체 금지)
+        Object.keys(STATE.userFABids).forEach((k) => delete STATE.userFABids[k]);
         showToast(`FA 시장 비공개 경쟁 입찰 및 보상선수 지명이 완료되었습니다!`, "good");
         renderAll();
       });
@@ -40931,12 +41033,18 @@
         const releaseIds = curForeigns.map((p) => p.id).filter((id) => !STATE.userForeignKeepIds.has(id));
         const signIds = Array.from(STATE.userForeignSignIds);
 
-        STATE.lastForeignReport = GM.Offseason.processForeignPlayerContracts(STATE.ctx, {
+        const foreignResult = GM.Offseason.processForeignPlayerContracts(STATE.ctx, {
           keepIds,
           releaseIds,
           signIds,
           salaryOffers: STATE.userForeignSalaryOffers
         });
+        // [감사3] 이미 확정된 비시즌의 재클릭 — 엔진이 멱등 가드로 무시. 이전 리포트를 유지하고 안내만 한다.
+        if (foreignResult && foreignResult.alreadyDone) {
+          showToast("이미 이번 비시즌 외국인 계약이 확정되었습니다. (재실행해도 조건은 바뀌지 않습니다)", "info");
+          return;
+        }
+        STATE.lastForeignReport = foreignResult;
         // 확정 후 새로운 외국인 명단에 맞춰 유지 ID 동기화
         STATE.userForeignSignIds.clear();
         STATE.foreignKeepInitializedYear = STATE.ctx.currentYear;
@@ -41709,6 +41817,9 @@
         if (res.ok) {
           showToast(`미지명 유망주 ${res.player.name} 선수를 육성선수로 영입했습니다!`, "good");
           renderAll();
+        } else if (res.reason) {
+          // [감사3] 실패 사유 표시 — 자격 미달(고1·2 등) 영입 시도가 무반응이던 것
+          showToast(res.reason, "bad");
         }
         return;
       }
@@ -42363,10 +42474,12 @@
       const quickCashBtn = e.target.closest("[data-trade-quick-cash]");
       if (quickCashBtn) {
         // [수정·감사] 라벨 '+2억/+5억'인데 동작은 절대값 치환이었다 — 누적 가산으로 변경(상한 30억)
-        STATE.tradeCashToPartner = Math.min(
-          300000,
-          (Number(STATE.tradeCashToPartner) || 0) + Number(quickCashBtn.dataset.tradeQuickCash || 0)
-        );
+        const quickCashVal = Number(quickCashBtn.dataset.tradeQuickCash || 0);
+        // [감사3] '리셋'(dataset=0)은 가산이 아니라 대입 — 가산식 전환(f1b63b4) 후 0을 더해 무동작이던 회귀 수정
+        STATE.tradeCashToPartner =
+          quickCashVal === 0
+            ? 0
+            : Math.min(300000, (Number(STATE.tradeCashToPartner) || 0) + quickCashVal);
         renderTradeSubPanel();
         return;
       }
