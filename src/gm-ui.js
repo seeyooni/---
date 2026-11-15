@@ -3126,7 +3126,6 @@
                       <th>나이</th>
                       <th>현재 OVR</th>
                       <th>잠재력</th>
-                      <th>1R 양도금</th>
                       <th>직접 지명</th>
                     </tr>
                   </thead>
@@ -3151,7 +3150,6 @@
                             <td class="tnum">${p.age}세</td>
                             <td class="tnum"><strong>${esc(ovrText)}</strong></td>
                             <td class="tnum">${esc(potText)}</td>
-                            <td class="tnum">4억 원</td>
                             <td>
                               <button
                                 type="button"
@@ -3326,20 +3324,33 @@
         <div class="report-box" style="margin:12px 0">
           <strong>청소년 국가대표 경기 단장 직관</strong>
           <span class="tiny muted"> · 올해 ${evs.length ? evs[0].remaining : 0} / ${GM.Draft.YOUTH_VIEWING_LIMIT || 3}회 남음 · 행사일 ±${GM.Draft.YOUTH_VIEWING_WINDOW_DAYS || 10}일 안에만 가능 · 직관한 선수는 잠재력 추정이 크게 정확해집니다</span>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
-            ${evs
-              .map(
-                (ev) => `
+          ${
+            // [복잡도 2차-14·승인] OPEN 행사만 카드(직관 가능 창 ±10일) — 나머지 행사는 다음 행사 1줄(행사명·날짜·상태 유지)
+            (() => {
+              const openEvs = evs.filter((ev) => ev.status === "OPEN");
+              if (openEvs.length) {
+                return `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">${openEvs
+                  .map(
+                    (ev) => `
               <div class="scout-card" style="min-width:210px;flex:1">
                 <strong style="font-size:13px">${esc(ev.name)}</strong>
                 <div class="tiny muted">${esc(ev.date)} · 대표 ${ev.size}명 · ${statusLabel[ev.status] || ev.status}</div>
-                <button type="button" class="btn-xs ${ev.status === "OPEN" ? "primary" : "ghost"}" style="margin-top:6px" data-attend-youth="${esc(ev.id)}" ${ev.status === "OPEN" ? "" : "disabled"}>
-                  ${ev.status === "ATTENDED" ? "직관 완료" : ev.status === "OPEN" ? "단장 직관 가기" : statusLabel[ev.status] || ev.status}
-                </button>
+                <button type="button" class="btn-xs primary" style="margin-top:6px" data-attend-youth="${esc(ev.id)}">단장 직관 가기</button>
               </div>`
-              )
-              .join("")}
-          </div>
+                  )
+                  .join("")}</div>`;
+              }
+              const nextEv = evs.find((ev) => ev.status === "UPCOMING");
+              const limitOut = evs.some((ev) => ev.status === "LIMIT_REACHED");
+              return `<div class="tiny muted" style="margin-top:6px">${
+                nextEv
+                  ? `다음 행사: ${esc(nextEv.name)} · ${esc(nextEv.date)} (예정)${limitOut ? " — 올해 직관 횟수를 모두 사용했습니다" : ""}`
+                  : limitOut
+                    ? "올해 직관 횟수를 모두 사용했습니다. 다음 시즌에 다시 열립니다."
+                    : "올해 남은 직관 행사가 없습니다."
+              }</div>`;
+            })()
+          }
           ${
             lastSeen && lastSeen.seen
               ? `<div class="tiny" style="margin-top:8px"><strong>최근 직관 (${esc(lastSeen.event.name)}):</strong> ${lastSeen.seen
@@ -6478,10 +6489,16 @@
             </section>`
           : ""
       }
-      <section class="modal-section">
+      ${
+        // [복잡도 2차-14·승인] 드래프트·육성 지망생의 계약 4행은 전원 동일값(0.3억·단년·FA까지 7~8시즌·미필) — 정보량 0이라 미표시.
+        //  "연봉 3,000만원" 안내는 육성 계약 패널 헤딩이 상시 담당, NPB 풀(희망연봉 확인)은 유지.
+        poolType === "draft" || poolType === "dev"
+          ? ""
+          : `<section class="modal-section">
         <h4>계약 <span class="it it-fact">확정</span></h4>
         <dl class="kv-grid">${contractRows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(String(v))}</dd></div>`).join("")}</dl>
-      </section>
+      </section>`
+      }
       <section class="modal-section">
         <h4>세부 능력치 ${typeChip}</h4>
         <div class="modal-stat-list">${statBarsHtml}</div>

@@ -367,10 +367,8 @@
       const ev = evaluateProspectForTeam(team, p, context, roundNumber, needs, jitterRng);
       return {
         ...ev,
-        reason:
-          ev.posNeedScore >= 3
-            ? `팀 ${p.pos} 포지션 보강 1순위 + 스카우트 추정 OVR ${ev.ovrRange}`
-            : `현 시점 최고 유망주(BPA) · 스카우트 추정 OVR ${ev.ovrRange}`,
+        // [복잡도 2차-14] reason의 '스카우트 추정 OVR n~m' 구절 제거 — 카드 상단 추정 OVR과 중복
+        reason: ev.posNeedScore >= 3 ? `팀 ${p.pos} 포지션 보강 1순위` : `현 시점 최고 유망주(BPA)`,
         playerRef: p
       };
     });
