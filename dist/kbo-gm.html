@@ -23014,7 +23014,7 @@
       canTradeNow: phase.canTrade,
       nationalityMismatch,
       nationalityErrorReason,
-      tradeDeadlineText: "매년 7월 31일 마감 (8월 1일 ~ 10월 31일 트레이드 금지)",
+      // [복잡도 2차-11] tradeDeadlineText 반환 필드 제거 — UI 미사용 죽은 필드(마감 안내는 배너 1곳이 상시 담당)
       partnerNeeds,
       reactionLabel,
       myPlayers,
@@ -27372,7 +27372,8 @@
     if (sorted[0] && sorted[0].v >= 1.03) parts.push(`희소: ${MARKET_GROUP_LABEL[sorted[0].g]} ×${sorted[0].v.toFixed(2)}`);
     const low = sorted[sorted.length - 1];
     if (low && low.v <= 0.97) parts.push(`공급 과잉: ${MARKET_GROUP_LABEL[low.g]} ×${low.v.toFixed(2)}`);
-    return parts.length ? parts.join(" · ") : null;
+    // [복잡도 2차-11] 상위 2토큰 캡 — 배너 한 줄 밀도(호출처는 협상실 배너 1곳뿐, PSI·heat 수치는 불변)
+    return parts.length ? parts.slice(0, 2).join(" · ") : null;
   }
 
   return {
@@ -34537,6 +34538,11 @@
   function renderStoveDynamics() {
     const el = $("stoveDynamics");
     if (!el) return;
+    // [복잡도 2차-11·승인] 협상실 면에서는 숨김 — 배너의 '시장 동향'과 동향 블록이 2중(다른 면·리그 뉴스·메아리는 그대로)
+    if (STATE.offseasonSubTab === "trade") {
+      el.hidden = true;
+      return;
+    }
     const ctx = STATE.ctx;
     const rows = ctx && GM.FrontOffice && typeof GM.FrontOffice.buildStoveRumors === "function" ? GM.FrontOffice.buildStoveRumors(ctx, { limit: 4 }) : [];
     if (!rows.length) {
@@ -36477,10 +36483,11 @@
       if (p.type === "pitcher") return "P";
       return { C: "C", "1B": "IF", "2B": "IF", "3B": "IF", SS: "IF", DH: "IF", LF: "OF", CF: "OF", RF: "OF" }[p.pos] || "IF";
     };
+    // [복잡도 2차-11·승인] 포지션 필터 버튼 5개 → 목록별 셀렉트 1개(상시 버튼 10→2) — 값 매핑·체크 선택 유지 동작 불변(FA 필터 이관과 같은 패턴)
     const tradePosRow = (cur, attr) =>
-      `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">${TRADE_POS_FILTERS.map(
-        ([k, label]) => `<button type="button" class="btn-xs ${cur === k ? "primary" : "ghost"}" ${attr}="${k}">${label}</button>`
-      ).join("")}</div>`;
+      `<select class="gm-select" style="font-size:12px;margin-bottom:6px" ${attr} aria-label="포지션 필터">${TRADE_POS_FILTERS.map(
+        ([k, label]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${label}</option>`
+      ).join("")}</select>`;
     const myRosterView = myRoster.filter((p) => STATE.tradeMyPosFilter === "ALL" || tradePosGroup(p) === STATE.tradeMyPosFilter);
     const partnerRosterView = partnerRoster.filter((p) => STATE.tradeTargetPosFilter === "ALL" || tradePosGroup(p) === STATE.tradeTargetPosFilter);
 
@@ -36709,23 +36716,7 @@
         </div>
       `;
     }
-    // [요청] 포지션 필터 버튼 — 컨테이너에 직접 위임(동적 렌더 버튼이라 1회만 바인딩)
-    if (boxEl && !boxEl._tradePosBound) {
-      boxEl._tradePosBound = true;
-      boxEl.addEventListener("click", (e) => {
-        const myB = e.target.closest("[data-trade-my-pos]");
-        if (myB) {
-          STATE.tradeMyPosFilter = myB.dataset.tradeMyPos || "ALL";
-          renderTradeSubPanel();
-          return;
-        }
-        const tgtB = e.target.closest("[data-trade-target-pos]");
-        if (tgtB) {
-          STATE.tradeTargetPosFilter = tgtB.dataset.tradeTargetPos || "ALL";
-          renderTradeSubPanel();
-        }
-      });
-    }
+    // [복잡도 2차-11] 포지션 필터는 셀렉트로 이관 — 컨테이너 클릭 위임 제거(change 리스너 배선은 아래 문서 위임 1곳, 이중 위임 소멸)
 
     // 2-B-2) [활성 AI 단장] AI 구단이 먼저 제안한 트레이드 오퍼 렌더링 (수락/거절)
     const aiOfferEl = $("aiTradeOffersBox");
@@ -36819,22 +36810,31 @@
     if (histEl) {
       const th = ctx.tradeHistory || [];
       const tp = ctx.tradedPicks || [];
-      histEl.innerHTML = `
-        <div class="report-box">
-          <strong>최근 단장 간 트레이드 타결 기록 (${th.length}건) &amp; 양도된 지명권 (${tp.length}건)</strong>
-          ${
-            th.length
-              ? th
-                  .slice(0, 6)
-                  .map(
-                    (r) =>
-                      `<div class="tiny" style="margin-top:4px">· [${esc(r.date)}] <strong>${esc(r.myTeamName)}</strong> (${(r.myPlayers || []).join(", ") || "선수없음"}${r.myPickRounds && r.myPickRounds.length ? ` + ${r.myPickRounds.map((x) => `${x}R지명권`).join(",")}` : ""}${r.cashToPartner > 0 ? ` + 현금 ${fmtMoney(r.cashToPartner)}` : ""}) ↔ <strong>${esc(r.partnerTeamName)}</strong> (${(r.targetPlayers || []).join(", ") || "선수없음"}${r.targetPickRounds && r.targetPickRounds.length ? ` + ${r.targetPickRounds.map((x) => `${x}R지명권`).join(",")}` : ""}${r.cashFromPartner > 0 ? ` + 현금 ${fmtMoney(r.cashFromPartner)}` : ""})</div>`
-                  )
-                  .join("")
-              : `<div class="tiny muted" style="margin-top:4px">아직 성사된 트레이드가 없습니다.</div>`
-          }
-        </div>
-      `;
+      // [복잡도 2차-11·승인] 이력 박스 — 0건이면 빈 박스 숨김(ac786f5 원칙), 있으면 요약 1줄 상시 + 내역 펼침(헌법③)
+      if (!th.length && !tp.length) {
+        histEl.innerHTML = "";
+        histEl.hidden = true;
+      } else {
+        histEl.hidden = false;
+        histEl.innerHTML = `
+          <details class="front-deep">
+            <summary>최근 단장 간 트레이드 타결 기록 (${th.length}건) · 양도된 지명권 (${tp.length}건)</summary>
+            <div class="report-box" style="margin-top:6px">
+              ${
+                th.length
+                  ? th
+                      .slice(0, 6)
+                      .map(
+                        (r) =>
+                          `<div class="tiny" style="margin-top:4px">· [${esc(r.date)}] <strong>${esc(r.myTeamName)}</strong> (${(r.myPlayers || []).join(", ") || "선수없음"}${r.myPickRounds && r.myPickRounds.length ? ` + ${r.myPickRounds.map((x) => `${x}R지명권`).join(",")}` : ""}${r.cashToPartner > 0 ? ` + 현금 ${fmtMoney(r.cashToPartner)}` : ""}) ↔ <strong>${esc(r.partnerTeamName)}</strong> (${(r.targetPlayers || []).join(", ") || "선수없음"}${r.targetPickRounds && r.targetPickRounds.length ? ` + ${r.targetPickRounds.map((x) => `${x}R지명권`).join(",")}` : ""}${r.cashFromPartner > 0 ? ` + 현금 ${fmtMoney(r.cashFromPartner)}` : ""})</div>`
+                      )
+                      .join("")
+                  : `<div class="tiny muted" style="margin-top:4px">아직 성사된 트레이드가 없습니다.</div>`
+              }
+            </div>
+          </details>
+        `;
+      }
     }
   }
 
@@ -43291,15 +43291,16 @@
         return;
       }
 
-      const myPosFilterBtn = e.target.closest("[data-trade-my-pos]");
-      if (myPosFilterBtn) {
-        STATE.tradeMyPosFilter = myPosFilterBtn.dataset.tradeMyPos || "ALL";
+      // [복잡도 2차-11] 포지션 필터 셀렉트 2종 — 버튼 → 셀렉트 이관 배선
+      const myPosSel = e.target.closest("select[data-trade-my-pos]");
+      if (myPosSel) {
+        STATE.tradeMyPosFilter = myPosSel.value || "ALL";
         renderTradeSubPanel();
         return;
       }
-      const tgtPosFilterBtn = e.target.closest("[data-trade-target-pos]");
-      if (tgtPosFilterBtn) {
-        STATE.tradeTargetPosFilter = tgtPosFilterBtn.dataset.tradeTargetPos || "ALL";
+      const tgtPosSel = e.target.closest("select[data-trade-target-pos]");
+      if (tgtPosSel) {
+        STATE.tradeTargetPosFilter = tgtPosSel.value || "ALL";
         renderTradeSubPanel();
         return;
       }

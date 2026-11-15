@@ -599,7 +599,8 @@
     if (sorted[0] && sorted[0].v >= 1.03) parts.push(`희소: ${MARKET_GROUP_LABEL[sorted[0].g]} ×${sorted[0].v.toFixed(2)}`);
     const low = sorted[sorted.length - 1];
     if (low && low.v <= 0.97) parts.push(`공급 과잉: ${MARKET_GROUP_LABEL[low.g]} ×${low.v.toFixed(2)}`);
-    return parts.length ? parts.join(" · ") : null;
+    // [복잡도 2차-11] 상위 2토큰 캡 — 배너 한 줄 밀도(호출처는 협상실 배너 1곳뿐, PSI·heat 수치는 불변)
+    return parts.length ? parts.slice(0, 2).join(" · ") : null;
   }
 
   return {

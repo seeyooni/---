@@ -2465,7 +2465,7 @@
       canTradeNow: phase.canTrade,
       nationalityMismatch,
       nationalityErrorReason,
-      tradeDeadlineText: "매년 7월 31일 마감 (8월 1일 ~ 10월 31일 트레이드 금지)",
+      // [복잡도 2차-11] tradeDeadlineText 반환 필드 제거 — UI 미사용 죽은 필드(마감 안내는 배너 1곳이 상시 담당)
       partnerNeeds,
       reactionLabel,
       myPlayers,
