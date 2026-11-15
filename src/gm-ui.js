@@ -1890,42 +1890,18 @@
     const ctx = STATE.ctx;
     if (!box || !ctx || !GM.Extensions) return;
     const userTeam = ctx.getUserTeam();
-    const ext = GM.Extensions;
+    // [복잡도 2차-8·승인] 카드 그리드(≤40장) 제거 — 과제 지정은 아래 선수 표의 '육성 과제' 열(2군·육성 서브탭)이 담당.
+    //  여기는 요약 1줄 + 일괄 부여만(헌법 ③ — 요약 상시). 배선(data-auto-futures-train·data-futures-training-select) 무변경.
+    const futures = [...(userTeam.roster2G || []), ...(userTeam.rosterDev || [])];
+    const unassigned = futures.filter((p) => !p.trainingFocus).length;
     box.innerHTML = `
       <div class="panel" style="margin-bottom:0">
         <div class="panel-head">
           <div>
-            <h3 class="panel-title">2군 맞춤형 육성 가이드라인 (구속 · 제구 · 신구종 · 선구안 · 파워 집중 과제)</h3>
-            <div class="tiny">2군·육성군 유망주에게 맞춤형 집중 과제를 지정하면 주간 2군 리그 성장 확률이 +25% 가속되고 해당 능력치가 집중 상승합니다.</div>
+            <h3 class="panel-title">2군 맞춤형 육성 가이드라인</h3>
+            <div class="tiny">아래 표의 <strong>육성 과제</strong> 열에서 선수별 집중 과제를 지정하세요 — 주간 2군 리그 성장 확률 +25% 가속, 해당 능력치 집중 상승. · 미지정 <strong>${unassigned}/${futures.length}명</strong></div>
           </div>
           <button type="button" class="btn-sm primary" data-auto-futures-train="1">미지정 유망주 일괄 최적 과제 부여</button>
-        </div>
-        <div class="scout-grid">
-          ${[...(userTeam.roster2G || []), ...(userTeam.rosterDev || [])]
-            .map((fp) => {
-              const progs = Object.values(ext.FUTURES_TRAINING_PROGRAMS).filter((pg) => pg.role === fp.type);
-              return `
-                <div class="scout-card">
-                  <div class="scout-card-head">
-                    <span class="pos-code">${esc(fp.pos)}</span>
-                    <strong>${esc(fp.name)}</strong>
-                    <span class="muted">(${fp.age}세 · OVR ${fp.getTrueOvr()} / 포텐 ${fp.potential})</span>
-                  </div>
-                  <div style="margin-top:6px">
-                    <select class="gm-select" style="width:100%;font-size:12px" name="futuresTraining" data-futures-training-select="${fp.id}" aria-label="${esc(fp.name)} 집중 육성 과제 선택">
-                      <option value="">-- 집중 육성 과제 선택 --</option>
-                      ${progs
-                        .map(
-                          (pg) =>
-                            `<option value="${pg.key}" ${fp.trainingFocus === pg.key ? "selected" : ""}>${esc(pg.label)}</option>`
-                        )
-                        .join("")}
-                    </select>
-                  </div>
-                </div>
-              `;
-            })
-            .join("")}
         </div>
       </div>
     `;
@@ -2327,8 +2303,22 @@
     const tbody = $r("rosterTableBody");
     if (!tbody) return;
 
+    // [복잡도 2차-8·승인] 육성 과제 열 — 2군·육성 서브탭에서만(1군 표 불변). 카드 그리드(≤40장·≈1,400px)를 표 열 1칸으로 통합.
+    const trainingCol = STATE.rosterSubTab === "2GUN" || STATE.rosterSubTab === "YUKSEONG";
+    const thTrainEl = $r("thFuturesTraining");
+    if (thTrainEl) thTrainEl.hidden = !trainingCol;
+    const futuresTrainingSelectHtml = (p) => {
+      const extMod = GM.Extensions;
+      if (!extMod || !extMod.FUTURES_TRAINING_PROGRAMS) return "";
+      const progs = Object.values(extMod.FUTURES_TRAINING_PROGRAMS).filter((pg) => pg.role === p.type);
+      return `<select class="gm-select" style="font-size:12px;min-width:128px" data-futures-training-select="${p.id}" aria-label="${esc(p.name)} 집중 육성 과제 선택" title="집중 과제 지정 시 주간 2군 성장 +25% 가속">
+        <option value="">과제 선택</option>
+        ${progs.map((pg) => `<option value="${pg.key}" ${p.trainingFocus === pg.key ? "selected" : ""}>${esc(pg.label)}</option>`).join("")}
+      </select>`;
+    };
+
     if (!list.length) {
-      tbody.innerHTML = `<tr><td colspan="14" class="empty-cell">해당 분류에 등록된 선수가 없습니다.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${trainingCol ? 15 : 14}" class="empty-cell">해당 분류에 등록된 선수가 없습니다.</td></tr>`;
       return;
     }
 
@@ -2340,7 +2330,7 @@
         : ["경기", "타율", "홈런", futuresView ? "OPS/타점" : "OPS"]
       )
         .map((h) => `<th scope="col" class="num">${h}</th>`)
-        .join("")}<th colspan="4"></th></tr>`;
+        .join("")}<th colspan="${trainingCol ? 5 : 4}"></th></tr>`;
     const groups = ["pitcher", "batter"].map((t) => list.filter((p) => (t === "pitcher" ? p.type === "pitcher" : p.type !== "pitcher"))).filter((g) => g.length);
     tbody.innerHTML = groups
       .map((g) => groupHead(g[0].type === "pitcher" ? "pitcher" : "batter") + g.map(renderRosterRow).join(""))
@@ -2538,6 +2528,7 @@
             <td class="tnum num font-bold ${(m.war || 0) >= 2 ? "text-good" : (m.war || 0) < 0 ? "text-bad" : ""}">${(m.war || 0).toFixed(2)}</td>
             <td class="tnum num">${fmtMoney(p.salary)}</td>
             <td>${injHtml}${discBadge ? (injHtml ? " · " : "") + discBadge : ""}</td>
+            ${trainingCol ? `<td class="action-cell">${futuresTrainingSelectHtml(p)}</td>` : ""}
             <td class="action-cell">${actionBtns}</td>
           </tr>
         `;
