@@ -32393,11 +32393,13 @@
   //   [요청] target({tab, sub, ...}) 을 주면 알림을 클릭해 원인 화면으로 직통할 수 있다 (보고서 도착 → 바로 열기)
   function pushNotif(msg, type = "info", target = null) {
     if (!msg) return;
-    if (STATE.notifLog[0] && STATE.notifLog[0].msg === String(msg)) return; // 직전 항목과 중복 방지(토스트+스트립 이중 적재)
+    const msgStr = String(msg);
+    // [복잡도 2차-18] 중복 가드 확장 — 직전 1건 → 로그 내 동일 문구 스킵(같은 문구가 주 단위로 반복 적재돼 40캡을 잠식하던 것)
+    if (STATE.notifLog.some((n) => n.msg === msgStr)) return;
     const ctx = STATE.ctx;
     STATE.notifLog.unshift({
       when: ctx && GM.Setup && ctx.currentDate ? GM.Setup.formatKoreanDate(ctx.currentDate) : "",
-      msg: String(msg),
+      msg: msgStr,
       type,
       target: target && (target.tab || target.sub || target.off) ? target : null
     });
@@ -32575,12 +32577,21 @@
 
   /** [요청] 연말 결산 순간 — report 는 gm-retro › buildYearSettlement 산출물(실데이터만) */
   function yearSettlementMomentPayload(report, ctx) {
+    // [복잡도 2차-18·승인] 칩 7→5 병합 — 성적+목표 1칩 · 겨울 실적+최고 지명 1칩(정보 전량 유지, 표시 문자열 합치기만)
     const chips = [];
-    if (report.record) chips.push(`정규시즌 ${report.rank ? `${report.rank}위 · ` : ""}${report.record.w}승 ${report.record.l}패`);
-    if (report.goal) chips.push(`구단주 목표 ${report.goal.achieved ? "달성" : "미달"}${report.goal.targetRank ? ` (${report.goal.targetRank}위 이내)` : ""}`);
+    if (report.record)
+      chips.push(
+        `정규시즌 ${report.rank ? `${report.rank}위 · ` : ""}${report.record.w}승 ${report.record.l}패${
+          report.goal ? ` · 목표 ${report.goal.achieved ? "달성" : "미달"}${report.goal.targetRank ? ` (${report.goal.targetRank}위 이내)` : ""}` : ""
+        }`
+      );
     if (report.finance) chips.push(`시즌 자체 수입 ${fmtMoney(report.finance.revenue)} · 이월금 ${fmtMoney(report.finance.carryover)}`); // [복잡도 2차-16] 장부 라벨과 통일(중계권은 별도 표기)
-    if (report.winter) chips.push(`올해 FA 타결 ${report.winter.faSigned}건 · 신인 지명 ${report.winter.drafted}명`);
-    if (report.draftBest) chips.push(`최고 지명 ${report.draftBest.name}(${report.draftBest.round}R)`);
+    if (report.winter || report.draftBest)
+      chips.push(
+        `${report.winter ? `겨울 FA 타결 ${report.winter.faSigned}건 · 신인 지명 ${report.winter.drafted}명` : ""}${
+          report.draftBest ? `${report.winter ? " · " : ""}최고 지명 ${report.draftBest.name}(${report.draftBest.round}R)` : ""
+        }`
+      );
     if (report.people) chips.push(`은퇴 ${report.people.retired}명 · 구단주 신임 ${report.people.ownerTrust != null ? report.people.ownerTrust : "-"} · 팬심 ${report.people.fanRatio != null ? report.people.fanRatio : "-"}`);
     if (report.next && report.next.expectation) chips.push(`새해 목표 — ${report.next.expectation}`);
     return {
@@ -32890,6 +32901,10 @@
     STATE.lastWeeklyReport = null;
     // 재진입 노트 복원: 저장된 메아리에 '지난 진행' 라벨 (복제해서 restored 플래그가 세이브에 되쓰이지 않게)
     STATE.echo = ctx.echoNote ? { ...ctx.echoNote, restored: true } : null;
+    // [복잡도 2차-18] 알림함 승격 복원 — 재진입 시 "외 N건 — 알림함"이 빈 함을 열던 것(감사10 [보통]). 구세이브 가드: 필드 없으면 빈 상태 유지.
+    STATE.notifLog = Array.isArray(ctx.notifNote)
+      ? ctx.notifNote.filter((n) => n && typeof n === "object" && typeof n.msg === "string").slice(0, 40)
+      : [];
     STATE.quickDoneIds = new Set(); // 비서 처리 항목도 게임 단위로 초기화
     // [감사3] 등록한 FA 입찰서를 컨텍스트와 '같은 객체'로 공유 — +4주·개막일 직행이 1/15 마감을 자동 통과할 때도
     //  엔진이 등록 입찰을 반영한다(기존: UI 상태에만 있어 빈 입찰로 돌아 무음 폐기, 감사2 P14·감사4).
@@ -37492,8 +37507,14 @@
     });
 
     // §3-16 스토브 루머 (시즌 밖 발행분 — 저장된 것만, 필드 없으면 자동 생략)
-    (ctx.stoveRumors || []).forEach((r) => {
+    // [복잡도 2차-18] 동일 문구는 최신 1건만 노출 — 같은 루머 텍스트가 여러 주 재등장(2시즌 3종 7행)하던 것(회전·저장 불변)
+    const lastRumorByText = new Map();
+    (ctx.stoveRumors || []).forEach((r, i) => {
+      if (r && r.text) lastRumorByText.set(String(r.text), i);
+    });
+    (ctx.stoveRumors || []).forEach((r, i) => {
       if (!r || !r.text) return;
+      if (lastRumorByText.get(String(r.text)) !== i) return;
       items.push({
         kind: "stove",
         date: r.date || null,
@@ -39672,7 +39693,13 @@
     // [수정·감사] 알림·메아리에서 이동 불가였던 주요 이벤트 딥링크 보강(겨울 최대 이벤트 FA 개시 포함)
     FA_OPEN_MARKET_STARTED: { tab: "offseason", sub: "fa" },
     STOVE_ARBITRATION_DECIDED: { tab: "offseason", sub: "salary" },
-    YEAR_SETTLEMENT: { tab: "records", sub: "history" }
+    YEAR_SETTLEMENT: { tab: "records", sub: "history" },
+    // [복잡도 2차-18] 무딥링크 잔여 5종 매핑 — 2시즌 638건 중 18%(114건)가 클릭 불가였던 것
+    MILITARY_ALLOWANCE: { tab: "facilities" },
+    NATIONAL_TEAM_TOURNAMENT: { tab: "records" },
+    PS_ELIGIBILITY_SNAPSHOT: { tab: "pennant", sub: "rank" },
+    PS_ELIGIBILITY_FOREIGN: { tab: "pennant", sub: "rank" },
+    DISCIPLINE_INCIDENT: { tab: "roster" }
   };
 
   // 진행 결과 → 메아리 줄 (전적 → 부상 → 일일 이벤트 순, 이벤트 전량은 알림함에 적재)
@@ -39991,7 +40018,7 @@
     const rumor = GM.FrontOffice.pickStoveRumorForWeek(ctx);
     if (rumor && ctx._lastStoveRumorKey !== rumorKey) {
       ctx._lastStoveRumorKey = rumorKey;
-      pushNotif(rumor.text, "info");
+      pushNotif(rumor.text, "info", rumor.target || { tab: "offseason", sub: "fa" }); // [복잡도 2차-18] 루머 target 전달(딥링크 1줄)
       if (!Array.isArray(ctx.stoveRumors)) ctx.stoveRumors = [];
       ctx.stoveRumors.push({ date: ctx.currentDate, y: ctx.currentYear, text: rumor.text, teamIds: rumor.teamIds || [] });
       if (ctx.stoveRumors.length > 40) ctx.stoveRumors.splice(0, ctx.stoveRumors.length - 40);
@@ -40078,6 +40105,7 @@
       // 기존 상태(AI 목표·니즈·FA 풀)의 발행일 뿐, 밸런스·시뮬 무관. 저장(주간 회전용)·알림함·메아리(여유 시)에 싣는다.
       publishStoveRumor(ctx);
       ctx.echoNote = STATE.echo; // 재진입 노트: 메아리를 저장 대상으로 승격 (불러오기에서 복원, 구세이브엔 없음)
+      ctx.notifNote = STATE.notifLog.slice(0, 40); // [복잡도 2차-18] 알림함도 같은 수준으로 승격(표시 캐시, ≤40건)
       const retroEvent = (res.dailyEvents || []).find((ev) => ev.type === "SEASON_RETRO");
       if (retroEvent) {
         STATE.recordsSubTab = "retro";
