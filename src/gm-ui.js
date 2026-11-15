@@ -695,7 +695,7 @@
     const chips = [];
     if (report.record) chips.push(`정규시즌 ${report.rank ? `${report.rank}위 · ` : ""}${report.record.w}승 ${report.record.l}패`);
     if (report.goal) chips.push(`구단주 목표 ${report.goal.achieved ? "달성" : "미달"}${report.goal.targetRank ? ` (${report.goal.targetRank}위 이내)` : ""}`);
-    if (report.finance) chips.push(`시즌 수입 ${fmtMoney(report.finance.revenue)} · 이월금 ${fmtMoney(report.finance.carryover)}`);
+    if (report.finance) chips.push(`시즌 자체 수입 ${fmtMoney(report.finance.revenue)} · 이월금 ${fmtMoney(report.finance.carryover)}`); // [복잡도 2차-16] 장부 라벨과 통일(중계권은 별도 표기)
     if (report.winter) chips.push(`올해 FA 타결 ${report.winter.faSigned}건 · 신인 지명 ${report.winter.drafted}명`);
     if (report.draftBest) chips.push(`최고 지명 ${report.draftBest.name}(${report.draftBest.round}R)`);
     if (report.people) chips.push(`은퇴 ${report.people.retired}명 · 구단주 신임 ${report.people.ownerTrust != null ? report.people.ownerTrust : "-"} · 팬심 ${report.people.fanRatio != null ? report.people.fanRatio : "-"}`);
@@ -1141,7 +1141,8 @@
     $("hdrSeasonBadge").title = phaseInfo.label;
 
     const exp = userTeam.ownerExpectation;
-    $("hdrOwnerGoal").textContent = `${phaseInfo.label} · 목표 ${exp ? exp.goalTitle : "포스트시즌 진출"}`;
+    // [복잡도 2차-16] phase 이중 표기 제거 — 시즌 배지 툴팁·비시즌 스트립이 담당, 여기는 목표만
+    $("hdrOwnerGoal").textContent = `목표 ${exp ? exp.goalTitle : "포스트시즌 진출"}`;
 
     // 다음 마감 (일정 모듈)
     const dlBtn = $("hdrNextDeadline");
@@ -5049,7 +5050,8 @@
       </div>`
       : "";
 
-    $("gmModalTitle").textContent = `${userTeam.name} 구단주 특별 운영 예산 증액 결재 상신`;
+    // [복잡도 2차-16] 진입점 "재정"과 정합 — 장부 열람이 1차 목적임을 제목에 반영(기능 동일)
+    $("gmModalTitle").textContent = `${userTeam.name} 재정 장부 · 구단주 증액 결재`;
     $("gmModalBody").innerHTML = `
       <div class="weekly-summary-banner" style="margin-bottom:12px">
         <div>
@@ -5442,7 +5444,7 @@
         </div>
         ${
           r.finance
-            ? `<div class="tiny muted" style="margin-top:8px">재정: 모기업 지원금 ${fmtMoney(r.finance.subsidy)} · 이월금 ${fmtMoney(r.finance.carryover)} · 시즌 수입 ${fmtMoney(r.finance.revenue)} · 연봉총액 ${fmtMoney(r.finance.payroll)} · 시즌 종료 여유 예산 ${fmtMoney(r.finance.available)}${r.finance.deficitWeeks ? ` · 적자 정산 ${r.finance.deficitWeeks}주` : ""}<br><span class="tiny">※ 다음 시즌 예산은 <strong>모기업 지원금(순위 역순 배율)</strong> + <strong>이월금(난이도별 상한: 쉬움 100억 / 보통 50억 / 어려움 25억)</strong>으로 재산정되므로, 시즌 종료 여유 예산이 그대로 넘어가지 않습니다.</span></div>`
+            ? `<div class="tiny muted" style="margin-top:8px">재정: 모기업 지원금 ${fmtMoney(r.finance.subsidy)} · 이월금 ${fmtMoney(r.finance.carryover)} · 시즌 자체 수입 ${fmtMoney(r.finance.revenue)} · 연봉총액 ${fmtMoney(r.finance.payroll)} · 시즌 종료 여유 예산 ${fmtMoney(r.finance.available)}${r.finance.deficitWeeks ? ` · 적자 정산 ${r.finance.deficitWeeks}주` : ""}<br><span class="tiny">※ 다음 시즌 예산은 <strong>모기업 지원금(순위 역순 배율)</strong> + <strong>이월금(난이도별 상한: 쉬움 100억 / 보통 50억 / 어려움 25억)</strong>으로 재산정되므로, 시즌 종료 여유 예산이 그대로 넘어가지 않습니다.</span></div>`
             : ""
         }
       </details>`;
@@ -6772,7 +6774,8 @@
                 ${facilityLevelBandHtml(fKey, curLv)}
               </div>
             </div>
-            <p class="tiny" style="margin:8px 0 14px;line-height:1.55">${esc(spec.desc)}</p>
+            <!-- [복잡도 2차-16] 배너 흡수 — 스카우트 레벨(배너의 고유 항목)은 스카우트 본부 카드에 병기, 나머지 4수치는 아래 Lv 밴드가 담당 -->
+            <p class="tiny" style="margin:8px 0 14px;line-height:1.55">${esc(spec.desc)}${fKey === "scoutHq" ? ` · 현재 스카우트 레벨 <strong class="tnum">Lv.${ctx.scoutLevel || 1}</strong>` : ""}</p>
             <button type="button" class="btn-primary" style="width:100%" data-upgrade-facility="${fKey}" ${isMax ? "disabled" : ""}>
               ${isMax ? "최고 단계 (Lv.5 완료)" : `Lv.${nextLv} 증축 투자 (${fmtMoney(nextCost)})`}
             </button>
@@ -6781,16 +6784,9 @@
       })
       .join("");
 
+    // [복잡도 2차-16·승인] "실시간 보너스" 배너 제거 — 5항목 중 4항목은 카드 Lv 밴드(현재값)와 동일, 고유분(스카우트 레벨)은 카드에 흡수.
     container.innerHTML = `
       <div style="display:grid;gap:16px">
-        <div class="weekly-summary-banner">
-          <strong>구단 R&amp;D 4대 시설 실시간 보너스:</strong>
-          선수단 부상 발생률 <strong>-${Math.round((1 - facEff.injuryRiskMul) * 100)}%</strong> ·
-          2군 유망주 TP/성장 속도 <strong>+${Math.round((facEff.tpGainMul - 1) * 100)}%</strong> ·
-          스카우트 레벨 <strong>Lv.${ctx.scoutLevel || 1}</strong> · 파견 정원 <strong>${facEff.maxScouts}명</strong> ·
-          구장 수용 <strong>+${Math.round((facEff.stadiumCapacityMul - 1) * 100)}%</strong>
-        </div>
-
         <div class="grid-3col">
           ${facCardsHtml}
         </div>

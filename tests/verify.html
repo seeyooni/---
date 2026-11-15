@@ -4134,9 +4134,10 @@
         <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap">
           <label class="tiny" for="ticketPolicySelect">티켓 정책</label>
           <select id="ticketPolicySelect" class="news-team-select" aria-label="티켓 가격 정책">
-            <option value="budget">할인 — 저가 · 관중·팬심↑ · 장당 수입↓</option>
-            <option value="normal">표준 — 보통 (기본)</option>
-            <option value="premium">프리미엄 — 고가 · 장당 수입↑ · 관중·팬심↓</option>
+            <!-- [복잡도 2차-16] 옵션 라벨 축약 — 트레이드오프 상세는 아래 비교 카드 3장이 담당(중복 해소) -->
+            <option value="budget">할인</option>
+            <option value="normal">표준 (기본)</option>
+            <option value="premium">프리미엄</option>
           </select>
         </div>
         <!-- [§design ED 델타 뷰-3] 티켓 3단계 비교 — 세 정책을 한눈에 놓고 결정한다 (본체는 렌더) -->
