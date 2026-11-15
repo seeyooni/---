@@ -4616,6 +4616,15 @@
       cashFromPartner: STATE.tradeCashFromPartner
     });
 
+    // [복잡도 1차] 판정 박스 축약용 — 카드가 하나라도 선택됐는가(미선택 시 안내문을 숨긴다)
+    const hasAnyTradeCard =
+      STATE.tradeMyPlayerIds.length > 0 ||
+      STATE.tradeTargetPlayerIds.length > 0 ||
+      STATE.tradeMyPickRounds.length > 0 ||
+      STATE.tradeTargetPickRounds.length > 0 ||
+      Number(STATE.tradeCashToPartner) !== 0 ||
+      Number(STATE.tradeCashFromPartner) !== 0;
+
     const isForeignTrack = STATE.tradeNationalityMode === "FOREIGN";
     const filterByNatTrack = (p) => {
       const isFor = Boolean(p && ((p.nationality && p.nationality !== "KOR") || p.isAsianQuarter));
@@ -4646,10 +4655,11 @@
         .slice(0, 32)
         .map((p) => {
           const checked = selectedIds.includes(p.id);
-          const isFor = Boolean((p.nationality && p.nationality !== "KOR") || p.isAsianQuarter);
-          const natTag = isFor
-            ? `<span class="inline-tag" style="background:var(--warn-soft);color:var(--warn)">${p.isAsianQuarter ? `아시아쿼터(${esc(p.nationality)})` : `외국인(${esc(p.nationality)})`}</span>`
-            : `<span class="inline-tag" style="background:var(--good-soft);color:var(--good)">내국인(KOR)</span>`;
+          // [복잡도 1차] 국적 태그는 '아시아쿼터'만 — 기본 트랙(내국인끼리)의 전 행 `내국인(KOR)` 반복(≤64개)을 제거.
+          //  일반 외국인은 트랙 버튼·규정 줄이 담당(외국인 트랙 진입 자체가 국적 필터).
+          const natTag = p.isAsianQuarter
+            ? `<span class="inline-tag" style="background:var(--warn-soft);color:var(--warn)">아시아쿼터(${esc(p.nationality)})</span>`
+            : "";
           return `
             <label style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border-bottom:1px solid var(--surface-subtle);cursor:pointer;background:${checked ? "var(--accent-soft)" : "transparent"}">
               <span>
@@ -4734,14 +4744,9 @@
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
             <div class="tiny" style="font-size:12.5px">
               <strong>감독 트레이드 요청</strong> · 현 감독 <strong>${esc(mgrState ? mgrState.managerName : "감독")}</strong> (신임도 ${mgrState ? mgrState.managerTrust : 65} · 갈등 ${mgrState ? mgrState.conflictGauge : 35})
-              ${
-                activeDirective
-                  ? ""
-                  : `<span class="muted" title="OVR 상위 핵심 선수를 트레이드 카드로 지정하면 감독이 트레이드 거부권을 행사합니다.">— 12주차부터 약점 포지션 영입 요청서가 도착합니다.</span>`
-              }
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" class="btn-xs ghost" data-issue-trade-directive="1">요청서 수신</button>
+              <button type="button" class="btn-xs ghost" data-issue-trade-directive="1" title="감독의 약점 포지션 영입 요청서를 지금 받습니다(정규시즌 12주차부터 자동 도착). OVR 상위 핵심 선수를 트레이드 카드로 지정하면 감독이 트레이드 거부권을 행사합니다.">요청서 수신</button>
               ${
                 activeDirective
                   ? `
@@ -4800,9 +4805,11 @@
               </div>
               <div class="tnum tiny" style="margin-top:4px">
                 <strong>[AI 단장 판정: ${esc(evalRes.reactionLabel || "카드 선택 대기")}]</strong>
-                우리 제시 가치 <strong>${fmtMoney(evalRes.myTotalValue || 0)}</strong> vs 상대 요구 가치 <strong>${fmtMoney(evalRes.targetTotalValue || 0)}</strong>
-                (밸런스 격차: <strong class="${(evalRes.diff || 0) >= -10000 ? "text-good" : "text-bad"}">${(evalRes.diff || 0) > 0 ? "+" : ""}${fmtMoney(evalRes.diff || 0)}</strong>)
-                — ${esc(evalRes.aiComment || "아래 좌·우 명단에서 교환할 선수를 체크한 뒤 직접 트레이드를 제안하세요.")}
+                <span class="sep">·</span>
+                밸런스 격차: <strong class="${(evalRes.diff || 0) >= -10000 ? "text-good" : "text-bad"}">${(evalRes.diff || 0) > 0 ? "+" : ""}${fmtMoney(evalRes.diff || 0)}</strong>
+                <!-- [복잡도 1차] 가치 2숫자는 파생 중복(격차 = 우리 − 상대) — 툴팁 보조로 강등(은닉 아님) -->
+                <span class="muted" style="margin-left:4px" title="우리 제시 가치 ${fmtMoney(evalRes.myTotalValue || 0)} vs 상대 요구 가치 ${fmtMoney(evalRes.targetTotalValue || 0)}">가치 상세 ⓘ</span>
+                ${!evalRes.isAcceptable && evalRes.aiComment && hasAnyTradeCard ? `<br/><span class="muted">${esc(evalRes.aiComment)}</span>` : ""}
               </div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -4907,7 +4914,7 @@
           <div class="report-box" style="border-left:4px solid var(--accent)">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
               <strong>🔥 도착한 AI 단장 트레이드 오퍼 (${offers.length}건)</strong>
-              <span class="tiny muted">AI 구단이 먼저 제안했습니다 — 유효 기간 내에 수락/거절하세요. (매년 7월 31일 마감)</span>
+              <span class="tiny muted">AI 구단이 먼저 제안했습니다 — 유효 기간 내에 수락/거절하세요.</span>
             </div>
             <div class="scout-grid">
               ${offers
