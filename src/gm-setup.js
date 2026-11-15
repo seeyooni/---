@@ -1063,7 +1063,7 @@
             (player.origin !== "UNIV" && (player.gradeYear || 3) >= 3),
       scoutProgress: progress,
       isExact,
-      ovrDisplay: isExact ? `${player.getTrueOvr()} (${gradeFn(player.getTrueOvr())}) [정밀 분석 완료]` : `${se.ovrMin}~${se.ovrMax} (오차 ±${Math.round((se.ovrMax - se.ovrMin) / 2)})`,
+      ovrDisplay: isExact ? `${player.getTrueOvr()} (${gradeFn(player.getTrueOvr())}) (정밀 조사 완료)` : `${se.ovrMin}~${se.ovrMax} (오차 ±${Math.round((se.ovrMax - se.ovrMin) / 2)})`, // [복잡도 1차] 정밀 어휘 통일 — 같은 90%+ 상태를 3이름으로 표기하던 것
       potentialDisplay: (() => {
         const pp = getPerceivedPotential(context, player, { isOwnTeam });
         if (pp.isExact) return `${pp.center} (${gradeFn(pp.center)})${pp.viewed ? " [단장 직관]" : ""}`;
@@ -3705,7 +3705,7 @@
               date: context.currentDate,
               type: "LUXURY_TAX_AUDIT",
               report: taxRes,
-              message: `[경쟁균형세 심사 완료] 상위 40인 상한(${(taxRes.capLimitManwon / 10000).toFixed(1)}억) 초과 구단: ${taxRes.penalizedTeamIds.length}개 구단`
+              message: `[예산 상한 심사 완료] 상위 40인 상한(${(taxRes.capLimitManwon / 10000).toFixed(1)}억) 초과 구단: ${taxRes.penalizedTeamIds.length}개 구단`
             });
           }
         }

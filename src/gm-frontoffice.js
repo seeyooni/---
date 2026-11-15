@@ -70,7 +70,7 @@
       if (!(off && off.isStoveStepDone && off.isStoveStepDone(context, "salary", yr + 1))) {
         add(`${yr}-12-01`, "연봉 재계약 · FA 공시 마감", "직접 처리하지 않으면 '적정 협상'으로 자동 체결", "DEADLINE", "offseason", "salary");
       }
-      add(`${yr}-12-10`, "경쟁균형세 심사 · 상무 정기 입대", "상한 초과 시 제재금 · 3회 연속 초과 시 1R 지명권 하락", "DEADLINE", "offseason", "nonfa");
+      add(`${yr}-12-10`, "예산 상한 심사 · 상무 정기 입대", "상한 초과 시 제재금 · 3회 연속 초과 시 1R 지명권 하락", "DEADLINE", "offseason", "nonfa"); // [복잡도 1차] 구용어 통일
       add(`${yr}-01-15`, "FA 시장 마감", "미계약 FA는 AI 구단 입찰로 정리", "DEADLINE", "offseason", "fa");
       if (!(off && off.isStoveStepDone && off.isStoveStepDone(context, "salary", yr))) {
         add(`${yr}-01-31`, "연봉 재계약 마감", "직접 처리하지 않으면 '적정 협상'으로 자동 체결", "DEADLINE", "offseason", "salary");
@@ -395,7 +395,7 @@
       const top40 = ext.getTop40DomesticPayroll(team, context);
       const cap = ext.getSalaryCapLimit(context);
       const pct = cap > 0 ? Math.round((top40 / cap) * 100) : 0;
-      push("WATCH_CAP", "경쟁균형세 상한 대비", `${pct}%`, pct > 100 ? "bad" : pct >= 92 ? "warn" : "ok",
+      push("WATCH_CAP", "예산 상한 대비", `${pct}%`, pct > 100 ? "bad" : pct >= 92 ? "warn" : "ok",
         pct > 100 ? "12월 10일 심사에서 제재금이 나옵니다." : `상한 ${eok(cap)}`, { tab: "offseason", sub: "nonfa" });
     }
 
@@ -431,7 +431,7 @@
     if (m === 8 || (m === 9 && day < 23)) add("ADV_DRAFT_PREP", "드래프트 방침과 스카우트 파견을 점검하세요", "청소년 대표 직관과 스카우트 조사도가 지명 정확도를 좌우합니다.", { tab: "offseason", sub: "draft" });
     if (m === 10) add("ADV_POSTSEASON", "포스트시즌 결과에 따라 겨울 예산을 계획하세요", "배당금과 구단주 신임이 다음 시즌 예산에 반영됩니다.", { tab: "pennant", sub: "rank" });
     if (m === 11) add("ADV_NONFA", "FA 직전 핵심 선수와 비FA 다년계약을 검토하세요", "12월 1일 공시 전에 묶지 않으면 다른 구단과 경쟁해야 합니다.", { tab: "offseason", sub: "nonfa" });
-    if (m === 12) add("ADV_CAP", "12월 10일 경쟁균형세 심사 전에 상한을 확인하세요", "상한을 넘으면 제재금, 3회 연속 초과면 1라운드 지명권이 밀립니다.", { tab: "offseason", sub: "nonfa" });
+    if (m === 12) add("ADV_CAP", "12월 10일 예산 상한 심사 전에 상한을 확인하세요", "상한을 넘으면 제재금, 3회 연속 초과면 1라운드 지명권이 밀립니다.", { tab: "offseason", sub: "nonfa" });
     return out;
   }
 

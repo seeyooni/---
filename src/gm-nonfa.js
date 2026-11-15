@@ -434,7 +434,7 @@
     const cand = getFranchiseEligible(context, team.id).find((c) => c.playerId === playerId);
     if (!cand) return { ok: false, reason: `한 구단에서 ${FRANCHISE_MIN_SEASONS}시즌 이상 뛴 국내 선수만 지정할 수 있습니다.` };
     team.franchisePlayerId = playerId;
-    return { ok: true, summary: `${cand.name}을(를) 프랜차이즈 선수로 지정했습니다. 경쟁균형세 산정 시 연봉 50%가 제외됩니다.` };
+    return { ok: true, summary: `${cand.name}을(를) 프랜차이즈 선수로 지정했습니다. 예산 상한 산정 시 연봉 50%가 제외됩니다.` };
   }
 
   /** 경쟁균형세 산정용 연봉 (프랜차이즈 예외 + 다년계약 연평균 반영) */

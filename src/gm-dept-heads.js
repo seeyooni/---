@@ -498,8 +498,8 @@
      적자·상한 초과는 누구도 자동 지출할 수 없다(항상 예외). 92~100% 구간만 능력치로 흡수 여부가 갈린다. */
   const ESCALATION_RULES = [
     { flag: "deficit", minSkill: Infinity, reason: () => "여유 예산 적자 — 지출 규모는 단장이 판단" },
-    { flag: "capWarning", minSkill: Infinity, reason: (r) => `경쟁균형세 상한 초과(${r.capPct}%) — 제재 위험` },
-    { flag: "capNear", minSkill: 80, reason: (r) => `경쟁균형세 상한 임박(${r.capPct}%) — 고능력 팀장만 흡수` }
+    { flag: "capWarning", minSkill: Infinity, reason: (r) => `예산 상한 초과(${r.capPct}%) — 제재 위험` },
+    { flag: "capNear", minSkill: 80, reason: (r) => `예산 상한 임박(${r.capPct}%) — 고능력 팀장만 흡수` }
   ];
 
   function escalationReason(dept, taskId, risks, head) {

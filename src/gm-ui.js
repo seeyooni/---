@@ -3510,7 +3510,7 @@
           const progPct = Math.round(p.scoutProgress || 25);
           // [요청] 조사도 스테일화 — 주가 급변으로 낡은 리포트가 된 선수는 배지로 재조사를 안내한다
           const recheckBadge = p.needsRecheck ? ` <span class="text-bad" title="주가가 크게 변동했습니다 — 스카우트를 다시 파견해 조사하세요">재조사 필요</span>` : "";
-          const ovrText = `${se.isExact || se.ovrMin === se.ovrMax ? `${p.getTrueOvr()} (정밀완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`}${recheckBadge}`;
+          const ovrText = `${se.isExact || se.ovrMin === se.ovrMax ? `${p.getTrueOvr()} (정밀 조사 완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`}${recheckBadge}`; // [복잡도 1차] 정밀 어휘 통일
           // 행을 누르면 스카우트 리포트, 버튼은 지금 할 수 있는 동작 하나만 (지명 기간 밖에는 버튼 없이 안내 글자)
           return `
             <tr class="player-row" data-player-modal="${p.id}" data-pool="draft" title="눌러서 스카우트 리포트 보기">
@@ -4161,9 +4161,11 @@
       if (!pObj) return;
       const isPrecise = req.kind === "PRECISE";
       const r = applyNpbScoutProgress(pObj, isPrecise ? 25 : 30);
-      const label = isPrecise ? "정밀 조사 완료" : "추가 조사 완료";
+      // [복잡도 1차] 정밀 어휘 통일 — '정밀 조사 완료'(상태)는 조직 표·리포트의 상태 이름으로만 쓰고,
+      //  파견 액션의 회신은 '보고 도착' 계열로 분리(같은 문구가 상태와 액션 두 뜻이던 충돌 해소).
+      const label = isPrecise ? "정밀 조사 보고 도착" : "추가 조사 보고 도착";
       pushNotif(`[해외 스카우트] ${label} — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}% · 추정 OVR ${r.mid - r.spread}~${r.mid + r.spread}`, "info", { tab: "scouting", sub: "foreign" });
-      showToast(`${label} 보고 도착 — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}%`, "good");
+      showToast(`${label} — ${pObj.name} 조사도 ${Math.round(pObj.scoutProgress)}%`, "good");
     });
   }
 
@@ -5637,11 +5639,11 @@
           kind: "etc",
           date: null,
           year: h.year || null,
-          badge: "CBT",
+          badge: "예산 상한", // [복잡도 1차] 구용어 CBT 잔존 정리
           sub: "cbt",
           teamIds: [t.id],
           text:
-            `${t.name} 경쟁균형세 초과 — 제재금 ${h.luxuryTaxFineEok}억` +
+            `${t.name} 예산 상한 초과 — 제재금 ${h.luxuryTaxFineEok}억` +
             (h.draftPickDrop ? ` + 다음 1R ${h.draftPickDrop}단계 하락` : "") +
             (h.overCapStreak > 1 ? ` (${h.overCapStreak}회 연속)` : ""),
           tone: "bad"
@@ -5836,7 +5838,7 @@
     const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
 
     // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
-    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "CBT 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브", defenseaward: "KBO 수비상", retirednum: "영구결번" };
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "예산 상한 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브", defenseaward: "KBO 수비상", retirednum: "영구결번" };
     const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award", "milestone", "rename", "goldglove", "defenseaward", "retirednum"]
       .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
       .filter((x) => x.n > 0)
@@ -7374,7 +7376,7 @@
         <div class="tiny" style="margin-top:4px">
           마지막 시즌 승률 표준편차 <strong class="${inRange(last.sd, ref.sd) ? "text-good" : "text-bad"}">${f(last.sd)}</strong> (실제 KBO ${ref.sd.join("~")}) ·
           1위 <strong>${f(last.topPct)}</strong> · 10위 <strong>${f(last.bottomPct)}</strong> ·
-          회당 외부 FA 이적 ${f(summary.totals.faExternalMoves, 1)}건 · 포스팅 제안 ${f(summary.totals.postingOffers, 1)}건 · 경쟁균형세 제재 ${f(summary.totals.luxuryTaxPenalties, 1)}건
+          회당 외부 FA 이적 ${f(summary.totals.faExternalMoves, 1)}건 · 포스팅 제안 ${f(summary.totals.postingOffers, 1)}건 · 예산 상한 제재 ${f(summary.totals.luxuryTaxPenalties, 1)}건
         </div>
       </div>
       <div class="table-wrap" style="max-height:360px;overflow:auto">
@@ -7456,7 +7458,7 @@
         </div>
         <div>
           <strong class="tiny">프랜차이즈 예외 (KBO판 버드 룰 · 1명)</strong>
-          <div class="tiny muted">한 구단에서 ${NF.FRANCHISE_MIN_SEASONS}시즌 이상 뛴 선수 1명은 경쟁균형세 산정 시 연봉의 50%만 반영됩니다.</div>
+          <div class="tiny muted">한 구단에서 ${NF.FRANCHISE_MIN_SEASONS}시즌 이상 뛴 선수 1명은 예산 상한 산정 시 연봉의 50%만 반영됩니다.</div>
           <select id="franchiseSelect" class="gm-select" style="margin-top:6px;max-width:100%">
             <option value="">— 지정 안 함 —</option>
             ${franchiseList
@@ -7905,7 +7907,7 @@
     severeInjury: { label: "심각 부상(4주+)", desc: "우리 구단 부상자 발생 시" },
     tradeOffer: { label: "AI 트레이드 오퍼", desc: "보류 오퍼 도착 시" },
     deadlineSoon: { label: "마감 임박(D-7)", desc: "다가오는 마감이 7일 이내일 때" },
-    cbtNear: { label: "경쟁균형세 임박(92%+)", desc: "CBT 상한 92% 도달 시" }
+    cbtNear: { label: "예산 상한 임박(92%+)", desc: "예산 상한 92% 도달 시" }
   };
   function stopPolicy(ctx) {
     const p = ctx && ctx.gmStopPolicy;
@@ -7952,7 +7954,7 @@
         const cap = ext.getSalaryCapLimit(ctx);
         if (cap > 0) {
           const pct = Math.round((ext.getTop40DomesticPayroll(team, ctx) / cap) * 100);
-          if (pct >= 92) hits.push(`경쟁균형세 ${pct}%`);
+          if (pct >= 92) hits.push(`예산 상한 ${pct}%`);
         }
       }
     }
@@ -8290,7 +8292,7 @@
     },
     {
       title: "계속 지켜볼 지표",
-      body: "엔트리·부상, 여유 예산, 구단주 신임, 경쟁균형세 상한, 2군 육성처럼 <strong>매일 바뀌는 상태</strong>입니다. 초록은 정상, 노랑은 주의, 빨강은 경고. 누르면 관련 화면으로 갑니다.",
+      body: "엔트리·부상, 여유 예산, 구단주 신임, 예산 상한, 2군 육성처럼 <strong>매일 바뀌는 상태</strong>입니다. 초록은 정상, 노랑은 주의, 빨강은 경고. 누르면 관련 화면으로 갑니다.",
       target: "#foWatchTitle",
       pennantSub: "schedule",
       box: "section"
@@ -8509,7 +8511,7 @@
           <p><strong>연봉 조정 위원회</strong>: 구단과 선수가 연봉 합의에 이르지 못한 경우, 제3자가 적정 연봉을 결정하는 제도입니다.</p>
           <p><strong>지명권</strong>: 신인 드래프트에서 선수를 지명할 권리입니다. 트레이드로 양도받거나 양도할 수 있습니다.</p>
           <p><strong>포스팅</strong>: KBO 선수가 MLB 등 해외 구단으로 이적할 때 적용되는 이적 제도입니다.</p>
-          <p><strong>CBT (경쟁균형세 / 예산 상한)</strong>: 구단 연봉 총액이 상한을 초과하면 초과분에 대해 세금을 납부하는 제도입니다.</p>
+          <p><strong>예산 상한</strong>: 구단 연봉 총액이 상한을 초과하면 초과분에 대해 세금을 납부하는 제도입니다.</p>
           <p><strong>비FA 다년계약</strong>: FA 자격이 없는 선수와 구단 간의 다년계약입니다.</p>
           <p><strong>2차 드래프트</strong>: 보호명단에 들지 못한 선수를 다른 구단이 지명할 수 있는 드래프트입니다.</p>
         </div>
@@ -8602,13 +8604,13 @@
         $("gmModalBody").innerHTML = `
           <div style="display:grid;gap:10px;font-size:13.5px;line-height:1.6">
             <div><strong>1. 단장 프로필 &amp; 고정 첫 계약:</strong> 첫 시작 시 단장 이름·특성·담당 구단을 선택하며, <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정 시작합니다. <strong>담당 구단은 한 번 정해지면 변경할 수 없습니다.</strong></div>
-            <div><strong>2. 2025년 1월 1일 개막 &amp; 일자 진행:</strong> 2025년 1월 1일부터 FA·연봉·외국인·코치·트레이드가 즉시 활성화되며, <strong>+1일 진행</strong> 및 <strong>+7일 스킵 · +4주 진행</strong>을 지원합니다. +4주 중 멈출 이벤트(심각 부상·AI 트레이드 오퍼·마감 임박·경쟁균형세 임박)는 단장실에서 정책으로 켜고 끌 수 있고, <strong>신인 드래프트 당일(9/23)에는 무조건 정지</strong>해 직접 지명을 놓치지 않습니다.</div>
+            <div><strong>2. 2025년 1월 1일 개막 &amp; 일자 진행:</strong> 2025년 1월 1일부터 FA·연봉·외국인·코치·트레이드가 즉시 활성화되며, <strong>+1일 진행</strong> 및 <strong>+7일 스킵 · +4주 진행</strong>을 지원합니다. +4주 중 멈출 이벤트(심각 부상·AI 트레이드 오퍼·마감 임박·예산 상한 임박)는 단장실에서 정책으로 켜고 끌 수 있고, <strong>신인 드래프트 당일(9/23)에는 무조건 정지</strong>해 직접 지명을 놓치지 않습니다.</div>
             <div><strong>3. 2024 순위 기반 체급 &amp; 역순 예산:</strong> 1위 KIA(전력 78 / 예산 300억)부터 10위 키움(전력 67 / 예산 437.5억)까지 역순 예산이 배정됩니다. <span class="tiny">※ 실제 KBO와 달리 하위권 구단에 더 많은 예산을 주어 전력 균형(리빌딩 자금)을 만드는 게임적 장치입니다.</span></div>
             <div><strong>3-1. 구단 재정 (난이도: 쉬움·보통·어려움):</strong> 예산은 한 해 운영 봉투이고 <strong>여유 예산 = 예산 − 연봉총액</strong>입니다. FA 계약금·첫해 연봉·시설 투자·현금 트레이드는 여유 예산 안에서만 가능합니다. 매 시즌 예산은 <strong>모기업 지원금(리그 평균 연봉 × 직전 순위 역순 배율: 1위 1.67배 ~ 10위 2.29배) + 이월금</strong>으로 정해지고, 정규시즌에는 매주 자체 수입과 운영비가 정산됩니다. 적자(여유 예산 마이너스)로 주간 정산을 맞으면 구단주 신임도가 깎이며, 상위권을 지키려면 구단주 증액 요청이 필요할 수 있습니다.</div>
-            <div><strong>3-2. 전력 평준화 제도:</strong> 신인 드래프트·2차 드래프트·외국인 선수 영입은 순위 역순으로 진행됩니다. 경쟁균형세 상한은 실제 KBO 고정액(2025년 137.12억, 연 5% 상향)이며, 초과 시 <strong>1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락</strong>(2025-09 이사회 개정)입니다. <span class="tiny">※ 상한액도 실제 KBO와 동일하게 이사회 고정액(2026년 143.97억, 연 5% 상향)을 사용합니다.</span> 비시즌 업무를 직접 처리하지 않으면 마감일(12/1 연봉·FA 공시, 1/15 FA 시장, 1/31 외국인)에 자동 처리됩니다. FA 공시 후 7일은 원소속구단 우선협상 기간으로, 이 기간에도 타 구단 FA는 목록에 공개되지만 협상은 기간이 끝나야 가능합니다.</div>
+            <div><strong>3-2. 전력 평준화 제도:</strong> 신인 드래프트·2차 드래프트·외국인 선수 영입은 순위 역순으로 진행됩니다. 예산 상한은 실제 KBO 고정액(2025년 137.12억, 연 5% 상향)이며, 초과 시 <strong>1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락</strong>(2025-09 이사회 개정)입니다. <span class="tiny">※ 상한액도 실제 KBO와 동일하게 이사회 고정액(2026년 143.97억, 연 5% 상향)을 사용합니다.</span> 비시즌 업무를 직접 처리하지 않으면 마감일(12/1 연봉·FA 공시, 1/15 FA 시장, 1/31 외국인)에 자동 처리됩니다. FA 공시 후 7일은 원소속구단 우선협상 기간으로, 이 기간에도 타 구단 FA는 목록에 공개되지만 협상은 기간이 끝나야 가능합니다.</div>
             <div><strong>3-3. 상무 · MLB 포스팅:</strong> 시작 시 만 25세 이상은 군필, 21~24세는 군필·미필이 섞여 있습니다. 상무는 구단당 4명까지이며 우리 구단 입대는 단장이 직접 결정합니다. MLB 포스팅 제안은 11월 1일~12월 5일에 KBO 7시즌 이상 · 만 31세 이하 · OVR 90+ 또는 단일 능력치 95+ 선수 중 구단당 1명에게만 들어옵니다. 선수는 매 시즌 나이·잠재력·출전 시간에 따라 성장하며, 가끔 각성 시즌이 찾아옵니다.</div>
             <div><strong>3-4. 신인 드래프트:</strong> <strong>9월 23일 당일</strong> 개최. 1~3라운드는 앞 순번 구단 지명 후 단장 차례에서 직접 고르고, 4~${Number(GM.Draft.TOTAL_ROUNDS) || 11}라운드는 스카우트팀이 스카우트 추정치로 지명합니다(번복 불가). 유망주 잠재력은 스카우트 레벨·조사도·단장 직관에 따라 정확도가 달라지며, 청소년 국가대표 경기(대학 대표 선발전·U-18 평가전·U-18 아시아 선수권·U-16 대회)를 연 3회까지 직관할 수 있습니다. 조사도는 시간이 지나면 낡습니다(주당 −4%p·하한 40%) — 파견을 이어가고, 주가가 급변한 유망주는 '재조사 필요' 배지를 확인하세요.</div>
-            <div><strong>3-5. 비FA 다년계약:</strong> 계약금 없이 보장 연봉 + 성과 옵션(시즌 WAR 2.0 이상 지급), 2~11년, 균등·앞쪽·뒤쪽 몰아주기. 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 여유 예산. 포스팅 허용 조항이 없으면 계약 중 포스팅 불가. 7시즌 이상 프랜차이즈 선수 1명은 경쟁균형세 산정 시 연봉 50% 제외. 32세 이상 5년+ 계약은 에이징 커브 파동 위험.</div>
+            <div><strong>3-5. 비FA 다년계약:</strong> 계약금 없이 보장 연봉 + 성과 옵션(시즌 WAR 2.0 이상 지급), 2~11년, 균등·앞쪽·뒤쪽 몰아주기. 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 여유 예산. 포스팅 허용 조항이 없으면 계약 중 포스팅 불가. 7시즌 이상 프랜차이즈 선수 1명은 예산 상한 산정 시 연봉 50% 제외. 32세 이상 5년+ 계약은 에이징 커브 파동 위험.</div>
             <div><strong>4. 9월 23일 신인 드래프트 &amp; 스카우트 파견:</strong> 고교 1~3학년 및 대학 리그에 스카우트를 파견해 유망주 오차(Fog of War)를 줄이고 9월 23일에 드래프트를 진행합니다.</div>
             <div><strong>5. 외국인 선수 엄격 제한 &amp; 6주 대체 외인:</strong> 외국인은 육성군 등록이 절대 불가하며 방출 시 영구 퇴출됩니다. 6주 이상 장기 부상 시 6주 단기 대체 외국인을 영입할 수 있습니다. 외국인 후보 조사는 파견제입니다 — <strong>정밀 조사(3일 후 보고·조사도 +25%p)</strong>와 <strong>추가 스카우트(1주 후 보고·조사도 +30%p)</strong> 중 하나를 후보당 1건 진행할 수 있습니다.</div>
             <div><strong>6. 코칭스태프 · 편의 기능:</strong> 감독·투수/타격 코치 외에 <strong>1군·2군·육성 전 직책 코치를 교체 선임</strong>할 수 있습니다(스토브 캠프 패널, 후보 연봉 증액분은 여유 예산 차감). 상단 <strong>[검색](키보드 F)</strong>으로 '2군·구장·FA' 같은 화면을 찾아 바로 이동하고, <strong>스카우팅 › 선수 조회</strong>에서 포지션·OVR·잠재력으로 전 구단 선수를 찾습니다. 단장실 홈에는 팀장 처리·부서 이슈·알림을 정리한 <strong>보고서</strong>(오늘 요약·부서 현황 탭)가 있고, 상단 업무 밴드 <strong>'오늘의 업무'</strong> 줄 끝의 <strong>단장의 노트</strong>는 어느 화면에서든 클릭 한 번으로 펼쳐 메모를 쓰고 볼 수 있습니다(FA/트레이드 바로가기 포함). 선수단 로스터의 <strong>[더보기]</strong> 메뉴에서는 투수 보직(선발/불펜/마무리)과 야수 수비 포지션을 즉시 전환할 수 있습니다(1군·2군·육성군 공통). 스카우팅의 <strong>육성선수 계약</strong>에서는 지명과 무관하게 지망생(고졸 탈락·대졸 미지명·독립리그)을 계약금 0원·연봉 3,000만원으로 연중 상시 육성군에 영입합니다.</div>
@@ -10893,8 +10895,8 @@
           const cnt = res.penalizedTeamIds.length;
           showToast(
             cnt > 0
-              ? `[경쟁균형세 모의 심사] 상한(${fmtMoney(res.capLimitManwon)}) 초과 ${cnt}개 구단 — 제재금·1R 지명권 하락은 매년 12월 10일 자동 심사에서 확정됩니다.`
-              : `[경쟁균형세 모의 심사] 10개 구단 모두 상한(${fmtMoney(res.capLimitManwon)})을 준수했습니다!`,
+              ? `[예산 상한 모의 심사] 상한(${fmtMoney(res.capLimitManwon)}) 초과 ${cnt}개 구단 — 제재금·1R 지명권 하락은 매년 12월 10일 자동 심사에서 확정됩니다.`
+              : `[예산 상한 모의 심사] 10개 구단 모두 상한(${fmtMoney(res.capLimitManwon)})을 준수했습니다!`,
             cnt > 0 ? "info" : "good"
           );
           renderAll();
