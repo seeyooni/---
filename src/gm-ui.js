@@ -4580,6 +4580,11 @@
     // 1) KBO 트레이드 마감 시한(7월 31일) 상태 배너 — §구 트랙 A-2: 시장 동향 한 줄(PSI·데드라인 열기) 포함
     const dlInfo = GM.Setup.checkKBOTradeDeadline(ctx);
     const mktText = GM.Economy && typeof GM.Economy.marketStatusText === "function" ? GM.Economy.marketStatusText(ctx) : null;
+    // [복잡도 2차-3·승인] 마감 스탠스 딜(④)은 단장실 심화 패널(접힘)에서 체결 — 대기 딜이 있으면 협상실 배너에 딥링크 1줄(b안).
+    const mgrModForBanner = GM.ManagerConflict || GM.RealisticGM || GM.Extensions;
+    const rgmForBanner =
+      mgrModForBanner && typeof mgrModForBanner.ensureRealisticGMState === "function" ? mgrModForBanner.ensureRealisticGMState(userTeam) : userTeam.realisticGMState;
+    const pendingDeadlineDeals = rgmForBanner && Array.isArray(rgmForBanner.deadlineProposals) ? rgmForBanner.deadlineProposals.length : 0;
     const dlBanner = $("tradeDeadlineBanner");
     if (dlBanner) {
       // [단순화] 한 줄 요약 — 기간 상태 · 현재/마감일 · 시장 동향 (긴 안내문은 패널 헤더와 중복이라 제거)
@@ -4588,6 +4593,11 @@
           <strong class="${dlInfo.allowed ? "text-good" : "text-bad"}">${esc(dlInfo.label)}</strong>
           ${dlInfo.allowed ? `<span class="tiny tnum">현재 ${esc(GM.Setup.formatKoreanDate(ctx.currentDate))} · 마감 ${esc(dlInfo.deadlineDateStr)}</span>` : `<span class="tiny">${esc(dlInfo.reason)}</span>`}
           ${mktText ? `<span class="tiny tnum muted">시장 동향 · ${esc(mktText)}</span>` : ""}
+          ${
+            pendingDeadlineDeals > 0
+              ? `<button type="button" class="btn-xs ghost" data-goto-tab="pennant" data-goto-sub="home" title="단장실 홈 › 프런트 심화 운영(접힘)의 ④ 마감일 스탠스에서 체결합니다">마감 스탠스 딜 ${pendingDeadlineDeals}건 — 단장실에서 체결 →</button>`
+              : ""
+          }
         </div>
       `;
     }
@@ -4728,37 +4738,31 @@
         //   상대 구단 변경·협상 테이블 초기화·감독 거부권 철회 등으로 선택이 초기화돼도 입력칸이 사라지지 않는다.
       } else {
         boxEl.innerHTML = `
-        <!-- [단순화] 감독 트레이드 요청 — 평시엔 한 줄, 요청서 도착 시 문서 표시 -->
-        <div class="report-box" style="margin-bottom:10px;border-left:4px solid ${activeDirective ? "var(--warn)" : "var(--est)"}">
+        <!-- [복잡도 2차-2·승인] 감독 트레이드 요청 박스 — 대기 문서가 있을 때만 표시(빈 박스 숨김, ac786f5 원칙 연장).
+             '요청서 수신' 발행 버튼은 협상실에서 제거(감독 탭 단일 창구) — 12주차 자동 도착은 메아리·알림이 안내. -->
+        ${
+          activeDirective
+            ? `<div class="report-box" style="margin-bottom:10px;border-left:4px solid var(--warn)">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
             <div class="tiny" style="font-size:12.5px">
               <strong>감독 트레이드 요청</strong> · 현 감독 <strong>${esc(mgrState ? mgrState.managerName : "감독")}</strong> (신임도 ${mgrState ? mgrState.managerTrust : 65})
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" class="btn-xs ghost" data-issue-trade-directive="1" title="감독의 약점 포지션 영입 요청서를 지금 받습니다(정규시즌 12주차부터 자동 도착). OVR 상위 핵심 선수를 트레이드 카드로 지정하면 감독이 트레이드 거부권을 행사합니다.">요청서 수신</button>
-              ${
-                activeDirective
-                  ? `
-                    <button type="button" class="btn-xs primary" data-directive-action="AUTO_ACQUIRE" data-directive-id="${esc(activeDirective.id)}">
-                      요청 베테랑(${esc(activeDirective.topTarget ? activeDirective.topTarget.playerName : activeDirective.weakPosLabel)}) 즉시 수혈 (신임도 +18)
-                    </button>
-                    <button type="button" class="btn-xs text-bad" data-directive-action="REJECT_DIRECTIVE" data-directive-id="${esc(activeDirective.id)}">
-                      ✕ 기각 (신임도 -20)
-                    </button>
-                  `
-                  : ""
-              }
+              <button type="button" class="btn-xs primary" data-directive-action="AUTO_ACQUIRE" data-directive-id="${esc(activeDirective.id)}">
+                요청 베테랑(${esc(activeDirective.topTarget ? activeDirective.topTarget.playerName : activeDirective.weakPosLabel)}) 즉시 수혈 (신임도 +18)
+              </button>
+              <button type="button" class="btn-xs text-bad" data-directive-action="REJECT_DIRECTIVE" data-directive-id="${esc(activeDirective.id)}">
+                ✕ 기각 (신임도 -20)
+              </button>
             </div>
           </div>
-          ${
-            activeDirective
-              ? `<div class="tiny" style="margin-top:6px;line-height:1.5">
-                  <strong>${esc(activeDirective.docNumber)} ${esc(activeDirective.title)}</strong><br/>
-                  ${esc(activeDirective.officialText)}
-                 </div>`
-              : ""
-          }
-        </div>
+          <div class="tiny" style="margin-top:6px;line-height:1.5">
+            <strong>${esc(activeDirective.docNumber)} ${esc(activeDirective.title)}</strong><br/>
+            ${esc(activeDirective.officialText)}
+          </div>
+        </div>`
+            : ""
+        }
 
         <!-- [단순화] 상대 구단 & 국가 트랙 — 드롭다운 단일화(구단 버튼 벽 제거) + 규정 한 줄 -->
         <div class="weekly-summary-banner" style="margin-bottom:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
