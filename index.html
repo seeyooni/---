@@ -2341,10 +2341,7 @@
       font-size: var(--fs-sm);
       color: var(--text-muted);
     }
-    /* 예전 하위 탭 바는 새 하위 메뉴가 대신한다 */
-    #tab_offseason > .legacy-subtabs {
-      display: none;
-    }
+    /* [복잡도 2차-12] legacy-subtabs CSS·마크업·배선 삭제(소비자 0 실측) — 하위 메뉴(areaSubNav)가 단일 내비 */
 
     /* ── 단장실 홈 ── */
     .fo-grid {
@@ -3785,20 +3782,7 @@
         </div>
         <ul id="stoveRumorList" class="stove-list"></ul>
       </section>
-      <div class="legacy-subtabs">
-        <div class="subtab-bar">
-          <button type="button" class="subtab-btn active" data-off-sub="draft">01. 신인 드래프트장 (고교·대학·독립리그)</button>
-          <button type="button" class="subtab-btn" data-off-sub="salary">02. 연봉 재계약 · 조정위</button>
-          <button type="button" class="subtab-btn" data-off-sub="fa">03. FA 시장 (A/B/C 등급)</button>
-          <button type="button" class="subtab-btn" data-off-sub="foreign">04. 외국인 · 아시아 쿼터 영입</button>
-          <button type="button" class="subtab-btn" data-off-sub="camp">05. 코치진 인선 · 스프링캠프</button>
-          <button type="button" class="subtab-btn" data-off-sub="trade">06. 단장 간 트레이드 협상실 (지명권·현금)</button>
-          <button type="button" class="subtab-btn" data-off-sub="nonfa">07. 샐러리캡 · 비FA 다년계약</button>
-          <button type="button" class="subtab-btn" data-off-sub="posting">08. MLB 포스팅</button>
-          <button type="button" class="subtab-btn" data-off-sub="protect">09. 보호명단 (FA 20/25 · 2차 35)</button>
-          <button type="button" class="subtab-btn" data-off-sub="lookup">10. 선수 조회 (포지션 · OVR · 잠재력)</button>
-        </div>
-      </div>
+      <!-- [복잡도 2차-12] 구 01~10 레거시 서브탭(display:none 죽은 DOM — 스테일 용어 포함) 삭제. 실제 이동은 areaSubNav 단일 경로. -->
 
       <!-- (3-1) 신인 드래프트 패널 — 3면 서브탭 [T3 조각 2] 파견·조사 / 유망주 보드 / 드래프트 운영 (블록 이동만) -->
       <div id="offPanel_draft" class="panel card-important">
@@ -3896,6 +3880,26 @@
             <tbody id="salaryTableBody"></tbody>
           </table>
         </div>
+        <!-- [복잡도 2차-12·승인] 2군·육성·복무 국내 선수는 접힘 — 요약 1줄 상시(헌법③), 표·입력 id 경로는 동일하게 유지 -->
+        <details class="front-deep" id="salaryFuturesWrap" style="margin-top:10px">
+          <summary id="salaryFuturesSummary">2군·육성·복무</summary>
+          <div class="table-wrap" style="margin-top:8px">
+            <table class="gm-table">
+              <thead>
+                <tr>
+                  <th>보직</th>
+                  <th>선수명</th>
+                  <th>시즌 WAR</th>
+                  <th>기존 연봉</th>
+                  <th>산출 적정 연봉</th>
+                  <th>구단 제시액 (억 원)</th>
+                  <th>증감액 · 괴리</th>
+                </tr>
+              </thead>
+              <tbody id="salaryTableBodyFutures"></tbody>
+            </table>
+          </div>
+        </details>
         </div>
 
         <div id="salaryFace_policy" hidden>
@@ -3917,9 +3921,10 @@
         <div class="panel-head">
           <h2 class="panel-title">KBO FA 시장 <span class="it it-est" title="자유계약선수: 일정 연차 이상 선수가 다른 구단과 자유롭게 계약할 수 있는 제도">FA</span> (A/B/C 등급제 &amp; 20인 외 보상선수)</h2>
           <div class="subtab-bar" role="group" aria-label="FA 시장 화면 전환">
-            <button type="button" class="subtab-btn active" data-fa-face="market" title="현재 공개된 FA 선수 목록과 입찰 현황">시장</button>
-            <button type="button" class="subtab-btn" data-fa-face="negotiation" title="진행 중인 FA 협상 내용과 제안서">협상함</button>
-            <button type="button" class="subtab-btn" data-fa-face="result" title="FA 시장 마감 결과와 타결 내역">결과</button>
+            <!-- [복잡도 2차-12·승인] 면 이름-내용 정합 — 명단·필터·입찰은 '명단·입찰' 면에 있음을 이름으로 안내 -->
+            <button type="button" class="subtab-btn active" data-fa-face="market" title="FA 자격 선수 공시와 시장 단계·규모 현황">공시 · 현황</button>
+            <button type="button" class="subtab-btn" data-fa-face="negotiation" title="FA 선수 명단 · 필터 · 입찰 등록 및 협상">명단 · 입찰</button>
+            <button type="button" class="subtab-btn" data-fa-face="result" title="입찰 마감 실행과 결과 발표">마감 · 결과</button>
           </div>
         </div>
 

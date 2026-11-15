@@ -2341,10 +2341,7 @@
       font-size: var(--fs-sm);
       color: var(--text-muted);
     }
-    /* 예전 하위 탭 바는 새 하위 메뉴가 대신한다 */
-    #tab_offseason > .legacy-subtabs {
-      display: none;
-    }
+    /* [복잡도 2차-12] legacy-subtabs CSS·마크업·배선 삭제(소비자 0 실측) — 하위 메뉴(areaSubNav)가 단일 내비 */
 
     /* ── 단장실 홈 ── */
     .fo-grid {
@@ -3785,20 +3782,7 @@
         </div>
         <ul id="stoveRumorList" class="stove-list"></ul>
       </section>
-      <div class="legacy-subtabs">
-        <div class="subtab-bar">
-          <button type="button" class="subtab-btn active" data-off-sub="draft">01. 신인 드래프트장 (고교·대학·독립리그)</button>
-          <button type="button" class="subtab-btn" data-off-sub="salary">02. 연봉 재계약 · 조정위</button>
-          <button type="button" class="subtab-btn" data-off-sub="fa">03. FA 시장 (A/B/C 등급)</button>
-          <button type="button" class="subtab-btn" data-off-sub="foreign">04. 외국인 · 아시아 쿼터 영입</button>
-          <button type="button" class="subtab-btn" data-off-sub="camp">05. 코치진 인선 · 스프링캠프</button>
-          <button type="button" class="subtab-btn" data-off-sub="trade">06. 단장 간 트레이드 협상실 (지명권·현금)</button>
-          <button type="button" class="subtab-btn" data-off-sub="nonfa">07. 샐러리캡 · 비FA 다년계약</button>
-          <button type="button" class="subtab-btn" data-off-sub="posting">08. MLB 포스팅</button>
-          <button type="button" class="subtab-btn" data-off-sub="protect">09. 보호명단 (FA 20/25 · 2차 35)</button>
-          <button type="button" class="subtab-btn" data-off-sub="lookup">10. 선수 조회 (포지션 · OVR · 잠재력)</button>
-        </div>
-      </div>
+      <!-- [복잡도 2차-12] 구 01~10 레거시 서브탭(display:none 죽은 DOM — 스테일 용어 포함) 삭제. 실제 이동은 areaSubNav 단일 경로. -->
 
       <!-- (3-1) 신인 드래프트 패널 — 3면 서브탭 [T3 조각 2] 파견·조사 / 유망주 보드 / 드래프트 운영 (블록 이동만) -->
       <div id="offPanel_draft" class="panel card-important">
@@ -3896,6 +3880,26 @@
             <tbody id="salaryTableBody"></tbody>
           </table>
         </div>
+        <!-- [복잡도 2차-12·승인] 2군·육성·복무 국내 선수는 접힘 — 요약 1줄 상시(헌법③), 표·입력 id 경로는 동일하게 유지 -->
+        <details class="front-deep" id="salaryFuturesWrap" style="margin-top:10px">
+          <summary id="salaryFuturesSummary">2군·육성·복무</summary>
+          <div class="table-wrap" style="margin-top:8px">
+            <table class="gm-table">
+              <thead>
+                <tr>
+                  <th>보직</th>
+                  <th>선수명</th>
+                  <th>시즌 WAR</th>
+                  <th>기존 연봉</th>
+                  <th>산출 적정 연봉</th>
+                  <th>구단 제시액 (억 원)</th>
+                  <th>증감액 · 괴리</th>
+                </tr>
+              </thead>
+              <tbody id="salaryTableBodyFutures"></tbody>
+            </table>
+          </div>
+        </details>
         </div>
 
         <div id="salaryFace_policy" hidden>
@@ -3917,9 +3921,10 @@
         <div class="panel-head">
           <h2 class="panel-title">KBO FA 시장 <span class="it it-est" title="자유계약선수: 일정 연차 이상 선수가 다른 구단과 자유롭게 계약할 수 있는 제도">FA</span> (A/B/C 등급제 &amp; 20인 외 보상선수)</h2>
           <div class="subtab-bar" role="group" aria-label="FA 시장 화면 전환">
-            <button type="button" class="subtab-btn active" data-fa-face="market" title="현재 공개된 FA 선수 목록과 입찰 현황">시장</button>
-            <button type="button" class="subtab-btn" data-fa-face="negotiation" title="진행 중인 FA 협상 내용과 제안서">협상함</button>
-            <button type="button" class="subtab-btn" data-fa-face="result" title="FA 시장 마감 결과와 타결 내역">결과</button>
+            <!-- [복잡도 2차-12·승인] 면 이름-내용 정합 — 명단·필터·입찰은 '명단·입찰' 면에 있음을 이름으로 안내 -->
+            <button type="button" class="subtab-btn active" data-fa-face="market" title="FA 자격 선수 공시와 시장 단계·규모 현황">공시 · 현황</button>
+            <button type="button" class="subtab-btn" data-fa-face="negotiation" title="FA 선수 명단 · 필터 · 입찰 등록 및 협상">명단 · 입찰</button>
+            <button type="button" class="subtab-btn" data-fa-face="result" title="입찰 마감 실행과 결과 발표">마감 · 결과</button>
           </div>
         </div>
 
@@ -32287,14 +32292,54 @@
     const label = { DONE: "완료", OPEN: "진행 중", UPCOMING: "예정", CLOSED: "마감" };
     const chip = { DONE: "it-fact", OPEN: "it-good", UPCOMING: "it-fact", CLOSED: "it-fact" };
     const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
-    el.innerHTML = GM.FrontOffice.getStovePhases(STATE.ctx)
+    // [복잡도 2차-12·승인] 6칩 → 4목적지 — FA 2칩·외국인 2칩이 같은 화면으로 이동하던 것을 통칩(D-day는 meta 병기).
+    //  getStovePhases는 무수정(표시 매핑만) — 딥링크·클릭 타깃(sub 단위) 불변.
+    const P = GM.FrontOffice.getStovePhases(STATE.ctx);
+    const k = (key) => P.find((ph) => ph.key === key);
+    const pickStatus = (subs) =>
+      subs.some((s) => s.status === "OPEN") ? "OPEN" : subs.some((s) => s.status === "UPCOMING") ? "UPCOMING" : subs.some((s) => s.status === "DONE") ? "DONE" : "CLOSED";
+    const single = (ph) => ({
+      label: ph.label,
+      target: ph.target,
+      status: ph.status,
+      when: ph.status === "OPEN" ? `마감 ${md(ph.end)} · D-${ph.dDay}` : ph.status === "UPCOMING" ? `${md(ph.start)} 시작 · D-${ph.dDay}` : `${md(ph.start)}~${md(ph.end)}`
+    });
+    const faA = k("faPriority");
+    const faB = k("faOpen");
+    const frg = k("foreign");
+    const fIn = k("foreignIntent");
+    const entries = [
+      single(k("salary")),
+      {
+        label: "FA 협상",
+        target: faA.target,
+        status: pickStatus([faA, faB]),
+        when:
+          faA.status === "OPEN"
+            ? `우선협상 마감 ${md(faA.end)} · D-${faA.dDay} · 시장 마감 ${md(faB.end)}`
+            : faB.status === "OPEN"
+              ? `시장 마감 ${md(faB.end)} · D-${faB.dDay}`
+              : `${md(faA.end)} 우선협상 종료 · ${md(faB.end)} 시장 마감`
+      },
+      {
+        label: frg.label,
+        target: frg.target,
+        status: pickStatus([frg, fIn]),
+        when:
+          fIn.status === "OPEN"
+            ? `의사통보 마감 ${md(fIn.end)} · D-${fIn.dDay} · 계약 마감 ${md(frg.end)}`
+            : frg.status === "OPEN"
+              ? `계약 마감 ${md(frg.end)} · D-${frg.dDay}`
+              : `${md(frg.start)}~${md(frg.end)} 계약 · 의사통보 ${md(fIn.end)}`
+      },
+      single(k("camp"))
+    ];
+    el.innerHTML = entries
       .map((ph) => {
         const isHere = sub && sub.off === ph.target.sub;
-        const when =
-          ph.status === "OPEN" ? `마감 ${md(ph.end)} · D-${ph.dDay}` : ph.status === "UPCOMING" ? `${md(ph.start)} 시작 · D-${ph.dDay}` : `${md(ph.start)}~${md(ph.end)}`;
         return `<button type="button" class="phase ${ph.status === "OPEN" ? "is-open" : ph.status === "DONE" ? "is-done" : ""}" data-goto-tab="${ph.target.tab}" data-goto-sub="${ph.target.sub}" ${isHere ? 'aria-current="page"' : ""}>
           <span class="phase-name">${esc(ph.label)} <span class="it ${chip[ph.status]}">${label[ph.status]}</span></span>
-          <span class="phase-meta tnum">${esc(when)}</span>
+          <span class="phase-meta tnum">${esc(ph.when)}</span>
         </button>`;
       })
       .join("");
@@ -34510,11 +34555,10 @@
     if (!ctx) return;
 
     // 서브탭 표시 제어 ('trade', 'draft2', T3 조각 6 이후 'nonfa'·'posting'·'protect' 포함)
+    // [복잡도 2차-12] 구 legacy-subtabs(01~10) active 토글 삭제 — 죽은 DOM 제거로 마크업·배선도 소비자 0
     ["draft", "draft2", "dev", "salary", "fa", "foreign", "camp", "trade", "nonfa", "posting", "protect", "lookup"].forEach((k) => {
       const panel = $(`offPanel_${k}`);
-      const btn = document.querySelector(`[data-off-sub="${k}"]`);
       if (panel) panel.hidden = STATE.offseasonSubTab !== k;
-      if (btn) btn.classList.toggle("active", STATE.offseasonSubTab === k);
     });
 
     if (STATE.offseasonSubTab === "draft") renderDraftSubPanel();
@@ -34626,7 +34670,7 @@
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">5. KBO 연봉 상한(예산 상한 초과 세 · 올해 상한 ${fmtMoney(capLimit)}) &amp; 비FA 다년 연장 계약</h3>
+              <h3 class="panel-title">KBO 연봉 상한(예산 상한 초과 세 · 올해 상한 ${fmtMoney(capLimit)}) &amp; 비FA 다년 연장 계약</h3>
               <div class="tiny">상한 = 실제 KBO 고정액(2026년 143.97억, 연 5% 상향). 초과 시 1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락 (매년 12월 10일 심사, 2025-09 이사회 개정)${lastTax && lastTax.isOverCap ? ` — 우리 구단 ${lastTax.year}년 ${lastTax.overCapStreak || 1}회 연속 초과` : ""}</div>
             </div>
             <button type="button" class="btn-sm" data-eval-luxury-tax="1" title="모의 심사(표시 전용) — 실제 제재·지명권 하락은 매년 12월 10일 자동 심사에서 확정됩니다">10개 구단 예산 상한 초과 모의 심사</button>
@@ -34655,7 +34699,7 @@
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">6. 해외 구단 이적 시스템 (MLB) (리그 최정상급 스타 해외 진출 &amp; +100억~300억 이적료 유입)</h3>
+              <h3 class="panel-title">해외 구단 이적 시스템 (MLB) (리그 최정상급 스타 해외 진출 &amp; +100억~300억 이적료 유입)</h3>
               <div class="tiny">포스팅 기간(11월 1일~12월 5일)에 KBO ${ext.POSTING_MIN_SEASONS || 7}시즌 이상 뛴 만 31세 이하 국내 선수 중 종합 OVR ${ext.POSTING_MIN_OVR || 90} 이상 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95} 이상인 1명에게만 MLB 구단의 제안이 들어옵니다. 승인 시 이적료(+100억~300억 원)와 구단주 신임도(+12)가 유입되고, 불허하면 그해에는 다시 제안이 오지 않습니다(사기 -18).</div>
             </div>
           </div>
@@ -34723,7 +34767,7 @@
             <div class="panel" style="margin-bottom:0">
               <div class="panel-head">
                 <div>
-                  <h3 class="panel-title">10. FA 20인/25인 &amp; 2차 드래프트 35인 보호명단 수동 작성 및 AI 심리전</h3>
+                  <h3 class="panel-title">FA 20인/25인 &amp; 2차 드래프트 35인 보호명단 수동 작성 및 AI 심리전</h3>
                   <div class="tiny">보호명단에서 제외된 선수 중 AI가 가장 노리는 1순위 유출 위험 타겟을 실시간 시뮬레이션합니다.</div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -35440,36 +35484,48 @@
       .filter((p) => p.nationality === "KOR" && (p.contractYears || 1) <= 1)
       .sort((a, b) => b.salary - a.salary);
 
+    // [복잡도 2차-12·승인] 요약 면 재편 — 1군은 상시 표, 2군·육성·복무는 접힘(요약 1줄 상시 · 헌법③). 행·입력 id·엔진 경로 불변.
+    const salaryRowHtml = (p) => {
+      const fair = GM.Offseason.calculateFairSalary(p);
+      const curOffer =
+        STATE.userSalaryOffers[p.id] != null
+          ? STATE.userSalaryOffers[p.id]
+          : STATE.userSalaryPolicy === "GENEROUS"
+            ? Math.round((fair * 1.06) / 100) * 100
+            : STATE.userSalaryPolicy === "AUSTERITY"
+              ? Math.max(3000, Math.round((fair * 0.80) / 100) * 100)
+              : fair;
+      const diff = curOffer - p.salary;
+      // [복잡도 2차-12] FA 자격(faYears ≥ 7/8)은 엔진(processSalaryRenewals 3단계)이 이 표를 건너뛴다 — 배지 1개로 표시 정합(입력 잠금은 하지 않음)
+      const reqFa = p.origin === "UNIV" ? 7 : 8;
+      const faBadge =
+        (p.faYears || 0) >= reqFa
+          ? ` <span class="inline-tag" title="FA 자격 취득 대상 — 이 표의 제시액은 반영되지 않습니다(FA 시장에서 처리)">FA 처리 대상</span>`
+          : "";
+      return `
+        <tr>
+          <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
+          <td><strong>${esc(p.name)}</strong> (${p.age}세 · ${esc(fmtHand(p))} · ${esc(statusLabel(p.status))})${faBadge}</td>
+          <td class="tnum font-bold">${p.getWar().toFixed(2)}</td>
+          <td class="tnum">${fmtMoney(p.salary)}</td>
+          <td class="tnum">${fmtMoney(fair)}</td>
+          <td>
+            <input type="number" class="num-input tnum" step="0.1" min="0.3" value="${toEokNum(curOffer)}" data-salary-input="${p.id}" id="salaryOffer_${esc(p.id)}" name="salaryOffer" aria-label="${esc(p.name)} 연봉 제시액(억)"> 억
+          </td>
+          <td class="tnum ${diff >= 0 ? "text-good" : "text-bad"}">${diff >= 0 ? "+" : ""}${fmtMoney(diff)}${salaryGapBarHtml(p.salary, fair)}</td>
+        </tr>
+      `;
+    };
+    const firstTeamPlayers = domesticPlayers.filter((p) => p.status === "1GUN");
+    const futuresPlayers = domesticPlayers.filter((p) => p.status !== "1GUN");
     const tbody = $("salaryTableBody");
-    if (tbody) {
-      tbody.innerHTML = domesticPlayers
-        .map((p) => {
-          const fair = GM.Offseason.calculateFairSalary(p);
-          const curOffer =
-            STATE.userSalaryOffers[p.id] != null
-              ? STATE.userSalaryOffers[p.id]
-              : STATE.userSalaryPolicy === "GENEROUS"
-                ? Math.round((fair * 1.06) / 100) * 100
-                : STATE.userSalaryPolicy === "AUSTERITY"
-                  ? Math.max(3000, Math.round((fair * 0.80) / 100) * 100)
-                  : fair;
-          const diff = curOffer - p.salary;
-          return `
-            <tr>
-              <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
-              <td><strong>${esc(p.name)}</strong> (${p.age}세 · ${esc(fmtHand(p))} · ${esc(statusLabel(p.status))})</td>
-              <td class="tnum font-bold">${p.getWar().toFixed(2)}</td>
-              <td class="tnum">${fmtMoney(p.salary)}</td>
-              <td class="tnum">${fmtMoney(fair)}</td>
-              <td>
-                <input type="number" class="num-input tnum" step="0.1" min="0.3" value="${toEokNum(curOffer)}" data-salary-input="${p.id}" id="salaryOffer_${esc(p.id)}" name="salaryOffer" aria-label="${esc(p.name)} 연봉 제시액(억)"> 억
-              </td>
-              <td class="tnum ${diff >= 0 ? "text-good" : "text-bad"}">${diff >= 0 ? "+" : ""}${fmtMoney(diff)}${salaryGapBarHtml(p.salary, fair)}</td>
-            </tr>
-          `;
-        })
-        .join("");
+    if (tbody) tbody.innerHTML = firstTeamPlayers.map(salaryRowHtml).join("");
+    const tbodyFutures = $("salaryTableBodyFutures");
+    if (tbodyFutures) {
+      tbodyFutures.innerHTML = futuresPlayers.map(salaryRowHtml).join("") || `<tr><td colspan="7" class="empty-cell">2군·육성·복무 국내 선수가 없습니다.</td></tr>`;
     }
+    const futuresSummary = $("salaryFuturesSummary");
+    if (futuresSummary) futuresSummary.textContent = `2군·육성·복무 ${futuresPlayers.length}명 — 정책 프리셋으로 일괄 처리`;
 
     const repEl = $("salaryResultReport");
     if (repEl) {
@@ -36307,7 +36363,11 @@
           </div>
         </div>
         ${curAqHtml}
-        <div class="scout-grid">
+        ${
+          // [복잡도 2차-12·승인] 슬롯 보유 중엔 후보 카드 6장(버튼 12개 전부 disabled) 대신 1줄 안내 — 방출하면 자동 복귀
+          currentAsianQ
+            ? `<div class="tiny muted" style="margin-bottom:8px">아시아쿼터 보유 중 — 방출하면 후보가 다시 열립니다.</div>`
+            : `<div class="scout-grid">
           ${aqCands
             .map(
               (c) => `
@@ -36332,8 +36392,8 @@
               </div>
             `
             )
-            .join("")}
-        </div>
+            .join("")}</div>`
+        }
       `;
     }
 
@@ -36362,28 +36422,25 @@
               <td class="tnum">${statStr}</td>
               <td class="tnum">${fmtMoney(c.expectedSalary)}</td>
               <td>
-                <div style="display:flex;flex-direction:column;gap:4px;min-width:200px">
-                  ${(() => {
-                    // [요청] 정밀 조사도 파견제 — 진행 중이면 D-day 버튼, 3일 뒤 보고(+25%p)
-                    const req = ctx.foreignScoutRequests && ctx.foreignScoutRequests[c.playerId];
-                    if (req && req.kind === "PRECISE") {
-                      const left = Math.max(0, Math.round((Date.parse(req.dueDate) - Date.parse(ctx.currentDate)) / 86400000));
-                      return `<button type="button" class="btn-xs ghost" disabled title="착수 ${esc(req.requestedDate)} · 보고 예정 ${esc(req.dueDate)}">1) 정밀 조사 진행 중 (D-${left})</button>`;
-                    }
-                    return `<button type="button" class="btn-xs ${pObj && Number(pObj.scoutProgress) >= 90 ? "ghost" : "primary"}" data-npb-scout="${c.playerId}" title="스카우트 파견 3일 — 보고 시 조사도 +25%p">1) 정밀 조사 ${pObj ? `${Math.round(Number(pObj.scoutProgress) || 0)}%` : ""}</button>`;
-                  })()}
-                  ${(() => {
-                    const req = ctx.foreignScoutRequests && ctx.foreignScoutRequests[c.playerId];
-                    if (req) {
-                      const left = Math.max(0, Math.round((Date.parse(req.dueDate) - Date.parse(ctx.currentDate)) / 86400000));
-                      const label = req.kind === "PRECISE" ? "정밀 조사 진행 중" : "추가 스카우트 진행 중";
-                      return `<button type="button" class="btn-xs ghost" disabled title="파견 ${esc(req.requestedDate)} · 보고 예정 ${esc(req.dueDate)}">${label} (D-${left})</button>`;
-                    }
-                    return `<button type="button" class="btn-xs ghost" data-npb-scout-request="${c.playerId}" title="스카우트 1주 파견 — 완료 시 조사도 +30%p 추가 보고">추가 스카우트 요구 (1주 후 보고)</button>`;
-                  })()}
-                  <div style="display:flex;align-items:center;gap:4px">
+                <div style="display:flex;flex-direction:column;gap:4px;min-width:230px">
+                  <!-- [복잡도 2차-12·승인] 6컨트롤 4줄 → 2줄 재배치 — 진행 중엔 상태 1줄만(거의 같은 문구 disabled 2개 중복 제거) -->
+                  <div style="display:flex;gap:4px;flex-wrap:wrap">
+                    ${(() => {
+                      // 진행 중(정밀/추가)이면 상태 1줄만 — 두 조사 경로는 단일 슬롯(foreignScoutRequests[playerId])
+                      const req = ctx.foreignScoutRequests && ctx.foreignScoutRequests[c.playerId];
+                      if (req) {
+                        const left = Math.max(0, Math.round((Date.parse(req.dueDate) - Date.parse(ctx.currentDate)) / 86400000));
+                        return `<button type="button" class="btn-xs ghost" disabled title="파견 ${esc(req.requestedDate)} · 보고 예정 ${esc(req.dueDate)}">${req.kind === "PRECISE" ? "정밀 조사" : "추가 조사"} 진행 중 (D-${left})</button>`;
+                      }
+                      return `<button type="button" class="btn-xs ${pObj && Number(pObj.scoutProgress) >= 90 ? "ghost" : "primary"}" data-npb-scout="${c.playerId}" title="스카우트 파견 3일 — 보고 시 조사도 +25%p">정밀 조사 ${pObj ? `${Math.round(Number(pObj.scoutProgress) || 0)}%` : ""}</button>
+                        <button type="button" class="btn-xs ghost" data-npb-scout-request="${c.playerId}" title="스카우트 1주 파견 — 완료 시 조사도 +30%p 추가 보고">추가 조사(1주)</button>`;
+                    })()}
+                  </div>
+                  <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
                     <input type="number" class="num-input-xs tnum" id="npbOffer_${c.playerId}" step="0.5" min="2" value="${toEokNum(c.expectedSalary)}">억
                     <button type="button" class="btn-xs" data-npb-negotiate="${c.playerId}">2) 조건 협상</button>
+                    <button type="button" class="btn-xs primary" data-npb-sign="${c.playerId}">3) 영입 확정</button>
+                    <button type="button" class="btn-xs ghost" data-toggle-foreign-sign="${c.playerId}" title="일괄 처리(외국인 계약 확정)에 포함">타겟</button>
                   </div>
                   ${(() => {
                     const ev = STATE.npbOfferEval && STATE.npbOfferEval[c.playerId];
@@ -36391,10 +36448,6 @@
                       ? `<div class="tiny ${ev.pct >= 75 ? "text-good" : ev.pct <= 25 ? "text-bad" : ""}">수용확률 P ${ev.pct}% (ratio ${ev.ratio})</div>`
                       : "";
                   })()}
-                  <div style="display:flex;gap:4px">
-                    <button type="button" class="btn-xs primary" data-npb-sign="${c.playerId}">3) 영입 확정</button>
-                    <button type="button" class="btn-xs ghost" data-toggle-foreign-sign="${c.playerId}" title="일괄 처리(외국인 계약 확정)에 포함">타겟</button>
-                  </div>
                 </div>
               </td>
             </tr>
@@ -39325,10 +39378,13 @@
     const NF = GM.NonFA;
     if (!NF || typeof NF.getReleasedMarket !== "function") return "";
     const market = NF.getReleasedMarket(ctx).slice(0, 12);
+    // [복잡도 2차-12·승인] 방출 선수 시장은 접힘 — 요약 1줄 상시("N명 · 요구 총액 X~Y"), 8열 표·입력은 펼침 안(마크업·판정 불변)
+    const lo = market.length ? Math.min(...market.map((e) => e.demandTotal)) : 0;
+    const hi = market.length ? Math.max(...market.map((e) => e.demandTotal)) : 0;
     return `
-      <div style="margin-top:14px">
-        <strong class="tiny">자유계약(방출) 선수 영입 — 계약금 허용 예외</strong>
-        <div class="tiny muted">다른 구단에서 방출된 국내 선수는 다음 해 2월 1일까지 1년 계약으로 영입할 수 있고, 비FA 계약과 달리 계약금(요구액의 50%까지)을 줄 수 있습니다. 선수는 계약금+연봉 합계를 봅니다. 능력치는 스카우트 추정치입니다.</div>
+      <details class="front-deep" style="margin-top:14px">
+        <summary>자유계약(방출) 선수 시장 — ${market.length}명${market.length ? ` · 요구 총액 ${fmtMoney(lo)}~${fmtMoney(hi)}` : ""} · 계약금 허용 예외</summary>
+        <div class="tiny muted" style="margin-top:6px">다른 구단에서 방출된 국내 선수는 다음 해 2월 1일까지 1년 계약으로 영입할 수 있고, 비FA 계약과 달리 계약금(요구액의 50%까지)을 줄 수 있습니다. 선수는 계약금+연봉 합계를 봅니다. 능력치는 스카우트 추정치입니다.</div>
         ${
           market.length
             ? `<div class="table-wrap"><table class="gm-table compact" style="margin-top:6px"><thead><tr><th>선수</th><th>나이</th><th>OVR</th><th>전 소속</th><th>요구 총액</th><th>계약금</th><th>연봉</th><th></th></tr></thead><tbody>
@@ -39355,7 +39411,7 @@
               </tbody></table></div>`
             : `<div class="empty-box" style="margin-top:6px">지금 시장에 나온 자유계약 선수가 없습니다. (각 구단이 선수를 방출하면 여기에 나타납니다)</div>`
         }
-      </div>`;
+      </details>`;
   }
 
   function openNonFANegotiationModal(playerId) {
@@ -40873,13 +40929,7 @@
       });
     });
 
-    // 오프시즌 서브탭
-    document.querySelectorAll("[data-off-sub]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        STATE.offseasonSubTab = btn.dataset.offSub;
-        renderOffseasonTab();
-      });
-    });
+    // [복잡도 2차-12] 구 legacy-subtabs 배선 삭제 — 이동은 areaSubNav(data-area-sub)·딥링크 단일 경로
 
     // 드래프트 액션 버튼들 (9월 23일 지명 오픈 검증 적용)
     const btnDraftAutoRound = $("btnDraftAutoRound");
