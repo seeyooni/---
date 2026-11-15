@@ -34778,16 +34778,15 @@
               stanceLabel: "BUYER"
             };
           const deadlineDeals = rgm.deadlineProposals || [];
-          const topStarForSal =
-            userTeam.roster1G.slice().sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0] ||
-            userTeam.roster1G[0];
 
+          // [복잡도 2차-7·승인] ①②⑤(감독 아키타입·BATNA/조정위·집단 항명)는 코칭스태프 탭과 동일 컨트롤 이중 렌더 —
+          //  홈에서는 제거하고 딥링크 1줄로 유도. 홈 고유분 ③(예비 FA 보상금 방어)·④(7/31 마감일 스탠스)만 유지.
           return `
             <div class="panel card-important" style="margin-bottom:0;border:1px solid var(--est)">
               <div class="panel-head">
                 <div>
-                  <h3 class="panel-title">프런트 심화 운영 — 단장(GM) 5대 운영 메커닉</h3>
-                  <div class="tiny">① 감독 기용 거부 딜레마 · ② 다안건 연봉 협상 &amp; 연봉조정위 · ③ 예비 FA 보상금 방어 · ④ 7/31 Buyer/Seller 마감일 스탠스 · ⑤ 감봉 집단 항명 &amp; 미디어 여론전</div>
+                  <h3 class="panel-title">프런트 심화 운영</h3>
+                  <div class="tiny">③ 예비 FA 보상금 방어 · ④ 7/31 마감일 스탠스 — 감독 갈등·기용 면담·BATNA 협상·집단 항명 대응은 <button type="button" class="notif-inline-link" data-goto-tab="manager" title="코칭스태프 탭으로 이동">코칭스태프 탭</button>에서 처리합니다.</div>
                 </div>
               </div>
 
@@ -34802,51 +34801,11 @@
               </div>
 
               <div style="display:grid;gap:12px">
-                <!-- (1) 단장 vs 감독 권력 갈등 & '지시완/허문회' 기용 거부 시스템 -->
-                <div class="report-box" style="border-left:4px solid var(--warn)">
-                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
-                    <div>
-                      <strong>① [GM_MANAGER_CONFLICT] 감독 아키타입 &amp; '지시완/허문회' 기용 거부(벤치 방치) 딜레마</strong>
-                      <div class="tiny muted" style="margin-top:2px">단장이 올린 2군 유망주/트레이드 영입 선수를 감독이 벤치에 방치할 때 [기용권 경고(감독 사퇴·사기 급락)] vs [감독 수용(미래 팜 파괴)] 딜레마 결단</div>
-                    </div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                      <select id="rgmArchetypeSelectHome" class="gm-select" style="font-size:12px" aria-label="감독 아키타입 선택">
-                        ${Object.values(archMap)
-                          .map(
-                            (a) =>
-                              `<option value="${esc(a.key)}" ${rgm.managerArchetype === a.key ? "selected" : ""}>${esc(a.label)}</option>`
-                          )
-                          .join("")}
-                      </select>
-                      <button type="button" class="btn-xs ghost" data-rgm-set-archetype="1">아키타입 적용</button>
-                      <button type="button" class="btn-xs primary" data-rgm-open-usage-refusal="1">기용 거부(벤치 방치) 면담 모달 열기</button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- (2) BATNA 다안건 연봉 협상 & 1월 말 연봉조정위원회 -->
-                <div class="report-box" style="border-left:4px solid var(--est)">
-                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
-                    <div>
-                      <strong>② [SALARY_ARBITRATION] BATNA 다안건 연봉 협상 &amp; 1월 말 연봉조정위원회 판결</strong>
-                      <div class="tiny muted" style="margin-top:2px">[보장 출전 타석/이닝] + [성과 옵션] + [비FA 다년 전환] 다안건 교환 협상. 결렬 시 연봉조정위 회부 (구단 승소 시 연봉 절감 ↔ 선수 사기 및 구단 신뢰도 -50 락바텀 추락!)</div>
-                    </div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="btn-xs primary" data-rgm-multi-issue-neg="${topStarForSal ? topStarForSal.id : ""}">
-                        다안건(출전보장+옵션+다년) 패키지 협상 타결
-                      </button>
-                      <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${topStarForSal ? topStarForSal.id : ""}">
-                        1월 말 연봉조정위원회 판결 실행 (구단 승소 시 신뢰도 -50)
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
                 <!-- (3) 예비 FA(faYears === 7) 보상금 뻥튀기 사전 방어 전략 -->
                 <div class="report-box" style="border-left:4px solid var(--good)">
                   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
                     <div>
-                      <strong>③ [FA_PREEMPTIVE_BUMP] 예비 FA(faYears=7) 보상금 뻥튀기 사전 방어 전략 (150~200% 인상)</strong>
+                      <strong>③ 예비 FA(faYears=7) 보상금 뻥튀기 사전 방어 전략 (150~200% 인상)</strong>
                       <div class="tiny muted" style="margin-top:2px">FA 1년 전 핵심 선수의 연봉을 고의로 150~200% 대폭 인상해 타 구단 AI의 보상금(200~300%) 부담을 폭증시켜 FA 입찰 확률을 축소합니다.</div>
                     </div>
                   </div>
@@ -34879,7 +34838,7 @@
                 <div class="report-box" style="border-left:4px solid var(--opinion)">
                   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
                     <div>
-                      <strong>④ [DEADLINE_STANCE] 7월 31일 트레이드 마감일 Buyer / Seller 스탠스 엔진 (현 순위 ${myDeadlineRow.rank}위 · ${esc(myDeadlineRow.stanceLabel)})</strong>
+                      <strong>④ 7월 31일 트레이드 마감일 Buyer / Seller 스탠스 엔진 (현 순위 ${myDeadlineRow.rank}위 · ${esc(myDeadlineRow.stanceLabel)})</strong>
                       <div class="tiny muted" style="margin-top:2px">Buyer(유망주 지불 &amp; 렌탈 베테랑 영입) vs Seller(베테랑 양도 &amp; 특급 유망주·2R 지명권 수급) AI 자동 스탠스 전환 및 마감일 블록버스터 딜</div>
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -34906,32 +34865,13 @@
                   }
                 </div>
 
-                <!-- (5) 과도한 감봉 시 선수단 집단 항명 & 미디어 여론전 -->
-                <div class="report-box" style="border-left:4px solid var(--bad)">
-                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
-                    <div>
-                      <strong>⑤ [SQUAD_REBELLION] 과도한 감봉 시 선수단 집단 항명 &amp; 미디어 인터뷰 여론전</strong>
-                      <div class="tiny muted" style="margin-top:2px">고강도 연봉 삭감 시 선수단 집단 항명(팀 컨디션 -0.12 · 팬 민심 -15) 발동! 미디어 인터뷰 대처에 따라 구단주 신임도 및 언론 여론이 변동됩니다.</div>
-                    </div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="btn-xs text-bad" data-rgm-trigger-rebellion="1">감봉 집단 항명 발생 시뮬레이션</button>
-                      ${
-                        rgm.activeSquadRebellion && !rgm.activeSquadRebellion.resolved
-                          ? `<button type="button" class="btn-xs ghost" data-rgm-media-response="HARDLINE_PRINCIPLE">강경 원칙론 (구단주+10 / 여론-18)</button>
-                      <button type="button" class="btn-xs primary" data-rgm-media-response="CONCILIATORY_BONUS">유화책·보너스 신설 (여론+22 / 사기+20)</button>
-                      <button type="button" class="btn-xs" data-rgm-media-response="TRANSPARENT_REBUILD_PR">리빌딩 재투자 브리핑 (구단주+6 / 여론+16)</button>`
-                          : `<span class="tiny muted">진행 중인 집단 항명 없음 — 사건이 터지면 대응 인터뷰가 열립니다</span>`
-                      }
-                    </div>
-                  </div>
-                </div>
               </div>
             </div>
           `;
         
     })();
     container.innerHTML = gmReportHtml
-      ? `<details class="front-deep"><summary><span class="front-deep-title">프런트 심화 운영</span> <span class="tiny muted">감독 갈등 · 연봉 협상 · 마감일 전략 · 선수단 관리</span></summary>${gmReportHtml}</details>`
+      ? `<details class="front-deep"><summary><span class="front-deep-title">프런트 심화 운영</span> <span class="tiny muted">예비 FA 보상금 방어 · 7/31 마감일 전략</span></summary>${gmReportHtml}</details>`
       : "";
   }
 
