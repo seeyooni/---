@@ -3926,9 +3926,9 @@
       }
 
       if (!rawFaList.length) {
-        tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">현재 공시된 FA 선수가 없습니다. 상단의 <strong>'FA 자격 선수 공시'</strong> 버튼을 눌러 시장을 개장하세요.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">현재 공시된 FA 선수가 없습니다. 상단의 <strong>'FA 자격 선수 공시'</strong> 버튼을 눌러 시장을 개장하세요.</td></tr>`;
       } else if (!faList.length) {
-        tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">선택한 필터 조건(등급: ${STATE.faGradeFilter} / 포지션: ${STATE.faPosFilter} / 소속: ${STATE.faAffiliationFilter})에 해당하는 FA 선수가 없습니다. 필터를 '전체'로 변경해 보세요.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">선택한 필터 조건(등급: ${STATE.faGradeFilter} / 포지션: ${STATE.faPosFilter} / 소속: ${STATE.faAffiliationFilter})에 해당하는 FA 선수가 없습니다. 필터를 '전체'로 변경해 보세요.</td></tr>`;
       } else {
         tbody.innerHTML = faList
           .map((p) => {
@@ -3981,16 +3981,15 @@
                 : `<div class="tiny text-good" style="margin-top:2px">협상 진행중 (${negState.round}/${negState.maxRounds}차)</div>`
               : "";
 
+            // [복잡도 2차-6·승인] 표 밀도 9열→7열 — ① 등급·순위를 선수명 셀로 ② WAR을 능력치 셀로 병합
+            //  ③ 보상 규약 전문은 title 툴팁(리스크 금액만 본문) ④ 나이/등급계수 소문자 행 제거(FA 모달 '산출 근거'에 존재).
             return `
               <tr>
                 <td>
-                  <span class="fa-grade grade-${prof.faGrade}">${prof.faGrade}등급</span>
-                  <div class="tiny muted" style="margin-top:2px">구단${prof.clubSalaryRank || "-"}위/리그${prof.leagueSalaryRank || "-"}위</div>
-                </td>
-                <td>
+                  <span class="fa-grade grade-${prof.faGrade}" style="margin-right:4px">${prof.faGrade}</span>
                   <span class="pos-code pos-${p.type}">${esc(p.pos)}</span>
                   <strong>${esc(p.name)}</strong> (${p.age}세 · ${esc(fmtHand(p))})
-                  <div class="tiny muted">나이계수 ${(prof.D_age || 1.0).toFixed(2)} · 등급계수 ${(prof.P_grade || 1.0).toFixed(2)}</div>
+                  <div class="tiny muted" style="margin-top:2px">구단${prof.clubSalaryRank || "-"}위/리그${prof.leagueSalaryRank || "-"}위</div>
                 </td>
                 <td>
                   <div>${esc(p.formerTeamName || p.formerTeamId)} (${esc(fmtMascot(p.formerTeamId))})</div>
@@ -3999,12 +3998,8 @@
                   </div>
                 </td>
                 <td class="tnum">
-                  <div><strong class="text-good">OVR ${p.getTrueOvr()}</strong> <span class="tiny muted">(잠재 ${p.potential})</span></div>
+                  <div><strong class="text-good">OVR ${p.getTrueOvr()}</strong> <span class="tiny muted">(잠재 ${p.potential})</span> · <strong>${(prof.WAR_3yr || p.getWar()).toFixed(2)}</strong> <span class="tiny muted">3년가중WAR</span></div>
                   <div class="tiny" style="margin-top:2px">${statDetailStr}</div>
-                </td>
-                <td class="tnum">
-                  <div class="font-bold">${(prof.WAR_3yr || p.getWar()).toFixed(2)}</div>
-                  <div class="tiny muted">3년가중WAR</div>
                 </td>
                 <td class="tnum">
                   <div><strong>${prof.demandYears}년 / 총액 ${fmtMoney(prof.demandTotal)}</strong></div>
@@ -4012,9 +4007,8 @@
                   ${negBadgeHtml}
                 </td>
                 <td class="tiny">
-                  <div>${isHomeFA ? "원소속 재계약 (보상선수·보상금 없음)" : esc(prof.rule.desc)}</div>
-                  <div class="${isHomeFA ? "text-good" : "text-bad"} tnum" style="margin-top:2px">
-                    보상리스크: <strong>${isHomeFA ? "0원 (면제)" : fmtMoney(prof.Penalty_comp || 0)}</strong>
+                  <div class="${isHomeFA ? "text-good" : "text-bad"} tnum" ${isHomeFA ? "" : `title="${esc(prof.rule.desc)}"`}>
+                    보상리스크: <strong>${isHomeFA ? "0원 (면제)" : fmtMoney(prof.Penalty_comp || 0)}</strong>${isHomeFA ? "" : ` <span class="muted" aria-hidden="true">ⓘ</span>`}
                   </div>
                 </td>
                 <td>
