@@ -456,7 +456,7 @@
         (this.nationality !== "KOR" ? "EXEMPT" : this.age >= 27 ? "COMPLETED" : "UNFULFILLED");
       this.militaryDaysLeft = Number(init.militaryDaysLeft) || 0;
       this.enlistedDate = init.enlistedDate || null;
-      this.isForcedEnlistment = Boolean(init.isForcedEnlistment);
+      // [복잡도 2차-13] isForcedEnlistment 필드 제거 — 전 저장소 읽기 0회(죽은 상태)
       this.isMultiYearExtended = Boolean(init.isMultiYearExtended);
       this.trainingFocus = init.trainingFocus || null; // 'VELO'|'CONTROL'|'NEW_PITCH'|'STAMINA'|'EYE'|'POWER'|'CONTACT'|'DEFENSE'
       this.morale = clamp(Number.isFinite(Number(init.morale)) ? Number(init.morale) : 78, 0, 100);

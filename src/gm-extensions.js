@@ -1086,13 +1086,12 @@
     team.roster2G = team.roster2G.filter((p) => p.id !== player.id);
     team.rosterDev = team.rosterDev.filter((p) => p.id !== player.id);
 
-    player.prevRosterStatus = player.status;
     player.status = "MILITARY";
     player.militaryStatus = "SERVING";
     player.militaryDaysLeft = options.serviceDays || SANGMU_SERVICE_DAYS;
     player.militaryAllowanceMonthsLeft = 10; // [규약 제62조 ④] 군보류수당 — 연봉 25%(월 최대 1,200만원) 10개월 지급
     player.enlistedDate = context.currentDate || `${context.currentYear}-12-01`;
-    player.isForcedEnlistment = Boolean(options.forced);
+    // [복잡도 2차-13] prevRosterStatus·isForcedEnlistment 쓰기 제거 — 전 저장소 읽기 0회(죽은 상태, 세이브 필드 축소)
 
     team.militaryList.push(player);
 
@@ -1148,8 +1147,7 @@
           // 만기 전역! 군필(COMPLETED) 전환 및 로스터 복귀 (1군 여유 시 1군, 아니면 2군/육성군)
           mp.militaryStatus = "COMPLETED";
           mp.militaryDaysLeft = 0;
-          mp.isForcedEnlistment = false;
-          mp.militaryDischargedDate = context.currentDate || null;
+          // [복잡도 2차-13] isForcedEnlistment·militaryDischargedDate 쓰기 제거 — 읽기 0회(죽은 상태)
           // [규약] PS 출장 자격 예외 — 7/31 이후 군제대 선수는 출장 명단에 추가한다.
           if (Array.isArray(team.postseasonEligibleIds) && !team.postseasonEligibleIds.includes(mp.id)) {
             team.postseasonEligibleIds.push(mp.id);

@@ -3711,7 +3711,7 @@
             <h2 class="panel-title">선수단 1군 <span id="cntRoster1G" class="tnum">28/28</span></h2>
             <select id="rosterTeamSelect" class="gm-select" aria-label="조회 구단 선택"></select>
           </div>
-          <button type="button" class="btn-secondary" id="btnUpgradeScout" aria-label="스카우트 Lv.3 증설">스카우트 Lv.3 증설</button>
+          <!-- [복잡도 2차-13] 스카우트 Lv 증설 버튼 제거 — 시설 탭 › R&D 스카우트 본부 카드와 동일 함수 이중 배치(예산 검사·파견 정원 동기화는 시설 탭 단일 창구) -->
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:10px">
@@ -4769,7 +4769,7 @@
         (this.nationality !== "KOR" ? "EXEMPT" : this.age >= 27 ? "COMPLETED" : "UNFULFILLED");
       this.militaryDaysLeft = Number(init.militaryDaysLeft) || 0;
       this.enlistedDate = init.enlistedDate || null;
-      this.isForcedEnlistment = Boolean(init.isForcedEnlistment);
+      // [복잡도 2차-13] isForcedEnlistment 필드 제거 — 전 저장소 읽기 0회(죽은 상태)
       this.isMultiYearExtended = Boolean(init.isMultiYearExtended);
       this.trainingFocus = init.trainingFocus || null; // 'VELO'|'CONTROL'|'NEW_PITCH'|'STAMINA'|'EYE'|'POWER'|'CONTACT'|'DEFENSE'
       this.morale = clamp(Number.isFinite(Number(init.morale)) ? Number(init.morale) : 78, 0, 100);
@@ -15661,13 +15661,12 @@
     team.roster2G = team.roster2G.filter((p) => p.id !== player.id);
     team.rosterDev = team.rosterDev.filter((p) => p.id !== player.id);
 
-    player.prevRosterStatus = player.status;
     player.status = "MILITARY";
     player.militaryStatus = "SERVING";
     player.militaryDaysLeft = options.serviceDays || SANGMU_SERVICE_DAYS;
     player.militaryAllowanceMonthsLeft = 10; // [규약 제62조 ④] 군보류수당 — 연봉 25%(월 최대 1,200만원) 10개월 지급
     player.enlistedDate = context.currentDate || `${context.currentYear}-12-01`;
-    player.isForcedEnlistment = Boolean(options.forced);
+    // [복잡도 2차-13] prevRosterStatus·isForcedEnlistment 쓰기 제거 — 전 저장소 읽기 0회(죽은 상태, 세이브 필드 축소)
 
     team.militaryList.push(player);
 
@@ -15723,8 +15722,7 @@
           // 만기 전역! 군필(COMPLETED) 전환 및 로스터 복귀 (1군 여유 시 1군, 아니면 2군/육성군)
           mp.militaryStatus = "COMPLETED";
           mp.militaryDaysLeft = 0;
-          mp.isForcedEnlistment = false;
-          mp.militaryDischargedDate = context.currentDate || null;
+          // [복잡도 2차-13] isForcedEnlistment·militaryDischargedDate 쓰기 제거 — 읽기 0회(죽은 상태)
           // [규약] PS 출장 자격 예외 — 7/31 이후 군제대 선수는 출장 명단에 추가한다.
           if (Array.isArray(team.postseasonEligibleIds) && !team.postseasonEligibleIds.includes(mp.id)) {
             team.postseasonEligibleIds.push(mp.id);
@@ -33789,22 +33787,13 @@
         <div class="panel-head">
           <div>
             <h3 class="panel-title">상무 피닉스 야구단 병역 보류 시스템 (18개월 복무 · 실전 성장 · 정원/페이롤 제외)</h3>
-            <div class="tiny">만 19~26세 미필 선수 입대 가능 (구단당 최대 4명 복무) · 만 27세까지 미필 시 강제 일반 입대로 노쇠화 리스크 발생</div>
+            <!-- [복잡도 2차-13] 문구↔규칙 정합 — 실제 규칙(processDailyMilitaryService): 매년 6/1 확률 35%·구단 1명 강제 상무 입대(노쇠화 로직 없음) -->
+            <div class="tiny">만 19~26세 미필 선수 입대 가능 (구단당 최대 4명 복무) · 만 27세 이상 미필은 매년 6월 1일 확률 35%로 강제 상무 입대(구단 1명 · 입대 시 실전 성장)</div>
           </div>
         </div>
         <div class="weekly-summary-banner" style="margin-bottom:10px">
-          <strong>현재 상무 복무 중인 우리 선수 (${servingList.length} / 4명):</strong>
-          ${
-            servingList.length
-              ? servingList
-                  .map(
-                    (sp) =>
-                      // [버그 수정] 전역 D-day·성장의 정본 필드(militaryDaysLeft·lastGrowthNote)로 교정
-                      `<strong>${esc(sp.name)}</strong>(${sp.pos}, ${sp.age}세, 전역 D-${sp.militaryDaysLeft || 0}일${sp.lastGrowthNote ? ` · ${esc(String(sp.lastGrowthNote).replace(/^\\[.*?\\]\\s*/, ""))}` : ""})`
-                  )
-                  .join(" · ")
-              : "현재 복무 중인 선수가 없습니다."
-          }
+          <!-- [복잡도 2차-13·승인] 복무 명단 이중 표시 해소 — 상세(이름·전역 D-day·성장)는 아래 표 상태 열 단일화. 성장 수치 상세는 표 셀 title 툴팁으로 보존 -->
+          <strong>현재 상무 복무 중인 우리 선수 (${servingList.length} / 4명)</strong> — 전역 D-day·복무 성장은 아래 표의 상태 열에서 확인합니다.
         </div>
         <div class="scout-grid">
           ${
@@ -34096,12 +34085,11 @@
         relBannerEl.hidden = false;
         relBannerEl.innerHTML = `
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;width:100%">
+            <!-- [복잡도 2차-13] 중복 카운트(전체 보유 = 서브탭 라벨과 동일) 삭제 + 규칙 설명은 툴팁으로(1회 학습용) -->
             <div>
               <strong>[선수단 정리 &amp; 예산 절감 방출 관리]</strong>
               <span class="sep">·</span>
-              <span class="tnum">전체 보유 <strong>${relStat.totalRosterSize}명</strong> (2군 ${viewTeam.roster2G.length}명 / 육성군 ${viewTeam.rosterDev.length}명)</span>
-              <span class="sep">·</span>
-              <span class="tnum text-good"><strong>2군·육성선수 상시 무제한 방출 가능</strong> (위약금 면제 · 연봉총액에서 즉시 제외)</span>
+              <span class="tnum text-good" title="2군·육성선수는 상시 무제한 방출 가능 — 위약금 면제, 연봉총액에서 즉시 제외">2군·육성 상시 방출 가능</span>
               <span class="sep">·</span>
               <span class="tnum">1군 무료방출 쿼터: <strong>${relStat.remainingFreeReleaseQuota}명</strong></span>
             </div>
@@ -34150,20 +34138,7 @@
       `;
     }
 
-    // 스카우트 팀 업그레이드 버튼 상태 — [수정] 시설(스카우트 본부) 정식 가격 표기로 정합(기존엔 싼 자체 가격 2.4억~6억을 표기)
-    const btnUpgradeScout = $r("btnUpgradeScout");
-    if (btnUpgradeScout) {
-      const nextLv = (Number(ctx.scoutLevel) || 1) + 1;
-      const scoutSpec = GM.Extensions && GM.Extensions.FACILITY_SPECS ? GM.Extensions.FACILITY_SPECS.scoutHq : null;
-      const upgCost = (scoutSpec && scoutSpec.costsByNextLevel && scoutSpec.costsByNextLevel[nextLv]) || 150000;
-      if (ctx.scoutLevel >= 5) {
-        btnUpgradeScout.textContent = "스카우트 팀 Lv.5 (최고 단계)";
-        btnUpgradeScout.disabled = true;
-      } else {
-        btnUpgradeScout.textContent = `스카우트 Lv.${nextLv} 증설 (${fmtMoney(upgCost)})`;
-        btnUpgradeScout.disabled = false;
-      }
-    }
+    // [복잡도 2차-13] 스카우트 Lv 증설 버튼 제거 — 시설 탭 › R&D 스카우트 본부 카드 단일 창구(동일 함수)
 
     // 현재 선택된 서브탭(1군 / 2군 / 육성군 / 상무 군보류) 선수 리스트 필터링
     // [복잡도 2차-9] 재활군 교차 뷰 제거 — 재활 선수는 원 소속(2군·육성) 목록에 '재활' 표기로 잔류(이중 표시 해소)
@@ -34337,7 +34312,7 @@
         //  조각 순서 고정(부상 → IL → 재등록 잠금 → 합류 → 미필 → 재활 — 마감 신호가 왼쪽).
         const injHtml =
           p.status === "MILITARY"
-            ? `<span class="status-text good">상무 복무중 (전역 D-${p.militaryDaysLeft || 0}일${p.lastGrowthNote ? " · 복무 성장 중" : ""})</span>`
+            ? `<span class="status-text good" ${p.lastGrowthNote ? `title="${esc(String(p.lastGrowthNote).replace(/^\[.*?\]\s*/, ""))}"` : ""}>상무 복무중 (전역 D-${p.militaryDaysLeft || 0}일${p.lastGrowthNote ? " · 복무 성장 중" : ""})</span>`
             : p.injury && p.injury.active
               ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? " · 재활" : ""}</span>`
               : `<span class="status-text good">피로 ${p.fatigue || 0}${ilBadge ? ` · ${ilBadge}` : ""}${regBadge}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.inRehab ? ` · <strong>재활</strong>` : ""}</span>`;
@@ -34362,11 +34337,16 @@
               .filter((r) => r !== p.pos)
               .forEach((r) => menuItems.push(`<button type="button" data-role-change="${p.id}" data-new-role="${r}">${roleLabel(r)}로 전환</button>`));
           } else {
+            // [복잡도 2차-13·승인] 포지션 전환 9버튼 그리드 → 셀렉트 1개(타자 더보기 14항목 → 6) — 동일 convertPlayerRole 호출(change 위임)
             menuItems.push(
-              `<div class="row-menu-label">포지션 전환</div><div class="row-menu-grid">${["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"]
-                .filter((r) => r !== p.pos)
-                .map((r) => `<button type="button" data-role-change="${p.id}" data-new-role="${r}">${roleLabel(r)}로</button>`)
-                .join("")}</div>`
+              `<div class="row-menu-label">포지션 전환</div>
+              <select class="gm-select" style="font-size:12px;width:100%" data-role-change-select="${p.id}" aria-label="${esc(p.name)} 포지션 전환 선택">
+                <option value="">포지션 선택…</option>
+                ${["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"]
+                  .filter((r) => r !== p.pos)
+                  .map((r) => `<option value="${r}">${roleLabel(r)}로</option>`)
+                  .join("")}
+              </select>`
             );
           }
           // [요청] 역할 지정 3종 — 집중 육성(전 리그) · 스타팅/백업(1군 야수) · 불펜 역할(1군 불펜)
@@ -34512,8 +34492,9 @@
         <span class="tiny muted">지망생 ${rows.length}명 대기 · 보유 육성군 ${devCount}명</span>
       </div>
       <div class="tiny muted" style="margin-bottom:10px">
+        <!-- [복잡도 2차-13] '퓨처스' 잔여 표기 정정(승인 단소화) + 계약금·연봉 문구 2회 반복 축약(제목 tiny가 상시 담당) -->
         고졸 탈락·대졸 미지명·독립리그 지망생을 <strong>드래프트와 무관하게 연중 상시</strong> 육성군으로 영입합니다.
-        계약금은 없고 연봉 3,000만원이며, 1년차부터 2군·퓨처스 경기로 성장합니다. 매 시즌 새 지망생이 보충됩니다.
+        1년차부터 2군 경기로 성장하고, 매 시즌 새 지망생이 보충됩니다.
       </div>
       ${
         rows.length
@@ -40911,23 +40892,7 @@
       });
     });
 
-    document.querySelectorAll('[id="btnUpgradeScout"]').forEach((btnUpgradeScout) => {
-      btnUpgradeScout.addEventListener("click", () => {
-        const ctx = STATE.ctx;
-        if (ctx.scoutLevel >= 5) return;
-        // [수정] 시설(스카우트 본부) 정식 경로로 단일화 — 기존 이 버튼은 예산 검사 없이 싼 값에 Lv 만 올려
-        //  시설 패널(7억~28억)과 같은 진행을 두 가격에 팔았다. 정식 경로가 예산 검사·시설 Lv·파견 정원·조사 갱신을 모두 동기화한다.
-        if (!GM.Extensions || typeof GM.Extensions.upgradeTeamFacility !== "function") return;
-        const res = GM.Extensions.upgradeTeamFacility(ctx, ctx.userTeamId, "scoutHq");
-        if (res && res.ok) {
-          const maxS = (GM.Extensions.FACILITY_SPECS.scoutHq.maxScoutsByLevel || {})[res.newLevel] || res.newLevel + 2;
-          showToast(`스카우트 팀이 Lv.${res.newLevel}(으)로 증설되어 타구단/유망주 오차 범위가 축소되었습니다! (파견 정원 ${maxS}명)`, "good");
-          renderAll();
-        } else if (res) {
-          showToast(res.reason || "스카우트 증설에 실패했습니다.", "bad");
-        }
-      });
-    });
+    // [복잡도 2차-13] 스카우트 증설 배선 삭제 — 시설 탭 › R&D 카드 단일 창구(마크업·렌더 상태 코드도 함께 제거)
 
     // [복잡도 2차-12] 구 legacy-subtabs 배선 삭제 — 이동은 areaSubNav(data-area-sub)·딥링크 단일 경로
 
@@ -43352,6 +43317,22 @@
       if (tgtPosSel) {
         STATE.tradeTargetPosFilter = tgtPosSel.value || "ALL";
         renderTradeSubPanel();
+        return;
+      }
+
+      // [복잡도 2차-13] 포지션 전환 셀렉트 — 버튼 그리드(9개) → 셀렉트 1개(동일 convertPlayerRole·거부 사유 토스트 경로 재사용)
+      const roleSel = e.target.closest("select[data-role-change-select]");
+      if (roleSel) {
+        if (!roleSel.value) return;
+        const userTeam = STATE.ctx.getUserTeam();
+        const res = GM.Setup.convertPlayerRole(STATE.ctx, userTeam.id, roleSel.dataset.roleChangeSelect, roleSel.value);
+        if (!res.ok) {
+          showToast(res.reason, "bad");
+        } else {
+          const roleLabel = (code) => (GM.Setup.PITCHER_ROLE_LABELS && GM.Setup.PITCHER_ROLE_LABELS[code]) || (GM.POSITIONS && GM.POSITIONS[code] && GM.POSITIONS[code].n) || code;
+          showToast(`${res.player.name} 선수의 보직을 ${roleLabel(res.from)}에서 ${roleLabel(res.to)}(으)로 전환했습니다.`, "good");
+          renderAll();
+        }
         return;
       }
 
