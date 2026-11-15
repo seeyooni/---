@@ -7762,10 +7762,18 @@
     injuries.forEach((inj) => {
       lines.push({ kind: "injury", tab: "roster", text: `부상 ${inj.playerName} (${inj.weeksLeft}주)` });
     });
+    // [복잡도 2차-1·승인] 리그 잡음 필터(A안) — 타 구단 복귀·군보류수당·외국인 재활 소식은 '메아리 줄'에서 제외.
+    //  실측: 2시즌 638건 중 85%가 타 구단(내 구단 9%) → 주당 7.1줄이 3줄 슬롯을 잠식. 알림함 적재·딥링크는 전량 유지(A안).
+    const ECHO_NOISE_TYPES = { RECOVERY: 1, MILITARY_ALLOWANCE: 1, FOREIGN_REHAB_READY: 1 };
+    const userTeamNameForEcho = typeof ctx.getUserTeam === "function" && ctx.getUserTeam() ? ctx.getUserTeam().name : "";
     (res.dailyEvents || []).forEach((ev) => {
       if (!ev.message) return;
       const msg = plainText(ev.message);
       pushNotif(msg, "info", ECHO_TARGET[ev.type] || null); // [요청] 알림 클릭 직통 — 메아리와 같은 딥링크
+      if (ECHO_NOISE_TYPES[ev.type]) {
+        const isMine = ev.teamId ? ev.teamId === teamId : Boolean(userTeamNameForEcho && msg.includes(userTeamNameForEcho));
+        if (!isMine) return;
+      }
       lines.push({ kind: "event", date: ev.date || ctx.currentDate, ...(ECHO_TARGET[ev.type] || { tab: "pennant" }), text: msg });
     });
     // [수정·3b] 감독 갈등·언론 유출 — 주간 심의(managerConflictReport)를 메아리·알림함으로 전달.
