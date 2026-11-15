@@ -103,7 +103,8 @@
     recordsSortKey: "war",      // 기록실 정렬 기준 ('war' | 'avg' | 'hr' | 'rbi' | 'ops' | 'sb' | 'era' | 'whip' | 'k' | 'ovr')
     recordsSortAsc: false,      // false: 내림차순, true: 오름차순
     offseasonSubTab: "draft",   // 'draft' | 'salary' | 'fa' | 'foreign' | 'camp' | 'trade'
-    recordsSubTab: "kboBat",    // 'kboBat' | 'kboPit' | 'career' | 'history' | 'retro' ([T3 조각 10] npb·amateur는 스카우팅 보드로 승격)
+    recordsSubTab: "kboWar",    // 'kboWar'(타자·투수 토글) | 'career' | 'history' | 'retro' ([T3 조각 10] npb·amateur는 스카우팅 보드로 승격)
+    recordsWarFace: "bat",      // [복잡도 2차-17] kboWar 내부 토글: 'bat' | 'pit' (직전 선택 기억)
     lastWeeklyReport: null,
     echo: null,                 // 주간 메아리 — 진행 결과 스트립 (다음 진행까지 잔류, 저장 대상 아님)
     quickDoneIds: new Set(),    // 비서로 즉시 처리한 항목 id — 이 세션 동안 대기함·배지에서 제외 (회신 1줄 뒤 되살아나지 않게)
@@ -5935,11 +5936,15 @@
     if (!topAmateur.length) {
       return `<div class="empty-box">아직 스카우트한 아마추어 유망주가 없습니다. '스카우팅 › 파견 · 조사' 면에서 스카우트를 보내 유망주를 조사하세요.</div>`;
     }
+    // [복잡도 2차-17·승인] 랭킹 표는 기본 접힘 — 같은 draftPool 파생 풀 표(45행)와 73%(22/30) 중복 노출 해소.
+    //  헤딩은 summary로 이동(제목 요소는 index.html에서 제거됨), 고유 정보(순위 변동 ▲▼·대회 노트)는 그대로.
     return `
         <div class="weekly-summary-banner" style="margin-bottom:12px">
           <strong>전국대회 일정:</strong> 4주차(이마트배) · 8주차(황금사자기) · 12주차(청룡기) · 16주차(대통령배) · 20주차(봉황대기) · 22주차(드래프트 트라이아웃)
         </div>
-        <div class="table-wrap">
+        <details class="front-deep" style="margin-top:10px">
+          <summary>고교/대학 유망주 랭킹 (상위 30명) — 순위 변동(▲▼) · 대회/스카우팅 노트</summary>
+          <div class="table-wrap" style="margin-top:8px">
           <table class="gm-table">
             <thead>
               <tr>
@@ -5971,7 +5976,8 @@
                 .join("")}
             </tbody>
           </table>
-        </div>
+          </div>
+        </details>
       `;
   }
 
@@ -5979,7 +5985,7 @@
     const ctx = STATE.ctx;
     if (!ctx) return;
 
-    const sub = STATE.recordsSubTab;
+    let sub = STATE.recordsSubTab; // [복잡도 2차-17] kboBat/kboPit → kboWar 정규화로 재대입
     document.querySelectorAll("[data-rec-sub]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.recSub === sub);
     });
@@ -6003,64 +6009,31 @@
       });
     });
 
-    if (sub === "kboBat") {
-      const batKeys = { war: 1, avg: 1, hr: 1, rbi: 1, ops: 1, sb: 1 };
-      const bk = batKeys[rKey] ? rKey : "war";
-      const batters = allKBOPlayers
-        .filter((x) => x.player.type === "batter" && (x.player.rec.pa || 0) > 0)
-        .slice()
-        .sort((a, b) => ((a.player.metrics[bk] || 0) - (b.player.metrics[bk] || 0)) * rDir)
-        .slice(0, 25);
+    // [복잡도 2차-17·승인] WAR 2면 → 1면(타자/투수 토글) — 통산 3면 패턴 재사용, 직전 선택 기억. 구 값(kboBat/kboPit)은 흡수(딥링크 유입 0건 실측).
+    if (sub === "kboBat" || sub === "kboPit") {
+      STATE.recordsWarFace = sub === "kboPit" ? "pit" : "bat";
+      sub = STATE.recordsSubTab = "kboWar";
+    }
+    if (sub === "kboWar") {
+      const warFace = STATE.recordsWarFace === "pit" ? "pit" : "bat";
+      const faceBar = `
+        <div class="subtab-bar" role="group" aria-label="타자/투수 전환" style="margin-bottom:12px">
+          <button type="button" class="subtab-btn ${warFace === "bat" ? "active" : ""}" data-rec-war-face="bat">타자 WAR</button>
+          <button type="button" class="subtab-btn ${warFace === "pit" ? "active" : ""}" data-rec-war-face="pit">투수 WAR</button>
+        </div>`;
+      if (warFace === "pit") {
+        // ERA·WHIP은 낮을수록 좋으므로 부호를 뒤집어 비교한다
+        const pitGet = { war: (m) => m.war || 0, era: (m) => -(m.era || 0), whip: (m) => -(m.whip || 0), k: (m) => m.k || 0 };
+        const pk = pitGet[rKey] ? rKey : "war";
+        const pitchers = allKBOPlayers
+          .filter((x) => x.player.type === "pitcher" && (x.player.rec.ip || 0) > 0)
+          .slice()
+          .sort((a, b) => (pitGet[pk](a.player.metrics) - pitGet[pk](b.player.metrics)) * rDir)
+          .slice(0, 25);
 
-      container.innerHTML = `
-        <div class="table-wrap">
-          <table class="gm-table">
-            <thead>
-              <tr>
-                <th>순위</th><th>선수명</th><th>소속</th><th>포지션</th><th>경기</th>${rHead("avg", "타율")}${rHead("hr", "홈런")}${rHead("rbi", "타점")}${rHead("sb", "도루")}${rHead("ops", "OPS")}<th>wOBA</th>${rHead("war", "WAR")}
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                batters.length
-                  ? batters
-                      .map(({ player: p, teamName }, i) => {
-                        const m = p.metrics;
-                        return `
-                        <tr class="player-row" data-player-modal="${p.id}" data-team-id="${p.teamId}">
-                          <td class="tnum font-bold">${i + 1}</td>
-                          <td><strong>${esc(p.name)}</strong></td>
-                          <td>${esc(teamName)}</td>
-                          <td>${p.pos}</td>
-                          <td class="tnum">${m.g}</td>
-                          <td class="tnum font-bold">${m.avg.toFixed(3)}</td>
-                          <td class="tnum">${m.hr}</td>
-                          <td class="tnum">${m.rbi}</td>
-                          <td class="tnum">${m.sb}</td>
-                          <td class="tnum">${m.ops.toFixed(3)}</td>
-                          <td class="tnum">${m.woba.toFixed(3)}</td>
-                          <td class="tnum font-bold text-good">${m.war.toFixed(2)}</td>
-                        </tr>
-                      `;
-                      })
-                      .join("")
-                  : `<tr><td colspan="12" class="empty-cell">진행된 경기가 없어 집계된 타자 기록이 없습니다.</td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      `;
-    } else if (sub === "kboPit") {
-      // ERA·WHIP은 낮을수록 좋으므로 부호를 뒤집어 비교한다
-      const pitGet = { war: (m) => m.war || 0, era: (m) => -(m.era || 0), whip: (m) => -(m.whip || 0), k: (m) => m.k || 0 };
-      const pk = pitGet[rKey] ? rKey : "war";
-      const pitchers = allKBOPlayers
-        .filter((x) => x.player.type === "pitcher" && (x.player.rec.ip || 0) > 0)
-        .slice()
-        .sort((a, b) => (pitGet[pk](a.player.metrics) - pitGet[pk](b.player.metrics)) * rDir)
-        .slice(0, 25);
-
-      container.innerHTML = `
+        container.innerHTML =
+          faceBar +
+          `
         <div class="table-wrap">
           <table class="gm-table">
             <thead>
@@ -6097,6 +6070,55 @@
           </table>
         </div>
       `;
+      } else {
+        const batKeys = { war: 1, avg: 1, hr: 1, rbi: 1, ops: 1, sb: 1 };
+        const bk = batKeys[rKey] ? rKey : "war";
+        const batters = allKBOPlayers
+          .filter((x) => x.player.type === "batter" && (x.player.rec.pa || 0) > 0)
+          .slice()
+          .sort((a, b) => ((a.player.metrics[bk] || 0) - (b.player.metrics[bk] || 0)) * rDir)
+          .slice(0, 25);
+
+        container.innerHTML =
+          faceBar +
+          `
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead>
+              <tr>
+                <th>순위</th><th>선수명</th><th>소속</th><th>포지션</th><th>경기</th>${rHead("avg", "타율")}${rHead("hr", "홈런")}${rHead("rbi", "타점")}${rHead("sb", "도루")}${rHead("ops", "OPS")}${rHead("war", "WAR")}
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                batters.length
+                  ? batters
+                      .map(({ player: p, teamName }, i) => {
+                        const m = p.metrics;
+                        return `
+                        <tr class="player-row" data-player-modal="${p.id}" data-team-id="${p.teamId}">
+                          <td class="tnum font-bold">${i + 1}</td>
+                          <td><strong>${esc(p.name)}</strong></td>
+                          <td>${esc(teamName)}</td>
+                          <td>${p.pos}</td>
+                          <td class="tnum">${m.g}</td>
+                          <td class="tnum font-bold">${m.avg.toFixed(3)}</td>
+                          <td class="tnum">${m.hr}</td>
+                          <td class="tnum">${m.rbi}</td>
+                          <td class="tnum">${m.sb}</td>
+                          <td class="tnum">${m.ops.toFixed(3)}</td>
+                          <td class="tnum font-bold text-good">${m.war.toFixed(2)}</td>
+                        </tr>
+                      `;
+                      })
+                      .join("")
+                  : `<tr><td colspan="11" class="empty-cell">진행된 경기가 없어 집계된 타자 기록이 없습니다.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      `;
+      }
     } else if (sub === "career") {
       // [T1 조각 3] 통산 기록 — 현역(careerTotals 실시간)+은퇴 아카이브 통합 (데이터 출처: gm-legacy.js › collectCareerRows)
       // [T3 조각 10] 3면 분할 — 통산 타자 / 통산 투수 / 은퇴·레전드 (블록 이동만)
@@ -6205,7 +6227,7 @@
                 .map(
                   (e, i) => `<tr>
                     <td class="tnum">${i + 1}</td>
-                    <td><strong>${esc(e.name)}</strong>${e.legend ? ` <span class="text-good tiny">레전드</span>` : ""}${e.retiredNumber ? ` <span class="tiny">영구결번 ${e.retiredNumber}</span>` : ""}${e.awards ? ` <span class="tiny muted">수상 ${e.awards}</span>` : ""}</td>
+                    <td><strong>${esc(e.name)}</strong>${e.retiredNumber ? ` <span class="tiny">영구결번 ${e.retiredNumber}</span>` : ""}${e.awards ? ` <span class="tiny muted">수상 ${e.awards}</span>` : ""}</td><!-- [복잡도 2차-17] '레전드' 텍스트 칩 제거 — 구분 열이 동일 정보 보존(2중 표기 해소) -->
                     <td>${esc(e.pos || "-")}</td>
                     <td>${esc(e.teamName || "-")}</td>
                     <td class="tnum">${e.firstYear || "-"}~${e.lastYear || "-"}</td>
@@ -9357,6 +9379,13 @@
         STATE.recordsSubTab = btn.dataset.recSub;
         renderRecordsTab();
       });
+    });
+    // [복잡도 2차-17] WAR 순위 면 내부 타자/투수 토글 — 재렌더로 매번 새로 그려지므로 문서 위임 1곳
+    document.addEventListener("click", (e) => {
+      const warFaceBtn = e.target.closest("[data-rec-war-face]");
+      if (!warFaceBtn) return;
+      STATE.recordsWarFace = warFaceBtn.dataset.recWarFace === "pit" ? "pit" : "bat";
+      renderRecordsTab();
     });
 
     // 리그 뉴스 필터 · 팀 고르기

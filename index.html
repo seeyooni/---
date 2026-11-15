@@ -3823,7 +3823,7 @@
           </div>
 
           <!-- [T3 조각 10] 기록실에서 스카우팅 › 유망주 보드로 승격 — 아마추어 랭킹 · 해외 스카우트 풀 (이동만) -->
-          <h3 style="font-size:14px;margin:14px 0 8px">고교/대학 유망주 랭킹 (상위 30명)</h3>
+          <!-- [복잡도 2차-17·승인] 랭킹 제목은 buildAmateurRankingHtml의 details 요약으로 이동(기본 접힘 — 풀 표와 73% 중복 노출 해소) -->
           <div id="boardAmateurBox"></div>
 
           <h3 style="font-size:14px;margin:14px 0 8px">NPB / 해외 스카우트 풀 (상위 30명)</h3>
@@ -4182,8 +4182,8 @@
         <div class="panel-head">
           <h2 class="panel-title">기록</h2>
           <div class="subtab-bar">
-            <button type="button" class="subtab-btn active" data-rec-sub="kboBat">KBO 타자 WAR 순위</button>
-            <button type="button" class="subtab-btn" data-rec-sub="kboPit">KBO 투수 WAR 순위</button>
+            <!-- [복잡도 2차-17·승인] WAR 타자/투수 2면 → 1면(내부 토글) — 통산 기록 3면 패턴 재사용, 상단 5→4면 -->
+            <button type="button" class="subtab-btn active" data-rec-sub="kboWar">KBO WAR 순위</button>
             <button type="button" class="subtab-btn" data-rec-sub="career">통산 기록</button>
             <button type="button" class="subtab-btn" data-rec-sub="history">역대 시즌 결산</button>
             <button type="button" class="subtab-btn" data-rec-sub="retro">시즌 회고 리포트</button>
