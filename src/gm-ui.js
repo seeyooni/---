@@ -2240,6 +2240,7 @@
     }
 
     // 현재 선택된 서브탭(1군 / 2군 / 육성군 / 상무 군보류) 선수 리스트 필터링
+    // [복잡도 2차-9] 재활군 교차 뷰 제거 — 재활 선수는 원 소속(2군·육성) 목록에 '재활' 표기로 잔류(이중 표시 해소)
     let list = (
       STATE.rosterSubTab === "1GUN"
         ? viewTeam.roster1G
@@ -2247,9 +2248,7 @@
           ? viewTeam.roster2G
           : STATE.rosterSubTab === "MILITARY"
             ? viewTeam.militaryList || []
-            : STATE.rosterSubTab === "REHAB"
-              ? viewTeam.getAllPlayers().filter((p) => p.inRehab)
-              : viewTeam.rosterDev
+            : viewTeam.rosterDev
     ).slice();
     const subTabRoster = list; // 부상자 명단 표시용 (포지션 필터 적용 전)
 
@@ -2408,12 +2407,14 @@
         const ilBadge = p.ilActive
           ? `<strong class="text-bad">IL ${p.ilType}일 D+${Math.min(999, ilElapsed)}/${p.ilRequiredDays}</strong>`
           : "";
+        // [복잡도 2차-9·승인] 상태 셀 정리 — 정상 행은 '피로 N'만('정상' 문구 제거) · '재활군 전념'→'재활' ·
+        //  조각 순서 고정(부상 → IL → 재등록 잠금 → 합류 → 미필 → 재활 — 마감 신호가 왼쪽).
         const injHtml =
           p.status === "MILITARY"
             ? `<span class="status-text good">상무 복무중 (전역 D-${p.militaryDaysLeft || 0}일${p.lastGrowthNote ? " · 복무 성장 중" : ""})</span>`
             : p.injury && p.injury.active
-              ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${p.inRehab ? " · 재활군 전념" : ""}${ilBadge ? ` · ${ilBadge}` : ""}</span>`
-              : `<span class="status-text good">정상(피로 ${p.fatigue || 0})${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${regBadge}${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? ` · <strong>재활군 전념</strong>` : ""}</span>`;
+              ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? " · 재활" : ""}</span>`
+              : `<span class="status-text good">피로 ${p.fatigue || 0}${ilBadge ? ` · ${ilBadge}` : ""}${regBadge}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.inRehab ? ` · <strong>재활</strong>` : ""}</span>`;
         // [규약 §151] 품위손상 제재 배지 — 출장정지 잔여 경기 / 실격 기간
         const disc = p.discipline;
         const discBadge =
@@ -2470,8 +2471,12 @@
             );
           }
           // [규약] 부상자 명단(IL) 10/15/30일 선택 — 1군 자리를 비우고 등록일수를 인정
+          // [복잡도 2차-9·감사3 N8b] 잔여는 엔진(registerInjuredList/extendInjuredList)과 같은 공식 max(planned, days) —
+          //  주간 적립(ilDays)이 더 크면 엔진이 거부하는 버튼을 상시 노출하던 '눌러 봐야 사유 토스트' 경로 제거. 잔여 1줄 병기.
+          const ilMax = (GM.Setup.IL_RULES && GM.Setup.IL_RULES.seasonMaxDays) || 30;
+          const ilRemain = ilMax - Math.max(Number(p.ilPlannedDaysThisSeason || 0), Number(p.ilDaysThisSeason || 0));
           if (p.injury && p.injury.active && p.status === "1GUN" && !p.ilActive) {
-            const ilRemain = 30 - Number(p.ilPlannedDaysThisSeason || 0);
+            menuItems.push(`<div class="row-menu-label">부상자 명단(IL) — 시즌 잔여 ${Math.max(0, ilRemain)}일</div>`);
             [10, 15, 30]
               .filter((t) => t <= ilRemain)
               .forEach((t) =>
@@ -2480,7 +2485,7 @@
           }
           if (p.ilActive && !p.ilExtensionUsed) {
             const extra = Number(p.ilType || 10);
-            if (30 - Number(p.ilPlannedDaysThisSeason || 0) >= extra) {
+            if (extra <= ilRemain) {
               menuItems.push(`<button type="button" data-il-extend="${p.id}">IL 연장 (+${extra}일, 1회)</button>`);
             }
           }
@@ -7608,7 +7613,14 @@
     const host = is2G ? b2 : b1;
     if (shared.parentElement !== host) host.appendChild(shared);
     const title = shared.querySelector(".panel-title");
-    if (title) title.textContent = is2G ? "선수단 2군·육성" : "선수단 1군";
+    if (title) {
+      // [복잡도 2차-9·승인] 1군은 서브탭 버튼이 1개뿐 — 탭 바를 숨기고 제목에 카운터 병기(요소 재사용: cntRoster1G span 이동).
+      const cnt = $("cntRoster1G"); // textContent 교체가 자식을 제거하므로 미리 확보
+      title.textContent = is2G ? "선수단 2군·육성" : "선수단 1군";
+      if (!is2G && cnt) title.append(" (", cnt, ")");
+    }
+    const bar = $("rosterSubTabBar");
+    if (bar) bar.hidden = !is2G; // 1군 화면에서 교체 불가 탭 바 숨김(2군은 서브탭 3개라 유지)
     // 공유 블록이므로 서브탭 버튼 가시성도 활성 영역에 맞춘다
     //   (원래는 1군 섹션=1군만, 2군 섹션=2군·육성·군보류·재활만 보이도록 정적 마크업이 나눠 갖고 있었다)
     shared.querySelectorAll("[data-roster-sub]").forEach((b) => {

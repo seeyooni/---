@@ -3733,19 +3733,20 @@
       <div class="panel card-important roster-shared">
         <div class="panel-head">
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-            <h2 class="panel-title">선수단 1군</h2>
+            <!-- [복잡도 2차-9] 1군 단일 서브탭 버튼 흡수 — 카운터는 제목에 병기(1군 버튼은 탭 바와 함께 숨김, 갱신 경로는 cntRoster1G 재사용) -->
+            <h2 class="panel-title">선수단 1군 <span id="cntRoster1G" class="tnum">28/28</span></h2>
             <select id="rosterTeamSelect" class="gm-select" aria-label="조회 구단 선택"></select>
           </div>
           <button type="button" class="btn-secondary" id="btnUpgradeScout" aria-label="스카우트 Lv.3 증설">스카우트 Lv.3 증설</button>
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:10px">
-          <div class="subtab-bar">
-            <button type="button" class="subtab-btn active" data-roster-sub="1GUN">1군 엔트리 (<span id="cntRoster1G" class="tnum">28/28</span>)</button>
-            <button type="button" class="subtab-btn" data-roster-sub="2GUN" hidden>2군 (<span id="cntRoster2G" class="tnum">22/30</span>)</button>
+          <!-- [복잡도 2차-9] 1군에선 이 탭 바 자체를 숨김(버튼 1개뿐) · 재활군 서브탭 제거 → 재활 명단은 2군·육성 목록의 '재활' 표기+메뉴로 관리, 카운터는 2군 라벨 병기 -->
+          <div class="subtab-bar" id="rosterSubTabBar">
+            <button type="button" class="subtab-btn active" data-roster-sub="1GUN">1군 엔트리</button>
+            <button type="button" class="subtab-btn" data-roster-sub="2GUN" hidden>2군 (<span id="cntRoster2G" class="tnum">22/30</span> · 재활 <span id="cntRosterRehab" class="tnum">0</span>)</button>
             <button type="button" class="subtab-btn" data-roster-sub="YUKSEONG" hidden>육성군 (<span id="cntRosterDev" class="tnum">10</span>)</button>
             <button type="button" class="subtab-btn" data-roster-sub="MILITARY" hidden>상무 군보류 (<span id="cntRosterMil" class="tnum">0/4</span>)</button>
-            <button type="button" class="subtab-btn" data-roster-sub="REHAB" hidden>재활군 (<span id="cntRosterRehab" class="tnum">0</span>)</button>
           </div>
 
           <div class="subtab-bar">
