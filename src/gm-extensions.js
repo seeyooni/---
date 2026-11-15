@@ -3697,11 +3697,10 @@
       potential: targetPlayer.potential || 84,
       title: `[기용권 갈등 · '지시완/허문회' 벤치 방치 사태] ${st.managerName} 감독(${arch.label}), 단장 픽 ${targetPlayer.name}(${targetPlayer.pos}) 기용 거부!`,
       quote: `"단장님이 2군에서 올리셨든 트레이드로 데려오셨든, 1군 더그아웃 라인업 작성과 선수 기용 고유 권한은 전적으로 현장 감독인 제게 있습니다! ${targetPlayer.name}(${targetPlayer.pos}, ${targetPlayer.age}세) 선수는 제 야구 철학에 맞지 않아 기용하지 않겠습니다!"`,
+      // [복잡도 2차-15·승인] 버튼 라벨은 동사+핵심 수치 1개로 축약(문장형 81/94자 → 15자 내외) — 효과 전량은 모달 본문 2줄로 이동
       dilemmaOptions: {
-        ignoreManagerAndForcePlay:
-          "[기용권 경고 강행 (감독 요구 무시)]: 유망주 강제 선발 출전 및 성장 사수 ↔ 감독 신임도 -30 급락(사퇴 위기) & 팀 사기 -12 하락",
-        acceptManagerBenching:
-          "[감독 고유 권한 수용 (벤치 방치 용인)]: 감독 신임도 +12 & 팀 사기 +4 안정 ↔ 해당 유망주 성장 정체(포텐셜 -4) 및 미래 팜 시스템 건전성 -18 파괴"
+        ignoreManagerAndForcePlay: "기용 강행 — 감독 신임도 -30",
+        acceptManagerBenching: "감독 수용 — 팜 건전성 -18"
       },
       resolved: false
     };

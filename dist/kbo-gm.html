@@ -4025,10 +4025,10 @@
 
         <div class="grid-2col">
           <div class="panel" style="margin-bottom:0">
-            <h3 style="font-size:14.5px;margin:0 0 10px">1. 감독 및 투수·타격 코치 선임 (100% 가상 인재 풀)</h3>
+            <h3 style="font-size:14.5px;margin:0 0 10px">1. 감독 및 투수·타격 코치 선임</h3>
             <div style="display:grid;gap:10px">
               <div>
-                <label for="campMgrSelect" class="metric-block-label">감독 선임 (데이터 / 스몰볼 / 육성 / 윈나우)</label>
+                <label for="campMgrSelect" class="metric-block-label">감독 선임 (데이터 / 스몰볼 / 육성 / 윈나우 / 균형)</label>
                 <select id="campMgrSelect" class="gm-select" style="width:100%"></select>
               </div>
               <div>
@@ -18270,11 +18270,10 @@
       potential: targetPlayer.potential || 84,
       title: `[기용권 갈등 · '지시완/허문회' 벤치 방치 사태] ${st.managerName} 감독(${arch.label}), 단장 픽 ${targetPlayer.name}(${targetPlayer.pos}) 기용 거부!`,
       quote: `"단장님이 2군에서 올리셨든 트레이드로 데려오셨든, 1군 더그아웃 라인업 작성과 선수 기용 고유 권한은 전적으로 현장 감독인 제게 있습니다! ${targetPlayer.name}(${targetPlayer.pos}, ${targetPlayer.age}세) 선수는 제 야구 철학에 맞지 않아 기용하지 않겠습니다!"`,
+      // [복잡도 2차-15·승인] 버튼 라벨은 동사+핵심 수치 1개로 축약(문장형 81/94자 → 15자 내외) — 효과 전량은 모달 본문 2줄로 이동
       dilemmaOptions: {
-        ignoreManagerAndForcePlay:
-          "[기용권 경고 강행 (감독 요구 무시)]: 유망주 강제 선발 출전 및 성장 사수 ↔ 감독 신임도 -30 급락(사퇴 위기) & 팀 사기 -12 하락",
-        acceptManagerBenching:
-          "[감독 고유 권한 수용 (벤치 방치 용인)]: 감독 신임도 +12 & 팀 사기 +4 안정 ↔ 해당 유망주 성장 정체(포텐셜 -4) 및 미래 팜 시스템 건전성 -18 파괴"
+        ignoreManagerAndForcePlay: "기용 강행 — 감독 신임도 -30",
+        acceptManagerBenching: "감독 수용 — 팜 건전성 -18"
       },
       resolved: false
     };
@@ -32503,6 +32502,11 @@
         <div><strong>감독 아키타입:</strong> ${esc(ev.managerArchetypeLabel)} · <strong>벤치 방치 대상:</strong> ${esc(ev.playerName)}(${esc(ev.pos)}, ${ev.age}세, OVR ${ev.ovr} / 포텐 ${ev.potential})</div>
         <div style="margin-top:8px;font-size:14px;line-height:1.6">${esc(ev.quote)}</div>
       </div>
+      <!-- [복잡도 2차-15] 효과 전량은 본문 2줄 — 버튼은 동사+핵심 수치 1개로 스캔 가능하게 -->
+      <div class="tiny" style="margin:0 0 10px;line-height:1.7">
+        <strong>기용 강행</strong> — 유망주 강제 선발 출전·성장 사수 ↔ 감독 신임도 -30 급락(사퇴 위기)·팀 사기 -12<br/>
+        <strong>감독 수용</strong> — 감독 신임도 +12·팀 사기 +4 안정 ↔ 해당 유망주 성장 정체(포텐셜 -4)·미래 팜 시스템 건전성 -18 파괴
+      </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button type="button" class="btn-sm text-bad" data-rgm-resolve-usage="FORCE_PLAY_WARNING" data-rgm-player="${esc(ev.playerId)}">
           ${esc(ev.dilemmaOptions.ignoreManagerAndForcePlay)}
@@ -34754,7 +34758,7 @@
                   <button type="button" class="btn-xs ${pMode === "FA_25" ? "primary" : ""}" data-prot-mode="FA_25">FA B등급 (25인)</button>
                   <button type="button" class="btn-xs ${pMode === "DRAFT_35" ? "primary" : ""}" data-prot-mode="DRAFT_35">2차 드래프트 (35인)</button>
                   <button type="button" class="btn-xs ghost" data-prot-autofill="${pMode}">자동 최적 구성</button>
-                  <button type="button" class="btn-xs primary" data-open-protection-mandate="${pMode}">감독 보호명단 외압 이벤트(PROTECTION_MANDATE)</button>
+                  <button type="button" class="btn-xs primary" data-open-protection-mandate="${pMode}">감독 보호명단 외압 이벤트</button>
                 </div>
               </div>
               <div class="weekly-summary-banner" style="margin-bottom:10px">
@@ -36623,28 +36627,15 @@
         //   상대 구단 변경·협상 테이블 초기화·감독 거부권 철회 등으로 선택이 초기화돼도 입력칸이 사라지지 않는다.
       } else {
         boxEl.innerHTML = `
-        <!-- [복잡도 2차-2·승인] 감독 트레이드 요청 박스 — 대기 문서가 있을 때만 표시(빈 박스 숨김, ac786f5 원칙 연장).
-             '요청서 수신' 발행 버튼은 협상실에서 제거(감독 탭 단일 창구) — 12주차 자동 도착은 메아리·알림이 안내. -->
+        <!-- [복잡도 2차-2·승인] 감독 트레이드 요청 — 대기 문서가 있을 때만 표시(빈 박스 숨김, ac786f5 원칙 연장).
+             [복잡도 2차-15·승인] 실행(이행/기각)은 문서 전문·타임라인이 있는 감독 탭 › 외압·파국 면 1곳으로 단일화 — 협상실은 상태 1줄 + 딥링크. -->
         ${
           activeDirective
-            ? `<div class="report-box" style="margin-bottom:10px;border-left:4px solid var(--warn)">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
-            <div class="tiny" style="font-size:12.5px">
-              <strong>감독 트레이드 요청</strong> · 현 감독 <strong>${esc(mgrState ? mgrState.managerName : "감독")}</strong> (신임도 ${mgrState ? mgrState.managerTrust : 65})
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" class="btn-xs primary" data-directive-action="AUTO_ACQUIRE" data-directive-id="${esc(activeDirective.id)}">
-                요청 베테랑(${esc(activeDirective.topTarget ? activeDirective.topTarget.playerName : activeDirective.weakPosLabel)}) 즉시 수혈 (신임도 +18)
-              </button>
-              <button type="button" class="btn-xs text-bad" data-directive-action="REJECT_DIRECTIVE" data-directive-id="${esc(activeDirective.id)}">
-                ✕ 기각 (신임도 -20)
-              </button>
-            </div>
-          </div>
-          <div class="tiny" style="margin-top:6px;line-height:1.5">
-            <strong>${esc(activeDirective.docNumber)} ${esc(activeDirective.title)}</strong><br/>
-            ${esc(activeDirective.officialText)}
-          </div>
+            ? `<div class="report-box" style="margin-bottom:10px;border-left:4px solid var(--warn);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+          <span class="tiny" style="font-size:12.5px">
+            <strong>감독 트레이드 요청 도착</strong> — ${esc(activeDirective.docNumber)} ${esc(activeDirective.title)} · 현 감독 <strong>${esc(mgrState ? mgrState.managerName : "감독")}</strong> (신임도 ${mgrState ? mgrState.managerTrust : 65})
+          </span>
+          <button type="button" class="btn-xs primary" data-goto-tab="manager" data-goto-sub="tower">외압·파국 면에서 이행/기각 →</button>
         </div>`
             : ""
         }
@@ -37061,7 +37052,9 @@
       cands.managers.forEach((m) => {
         const opt = document.createElement("option");
         opt.value = m.name;
-        opt.textContent = `${m.name} (${m.label} · 연봉 ${fmtMoney(m.salary)}) — ${m.desc}`;
+        // [복잡도 2차-15·승인] 옵션 축약(평균 58자→~35자) — 서술문 제거, 효과 수치(괄호)만 유지. desc 소비처는 이 셀렉트 1곳뿐.
+        const eff = (String(m.desc || "").match(/\(([^)]+)\)\s*$/) || [])[1];
+        opt.textContent = `${m.name} (${m.label} · 연봉 ${fmtMoney(m.salary)})${eff ? ` · ${eff}` : ""}`;
         mgrSel.appendChild(opt);
       });
     }
@@ -37114,10 +37107,10 @@
                   .map(
                     ({ c, i }) => `
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--border);border-radius:8px;padding:6px 8px">
-                    <div style="min-width:0">
-                      <div class="tiny muted">${esc(c.title)}</div>
-                      <div style="font-weight:700;font-size:12.5px">${esc(c.name)} <span class="tiny muted tnum">${fmtMoney(c.salary)}</span></div>
-                      <div class="tiny muted">특성 ${esc(coachTraitText(c))}</div>
+                    <!-- [복잡도 2차-15] 카드 4줄→2줄 압축 — 직책·이름·연봉·특성 한 줄(말줄임 대신 title 병기), 버튼 우측 유지 -->
+                    <div style="min-width:0;font-size:12.5px" title="${esc(c.title)} · 특성 ${esc(coachTraitText(c))}">
+                      <strong>${esc(c.name)}</strong>
+                      <span class="tiny muted">· ${esc(c.title)} · <span class="tnum">${fmtMoney(c.salary)}</span> · 특성 ${esc(coachTraitText(c))}</span>
                     </div>
                     <button type="button" class="btn-xs ghost" data-appoint-coach="${i}">교체 선임</button>
                   </div>`
@@ -38540,12 +38533,17 @@
         </div>
       </div>
 
+      <!-- [복잡도 2차-15] 효과 전량은 본문 2줄 — 버튼은 동사+핵심 수치 1개(57자 → 15자 내외) -->
+      <div class="tiny" style="margin:0 0 10px;line-height:1.7">
+        <strong>수용</strong> — ${esc(ev.veteranPlayerName)} 보호 고정 · 감독 신임도 +15 · 팀 사기 +5 ↔ 보호명단 정원 압박으로 유망주 노출 리스크<br/>
+        <strong>거부</strong> — 유망주 ${esc(ev.atRiskProspectName)} 정상 보호 · 감독 신임도 -25 · 언론 불만 유출 확률 +35%
+      </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button type="button" class="btn-sm primary" data-resolve-mandate="ACCEPT" data-mandate-mode="${esc(ev.mode)}">
-          [수용] 감독 요구 수용 (${esc(ev.veteranPlayerName)} 보호 고정 · 감독신임도 +15 · 팀사기 +5 · 유망주 노출 리스크)
+          감독 요구 수용 — 신임도 +15
         </button>
         <button type="button" class="btn-sm text-bad" data-resolve-mandate="REJECT" data-mandate-mode="${esc(ev.mode)}">
-          [거부] 프런트 원칙 고수 (유망주 ${esc(ev.atRiskProspectName)} 정상 보호 · 감독신임도 -25 · 언론불만 유출확률 +35%)
+          프런트 원칙 고수 — 신임도 -25
         </button>
       </div>
     `;
@@ -38579,12 +38577,17 @@
         </div>
       </div>
 
+      <!-- [복잡도 2차-15] 효과 전량은 본문 2줄 — 버튼 축약(66자 → 20자 내외) -->
+      <div class="tiny" style="margin:0 0 10px;line-height:1.7">
+        <strong>철회</strong> — 감독 의견 존중 · 감독 신임도 +10<br/>
+        <strong>강행</strong> — 거부권 기각·즉시 트레이드 체결 · 감독 신임도 -25 · 언론 유출 확률 +35%
+      </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button type="button" class="btn-sm primary" data-resolve-trade-veto="WITHDRAW_TRADE">
-          [거부권 수용 · 트레이드 철회] 감독 의견 존중 (감독 신임도 +10)
+          트레이드 철회 — 신임도 +10
         </button>
         <button type="button" class="btn-sm text-bad" data-resolve-trade-veto="FORCE_TRADE">
-          [단장 직권 트레이드 강행] 감독 거부권 기각 및 즉시 트레이드 체결 (감독 신임도 -25 · 언론유출 확률 +35%)
+          거부권 기각 · 강행 — 신임도 -25
         </button>
       </div>
     `;
@@ -38785,7 +38788,7 @@
               <div class="panel-head">
                 <div>
                   <h3 class="panel-title">감독 요구 및 프런트 갈등 외압 시스템</h3>
-                  <div class="tiny">보호선수 명단 감독 외압(PROTECTION_MANDATE) · 핵심선수 트레이드 거부권 및 핀포인트 수혈 요청(TRADE_DIRECTIVE) · 갈등 게이지 및 1~3단계 파국 처리</div>
+                  <div class="tiny">보호선수 명단 감독 외압 · 핵심선수 트레이드 거부권 및 핀포인트 수혈 요청 · 갈등 게이지 및 1~3단계 파국 처리</div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
                   <button type="button" class="btn-xs primary" data-open-protection-mandate="${STATE.protectionMode || "FA_20"}">보호명단 감독 외압 모달</button>
@@ -38824,12 +38827,17 @@
                       <div class="tiny" style="margin:6px 0">
                         ${esc(st.managerName)} 감독이 현장 기용 전권을 요구하며 자진 사퇴 배수진을 쳤습니다. 구단주 이사회 청문회에서 단장의 입장을 결정하십시오.
                       </div>
+                      <!-- [복잡도 2차-15] 버튼 축약 — 효과는 본문 2줄 -->
+                      <div class="tiny" style="margin:0 0 8px;line-height:1.7">
+                        <strong>수용</strong> — 현장 권한 보장 · 감독 신임도 +25 · 구단주 신임도 -5<br/>
+                        <strong>고수</strong> — 3단계 [감독 경질 인사권] 즉시 활성화
+                      </div>
                       <div style="display:flex;gap:8px;flex-wrap:wrap">
                         <button type="button" class="btn-xs primary" data-board-hearing-choice="COMPROMISE">
-                          중재안 수용 · 현장 권한 보장 (감독 신임도 +25 · 구단주 신임도 -5)
+                          중재안 수용 — 신임도 +25
                         </button>
                         <button type="button" class="btn-xs text-bad" data-board-hearing-choice="ESCALATE_TO_STAGE_3">
-                          프런트 원칙 고수 · 3단계 [감독 경질 인사권] 즉시 활성화
+                          프런트 원칙 고수 — 경질 인사권
                         </button>
                       </div>
                     </div>
@@ -38857,7 +38865,7 @@
                         .join("")}
                     </select>
                     <button type="button" class="btn-xs ${st.canFireManager ? "primary" : "ghost"}" data-fire-manager-now="1" ${!st.canFireManager ? "disabled" : ""}>
-                      ${st.canFireManager ? `${esc(st.managerName)} 감독 전격 경질 (위약금 -${fmtMoney(severanceManwon)})` : "경질 비활성 (신임도 20 이하 시 해금)"}
+                      ${st.canFireManager ? `감독 전격 경질 — 위약금 ${fmtMoney(severanceManwon)}` : "경질 비활성 (신임도 20 이하 시 해금)"}
                     </button>
                   </div>
                 </div>
@@ -38950,7 +38958,7 @@
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
-              <h2 class="panel-title">2026 코칭스태프 명단 (감독 ${esc(mgr.name || "미정")} · 총 ${coaches.length + (mgr.name ? 1 : 0)}명)</h2>
+              <h2 class="panel-title">${(STATE.ctx && STATE.ctx.currentYear) || ""} 코칭스태프 명단 (감독 ${esc(mgr.name || "미정")} · 총 ${coaches.length + (mgr.name ? 1 : 0)}명)</h2>
               <div class="tiny">코치별 특성(주·보조)이 실제 효과로 반영됩니다 — 상한 내에서 %가 클수록 강합니다. 교체·유임은 스프링캠프 패널(코치진 인선)에서 결정하세요.</div>
             </div>
           </div>
@@ -38985,7 +38993,7 @@
 
     container.innerHTML = `
       <div style="display:grid;gap:16px">
-        ${buildCoachStaffTableHtml(userTeam)}
+        <!-- [복잡도 2차-15] 순서 교체 — 성향·갈등 요약 먼저, 코치 명단 표는 아래로(표가 첫 뷰포트를 독점하던 것 해소) -->
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
@@ -39003,7 +39011,7 @@
               </select>
               <button type="button" class="btn-xs ghost" data-rgm-set-archetype="1">성향 변경 적용</button>
               <button type="button" class="btn-xs primary" data-rgm-open-usage-refusal="1">기용 거부(벤치 방치) 면담 모달</button>
-              <button type="button" class="btn-xs" data-open-protection-mandate="FA_20">보호선수 감독 외압 면담</button>
+              <!-- [복잡도 2차-15] '보호선수 감독 외압 면담' 제거 — 외압·파국 면 헤더 + 보호명단 패널에 이미 존재(진입 3→2곳) -->
             </div>
           </div>
 
@@ -39062,6 +39070,7 @@
             </div>
           </div>
         </div>
+        ${buildCoachStaffTableHtml(userTeam)}
       </div>
     `;
 
@@ -39070,7 +39079,7 @@
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">선수단 사기(Morale) 관리 &amp; 트레이드 요구 선수 1:1 단장 면담 (${moraleIssues.length}명)</h3>
+              <h3 class="panel-title">선수단 사기 관리 &amp; 트레이드 요구 선수 1:1 단장 면담 (${moraleIssues.length}명)</h3>
               <div class="tiny">출전 기회 부족이나 2군 장기 체류로 불만이 쌓인 선수와 1:1 면담(격려금 지급) 또는 1군 승격 약속을 진행합니다.</div>
             </div>
           </div>
