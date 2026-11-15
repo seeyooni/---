@@ -1025,8 +1025,9 @@
     const rankEl = $("hdrRank");
     if (rankEl) rankEl.textContent = `${rankNum}위 · ${rec.w}승 ${rec.l}패${rec.d ? ` ${rec.d}무` : ""}`;
     const metaEl = $("hdrTeamMeta");
-    metaEl.textContent = `${gmProf.name} 단장 · 난이도 ${diffLabel} · 계약 잔여 ${gmCon.yearsLeft}년`;
-    metaEl.title = `${gmProf.name} 단장 (${gmProf.traitLabel}) · 계약 ${gmCon.yearsTotal}년 총액 ${fmtMoney(gmCon.totalAmount)} (계약금 ${fmtMoney(gmCon.signingBonus)} · 연봉 ${fmtMoney(gmCon.annualSalary)})`;
+    // [복잡도 2차-10·승인] 난이도는 게임 시작 고정값 — 상시 텍스트에서 제거하고 툴팁으로(로비 슬롯 카드·재정 장부에 표기 잔존).
+    metaEl.textContent = `${gmProf.name} 단장 · 계약 잔여 ${gmCon.yearsLeft}년`;
+    metaEl.title = `난이도 ${diffLabel} · ${gmProf.name} 단장 (${gmProf.traitLabel}) · 계약 ${gmCon.yearsTotal}년 총액 ${fmtMoney(gmCon.totalAmount)} (계약금 ${fmtMoney(gmCon.signingBonus)} · 연봉 ${fmtMoney(gmCon.annualSalary)})`;
 
     // 돈: 예산(봉투) → 연봉 → 여유
     $("hdrBudget").textContent = fmtMoney(userTeam.budget);
@@ -1635,14 +1636,13 @@
         );
         const myDelta = rep.kbo.teamWeeklyDelta[userTeam.id] || { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
 
+        // [복잡도 2차-10] 배너의 클릭 안내문 삭제 — 카드 헤드 note("카드를 누르면 박스스코어")가 상시 담당(중복 안내 해소)
         matchBoxEl.innerHTML = `
           <div class="weekly-summary-banner">
             <strong>${rep.weekPlayed}주차 ${esc(userTeam.name)} 주간 성적:</strong>
             <span class="tnum font-bold">${myDelta.w}승 ${myDelta.l}패 ${myDelta.d}무</span>
             <span class="sep">·</span>
             <span class="tnum">득점 ${myDelta.rs} / 실점 ${myDelta.ra}</span>
-            <span class="sep">·</span>
-            <span>카드를 클릭하면 상세 이닝 스코어와 박스스코어를 확인합니다.</span>
           </div>
           <div class="match-card-grid">
             ${myMatches
@@ -7217,7 +7217,7 @@
                 head.salaryManwon
               )} · 누적 처리 <strong>${(head.stats && head.stats.handled) || 0}</strong>건 · 누적 예외 <strong>${
                 (head.stats && head.stats.exceptions) || 0
-              }</strong>건`
+              }</strong>건(재보고 포함)`
             : `이 부서의 반복 업무가 전부 단장에게 남아 있습니다. 구단 성향에는 <strong>${esc(recLabel)}</strong> 을 추천합니다.`;
           const cards = cands
             .map((c) => {
