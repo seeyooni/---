@@ -33202,19 +33202,8 @@
         : quiet("대기 중인 부서 예외가 없습니다.")
     );
 
-    // 3. 오늘의 알림 — 알림함 오늘 도착분 요약 ([요청] 딥링크가 있는 알림은 클릭해 해당 화면으로 직통)
-    blocks.push(secHead("오늘의 알림"));
-    blocks.push(
-      notifs.length
-        ? `<ul style="margin:0 0 2px;padding-left:16px;font-size:12.5px;line-height:1.7">${notifs
-            .map((n) =>
-              n.target
-                ? `<li><button type="button" class="notif-inline-link" data-goto-tab="${esc(n.target.tab || "pennant")}" data-goto-sub="${esc(n.target.sub || "")}"${n.target.faFace ? ` data-goto-faface="${esc(n.target.faFace)}"` : ""}${n.target.draftFace ? ` data-goto-draftface="${esc(n.target.draftFace)}"` : ""} title="클릭하면 해당 화면으로 이동합니다">${esc(n.msg)} <span class="muted">→</span></button></li>`
-                : `<li class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</li>`
-            )
-            .join("")}</ul>`
-        : quiet("오늘 도착한 알림이 없습니다.")
-    );
+    // [복잡도 1차] '오늘의 알림' 섹션 제거 — 알림함(≤40·배지)·메아리와 같은 원장(notifLog)을 3중 표시하던 것.
+    //  헤더의 '알림 N건' 카운트와 상단 알림함 버튼이 단일 창구(요청 딥링크도 알림함에서 동일 동작).
 
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:2px">
@@ -34049,9 +34038,10 @@
     }
 
     // [요청 1 & 요청 2] 선수단 방출 정리 배너 (2군 및 육성선수 상시 방출 + 예산 절감 안내)
+    // [복잡도 1차] 2군·육성 서브탭에서만 — 1군 화면은 '부상자 + 표'만 남긴다(T3 조각 4 게이팅과 같은 패턴, 정보는 2군 화면에 존속)
     const relBannerEl = $r("rosterReleaseBanner");
     if (relBannerEl && GM.Setup && typeof GM.Setup.getRosterReleaseStatus === "function") {
-      if (isOwnTeam) {
+      if (isOwnTeam && (STATE.rosterSubTab === "2GUN" || STATE.rosterSubTab === "YUKSEONG")) {
         const relStat = GM.Setup.getRosterReleaseStatus(ctx, viewTeam.id);
         const removable2GDevCount = (viewTeam.roster2G ? viewTeam.roster2G.length : 0) + (viewTeam.rosterDev ? viewTeam.rosterDev.length : 0);
         relBannerEl.hidden = false;
@@ -34082,8 +34072,10 @@
     }
 
     // [요청 7] 2군 퓨처스리그 경기 전적 및 유망주 실전 성장 현황 배너
+    // [복잡도 1차] 2군·육성 서브탭에서만 표시 — 1군 화면 상시 노출이던 비-1군 배너 게이팅(정보 손실 0, 2군 화면 존속)
     const futBannerEl = $r("futuresTeamSummaryBanner");
     if (futBannerEl) {
+      futBannerEl.hidden = !(STATE.rosterSubTab === "2GUN" || STATE.rosterSubTab === "YUKSEONG");
       const fRec = viewTeam.futuresRecord || { w: 0, l: 0, d: 0, g: 0, rs: 0, ra: 0, lastWeekGrowths: [], lastWeekSummary: "" };
       const fTot = (fRec.w || 0) + (fRec.l || 0);
       const fPct = fTot > 0 ? (fRec.w / fTot).toFixed(3) : ".000";
@@ -38325,7 +38317,8 @@
         : [["경기", legacy.bat.g], ["타율", legacy.bat.avg.toFixed(3)], ["홈런", legacy.bat.hr], ["타점", legacy.bat.rbi], ["도루", legacy.bat.sb], ["OPS", legacy.bat.ops.toFixed(3)], ["WAR", legacy.war.toFixed(2)]]
       : [];
     // 통산·시즌별 기록은 KBO 구단 소속 선수에게만 — 풀(드래프트·NPB) 선수의 rec는 아마추어 기록이라 '통산' 의미가 다르다
-    const showLegacy = Boolean(!poolType && legacy && (legacy.seasonsCount > 0 || legacy.currentIncluded));
+    // [복잡도 1차] 1시즌차(완료 시즌 0)는 통산 값 = 이번 시즌 값이 행별 동일(실측 5/5)이라 중복 — 완료 시즌 보유자만 통산 섹션 표시
+    const showLegacy = Boolean(!poolType && legacy && legacy.seasonsCount > 0);
     const legacyNote =
       legacy && legacy.seasonsCount > 0
         ? `${legacy.seasonsCount}시즌 (${legacy.firstYear}~${legacy.lastYear})${legacy.currentIncluded ? " + 이번 시즌" : ""}`
@@ -39179,7 +39172,13 @@
                 </div>
                 ${head ? `<button type="button" class="btn-xs text-bad" data-dept-dismiss="${dept}">해임</button>` : ""}
               </div>
-              <div class="scout-grid">${cards}</div>
+              ${
+                // [복잡도 1차] 임명 완료 부서는 후보 카드(3장×6부서=18장)를 접는다 — 요약줄·정책·해임은 상시 유지(헌법 ③).
+                //  미임명 부서는 매년 첫 필수 결정이라 그대로 펼침.
+                head
+                  ? `<details class="front-deep"><summary>후보 ${cands.length}명 보기 · 교체 선임</summary><div class="scout-grid" style="margin-top:8px">${cards}</div></details>`
+                  : `<div class="scout-grid">${cards}</div>`
+              }
             </div>`;
         }).join("")}
       </div>`;
