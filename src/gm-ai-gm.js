@@ -105,7 +105,9 @@
     const g = groupBestOvr(team);
     // 상대적 약점: 그룹별 1군 최고 OVR이 가장 낮은 2개 그룹.
     // 절대 컷을 쓰면 리그 평균 전력이 높은 실제 로스터에서 니즈가 아예 발생하지 않는다.
-    return ALL_GROUPS.filter((k) => g[k] != null).sort((a, b) => g[a] - g[b]).slice(0, 2);
+    // [감사5 튜닝] 상위 3그룹 — 2그룹 교집합은 매도 풀과 겹치는 조합이 사실상 없어 AI↔AI가 정지했다(실측).
+    //  '상대적 약점 3곳'까지 매수 니즈로 확장(유저 오퍼 대상 선정도 함께 완화).
+    return ALL_GROUPS.filter((k) => g[k] != null).sort((a, b) => g[a] - g[b]).slice(0, 3);
   }
 
   /* 매도 목록: 리빌딩 → 1군 국내 베테랑·외인 에이스급 / 윈나우 → 2군·육성 유망주 */
@@ -121,6 +123,13 @@
     if (obj === "WIN_NOW") {
       return [...(team.roster2G || []), ...(team.rosterDev || [])].filter(
         (p) => !isForeign(p) && p.age <= 23 && (p.potential || 70) >= 76
+      );
+    }
+    if (obj === "STEADY") {
+      // [감사5 튜닝] 준수 구단도 '잉여 베테랑'은 매도 가능 — 매도 참여 구단 확대(리빌딩보다 보수적: 국내 30세+·OVR 70 / 외인 28세+·OVR 74).
+      //  기존엔 REBUILD만 매도해 매수(WIN_NOW)-매도(REBUILD) 교집합이 시즌 0~1건으로 정지했다.
+      return (team.roster1G || []).filter(
+        (p) => healthy(p) && (isForeign(p) ? p.age >= 28 && p.getTrueOvr() >= 74 : p.age >= 30 && p.getTrueOvr() >= 70)
       );
     }
     return [];
@@ -226,7 +235,8 @@
   function attemptLeagueTrade(context, rng) {
     const aiTeams = context.kboTeams.filter((t) => t.id !== context.userTeamId);
     const buyers = aiTeams.filter((t) => t.aiGmObjective === "WIN_NOW");
-    const sellers = aiTeams.filter((t) => t.aiGmObjective === "REBUILD");
+    // [감사5 튜닝] 매도 = 리빌딩 + 준수(STEADY) — 매수-매도 교집합 확대(기존 REBUILD 단독은 시즌 0~1건 정지)
+    const sellers = aiTeams.filter((t) => t.aiGmObjective === "REBUILD" || t.aiGmObjective === "STEADY");
     if (!buyers.length || !sellers.length) return null;
     // R2-C(2026-10-29): 활성 PRESS 팀은 매수 룰렛 2표(시도 확률 ×2) — 실현(체결) 시 반응 1회 소비(공유 consumeReaction)
     const pressIds = new Set(activeReactions(context).filter((r) => r.kind === "PRESS").map((r) => r.teamId));
@@ -244,8 +254,16 @@
         // 매수 구단의 약점 그룹이면서 실제 전력 상승이어야 한다
         return needs.includes(k) && p.getTrueOvr() > (gb[k] || 0);
       });
-      if (!veteranPool.length) continue;
-      const veteran = veteranPool[Math.floor(rng() * veteranPool.length)];
+      // [감사5 튜닝] 니즈-일치 후보가 없으면 '니즈 무관 최고가치' 폴백 — 실제 리그의 베스트 카드 영입 경로.
+      //  양측 이득 컷(buyerGain≥0.4억·sellerGain≥0)은 그대로 통과해야 체결되므로 남용 방지.
+      const candPool = veteranPool.length
+        ? veteranPool
+        : sellList(seller)
+            .slice()
+            .sort((a, b) => playerVal(context, b) - playerVal(context, a))
+            .slice(0, 3);
+      if (!candPool.length) continue;
+      const veteran = candPool[Math.floor(rng() * candPool.length)];
 
       const mHeat = marketHeat(context); // §구 트랙 A: 7월 데드라인 열기 — 매수 구단(윈나우) 오버페이 쪽에만
 
@@ -256,7 +274,8 @@
         const foreignCards = (buyer.roster1G || []).filter((p) => isForeign(p) && healthy(p) && playerVal(context, p) < playerVal(context, veteran) * 1.1 && p.id !== veteran.id);
         if (!foreignCards.length) continue;
         payPlayer = foreignCards.sort((a, b) => playerVal(context, b) - playerVal(context, a))[0];
-        cash = Math.round(clamp(playerVal(context, veteran) * 1.12 * mHeat - playerVal(context, payPlayer), 0, 40000));
+        // [감사5 튜닝] 현금 상한 0.4억→0.6억 — 7월 데드라인 열기(최대 ×1.15)에서 상한이 값을 눌러 교집합을 좁히던 것 완화
+        cash = Math.round(clamp(playerVal(context, veteran) * 1.12 * mHeat - playerVal(context, payPlayer), 0, 60000));
       } else {
         // 국내 베테랑: 매수 구단의 유망주로 지불 (없으면 현금 단독)
         const prospects = sellList(buyer);

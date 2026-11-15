@@ -603,6 +603,29 @@
     }
   }
 
+  /** [감사1·복잡도] 단장 해임(FIRED) 종결 조판 — 기존엔 gmContract.status 만 바뀌고 알림 한 줄로 게임이 계속됐다.
+      종결 모먼트(기존 프레임 재사용) → 닫으면 로비 복귀. 진행 게이트(advanceDaysUI·개막일 직행)가 재개를 차단한다. */
+  function firedEndingPayload(ctx, evaluation) {
+    const team = ctx.getUserTeam ? ctx.getUserTeam() : null;
+    const contract = ctx.gmContract || {};
+    const seasons = Math.max(1, (ctx.currentYear || 2025) - (contract.startYear || 2025) + 1);
+    const chips = [`재임 ${seasons}시즌`, `구단주 신임도 ${evaluation && evaluation.ownerTrust != null ? evaluation.ownerTrust : (team ? team.ownerTrust : "-")}`];
+    return {
+      label: "단장 계약",
+      kicker: `${contract.startYear || 2025}~${ctx.currentYear || 2025} 재임`,
+      title: "해임",
+      sub: team ? team.name : "",
+      line: (evaluation && evaluation.reason) || "구단주 신임을 잃고 단장직에서 해임되었습니다.",
+      chips,
+      cta: "로비로 돌아가기"
+    };
+  }
+  function showFiredEnding(ctx, evaluation) {
+    if (STATE._firedEndingShown) return; // 세션 1회 — 로비 복귀 후 재진입 반복 방지
+    STATE._firedEndingShown = true;
+    showMoment(Object.assign(firedEndingPayload(ctx, evaluation), { onClose: () => returnToLobby() }));
+  }
+
   /** 이번 진행이 3/22 정규시즌 개막일을 지났는가 (YYYY-MM-DD 문자열 비교) */
   function openingCrossed(beforeDate, afterDate) {
     const after = String(afterDate || "");
@@ -950,6 +973,8 @@
     if (lobbyThemeBtn) lobbyThemeBtn.hidden = true;
     $("dashboardAppWrap").hidden = false;
     renderAll();
+    // [감사1·복잡도] 해임된 세이브를 불러오면 종결 조판 1회(세션) — 진행은 advanceDaysUI 게이트가 차단한다.
+    if (ctx.gmContract && ctx.gmContract.status === "FIRED") showFiredEnding(ctx, null);
   }
 
   async function returnToLobby() {
@@ -8008,6 +8033,13 @@
     const ctx = STATE.ctx;
     if (!ctx) return;
 
+    // [감사1·복잡도] 해임(FIRED) 종결 게이트 — 해임된 뒤엔 진행할 수 없다(기존엔 영문 알림 한 줄로 계속 플레이 가능).
+    if (ctx.gmContract && ctx.gmContract.status === "FIRED") {
+      showToast("구단주에게 해임되어 진행할 수 없습니다 — 로비로 돌아가 새 커리어를 시작하세요. (해임 이전 저장을 불러오면 그 시점부터 이어서 할 수 있습니다)", "bad");
+      showFiredEnding(ctx, null);
+      return;
+    }
+
     // [요청] 신인 드래프트 당일(매년 9월 23일)에는 무조건 정지 — 진행 창이 그날을 지나면 그날까지만 진행한다.
     if (days > 1 && GM.Setup && typeof GM.Setup.advanceDays === "function") {
       const draftISO = `${ctx.currentYear}-09-23`;
@@ -8127,6 +8159,14 @@
         : newItems.length
           ? () => openEchoDecisionSheet(newItems)
           : null;
+      // [감사1·복잡도] 해임 종결 — 이번 진행이 계약 심사(FIRED)를 통과했다면 다른 모먼트보다 우선해 종결 조판(닫으면 로비 복귀).
+      const firedEvent = (res.dailyEvents || []).find(
+        (ev) => ev && ev.type === "GM_CONTRACT_EVALUATED" && ev.evaluation && ev.evaluation.status === "FIRED"
+      );
+      if (firedEvent) {
+        showFiredEnding(ctx, firedEvent.evaluation);
+        return;
+      }
       if (momentPayload) {
         showMoment(Object.assign(momentPayload, afterMoment ? { onClose: afterMoment } : {}));
       } else if (afterMoment) {
@@ -9201,6 +9241,12 @@
         // 개막일(3월 22일)까지 일간 엔진으로 진행한다. 해 바뀜(1월 1일 시즌 이관)과 스토브리그 마감 자동 처리는
         // 일간 엔진이 맡으므로, 여기서 시즌 이관 함수를 다시 부르면 1월~3월에 한 시즌을 통째로 건너뛰게 된다.
         const ctx = STATE.ctx;
+        // [감사1·복잡도] 해임 게이트 — 개막일 직행도 차단(advanceDaysUI 와 같은 종결 규칙)
+        if (ctx.gmContract && ctx.gmContract.status === "FIRED") {
+          showToast("구단주에게 해임되어 진행할 수 없습니다 — 로비로 돌아가 새 커리어를 시작하세요.", "bad");
+          showFiredEnding(ctx, null);
+          return;
+        }
         const month = Number(String(ctx.currentDate).slice(5, 7));
         const day = Number(String(ctx.currentDate).slice(8, 10));
         const inSeason = (month > 3 && month < 10) || (month === 3 && day >= 22);
