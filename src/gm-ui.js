@@ -3887,42 +3887,39 @@
           </div>`);
         if (phaseBar) phaseBar.innerHTML = phaseHtml;
         if (negBar) negBar.innerHTML = `
-          <!-- [요청 4] FA 리스트 A-B-C 등급별 & 포지션별 세분화 필터 바 -->
+          <!-- [복잡도 1차] FA 세분화 필터 — 상시 버튼 20+셀렉트 1(2줄)을 1줄 7컨트롤로: 등급 4버튼 + 소속·포지션·정렬 셀렉트 3.
+               필터 키·카운트·로직(filterAndGroupFAPlayers 입력)은 그대로 — 진입 UI만 셀렉트로 교체. -->
           <div class="report-box" style="padding:10px 12px">
-            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
-              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
-                <strong class="tiny" style="min-width:68px">FA 등급:</strong>
-                ${gradeTabs
-                  .map(
-                    (t) =>
-                      `<button type="button" class="btn-xs ${STATE.faGradeFilter === t.key ? "primary" : "ghost"}" data-fa-grade-filter="${t.key}">${t.label}</button>`
-                  )
-                  .join("")}
-              </div>
-              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
-                <strong class="tiny">소속 구분:</strong>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+              <strong class="tiny" style="min-width:56px">FA 등급:</strong>
+              ${gradeTabs
+                .map(
+                  (t) =>
+                    `<button type="button" class="btn-xs ${STATE.faGradeFilter === t.key ? "primary" : "ghost"}" data-fa-grade-filter="${t.key}">${t.label}</button>`
+                )
+                .join("")}
+              <select id="faAffSelect" class="gm-select" style="padding:3px 8px;font-size:12px" title="소속 구분">
                 ${affTabs
                   .map(
                     (t) =>
-                      `<button type="button" class="btn-xs ${STATE.faAffiliationFilter === t.key ? "primary" : "ghost"}" data-fa-aff-filter="${t.key}">${t.label}</button>`
+                      `<option value="${t.key}" ${STATE.faAffiliationFilter === t.key ? "selected" : ""}>${esc(t.label)}</option>`
                   )
                   .join("")}
-                <select id="faSortSelect" class="gm-select" style="padding:3px 8px;font-size:12px">
-                  <option value="DEMAND" ${STATE.faSortBy === "DEMAND" ? "selected" : ""}>정렬: 요구총액 높은순</option>
-                  <option value="OVR" ${STATE.faSortBy === "OVR" ? "selected" : ""}>정렬: OVR 능력치순</option>
-                  <option value="WAR" ${STATE.faSortBy === "WAR" ? "selected" : ""}>정렬: 3년 가중 WAR순</option>
-                  <option value="AGE" ${STATE.faSortBy === "AGE" ? "selected" : ""}>정렬: 나이 젊은순</option>
-                </select>
-              </div>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-top:6px;border-top:1px solid var(--surface-subtle)">
-              <strong class="tiny" style="min-width:68px">포지션:</strong>
-              ${posTabs
-                .map(
-                  (t) =>
-                    `<button type="button" class="btn-xs ${STATE.faPosFilter === t.key ? "primary" : "ghost"}" data-fa-pos-filter="${t.key}">${t.label}</button>`
-                )
-                .join("")}
+              </select>
+              <select id="faPosSelect" class="gm-select" style="padding:3px 8px;font-size:12px" title="포지션">
+                ${posTabs
+                  .map(
+                    (t) =>
+                      `<option value="${t.key}" ${STATE.faPosFilter === t.key ? "selected" : ""}>${esc(t.label)}</option>`
+                  )
+                  .join("")}
+              </select>
+              <select id="faSortSelect" class="gm-select" style="padding:3px 8px;font-size:12px">
+                <option value="DEMAND" ${STATE.faSortBy === "DEMAND" ? "selected" : ""}>정렬: 요구총액 높은순</option>
+                <option value="OVR" ${STATE.faSortBy === "OVR" ? "selected" : ""}>정렬: OVR 능력치순</option>
+                <option value="WAR" ${STATE.faSortBy === "WAR" ? "selected" : ""}>정렬: 3년 가중 WAR순</option>
+                <option value="AGE" ${STATE.faSortBy === "AGE" ? "selected" : ""}>정렬: 나이 젊은순</option>
+              </select>
             </div>
           </div>
         `;
@@ -6853,7 +6850,13 @@
       const lwCmp = finOps && finOps.lastWeek; // lw 는 위 opsStatus 블록 스코프 — 여기서 다시 꺼낸다
       cmpEl.innerHTML = Object.values(TP)
         .map((p) => {
-          const est = lwCmp ? Math.round((lwCmp.attendance * (1 + p.occAdj) * p.price) / 10000) : null;
+          // [복잡도 1차·감사8 정합] 기존 `lwCmp.attendance × (1+p.occAdj)` 는 저장 관중이 이미 '현 정책 occAdj'를
+          //  포함해 이중 가산(실정산 대비 −2.4~+3.3%). 실정산 구조 그대로 — 정책 간 occAdj 차이만 관중률에 가산해 재계산.
+          const curOccAdj = (TP[curPolicy] || {}).occAdj || 0;
+          const estOcc = lwCmp ? clamp((Number(lwCmp.occupancy) || 0) + (p.occAdj - curOccAdj), 0.1, 1.0) : null;
+          const est = lwCmp
+            ? Math.round((Math.round((Number(lwCmp.capacity) || 20000) * estOcc * 3) * p.price) / 10000) // 홈 3경기/주(gm-economy 상수)
+            : null;
           const occ = `${p.occAdj > 0 ? "+" : p.occAdj < 0 ? "−" : "±"}${Math.abs(p.occAdj * 100).toFixed(1)}%p`;
           const fan = p.fanAdj === 0 ? "변동 없음" : `${p.fanAdj > 0 ? "+" : "−"}${Math.abs(p.fanAdj).toFixed(2)}/주`;
           return `
@@ -11389,6 +11392,18 @@
 
       if (e.target.id === "faSortSelect") {
         STATE.faSortBy = e.target.value || "DEMAND";
+        renderFASubPanel();
+        return;
+      }
+
+      // [복잡도 1차] FA 필터 셀렉트 2종(소속·포지션) — 버튼 → 셀렉트 이관 배선
+      if (e.target.id === "faAffSelect") {
+        STATE.faAffiliationFilter = e.target.value || "ALL";
+        renderFASubPanel();
+        return;
+      }
+      if (e.target.id === "faPosSelect") {
+        STATE.faPosFilter = e.target.value || "ALL";
         renderFASubPanel();
         return;
       }
