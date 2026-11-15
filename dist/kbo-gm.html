@@ -36613,7 +36613,7 @@
         <div class="report-box" style="margin-bottom:10px;border-left:4px solid ${activeDirective ? "var(--warn)" : "var(--est)"}">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
             <div class="tiny" style="font-size:12.5px">
-              <strong>감독 트레이드 요청</strong> · 현 감독 <strong>${esc(mgrState ? mgrState.managerName : "감독")}</strong> (신임도 ${mgrState ? mgrState.managerTrust : 65} · 갈등 ${mgrState ? mgrState.conflictGauge : 35})
+              <strong>감독 트레이드 요청</strong> · 현 감독 <strong>${esc(mgrState ? mgrState.managerName : "감독")}</strong> (신임도 ${mgrState ? mgrState.managerTrust : 65})
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button type="button" class="btn-xs ghost" data-issue-trade-directive="1" title="감독의 약점 포지션 영입 요청서를 지금 받습니다(정규시즌 12주차부터 자동 도착). OVR 상위 핵심 선수를 트레이드 카드로 지정하면 감독이 트레이드 거부권을 행사합니다.">요청서 수신</button>
@@ -38148,17 +38148,20 @@
       };
       container.innerHTML = hist.length
         ? hist
-            .map(
-              (h) => `
-              <div class="report-box" style="margin-bottom:12px">
-                <strong>${h.year}시즌 최종 순위</strong>
+            // [복잡도 1차] 연도별 접힘 — 30시즌 세이브에서 박스 30개가 평면 나열되던 것(순위 10팀+수상 ≤36라벨).
+            //  요약 1줄(1위 구단 전적) 상시 · 최신 시즌만 열림(헌법 ③ — 접힘≠은닉).
+            .map((h, hIdx) => {
+              const champ = (h.standings || []).find((s) => Number(s.rank) === 1) || (h.standings || [])[0] || null;
+              return `
+              <details class="report-box" style="margin-bottom:12px" ${hIdx === hist.length - 1 ? "open" : ""}>
+                <summary style="cursor:pointer"><strong>${h.year}시즌 최종 순위</strong>${champ ? ` <span class="tiny muted">— 1위 ${esc(champ.teamName)}(${champ.w}승 ${champ.l}패)</span>` : ""}</summary>
                 <div class="tiny" style="margin-top:6px">
                   ${h.standings.map((s) => `${s.rank}위 ${esc(s.teamName)}(${s.w}승 ${s.l}패)`).join(" · ")}
                 </div>
                 ${awardsBlock(h.year)}
-              </div>
-            `
-            )
+              </details>
+            `;
+            })
             .join("")
         : `<div class="empty-box">아직 완주한 이전 시즌 기록이 없습니다.</div>`;
     }
@@ -38499,7 +38502,7 @@
         <div>
           <strong>발신: ${esc(userTeam.name)} 1군 감독 ${esc(ev.managerName)}</strong>
           <span class="sep">·</span>
-          <span>현재 감독 신임도: <strong>${st.managerTrust} / 100</strong> (갈등 수치 ${st.conflictGauge})</span>
+          <span>현재 감독 신임도: <strong>${st.managerTrust} / 100</strong></span>
         </div>
         <div style="margin-top:8px;font-size:14px;line-height:1.6">
           ${esc(ev.quote)}
@@ -38786,8 +38789,7 @@
                     잔여 계약: <strong>${st.remainingContractYears}년 (연봉 ${fmtMoney(st.annualSalaryManwon)} / 경질 위약금 ${fmtMoney(severanceManwon)})</strong>
                   </div>
                   <div>
-                    감독 신임도(managerTrust): <strong class="tnum ${st.managerTrust <= 20 ? "text-bad" : "text-good"}">${st.managerTrust} / 100</strong> ·
-                    갈등 수치(Conflict Gauge): <strong class="tnum ${st.conflictGauge >= 80 ? "text-bad" : ""}">${st.conflictGauge} / 100</strong> ·
+                    감독 신임도: <strong class="tnum ${st.managerTrust <= 20 ? "text-bad" : "text-good"}">${st.managerTrust} / 100</strong> ·
                     언론 불만 유출 확률: <strong class="tnum">${Math.round(st.mediaLeakProb * 100)}%</strong> ·
                     팬 민심: <strong class="tnum">${userTeam.fanRatio || 55}</strong>
                   </div>
@@ -38975,7 +38977,7 @@
           <div class="panel-head">
             <div>
               <h2 class="panel-title">현장 감독 성향 및 프런트 갈등 관리 (${esc(mc.managerName)} 감독 · ${esc(curArch.label)})</h2>
-              <div class="tiny">감독 신임도: <strong>${mc.managerTrust} / 100</strong> · 갈등 게이지: <strong>${mc.conflictGauge} / 100</strong> · 위기 단계: <strong>${mc.crisisStage}단계</strong> · 언론 여론 지수: <strong>${rgm.mediaSentiment} / 100</strong></div>
+              <div class="tiny">감독 신임도: <strong>${mc.managerTrust} / 100</strong> · 위기 단계: <strong>${mc.crisisStage}단계</strong> · 언론 여론 지수: <strong>${rgm.mediaSentiment} / 100</strong></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <select id="rgmArchetypeSelect" class="gm-select" style="font-size:12.5px" aria-label="감독 아키타입 선택">
@@ -39086,9 +39088,8 @@
       </div>
     `;
 
-    if (towerBox) towerBox.innerHTML = towerHtml
-      ? `<details class="front-deep"><summary><span class="front-deep-title">외압 · 파국 관리</span> <span class="tiny muted">감독 요구 · 트레이드 거부권 · 갈등 게이지 · 경질</span></summary><div style="display:grid;gap:16px">${towerHtml}</div></details>`
-      : "";
+    // [복잡도 1차] 이중 접힘 제거 — '외압·파국' 면 자체가 분리 장치(T3 조각 8)라 면 안의 details 래퍼를 걷는다(진입 1클릭화).
+    if (towerBox) towerBox.innerHTML = towerHtml ? `<div style="display:grid;gap:16px">${towerHtml}</div>` : "";
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
