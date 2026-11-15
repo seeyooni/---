@@ -3453,6 +3453,28 @@
       </div>
 
       <div id="pennantPanel_home">
+        <!-- [복잡도 2차-5] 결정 대기함·비서 추천이 최상단(스크롤 아래로 밀려 있던 것을 올림 — 아래 나만의 사무실·보고서는 유지) -->
+        <div class="fo-grid">
+          <div>
+            <section class="fo-card card-important" aria-labelledby="foDecisionTitle">
+              <div class="fo-card-head">
+                <h2 class="fo-card-title" id="foDecisionTitle">결정 대기함 <span class="tiny muted">한 번 처리하면 끝나는 일</span></h2>
+                <span class="fo-card-note" id="foDecisionNote"></span>
+              </div>
+              <div id="todaysTodoPanel"></div>
+            </section>
+          </div>
+          <div>
+            <section class="fo-card card-muted" aria-labelledby="foAdviceTitle">
+              <div class="fo-card-head">
+                <h2 class="fo-card-title" id="foAdviceTitle">비서 추천 <span class="it it-opinion">의견</span></h2>
+                <span class="fo-card-note" id="foAdviceNote"></span>
+              </div>
+              <ul id="foAdvice" class="decision-list"></ul>
+            </section>
+          </div>
+        </div>
+
         <!-- 나만의 사무실 — 사용자가 자주 보는 3개 항목 + 비서 제안 -->
         <section class="my-office" aria-label="나만의 사무실">
           <div class="my-office-head">
@@ -3583,26 +3605,7 @@
           <div id="stopPolicyPanel" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:2px 16px"></div>
         </section>
 
-        <div class="fo-grid">
-          <div>
-            <section class="fo-card card-important" aria-labelledby="foDecisionTitle">
-              <div class="fo-card-head">
-                <h2 class="fo-card-title" id="foDecisionTitle">결정 대기함 <span class="tiny muted">한 번 처리하면 끝나는 일</span></h2>
-                <span class="fo-card-note" id="foDecisionNote"></span>
-              </div>
-              <div id="todaysTodoPanel"></div>
-            </section>
-          </div>
-          <div>
-            <section class="fo-card card-muted" aria-labelledby="foAdviceTitle">
-              <div class="fo-card-head">
-                <h2 class="fo-card-title" id="foAdviceTitle">비서 추천 <span class="it it-opinion">의견</span></h2>
-                <span class="fo-card-note" id="foAdviceNote"></span>
-              </div>
-              <ul id="foAdvice" class="decision-list"></ul>
-            </section>
-          </div>
-        </div>
+        <!-- [복잡도 2차-5·승인] 결정 대기함·비서 추천을 최상단으로 이동 — '홈(결정·비서)' 이름과 실제 순서 일치(DOM 이동만, JS 무수정) -->
         <!-- [T3 조각 6] GM 직무 보고서 5대 메카닉 — front5 섹션 12에서 이관(이동만) -->
         <div id="gmReportBox" style="margin-top:var(--sp-4);overflow-x:auto"></div>
       </div>

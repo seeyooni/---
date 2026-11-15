@@ -210,10 +210,10 @@
       key: "scouting",
       label: "스카우팅",
       desc: "아마추어·해외 선수 능력은 모두 추정치입니다. 스카우트 수준과 조사도에 따라 오차가 줄어듭니다.",
+      // [복잡도 2차-4·승인] 하위 내비 7→5 — 파견·보드·운영 3면은 '신인 드래프트' 1항목으로(면 전환은 패널 탭이 담당).
+      //  딥링크(draftFace 포함)는 navigateTo 가 면을 지정하므로 도달성 동일(검색·결정 카드 경로 유지).
       subs: [
-        { key: "dispatch", label: "파견 · 조사", tab: "scouting", off: "draft", draftFace: "dispatch" },
-        { key: "board", label: "유망주 보드", tab: "scouting", off: "draft", draftFace: "board" },
-        { key: "draftops", label: "드래프트 운영", tab: "scouting", off: "draft", draftFace: "ops" },
+        { key: "draft", label: "신인 드래프트", tab: "scouting", off: "draft" },
         { key: "foreign", label: "외국인 · 아시아쿼터", tab: "scouting", off: "foreign" },
         { key: "draft2", label: "2차 드래프트", tab: "scouting", off: "draft2" },
         { key: "dev", label: "육성선수 계약", tab: "scouting", off: "dev" }, // [요청] 신고선수 지망생 상시 영입
