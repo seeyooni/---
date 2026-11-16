@@ -31249,7 +31249,7 @@
  * AI↔AI 트레이드와 AI→유저 트레이드 오퍼를 능동적으로 생성한다.
  * 리그가 유저 없이도 움직이는 "생태계" 체감이 목적(사용자 방향 결정, 2026-10-22).
  *
- *   - 빈도는 난이도에 연동: 쉬움 월 0~1건 / 보통 월 1~2건(KBO 현실 수준) / 어려움 월 3~5건.
+ *   - 빈도는 난이도에 연동: 쉬움 월 0~1건 / 보통 월 2~3건(KBO 현실 수준) / 어려움 월 3~5건.
  *     7월(데드라인 7/31 직전)에는 활동이 집중된다.
  *   - 밸류 판정은 유저 트레이드와 같은 공식(OVR 65% + 잠재력 35% - 노령 페널티, gm-setup.js 트레이드 참조)을 쓰되
  *     매수 구단은 니즈 보너스(×1.12), 리빌딩 매도 구단은 유망주 프리미엄(×1.15)의 비대칭 평가로 현실적 트레이드를 만든다.
@@ -31473,7 +31473,8 @@
   function monthlyTradeTarget(context) {
     const preset = KBO_GM.Economy && typeof KBO_GM.Economy.getDifficulty === "function" ? KBO_GM.Economy.getDifficulty(context) : null;
     const key = (preset && preset.key) || "NORMAL";
-    return key === "HARD" ? 4 : key === "EASY" ? 0.5 : 1.5; // 목표 건수/월 (보통=KBO 현실 수준)
+    // [후속 조정 2026-11-16·사용자] 보통 1.5→2.5건/월 — 사용자 체감("AI끼리 트레이드가 좀 있었으면") 반영, KBO 현실에 더 근접
+    return key === "HARD" ? 4 : key === "EASY" ? 0.5 : 2.5; // 목표 건수/월
   }
 
   function attemptLeagueTrade(context, rng) {
@@ -31486,7 +31487,8 @@
     const pressIds = new Set(activeReactions(context).filter((r) => r.kind === "PRESS").map((r) => r.teamId));
     const buyPool = pressIds.size ? buyers.concat(buyers.filter((t) => pressIds.has(t.id))) : buyers;
 
-    for (let tries = 0; tries < 6; tries++) {
+    // [후속 조정 2026-11-16·사용자] 매칭 기회 6→12회 — 실측 체결률(~50%)로 목표 빈도(월 2~3건)에 못 미치던 것 보정
+    for (let tries = 0; tries < 12; tries++) {
       const buyer = buyPool[Math.floor(rng() * buyPool.length)];
       const seller = sellers[Math.floor(rng() * sellers.length)];
       if (!buyer || !seller || buyer.id === seller.id) continue;
@@ -31712,10 +31714,11 @@
     if (phase && phase.canTrade) {
       const month = Number(String(context.currentDate || "").slice(5, 7)) || 1;
       const deadlineBoost = month === 7 ? 2.0 : 1.0; // 데드라인 직전 집중
-      const pWeekly = clamp((monthlyTradeTarget(context) / 4.3) * deadlineBoost, 0, 0.9);
-      if (rng() < pWeekly) {
-        attemptLeagueTrade(context, rng);
-      }
+      // [후속 조정 2026-11-16·사용자] 주당 시도 = 목표의 주당 환산 ×1.5(실측 체결률·시도 분포 보정) — 1.0 초과분은 다중 시도.
+      //  기존 단일 `rng()<p` 게이트는 상한 0.9라 목표 대비 절반(시즌 5~6건)만 체결되던 것 — 이제 목표(보통 월 2~3건)에 근접.
+      const pWeekly = clamp((monthlyTradeTarget(context) / 4.3) * 1.5 * deadlineBoost, 0, 3);
+      const attempts = Math.floor(pWeekly) + (rng() < pWeekly % 1 ? 1 : 0);
+      for (let a = 0; a < attempts; a++) attemptLeagueTrade(context, rng);
     }
 
     // AI→유저 오퍼는 유저가 직접 플레이하는 세션에서만 (밸런스 스위트·자동 시뮬 제외)
