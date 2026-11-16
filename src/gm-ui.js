@@ -3361,6 +3361,7 @@
               <div class="scout-card" style="min-width:210px;flex:1">
                 <strong style="font-size:13px">${esc(ev.name)}</strong>
                 <div class="tiny muted">${esc(ev.date)} · 대표 ${ev.size}명 · ${statusLabel[ev.status] || ev.status}</div>
+                ${ev.note ? `<div class="tiny muted" style="margin-top:2px">${esc(ev.note)}</div>` : ""}
                 <button type="button" class="btn-xs primary" style="margin-top:6px" data-attend-youth="${esc(ev.id)}">단장 직관 가기</button>
               </div>`
                   )

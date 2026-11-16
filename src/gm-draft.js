@@ -900,7 +900,9 @@
       if (st.attended.includes(ev.id)) status = "ATTENDED";
       else if (diff > YOUTH_VIEWING_WINDOW_DAYS) status = "MISSED";
       else if (diff >= -YOUTH_VIEWING_WINDOW_DAYS) status = remaining > 0 ? "OPEN" : "LIMIT_REACHED";
-      return { id: ev.id, name: ev.name, date, status, size: ev.size, remaining };
+      // [수정·감사6·승인] U16(차세대)은 직관 효과가 다음 시즌 풀 사전 직관으로 이월된다 — 카드에 안내 1줄
+      const note = ev.id === "U16_CUP" ? "차세대(고1·2) 대회 — 직관 시 다음 시즌 새 풀 사전 직관으로 이월" : null;
+      return { id: ev.id, name: ev.name, date, status, size: ev.size, remaining, note };
     });
   }
 
@@ -929,6 +931,9 @@
       if (!st.seenPlayerIds.includes(p.id)) st.seenPlayerIds.push(p.id);
     });
     st.attended.push(ev.id);
+    // [수정·감사6·승인] U16(고1·2 차세대) 직관은 다음 시즌 풀 사전 직관으로 이월 — 연말 풀 재생성(gm-spring-camp)이
+    //  같은 규모의 상위 고1·2에 viewedByGM 을 자동 적용한다. (기존: 풀 전면 재생성으로 직관 효과가 무음 소멸, 한도만 소모)
+    if (ev.id === "U16_CUP") st.preViewNextPoolSize = ev.size;
     const setup = KBO_GM && KBO_GM.Setup;
     const seen = roster.map((p) => {
       const pp = setup && setup.getPerceivedPotential ? setup.getPerceivedPotential(context, p) : null;
@@ -939,7 +944,9 @@
       event: { id: ev.id, name: ev.name },
       seen,
       remaining: YOUTH_VIEWING_LIMIT - st.attended.length,
-      summary: `[단장 직관] ${ev.name} — 대표 선수 ${seen.length}명의 잠재력을 직접 확인했습니다. (올해 남은 직관 ${YOUTH_VIEWING_LIMIT - st.attended.length}회)`
+      summary: `[단장 직관] ${ev.name} — 대표 선수 ${seen.length}명의 잠재력을 직접 확인했습니다. (올해 남은 직관 ${YOUTH_VIEWING_LIMIT - st.attended.length}회)${
+        ev.id === "U16_CUP" ? " 다음 시즌 새 풀의 차세대 유망주 사전 직관으로 이어집니다." : ""
+      }`
     };
   }
 

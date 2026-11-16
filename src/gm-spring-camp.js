@@ -1214,6 +1214,22 @@
         }
         return p;
       });
+
+      // [수정·감사6·승인] U16 사전 직관 이월 소비 — 지난 시즌 U16(고1·2 차세대) 직관분을 새 풀의 같은 규모 상위 고1·2에
+      //  viewedByGM 으로 자동 적용한다(잠재력 오차 축소). 기존엔 풀 전면 재생성으로 효과가 무음 소멸하고 한도만 소모됐다.
+      {
+        const preViewSize = Number(context.youthViewing && context.youthViewing.preViewNextPoolSize) || 0;
+        if (preViewSize > 0) {
+          const youth = context.draftPool
+            .filter((p) => p.origin === "HS" && (p.gradeYear || 3) <= 2)
+            .sort((a, b) => b.getTrueOvr() + (b.potential || 70) - (a.getTrueOvr() + (a.potential || 70)))
+            .slice(0, preViewSize);
+          youth.forEach((p) => {
+            p.viewedByGM = true;
+          });
+          context.youthViewing.preViewNextPoolSize = 0;
+        }
+      }
     }
 
     // [T1 조각 6] 시즌 종료 개명 이벤트 — 조건(내국인·26세+·지난 시즌 WAR<0.5·1회 제한) 각 5%·리그 상한 3명.
