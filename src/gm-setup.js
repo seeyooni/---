@@ -3256,6 +3256,13 @@
             }
             if (latestWeeklyReport.isRegularSeasonEnd || context.currentWeek > 24) {
               context.seasonPhase = "OFFSEASON_STOVE";
+              // [수정·감사3] 비시즌 전환 — '2군 급성장' 카드 스테일 클리어(마지막 정규시즌 주 성장이 12월까지 '최근'으로 표시되던 것)
+              context.kboTeams.forEach((t) => {
+                if (t && t.futuresRecord) {
+                  t.futuresRecord.lastWeekGrowths = [];
+                  t.futuresRecord.lastWeekSummary = "";
+                }
+              });
               dailyEvents.push({
                 date: context.currentDate,
                 type: "OFFSEASON_TRANSITION",
