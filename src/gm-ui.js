@@ -10080,7 +10080,18 @@
         if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
         const nextR = ctx.draftState.completedRounds.length + 1;
         if (nextR > (Number(GM.Draft.TOTAL_ROUNDS) || 11)) return showToast("이미 전 라운드 지명이 모두 완료되었습니다.");
-        const res = GM.Draft.runDraftRound(ctx, nextR, pid);
+        const res = GM.Draft.runDraftRound(ctx, nextR, pid, { stopBeforeUser: true });
+        // [수정·감사6] 같은 라운드 추가 지명권(1R 2장 등) — 둘째 픽이 무통지 자동(USER_AUTO) 지명되던 것.
+        //  픽마다 단장 차례로 재정지한다(엔진은 pending.index 재정지 지원 — 호출부만 stopBeforeUser 없이 불렀다).
+        if (res && res.paused) {
+          const justPicked = (res.picks || []).filter((p) => p && p.teamId === ctx.userTeamId && !p.passed).pop();
+          showToast(
+            `${nextR}라운드 ${justPicked ? `${justPicked.playerName} ` : ""}지명 완료 — 같은 라운드 추가 지명권이 남아 단장 차례에서 다시 멈췄습니다.`,
+            "info"
+          );
+          renderAll();
+          return;
+        }
         showToast(
           `${nextR}라운드 지명 완료: ${res.userPick ? `${res.userPick.playerName} (${res.userPick.pos})` : ""}`,
           "good"
