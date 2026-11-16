@@ -4757,8 +4757,9 @@
         mgrConflictMod && typeof mgrConflictMod.ensureManagerConflictState === "function"
           ? mgrConflictMod.ensureManagerConflictState(userTeam)
           : null;
+      // [수정·감사5] 당해 연도 PENDING 만 — 익년에 지난해 만료 문서가 '요청 도착'으로 남던 표시 허수 제거(엔진 조회도 연도 필터)
       const pendingDirectives = mgrState
-        ? (mgrState.activeTradeDirectives || []).filter((d) => d.status === "PENDING")
+        ? (mgrState.activeTradeDirectives || []).filter((d) => d.status === "PENDING" && String(d.id || "").indexOf(`DIRECTIVE_${ctx.currentYear || 2025}_`) === 0)
         : [];
       const activeDirective = pendingDirectives[0] || null;
 
@@ -6966,7 +6967,10 @@
             "[2단계 파국] 감독 자진 사퇴 배수진 & 구단주 이사회 중재 청문회 개최",
             "[3단계 파국] 단장 직권 감독 경질 선택지 활성화 (잔여 계약 위약금 예산 차감)"
           ];
-          const pendingDirs = (st.activeTradeDirectives || []).filter((d) => d.status === "PENDING");
+          // [수정·감사5] 당해 연도 PENDING 만 — 지난해 만료 문서가 버튼(이행/기각)까지 달고 남던 표시 허수 제거
+          const pendingDirs = (st.activeTradeDirectives || []).filter(
+            (d) => d.status === "PENDING" && String(d.id || "").indexOf(`DIRECTIVE_${(STATE.ctx && STATE.ctx.currentYear) || 2025}_`) === 0
+          );
           const cands = mc.REPLACEMENT_MANAGER_CANDIDATES || [];
 
           return `

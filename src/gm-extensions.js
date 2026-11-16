@@ -3061,6 +3061,24 @@
   }
 
   /**
+   * 지난 시즌 PENDING 감독 공문 일괄 만료 — 당해 연도(id 접두 `DIRECTIVE_<년도>_`)가 아닌 PENDING 을 EXPIRED 로.
+   * 연도 간 누적 차단의 단일 정본(발행·이행·기각 시점 + 연말 gm-setup 일괄이 공용). 만료 건수 반환.
+   */
+  function expireStaleTradeDirectives(context, team) {
+    const st = team && team.managerConflictState;
+    if (!st || !Array.isArray(st.activeTradeDirectives)) return 0;
+    const yearTag = `DIRECTIVE_${(context && context.currentYear) || 2025}_`;
+    let expired = 0;
+    st.activeTradeDirectives.forEach((d) => {
+      if (d && d.status === "PENDING" && String(d.id || "").indexOf(yearTag) !== 0) {
+        d.status = "EXPIRED";
+        expired += 1;
+      }
+    });
+    return expired;
+  }
+
+  /**
    * [스펙 2-B] 정규시즌 중반 감독의 약점 포지션(불펜/포수 등) 베테랑 즉시전력감 핀포인트 트레이드 영입 공식 문서 요청
    */
   function generateMidseasonTradeDirective(context, teamId, options = {}) {
@@ -3073,11 +3091,7 @@
     const curWeek = context.currentWeek || 12;
 
     // [수정·감사] 지난 시즌 미처리 공문 만료 — 연도 간 누적(영입 1건으로 복수 문서 이행 +18×N)을 차단
-    (st.activeTradeDirectives || []).forEach((d) => {
-      if (d && d.status === "PENDING" && String(d.id || "").indexOf(`DIRECTIVE_${context.currentYear || 2025}_`) !== 0) {
-        d.status = "EXPIRED";
-      }
-    });
+    expireStaleTradeDirectives(context, team);
     // [수정·감사] 발행 창구 제한 — 정규시즌 중반(12주차)부터. 기존엔 1월 오프시즌에도 발행·즉시 이행이 가능했다.
     if (!(Number(curWeek) >= 12 && Number(curWeek) <= 25)) {
       return { ok: false, reason: "감독 수혈 요청서는 정규시즌 중반(12주차~시즌 말)에만 발행됩니다." };
@@ -3210,11 +3224,7 @@
     const st = ensureManagerConflictState(team);
     // [수정·감사] 당해 연도 PENDING 만 이행 대상 — 기존엔 지난해 미처리 문서가 남아 영입 1건으로 복수 이행(+18×N)됐다.
     //  지난해 문서는 만료 처리(시즌 단위 공문).
-    (st.activeTradeDirectives || []).forEach((d) => {
-      if (d && d.status === "PENDING" && String(d.id || "").indexOf(`DIRECTIVE_${context.currentYear || 2025}_`) !== 0) {
-        d.status = "EXPIRED";
-      }
-    });
+    expireStaleTradeDirectives(context, team);
     const pendingList = (st.activeTradeDirectives || []).filter((d) => d.status === "PENDING");
     if (pendingList.length === 0) return { ok: true, fulfilled: false };
 
@@ -3270,9 +3280,13 @@
     const st = ensureManagerConflictState(team);
     // [수정·감사] PENDING 문서만 처리 — 기존엔 상태 필터가 없어 같은 id 재호출(연타)이 신임도를 중복 차감하고,
     //  이미 기각(REJECTED)된 문서 id 로 AUTO_ACQUIRE 를 실행하면 트레이드가 체결되는 멱등성 위반이 있었다.
+    // [수정·감사5] 당해 연도 조건 추가 — 익년 1월(연말 일괄 전 구세이브·연도 미경과 상태)에 지난해 만료 문서를
+    //  기각(-20)·자동 수혈(체결)하는 허수가 있었다. 조회 전에 만료 처리하고 id 폴백도 당해 연도로 한정한다.
+    expireStaleTradeDirectives(context, team);
+    const yearTag = `DIRECTIVE_${context.currentYear || 2025}_`;
     const doc =
-      (st.activeTradeDirectives || []).find((d) => d.id === directiveId && d.status === "PENDING") ||
-      (st.activeTradeDirectives || []).find((d) => d.status === "PENDING");
+      (st.activeTradeDirectives || []).find((d) => d.id === directiveId && d.status === "PENDING" && String(d.id || "").indexOf(yearTag) === 0) ||
+      (st.activeTradeDirectives || []).find((d) => d.status === "PENDING" && String(d.id || "").indexOf(yearTag) === 0);
     if (!doc) return { ok: false, reason: "처리할 감독 트레이드 공식 요청 문서가 없습니다." };
 
     const curDate = context.currentDate || `${context.currentYear || 2025}-07-01`;
@@ -4775,6 +4789,7 @@
     resolveProtectionMandate,
     checkManagerTradeVeto,
     resolveTradeVeto,
+    expireStaleTradeDirectives,
     generateMidseasonTradeDirective,
     fulfillTradeDirective,
     resolveTradeDirectiveAction,
@@ -5944,6 +5959,7 @@
     resolveProtectionMandate,
     checkManagerTradeVeto,
     resolveTradeVeto,
+    expireStaleTradeDirectives,
     generateMidseasonTradeDirective,
     fulfillTradeDirective,
     resolveTradeDirectiveAction,

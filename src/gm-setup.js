@@ -3781,6 +3781,11 @@
         context.currentYear = nextYear;
         context.currentWeek = 1;
         context._regSeasonDayCounter = 0;
+        // [수정·감사5] 연말 일괄 만료 — 지난해 미처리 감독 공문이 익년 1월 기각(-20)·자동 수혈(체결) 대상으로
+        //  남던 허수 차단. 조회(resolve)·이행 시점 만료와 같은 정본(expireStaleTradeDirectives)을 쓴다.
+        if (gm.Extensions && typeof gm.Extensions.expireStaleTradeDirectives === "function") {
+          (context.kboTeams || []).forEach((t) => gm.Extensions.expireStaleTradeDirectives(context, t));
+        }
       }
     }
 
