@@ -796,7 +796,7 @@
             <span class="tiny tnum">${esc(n.when)}</span>
             ${
               n.target
-                ? `<button type="button" class="notif-link" data-sheet-goto="1" data-goto-tab="${esc(n.target.tab || "pennant")}" data-goto-sub="${esc(n.target.sub || "")}"${n.target.faFace ? ` data-goto-faface="${esc(n.target.faFace)}"` : ""}${n.target.draftFace ? ` data-goto-draftface="${esc(n.target.draftFace)}"` : ""} title="클릭하면 해당 화면으로 이동합니다"><span class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</span> <span class="tiny muted">→ 열기</span></button>`
+                ? `<button type="button" class="notif-link" data-sheet-goto="1" data-goto-tab="${esc(n.target.tab || "pennant")}" data-goto-sub="${esc(n.target.sub || "")}"${n.target.faFace ? ` data-goto-faface="${esc(n.target.faFace)}"` : ""}${n.target.draftFace ? ` data-goto-draftface="${esc(n.target.draftFace)}"` : ""}${n.target.notifBudget ? ` data-notif-budget="1"` : ""} title="클릭하면 ${n.target.notifBudget ? "재정 장부(입금 내역)를 엽니다" : "해당 화면으로 이동합니다"}"><span class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</span> <span class="tiny muted">→ ${n.target.notifBudget ? "장부 열기" : "열기"}</span></button>`
                 : `<span class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</span>`
             }
           </div>`
@@ -2976,7 +2976,7 @@
               <div class="panel-head">
                 <div>
                   <h3 class="panel-title">프런트 심화 운영</h3>
-                  <div class="tiny">③ 예비 FA 보상금 방어 · ④ 7/31 마감일 스탠스 — 감독 갈등·기용 면담·BATNA 협상·집단 항명 대응은 <button type="button" class="notif-inline-link" data-goto-tab="manager" title="코칭스태프 탭으로 이동">코칭스태프 탭</button>에서 처리합니다.</div>
+                  <div class="tiny">③ 예비 FA 보상금 방어 · ④ 7/31 마감일 스탠스 — 감독 갈등·기용 면담·연봉 패키지 협상·집단 항명 대응은 <button type="button" class="notif-inline-link" data-goto-tab="manager" title="코칭스태프 탭으로 이동">코칭스태프 탭</button>에서 처리합니다.</div>
                 </div>
               </div>
 
@@ -3668,7 +3668,7 @@
         repEl.innerHTML = `
           <div class="report-box">
             <div><strong>연봉 재계약 완료:</strong> 총 ${uSum.renewedCount || 0}명 계약 갱신 · 페이롤 변동 <span class="tnum">${fmtMoney(uSum.payrollDelta || 0)}</span></div>
-            <div><strong>연봉 조정 신청:</strong> ${rep.arbitrationCases.length}건 (신청 마감 1/10 · 1월 30일 판정) · <strong>캠프 불참(Holdout):</strong> ${rep.holdoutEvents.length}건${rep.holdoutEvents.length ? ` · 보류수당 총 ${fmtMoney(rep.holdoutEvents.reduce((s, h) => s + (h.allowanceManwon || 0), 0))} (62일 · 약정 연봉 공제)` : ""}</div>
+            <div><strong>연봉 조정 신청:</strong> ${rep.arbitrationCases.length}건 (신청 마감 1/10 · 1월 30일 판정) · <strong>스프링캠프 불참:</strong> ${rep.holdoutEvents.length}건${rep.holdoutEvents.length ? ` · 보류수당 총 ${fmtMoney(rep.holdoutEvents.reduce((s, h) => s + (h.allowanceManwon || 0), 0))} (62일 · 약정 연봉 공제)` : ""}</div>
             ${rep.arbitrationCases
               .slice(0, 4)
               .map(
@@ -6472,11 +6472,6 @@
     ].filter(Boolean);
     // [T1 선수 서사] 통산 성적·시즌별 기록 — career[] 아카이브 + 이번 시즌 합산 (gm-legacy.js, 표시 전용)
     const legacy = GM.Legacy && typeof GM.Legacy.careerTotals === "function" ? GM.Legacy.careerTotals(player) : null;
-    const legacyRows = legacy
-      ? legacy.type === "pitcher"
-        ? [["경기", legacy.pit.g], ["이닝", legacy.pit.ip.toFixed(1)], ["ERA", legacy.pit.era.toFixed(2)], ["승-패-세", `${legacy.pit.w}-${legacy.pit.l}-${legacy.pit.sv}`], ["탈삼진", legacy.pit.k], ["WAR", legacy.war.toFixed(2)]]
-        : [["경기", legacy.bat.g], ["타율", legacy.bat.avg.toFixed(3)], ["홈런", legacy.bat.hr], ["타점", legacy.bat.rbi], ["도루", legacy.bat.sb], ["OPS", legacy.bat.ops.toFixed(3)], ["WAR", legacy.war.toFixed(2)]]
-      : [];
     // 통산·시즌별 기록은 KBO 구단 소속 선수에게만 — 풀(드래프트·NPB) 선수의 rec는 아마추어 기록이라 '통산' 의미가 다르다
     // [복잡도 1차] 1시즌차(완료 시즌 0)는 통산 값 = 이번 시즌 값이 행별 동일(실측 5/5)이라 중복 — 완료 시즌 보유자만 통산 섹션 표시
     const showLegacy = Boolean(!poolType && legacy && legacy.seasonsCount > 0);
@@ -6501,6 +6496,26 @@
       })
       .join("");
 
+    // [복잡도 2차-19·승인] 기록 3섹션 통합 — '시즌별 기록' 표에 이번 시즌 행 + 통산 합계 행을 넣고 섹션 1개로.
+    //  표 열(시즌·나이·소속·3스탯·WAR) 밖으로 밀린 항목(경기·OPS·도루 등)은 캡션 1줄로 보존(정보 손실 0).
+    const recordCurTeam = isOwnTeam ? ctx.getUserTeam() : (teamId || player.teamId) && ctx.getTeam ? ctx.getTeam(teamId || player.teamId) : null;
+    const recordCurCells =
+      player.type === "pitcher"
+        ? `<td class="tnum">${(m.era || 0).toFixed(2)}</td><td class="tnum">${m.w || 0}-${m.l || 0}-${m.sv || 0}</td><td class="tnum">${m.k || 0}</td>`
+        : `<td class="tnum">${(m.avg || 0).toFixed(3)}</td><td class="tnum">${m.hr || 0}</td><td class="tnum">${m.rbi || 0}</td>`;
+    const recordTotalCells = !showLegacy
+      ? ""
+      : legacy.type === "pitcher"
+        ? `<td class="tnum">${legacy.pit.era.toFixed(2)}</td><td class="tnum">${legacy.pit.w}-${legacy.pit.l}-${legacy.pit.sv}</td><td class="tnum">${legacy.pit.k}</td>`
+        : `<td class="tnum">${legacy.bat.avg.toFixed(3)}</td><td class="tnum">${legacy.bat.hr}</td><td class="tnum">${legacy.bat.rbi}</td>`;
+    const recordExtraCur = player.type === "pitcher" ? [`경기 ${m.g || 0}`, `이닝 ${Number(m.ip || 0).toFixed(1)}`] : [`경기 ${m.g || 0}`, `OPS ${(m.ops || 0).toFixed(3)}`];
+    const recordExtraTot = !showLegacy
+      ? []
+      : legacy.type === "pitcher"
+        ? [`경기 ${legacy.pit.g}`, `이닝 ${legacy.pit.ip.toFixed(1)}`]
+        : [`경기 ${legacy.bat.g}`, `도루 ${legacy.bat.sb}`, `OPS ${legacy.bat.ops.toFixed(3)}`];
+    const recordCaption = `이번 시즌 ${recordExtraCur.join(" · ")}${recordExtraTot.length ? ` / 통산 ${recordExtraTot.join(" · ")}` : ""}${showLegacy && legacyNote ? ` (${legacyNote})` : ""}`;
+
     const modalBody = $("gmModalBody");
     $("gmModalTitle").textContent = `${player.name} · ${report ? report.positionDetail : player.pos} · ${player.age}세 · ${fmtHand(player)}`;
     modalBody.innerHTML = `
@@ -6515,17 +6530,13 @@
         ${known ? "" : `<div class="tiny muted" style="margin-top:6px">범위로 표시된 값은 스카우트 추정치입니다. 조사도가 오르거나 단장이 직접 보면 범위가 좁아집니다.</div>`}
         ${player.renamedFrom ? `<div class="tiny muted" style="margin-top:6px">개명 전 이름: ${esc(player.renamedFrom)}</div>` : ""}
       </section>
-      <section class="modal-section">
+      ${
+        // [복잡도 2차-19·승인] KBO 구단 소속은 '기록' 통합 섹션(아래)이 담당 — 풀(드래프트·NPB) 선수만 이번 시즌 그리드 유지
+        poolType
+          ? `<section class="modal-section">
         <h4>이번 시즌 기록 <span class="it it-fact">확정</span></h4>
         <dl class="kv-grid">${seasonLine.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(String(v))}</dd></div>`).join("")}</dl>
-      </section>
-      ${
-        showLegacy
-          ? `<section class="modal-section">
-              <h4>통산 기록 <span class="it it-fact">확정</span></h4>
-              <dl class="kv-grid">${legacyRows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(String(v))}</dd></div>`).join("")}</dl>
-              <div class="tiny muted" style="margin-top:6px">${esc(legacyNote)}</div>
-            </section>`
+      </section>`
           : ""
       }
       ${
@@ -6544,14 +6555,27 @@
         ${pitchesHtml}
       </section>
       ${
-        !poolType && seasonRows.length
+        // [복잡도 2차-19·승인] 기록 3섹션(이번 시즌·통산·시즌별) → 단일 '시즌별 기록' — 표에 이번 시즌 행 + 통산 합계 행.
+        //  표 열 밖 항목(경기·OPS·도루/이닝)은 캡션 1줄 보존. careerTotals·career[] 원본 불변(표시 전용).
+        !poolType
           ? `<section class="modal-section">
               <h4>시즌별 기록 <span class="it it-fact">확정</span></h4>
               <table class="gm-table compact"><thead><tr><th>시즌</th><th>나이</th><th>소속</th>${
                 player.type === "pitcher" ? "<th>ERA</th><th>승-패-세</th><th>탈삼진</th>" : "<th>타율</th><th>홈런</th><th>타점</th>"
               }<th>WAR</th></tr></thead><tbody>
+                <tr style="background:var(--surface-subtle)">
+                  <td class="tnum"><strong>${ctx.currentYear} (이번)</strong></td><td class="tnum">${player.age}</td><td>${esc(recordCurTeam ? recordCurTeam.name : "-")}</td>${recordCurCells}<td class="tnum font-bold">${(m.war || 0).toFixed(2)}</td>
+                </tr>
                 ${seasonRowsHtml}
+                ${
+                  showLegacy
+                    ? `<tr style="background:var(--surface-subtle)">
+                  <td><strong>통산</strong></td><td class="tnum muted">—</td><td class="tnum muted">—</td>${recordTotalCells}<td class="tnum font-bold">${legacy.war.toFixed(2)}</td>
+                </tr>`
+                    : ""
+                }
               </tbody></table>
+              <div class="tiny muted" style="margin-top:6px">${esc(recordCaption)}</div>
             </section>`
           : ""
       }
@@ -7197,7 +7221,7 @@
             </div>
 
             <div class="report-box" style="border-left:4px solid var(--est)">
-              <strong>BATNA 다안건 연봉 협상 &amp; 1월 말 연봉조정위원회</strong>
+              <strong>연봉 패키지 협상 (출전보장+옵션+다년 전환) &amp; 1월 말 연봉조정위원회</strong>
               <div class="tiny muted" style="margin:6px 0 10px">
                 보장 출전 타석/이닝 + 성과 옵션 + 비FA 다년 전환 패키지 협상 또는 연봉조정위원회 회부를 결단합니다.
               </div>
@@ -7219,7 +7243,7 @@
                 </select>
                 <input id="batnaSalaryInput" class="num-input tnum" type="number" min="3000" step="100" placeholder="기본급(만원) — 비우면 표준 90%" style="width:190px" aria-label="기본급(만원)">
                 <button type="button" class="btn-xs primary" data-rgm-multi-issue-neg="${topStarForSal ? topStarForSal.id : ""}">
-                  다안건 협상 제안
+                  패키지 협상 제안
                 </button>
                 <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${topStarForSal ? topStarForSal.id : ""}">
                   연봉조정위원회 판결 실행
@@ -7522,7 +7546,7 @@
           ${events.length ? `<div class="tiny" style="margin-top:6px"><strong>최근 계약 이벤트:</strong> ${events.map((e) => `${e.year} ${esc(e.playerName)}: ${e.events.map(esc).join(", ")}`).join(" · ")}</div>` : ""}
         </div>
         <div>
-          <strong class="tiny">프랜차이즈 예외 (KBO판 버드 룰 · 1명)</strong>
+          <strong class="tiny">프랜차이즈 예외 (1명)</strong>
           <div class="tiny muted">한 구단에서 ${NF.FRANCHISE_MIN_SEASONS}시즌 이상 뛴 선수 1명은 예산 상한 산정 시 연봉의 50%만 반영됩니다.</div>
           <select id="franchiseSelect" class="gm-select" style="margin-top:6px;max-width:100%">
             <option value="">— 지정 안 함 —</option>
@@ -7797,8 +7821,9 @@
     STOVE_FA_DECLARED: { tab: "offseason", sub: "fa" },
     FA_VETERAN_DECAY: { tab: "offseason", sub: "fa" },
     STOVE_FA_MARKET_CLOSED: { tab: "offseason", sub: "fa", faFace: "result" }, // [T3 조각 7] FA 마감 결과 → 결과 면
-    MEDIA_RIGHTS_PAID: { tab: "facilities" }, // [티빙 조사] 중계권 분할 입금 → 구단 운영(재정)
-    MEDIA_RIGHTS_RENEWED: { tab: "facilities" }, // [티빙 조사] 중계권 재계약
+    // [복잡도 2차-19·승인] 중계권 입금·재계약 → 구단 운영(재정) + 클릭 시 재정 장부 모달까지 연결(입금 확인처가 장부뿐이던 동선)
+    MEDIA_RIGHTS_PAID: { tab: "facilities", notifBudget: true },
+    MEDIA_RIGHTS_RENEWED: { tab: "facilities", notifBudget: true },
     ALLSTAR_BREAK: { tab: "pennant", sub: "schedule" }, // [요청] 올스타 브레이크 → 단장실 일정·지표(캘린더)
     ALLSTAR_GAME: { tab: "pennant", sub: "schedule" }, // [요청] 올스타전
     SECOND_HALF_OPEN: { tab: "pennant", sub: "schedule" }, // [요청] 후반기 개시
@@ -9547,6 +9572,8 @@
         const notesDock = $("gmNotesDock"); // [요청] 단장의 노트에서 바로가기로 이동하면 도크를 접는다
         if (notesDock) notesDock.open = false;
         navigateTo(tg);
+        // [복잡도 2차-19·승인] 중계권 알림 → 재정 장부(입금 확인처)까지 연결 — 이동 후 장부 모달을 이어서 연다(사용자 클릭 유발 동선이라 예외)
+        if (gotoEl.dataset.notifBudget) openBudgetRequestModal();
         return;
       }
       // 비서 추천 2주 보류

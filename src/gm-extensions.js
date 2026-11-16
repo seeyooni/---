@@ -3917,10 +3917,10 @@
     if (!player) return { ok: false, reason: "협상 대상 선수를 찾을 수 없습니다." };
     const batnaMM = Number(String(context.currentDate || "").slice(5, 7)) || 0;
     if (batnaMM >= 3 && batnaMM <= 10) {
-      return { ok: false, reason: "BATNA 다안건 연봉 협상은 비시즌(11~2월)에만 진행할 수 있습니다." };
+      return { ok: false, reason: "연봉 패키지 협상은 비시즌(11~2월)에만 진행할 수 있습니다." }; // [복잡도 2차-19] 노출 용어 통일(BATNA·다안건 → 연봉 패키지 협상)
     }
     if (player.batnaLastYear === context.currentYear) {
-      return { ok: false, reason: `${player.name} 선수는 올해 이미 BATNA 협상을 진행했습니다 (연 1회).` };
+      return { ok: false, reason: `${player.name} 선수는 올해 이미 연봉 패키지 협상을 진행했습니다 (연 1회).` };
     }
     if ((player.contractYears || 1) > 1) {
       return { ok: false, reason: `${player.name} 선수는 이미 다년 계약 중입니다 — 다년 협상 대상이 아닙니다.` };
@@ -3980,11 +3980,11 @@
         batnaReservationPrice
       };
 
-      const summary = `[BATNA 다안건 연봉 협상 타결!] ${player.name}(${player.pos}) 선수와 기본급 ${(
+      const summary = `[연봉 패키지 협상 타결!] ${player.name}(${player.pos}) 선수와 기본급 ${(
         offeredBase / 10000
       ).toFixed(2)}억 원(${offeredBase.toLocaleString()}만 원) + [${usageOpt.label}] + [${incOpt.label}] + [${
         multiOpt.label
-      }] 조건으로 계약을 완료했습니다! (선수 BATNA 마지노선 ${batnaReservationPrice.toLocaleString()}만 원 충족)`;
+      }] 조건으로 계약을 완료했습니다! (선수 최소 수용선 ${batnaReservationPrice.toLocaleString()}만 원 충족)`;
 
       rgm.realisticLogs.unshift({
         date: curDate,
@@ -4006,9 +4006,9 @@
         summary
       };
     } else {
-      const summary = `[BATNA 다안건 협상 결렬 → 1월 말 연봉조정위원회 회부] ${player.name}(${
+      const summary = `[연봉 패키지 협상 결렬 → 1월 말 연봉조정위원회 회부] ${player.name}(${
         player.pos
-      }) 선수가 구단 제시안(체감가 ${effectiveOfferValue.toLocaleString()}만 원 < 선수 BATNA 마지노선 ${batnaReservationPrice.toLocaleString()}만 원)을 거부하고 KBO 연봉조정위원회에 조정을 신청했습니다!`;
+      }) 선수가 구단 제시안(체감가 ${effectiveOfferValue.toLocaleString()}만 원 < 선수 최소 수용선 ${batnaReservationPrice.toLocaleString()}만 원)을 거부하고 KBO 연봉조정위원회에 조정을 신청했습니다!`;
       rgm.realisticLogs.unshift({
         date: curDate,
         type: "MULTI_ISSUE_SALARY_DEADLOCK",
