@@ -2369,14 +2369,20 @@
     if (!pickYearsInRule) {
       return { ok: false, reason: "[KBO 규약] 양도 가능한 신인 드래프트 지명권은 최대 3년 이내(당해 연도~2년 후)입니다." };
     }
-    // [규약] 이미 양도된 지명권의 재양도 차단 — 현재 소유 구단만 다시 양도할 수 있다 (수령 구단 보호)
+    // [규약] 이미 양도된 지명권의 재양도 차단 — 원소속이 아니라 '현재 소유(currentOwnerTeamId)' 기준으로 판정한다.
+    //  (수정·감사5) 고유권이 이미 양도됐어도 양수한 같은 (연도·라운드) 지명권을 보유 중이면 양도 가능 —
+    //  기존 '원소속 기록만' 검사는 그 경우 거짓 차단했고, 기록 재양도(원소속 리셋)와 겹쳐 이중 양도도 허용했다.
     const pickOwnedBy = (rounds, yearsMap, teamId) =>
       (rounds || []).every((r) => {
         const y = Number((yearsMap || {})[Number(r)] || curYear0);
-        const rec = (Array.isArray(context.tradedPicks) ? context.tradedPicks : []).find(
-          (tp) => Number(tp.year) === y && Number(tp.round) === Number(r) && tp.originalTeamId === teamId
+        const recs = (Array.isArray(context.tradedPicks) ? context.tradedPicks : []).filter(
+          (tp) => Number(tp.year) === y && Number(tp.round) === Number(r)
         );
-        return !rec || rec.currentOwnerTeamId === teamId;
+        const ownRec = recs.find((tp) => tp.originalTeamId === teamId);
+        if (ownRec && ownRec.currentOwnerTeamId !== teamId) {
+          return recs.some((tp) => tp.currentOwnerTeamId === teamId); // 고유권 양도됨 — 양수분 보유 시에만 허용
+        }
+        return true;
       });
     if (!pickOwnedBy(myPicks, myPickYears, userTeam.id) || !pickOwnedBy(targetPicks, targetPickYears, targetTeam.id)) {
       return { ok: false, reason: "[KBO 규약] 이미 양도된 신인 지명권은 다시 양도할 수 없습니다. (현재 소유 구단만 가능)" };
@@ -2699,43 +2705,43 @@
     });
 
     // 2) 신인 드래프트 지명권 양도 기록 (context.tradedPicks)
+    //  [수정·감사5] (연도·라운드·원소속) 1건 유지 — 수령 픽 재양도 시 원소속(originalTeamId)을 보존하고 소유권만 갱신한다.
+    //  (기존: 재양도마다 originalTeamId 를 재기록·중복 적재 → 원소속 체인 리셋, 드래프트 행사 구단·재양도 판정 오염, UI 구분 불가)
     if (!Array.isArray(context.tradedPicks)) context.tradedPicks = [];
     const curYear = context.currentYear || 2025;
-
-    ev.myPicks.forEach((r) => {
-      const pickYear = Number((ev.myPickYears && ev.myPickYears[r]) || curYear);
-      context.tradedPicks = context.tradedPicks.filter(
-        (pk) => !(pk.year === pickYear && pk.round === r && (pk.originalTeamId === userTeam.id || pk.fromTeamId === userTeam.id))
+    const recordPickTransfer = (fromTeam, toTeam, r, pickYear) => {
+      const held = context.tradedPicks.find(
+        (pk) => Number(pk.year) === pickYear && Number(pk.round) === Number(r) && pk.currentOwnerTeamId === fromTeam.id
       );
+      if (held) {
+        held.fromTeamId = fromTeam.id;
+        held.toTeamId = toTeam.id;
+        held.currentOwnerTeamId = toTeam.id;
+        held.currentOwnerShort = getShortTeamMascot(toTeam.id);
+        held.tradedAt = context.currentDate;
+        return;
+      }
       context.tradedPicks.push({
         year: pickYear,
         round: r,
-        fromTeamId: userTeam.id,
-        toTeamId: targetTeam.id,
-        originalTeamId: userTeam.id,
-        originalTeamShort: getShortTeamMascot(userTeam.id),
-        currentOwnerTeamId: targetTeam.id,
-        currentOwnerShort: getShortTeamMascot(targetTeam.id),
+        fromTeamId: fromTeam.id,
+        toTeamId: toTeam.id,
+        originalTeamId: fromTeam.id,
+        originalTeamShort: getShortTeamMascot(fromTeam.id),
+        currentOwnerTeamId: toTeam.id,
+        currentOwnerShort: getShortTeamMascot(toTeam.id),
         tradedAt: context.currentDate
       });
+    };
+
+    ev.myPicks.forEach((r) => {
+      const pickYear = Number((ev.myPickYears && ev.myPickYears[r]) || curYear);
+      recordPickTransfer(userTeam, targetTeam, r, pickYear);
     });
 
     ev.targetPicks.forEach((r) => {
       const pickYear = Number((ev.targetPickYears && ev.targetPickYears[r]) || curYear);
-      context.tradedPicks = context.tradedPicks.filter(
-        (pk) => !(pk.year === pickYear && pk.round === r && (pk.originalTeamId === targetTeam.id || pk.fromTeamId === targetTeam.id))
-      );
-      context.tradedPicks.push({
-        year: pickYear,
-        round: r,
-        fromTeamId: targetTeam.id,
-        toTeamId: userTeam.id,
-        originalTeamId: targetTeam.id,
-        originalTeamShort: getShortTeamMascot(targetTeam.id),
-        currentOwnerTeamId: userTeam.id,
-        currentOwnerShort: getShortTeamMascot(userTeam.id),
-        tradedAt: context.currentDate
-      });
+      recordPickTransfer(targetTeam, userTeam, r, pickYear);
     });
 
     // 3) 현금 이체
