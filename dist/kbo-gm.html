@@ -7656,9 +7656,11 @@
 
       // [요청] 조사도 스테일화 — 주가(주간 평가)가 유의미하게(±2) 변동하면 재조사 필요 + 조사도 하향(하한 40%).
       //   명단에 '재조사 필요' 배지로 표시되고, 스카우트 파견으로 다시 조사하면 해제된다.
+      // [수정·감사6] 저조사도(40 미만) 구간에서 −10 이 오히려 +상승하던 방향 반전 제거 — 하한은 '내리다 멈추는' 경계로만 작동.
       if (Math.abs(perfDelta) >= 2) {
         p.needsRecheck = true;
-        p.scoutProgress = Math.max(40, (Number(p.scoutProgress) || 0) - 10);
+        const prevProg = Number(p.scoutProgress) || 0;
+        p.scoutProgress = Math.max(Math.min(40, prevProg), prevProg - 10);
       }
     }
 
@@ -17635,6 +17637,24 @@
   }
 
   /**
+   * 지난 시즌 PENDING 감독 공문 일괄 만료 — 당해 연도(id 접두 `DIRECTIVE_<년도>_`)가 아닌 PENDING 을 EXPIRED 로.
+   * 연도 간 누적 차단의 단일 정본(발행·이행·기각 시점 + 연말 gm-setup 일괄이 공용). 만료 건수 반환.
+   */
+  function expireStaleTradeDirectives(context, team) {
+    const st = team && team.managerConflictState;
+    if (!st || !Array.isArray(st.activeTradeDirectives)) return 0;
+    const yearTag = `DIRECTIVE_${(context && context.currentYear) || 2025}_`;
+    let expired = 0;
+    st.activeTradeDirectives.forEach((d) => {
+      if (d && d.status === "PENDING" && String(d.id || "").indexOf(yearTag) !== 0) {
+        d.status = "EXPIRED";
+        expired += 1;
+      }
+    });
+    return expired;
+  }
+
+  /**
    * [스펙 2-B] 정규시즌 중반 감독의 약점 포지션(불펜/포수 등) 베테랑 즉시전력감 핀포인트 트레이드 영입 공식 문서 요청
    */
   function generateMidseasonTradeDirective(context, teamId, options = {}) {
@@ -17647,11 +17667,7 @@
     const curWeek = context.currentWeek || 12;
 
     // [수정·감사] 지난 시즌 미처리 공문 만료 — 연도 간 누적(영입 1건으로 복수 문서 이행 +18×N)을 차단
-    (st.activeTradeDirectives || []).forEach((d) => {
-      if (d && d.status === "PENDING" && String(d.id || "").indexOf(`DIRECTIVE_${context.currentYear || 2025}_`) !== 0) {
-        d.status = "EXPIRED";
-      }
-    });
+    expireStaleTradeDirectives(context, team);
     // [수정·감사] 발행 창구 제한 — 정규시즌 중반(12주차)부터. 기존엔 1월 오프시즌에도 발행·즉시 이행이 가능했다.
     if (!(Number(curWeek) >= 12 && Number(curWeek) <= 25)) {
       return { ok: false, reason: "감독 수혈 요청서는 정규시즌 중반(12주차~시즌 말)에만 발행됩니다." };
@@ -17784,11 +17800,7 @@
     const st = ensureManagerConflictState(team);
     // [수정·감사] 당해 연도 PENDING 만 이행 대상 — 기존엔 지난해 미처리 문서가 남아 영입 1건으로 복수 이행(+18×N)됐다.
     //  지난해 문서는 만료 처리(시즌 단위 공문).
-    (st.activeTradeDirectives || []).forEach((d) => {
-      if (d && d.status === "PENDING" && String(d.id || "").indexOf(`DIRECTIVE_${context.currentYear || 2025}_`) !== 0) {
-        d.status = "EXPIRED";
-      }
-    });
+    expireStaleTradeDirectives(context, team);
     const pendingList = (st.activeTradeDirectives || []).filter((d) => d.status === "PENDING");
     if (pendingList.length === 0) return { ok: true, fulfilled: false };
 
@@ -17844,9 +17856,17 @@
     const st = ensureManagerConflictState(team);
     // [수정·감사] PENDING 문서만 처리 — 기존엔 상태 필터가 없어 같은 id 재호출(연타)이 신임도를 중복 차감하고,
     //  이미 기각(REJECTED)된 문서 id 로 AUTO_ACQUIRE 를 실행하면 트레이드가 체결되는 멱등성 위반이 있었다.
+    // [수정·감사5] 당해 연도 조건 추가 — 익년 1월(연말 일괄 전 구세이브·연도 미경과 상태)에 지난해 만료 문서를
+    //  기각(-20)·자동 수혈(체결)하는 허수가 있었다. 조회 전에 만료 처리하고 id 폴백도 당해 연도로 한정한다.
+    expireStaleTradeDirectives(context, team);
+    const yearTag = `DIRECTIVE_${context.currentYear || 2025}_`;
+    // [수정·감사5] id 불일치(구 UI·만료 id) 폴백 제거 — 기존엔 남은 첫 PENDING 을 대신 처리해 '다른 문서'가 기각·체결될 수 있었다.
+    //  폴백은 id 없이 호출된 경우(과도기 호출부)에만 당해 연도 PENDING 1건을 쓴다.
     const doc =
-      (st.activeTradeDirectives || []).find((d) => d.id === directiveId && d.status === "PENDING") ||
-      (st.activeTradeDirectives || []).find((d) => d.status === "PENDING");
+      (st.activeTradeDirectives || []).find((d) => d.id === directiveId && d.status === "PENDING" && String(d.id || "").indexOf(yearTag) === 0) ||
+      (!directiveId
+        ? (st.activeTradeDirectives || []).find((d) => d.status === "PENDING" && String(d.id || "").indexOf(yearTag) === 0)
+        : null);
     if (!doc) return { ok: false, reason: "처리할 감독 트레이드 공식 요청 문서가 없습니다." };
 
     const curDate = context.currentDate || `${context.currentYear || 2025}-07-01`;
@@ -18951,6 +18971,16 @@
   }
 
   /**
+   * 당해 연도(id 접두 `DEADLINE_*_<년도>_`) 마감 스탠스 제안만 추출 — 표시 계층 공용.
+   * 익년 1월에 지난 시즌 제안이 대기 수("딜 N건")로 남던 허수 제거(체결은 실행기가 7월·연도 검사로 이미 차단).
+   */
+  function getCurrentDeadlineProposals(context, rgmState) {
+    const yearTag = String((context && context.currentYear) || 2025);
+    const list = rgmState && Array.isArray(rgmState.deadlineProposals) ? rgmState.deadlineProposals : [];
+    return list.filter((p) => p && String(p.id || "").indexOf(yearTag) >= 0);
+  }
+
+  /**
    * 7월 31일 마감일 시점 유저 구단 스탠스(BUYER vs SELLER) 설정 및 맞춤형 AI 트레이드 오퍼 생성
    */
   function generateDeadlineTradeProposals(context, userStanceOverride = null) {
@@ -19349,6 +19379,7 @@
     resolveProtectionMandate,
     checkManagerTradeVeto,
     resolveTradeVeto,
+    expireStaleTradeDirectives,
     generateMidseasonTradeDirective,
     fulfillTradeDirective,
     resolveTradeDirectiveAction,
@@ -19373,6 +19404,7 @@
     getPreemptiveFABumpCandidates,
     applyPreemptiveFASalaryBump,
     evaluateDeadlineMarketStances,
+    getCurrentDeadlineProposals,
     generateDeadlineTradeProposals,
     executeDeadlineStanceDeal,
     evaluateSquadRebellion,
@@ -20518,6 +20550,7 @@
     resolveProtectionMandate,
     checkManagerTradeVeto,
     resolveTradeVeto,
+    expireStaleTradeDirectives,
     generateMidseasonTradeDirective,
     fulfillTradeDirective,
     resolveTradeDirectiveAction,
@@ -20534,6 +20567,7 @@
     getPreemptiveFABumpCandidates,
     applyPreemptiveFASalaryBump,
     evaluateDeadlineMarketStances,
+    getCurrentDeadlineProposals,
     generateDeadlineTradeProposals,
     executeDeadlineStanceDeal,
     evaluateSquadRebellion,
@@ -22919,14 +22953,20 @@
     if (!pickYearsInRule) {
       return { ok: false, reason: "[KBO 규약] 양도 가능한 신인 드래프트 지명권은 최대 3년 이내(당해 연도~2년 후)입니다." };
     }
-    // [규약] 이미 양도된 지명권의 재양도 차단 — 현재 소유 구단만 다시 양도할 수 있다 (수령 구단 보호)
+    // [규약] 이미 양도된 지명권의 재양도 차단 — 원소속이 아니라 '현재 소유(currentOwnerTeamId)' 기준으로 판정한다.
+    //  (수정·감사5) 고유권이 이미 양도됐어도 양수한 같은 (연도·라운드) 지명권을 보유 중이면 양도 가능 —
+    //  기존 '원소속 기록만' 검사는 그 경우 거짓 차단했고, 기록 재양도(원소속 리셋)와 겹쳐 이중 양도도 허용했다.
     const pickOwnedBy = (rounds, yearsMap, teamId) =>
       (rounds || []).every((r) => {
         const y = Number((yearsMap || {})[Number(r)] || curYear0);
-        const rec = (Array.isArray(context.tradedPicks) ? context.tradedPicks : []).find(
-          (tp) => Number(tp.year) === y && Number(tp.round) === Number(r) && tp.originalTeamId === teamId
+        const recs = (Array.isArray(context.tradedPicks) ? context.tradedPicks : []).filter(
+          (tp) => Number(tp.year) === y && Number(tp.round) === Number(r)
         );
-        return !rec || rec.currentOwnerTeamId === teamId;
+        const ownRec = recs.find((tp) => tp.originalTeamId === teamId);
+        if (ownRec && ownRec.currentOwnerTeamId !== teamId) {
+          return recs.some((tp) => tp.currentOwnerTeamId === teamId); // 고유권 양도됨 — 양수분 보유 시에만 허용
+        }
+        return true;
       });
     if (!pickOwnedBy(myPicks, myPickYears, userTeam.id) || !pickOwnedBy(targetPicks, targetPickYears, targetTeam.id)) {
       return { ok: false, reason: "[KBO 규약] 이미 양도된 신인 지명권은 다시 양도할 수 없습니다. (현재 소유 구단만 가능)" };
@@ -23249,43 +23289,43 @@
     });
 
     // 2) 신인 드래프트 지명권 양도 기록 (context.tradedPicks)
+    //  [수정·감사5] (연도·라운드·원소속) 1건 유지 — 수령 픽 재양도 시 원소속(originalTeamId)을 보존하고 소유권만 갱신한다.
+    //  (기존: 재양도마다 originalTeamId 를 재기록·중복 적재 → 원소속 체인 리셋, 드래프트 행사 구단·재양도 판정 오염, UI 구분 불가)
     if (!Array.isArray(context.tradedPicks)) context.tradedPicks = [];
     const curYear = context.currentYear || 2025;
-
-    ev.myPicks.forEach((r) => {
-      const pickYear = Number((ev.myPickYears && ev.myPickYears[r]) || curYear);
-      context.tradedPicks = context.tradedPicks.filter(
-        (pk) => !(pk.year === pickYear && pk.round === r && (pk.originalTeamId === userTeam.id || pk.fromTeamId === userTeam.id))
+    const recordPickTransfer = (fromTeam, toTeam, r, pickYear) => {
+      const held = context.tradedPicks.find(
+        (pk) => Number(pk.year) === pickYear && Number(pk.round) === Number(r) && pk.currentOwnerTeamId === fromTeam.id
       );
+      if (held) {
+        held.fromTeamId = fromTeam.id;
+        held.toTeamId = toTeam.id;
+        held.currentOwnerTeamId = toTeam.id;
+        held.currentOwnerShort = getShortTeamMascot(toTeam.id);
+        held.tradedAt = context.currentDate;
+        return;
+      }
       context.tradedPicks.push({
         year: pickYear,
         round: r,
-        fromTeamId: userTeam.id,
-        toTeamId: targetTeam.id,
-        originalTeamId: userTeam.id,
-        originalTeamShort: getShortTeamMascot(userTeam.id),
-        currentOwnerTeamId: targetTeam.id,
-        currentOwnerShort: getShortTeamMascot(targetTeam.id),
+        fromTeamId: fromTeam.id,
+        toTeamId: toTeam.id,
+        originalTeamId: fromTeam.id,
+        originalTeamShort: getShortTeamMascot(fromTeam.id),
+        currentOwnerTeamId: toTeam.id,
+        currentOwnerShort: getShortTeamMascot(toTeam.id),
         tradedAt: context.currentDate
       });
+    };
+
+    ev.myPicks.forEach((r) => {
+      const pickYear = Number((ev.myPickYears && ev.myPickYears[r]) || curYear);
+      recordPickTransfer(userTeam, targetTeam, r, pickYear);
     });
 
     ev.targetPicks.forEach((r) => {
       const pickYear = Number((ev.targetPickYears && ev.targetPickYears[r]) || curYear);
-      context.tradedPicks = context.tradedPicks.filter(
-        (pk) => !(pk.year === pickYear && pk.round === r && (pk.originalTeamId === targetTeam.id || pk.fromTeamId === targetTeam.id))
-      );
-      context.tradedPicks.push({
-        year: pickYear,
-        round: r,
-        fromTeamId: targetTeam.id,
-        toTeamId: userTeam.id,
-        originalTeamId: targetTeam.id,
-        originalTeamShort: getShortTeamMascot(targetTeam.id),
-        currentOwnerTeamId: userTeam.id,
-        currentOwnerShort: getShortTeamMascot(userTeam.id),
-        tradedAt: context.currentDate
-      });
+      recordPickTransfer(targetTeam, userTeam, r, pickYear);
     });
 
     // 3) 현금 이체
@@ -24323,11 +24363,19 @@
             rep.next = rep.next || {};
             rep.next.expectation =
               (userTeam && userTeam.ownerExpectation && (userTeam.ownerExpectation.goalTitle || userTeam.ownerExpectation.title)) || null;
+            // [수정·감사8] 이월금 백필 — 결산 생성 시점(4-C2-2)엔 전년 fin 의 carryover(시즌 중 미기록·0)를 읽는다.
+            //  finalize(computeNewSeasonBudget)가 새 해 fin 에 확정한 실제 이월을 다시 채운다 (표시 전용).
+            if (rep.finance && userTeam && userTeam.finance) rep.finance.carryover = userTeam.finance.carryover;
           }
         }
         context.currentYear = nextYear;
         context.currentWeek = 1;
         context._regSeasonDayCounter = 0;
+        // [수정·감사5] 연말 일괄 만료 — 지난해 미처리 감독 공문이 익년 1월 기각(-20)·자동 수혈(체결) 대상으로
+        //  남던 허수 차단. 조회(resolve)·이행 시점 만료와 같은 정본(expireStaleTradeDirectives)을 쓴다.
+        if (gm.Extensions && typeof gm.Extensions.expireStaleTradeDirectives === "function") {
+          (context.kboTeams || []).forEach((t) => gm.Extensions.expireStaleTradeDirectives(context, t));
+        }
       }
     }
 
@@ -34856,7 +34904,7 @@
               effectiveStance: "BUYER",
               stanceLabel: "BUYER"
             };
-          const deadlineDeals = rgm.deadlineProposals || [];
+          const deadlineDeals = rgmMod.getCurrentDeadlineProposals(ctx, rgm); // [수정·감사5] 당해 연도만 — 익년 대기 수 허수 제거
 
           // [복잡도 2차-7·승인] ①②⑤(감독 아키타입·BATNA/조정위·집단 항명)는 코칭스태프 탭과 동일 컨트롤 이중 렌더 —
           //  홈에서는 제거하고 딥링크 1줄로 유도. 홈 고유분 ③(예비 FA 보상금 방어)·④(7/31 마감일 스탠스)만 유지.
@@ -36497,7 +36545,8 @@
     const mgrModForBanner = GM.ManagerConflict || GM.RealisticGM || GM.Extensions;
     const rgmForBanner =
       mgrModForBanner && typeof mgrModForBanner.ensureRealisticGMState === "function" ? mgrModForBanner.ensureRealisticGMState(userTeam) : userTeam.realisticGMState;
-    const pendingDeadlineDeals = rgmForBanner && Array.isArray(rgmForBanner.deadlineProposals) ? rgmForBanner.deadlineProposals.length : 0;
+    // [수정·감사5] 당해 연도만 카운트 — 익년 1월에 지난 시즌 제안이 "딜 N건" 배너로 남던 허수 제거(엔진 체결은 이미 연도 차단)
+    const pendingDeadlineDeals = (GM.RealisticGM || GM.Extensions).getCurrentDeadlineProposals(ctx, rgmForBanner).length;
     const dlBanner = $("tradeDeadlineBanner");
     if (dlBanner) {
       // [단순화] 한 줄 요약 — 기간 상태 · 현재/마감일 · 시장 동향 (긴 안내문은 패널 헤더와 중복이라 제거)
@@ -36642,8 +36691,9 @@
         mgrConflictMod && typeof mgrConflictMod.ensureManagerConflictState === "function"
           ? mgrConflictMod.ensureManagerConflictState(userTeam)
           : null;
+      // [수정·감사5] 당해 연도 PENDING 만 — 익년에 지난해 만료 문서가 '요청 도착'으로 남던 표시 허수 제거(엔진 조회도 연도 필터)
       const pendingDirectives = mgrState
-        ? (mgrState.activeTradeDirectives || []).filter((d) => d.status === "PENDING")
+        ? (mgrState.activeTradeDirectives || []).filter((d) => d.status === "PENDING" && String(d.id || "").indexOf(`DIRECTIVE_${ctx.currentYear || 2025}_`) === 0)
         : [];
       const activeDirective = pendingDirectives[0] || null;
 
@@ -38851,7 +38901,10 @@
             "[2단계 파국] 감독 자진 사퇴 배수진 & 구단주 이사회 중재 청문회 개최",
             "[3단계 파국] 단장 직권 감독 경질 선택지 활성화 (잔여 계약 위약금 예산 차감)"
           ];
-          const pendingDirs = (st.activeTradeDirectives || []).filter((d) => d.status === "PENDING");
+          // [수정·감사5] 당해 연도 PENDING 만 — 지난해 만료 문서가 버튼(이행/기각)까지 달고 남던 표시 허수 제거
+          const pendingDirs = (st.activeTradeDirectives || []).filter(
+            (d) => d.status === "PENDING" && String(d.id || "").indexOf(`DIRECTIVE_${(STATE.ctx && STATE.ctx.currentYear) || 2025}_`) === 0
+          );
           const cands = mc.REPLACEMENT_MANAGER_CANDIDATES || [];
 
           return `
