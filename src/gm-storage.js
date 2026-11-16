@@ -172,6 +172,30 @@
       instance.economyScaleApplied = true;
     }
 
+    // [수정·감사6] 구세이브 스카우트 파견 정원 정규화 — 정원(시설 Lv 기준 3~7명) 초과 배정이 그대로 복원돼
+    //  "5/3명" 표기·초과 조사 진행되던 것. 초과분은 꼬리(IND→UNIV→HS_3…)부터 트림하고 maxScouts 를 동기한다.
+    //  신규 세이브는 파견 확정 시점에 이미 정원 내라 재적용 무해(멱등).
+    {
+      const disp = instance.scoutDispatch;
+      if (disp && typeof disp === "object" && disp.allocation && typeof disp.allocation === "object") {
+        const ext = gm && gm.Extensions;
+        const cap = ext && typeof ext.getScoutDispatchCap === "function" ? ext.getScoutDispatchCap(instance) : 3;
+        const keys = ["HS_1", "HS_2", "HS_3", "UNIV", "IND"];
+        let total = 0;
+        keys.forEach((k) => {
+          disp.allocation[k] = Math.max(0, Math.round(Number(disp.allocation[k]) || 0));
+          total += disp.allocation[k];
+        });
+        for (let i = keys.length - 1; i >= 0 && total > cap; i -= 1) {
+          const cut = Math.min(total - cap, disp.allocation[keys[i]]);
+          disp.allocation[keys[i]] -= cut;
+          total -= cut;
+        }
+        disp.maxScouts = cap;
+        disp.totalAssigned = total;
+      }
+    }
+
     return instance;
   }
 
