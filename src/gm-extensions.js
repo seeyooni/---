@@ -4391,6 +4391,16 @@
   }
 
   /**
+   * 당해 연도(id 접두 `DEADLINE_*_<년도>_`) 마감 스탠스 제안만 추출 — 표시 계층 공용.
+   * 익년 1월에 지난 시즌 제안이 대기 수("딜 N건")로 남던 허수 제거(체결은 실행기가 7월·연도 검사로 이미 차단).
+   */
+  function getCurrentDeadlineProposals(context, rgmState) {
+    const yearTag = String((context && context.currentYear) || 2025);
+    const list = rgmState && Array.isArray(rgmState.deadlineProposals) ? rgmState.deadlineProposals : [];
+    return list.filter((p) => p && String(p.id || "").indexOf(yearTag) >= 0);
+  }
+
+  /**
    * 7월 31일 마감일 시점 유저 구단 스탠스(BUYER vs SELLER) 설정 및 맞춤형 AI 트레이드 오퍼 생성
    */
   function generateDeadlineTradeProposals(context, userStanceOverride = null) {
@@ -4814,6 +4824,7 @@
     getPreemptiveFABumpCandidates,
     applyPreemptiveFASalaryBump,
     evaluateDeadlineMarketStances,
+    getCurrentDeadlineProposals,
     generateDeadlineTradeProposals,
     executeDeadlineStanceDeal,
     evaluateSquadRebellion,
@@ -5976,6 +5987,7 @@
     getPreemptiveFABumpCandidates,
     applyPreemptiveFASalaryBump,
     evaluateDeadlineMarketStances,
+    getCurrentDeadlineProposals,
     generateDeadlineTradeProposals,
     executeDeadlineStanceDeal,
     evaluateSquadRebellion,

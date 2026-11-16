@@ -2971,7 +2971,7 @@
               effectiveStance: "BUYER",
               stanceLabel: "BUYER"
             };
-          const deadlineDeals = rgm.deadlineProposals || [];
+          const deadlineDeals = rgmMod.getCurrentDeadlineProposals(ctx, rgm); // [수정·감사5] 당해 연도만 — 익년 대기 수 허수 제거
 
           // [복잡도 2차-7·승인] ①②⑤(감독 아키타입·BATNA/조정위·집단 항명)는 코칭스태프 탭과 동일 컨트롤 이중 렌더 —
           //  홈에서는 제거하고 딥링크 1줄로 유도. 홈 고유분 ③(예비 FA 보상금 방어)·④(7/31 마감일 스탠스)만 유지.
@@ -4612,7 +4612,8 @@
     const mgrModForBanner = GM.ManagerConflict || GM.RealisticGM || GM.Extensions;
     const rgmForBanner =
       mgrModForBanner && typeof mgrModForBanner.ensureRealisticGMState === "function" ? mgrModForBanner.ensureRealisticGMState(userTeam) : userTeam.realisticGMState;
-    const pendingDeadlineDeals = rgmForBanner && Array.isArray(rgmForBanner.deadlineProposals) ? rgmForBanner.deadlineProposals.length : 0;
+    // [수정·감사5] 당해 연도만 카운트 — 익년 1월에 지난 시즌 제안이 "딜 N건" 배너로 남던 허수 제거(엔진 체결은 이미 연도 차단)
+    const pendingDeadlineDeals = (GM.RealisticGM || GM.Extensions).getCurrentDeadlineProposals(ctx, rgmForBanner).length;
     const dlBanner = $("tradeDeadlineBanner");
     if (dlBanner) {
       // [단순화] 한 줄 요약 — 기간 상태 · 현재/마감일 · 시장 동향 (긴 안내문은 패널 헤더와 중복이라 제거)
