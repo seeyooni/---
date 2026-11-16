@@ -3284,9 +3284,13 @@
     //  기각(-20)·자동 수혈(체결)하는 허수가 있었다. 조회 전에 만료 처리하고 id 폴백도 당해 연도로 한정한다.
     expireStaleTradeDirectives(context, team);
     const yearTag = `DIRECTIVE_${context.currentYear || 2025}_`;
+    // [수정·감사5] id 불일치(구 UI·만료 id) 폴백 제거 — 기존엔 남은 첫 PENDING 을 대신 처리해 '다른 문서'가 기각·체결될 수 있었다.
+    //  폴백은 id 없이 호출된 경우(과도기 호출부)에만 당해 연도 PENDING 1건을 쓴다.
     const doc =
       (st.activeTradeDirectives || []).find((d) => d.id === directiveId && d.status === "PENDING" && String(d.id || "").indexOf(yearTag) === 0) ||
-      (st.activeTradeDirectives || []).find((d) => d.status === "PENDING" && String(d.id || "").indexOf(yearTag) === 0);
+      (!directiveId
+        ? (st.activeTradeDirectives || []).find((d) => d.status === "PENDING" && String(d.id || "").indexOf(yearTag) === 0)
+        : null);
     if (!doc) return { ok: false, reason: "처리할 감독 트레이드 공식 요청 문서가 없습니다." };
 
     const curDate = context.currentDate || `${context.currentYear || 2025}-07-01`;
