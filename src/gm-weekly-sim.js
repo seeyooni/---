@@ -1071,9 +1071,11 @@
 
       // [요청] 조사도 스테일화 — 주가(주간 평가)가 유의미하게(±2) 변동하면 재조사 필요 + 조사도 하향(하한 40%).
       //   명단에 '재조사 필요' 배지로 표시되고, 스카우트 파견으로 다시 조사하면 해제된다.
+      // [수정·감사6] 저조사도(40 미만) 구간에서 −10 이 오히려 +상승하던 방향 반전 제거 — 하한은 '내리다 멈추는' 경계로만 작동.
       if (Math.abs(perfDelta) >= 2) {
         p.needsRecheck = true;
-        p.scoutProgress = Math.max(40, (Number(p.scoutProgress) || 0) - 10);
+        const prevProg = Number(p.scoutProgress) || 0;
+        p.scoutProgress = Math.max(Math.min(40, prevProg), prevProg - 10);
       }
     }
 
