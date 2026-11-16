@@ -1186,18 +1186,21 @@
         const pos = posKeys[idx % posKeys.length];
         const rOrig = rng();
         const isInd = rOrig < 0.14;
-        const isUniv = !isInd && rOrig < 0.44;
-        const origin = isInd ? "IND" : isUniv ? "UNIV" : "HS";
+        // [수정·감사6] 대학 2학년(얼리드래프트) 약 8% 복원 — 초기 풀(gm-setup i%11===4)과 동일 취지.
+        //  이관 재생성에 분기가 없어 대2 얼리 자격(UNIV gradeYear===2)이 사장되고 구성이 초기와 달랐다.
+        const isEarly = !isInd && rOrig < 0.22;
+        const isUniv = !isInd && !isEarly && rOrig < 0.44;
+        const origin = isInd ? "IND" : isUniv || isEarly ? "UNIV" : "HS";
         // [수정] 고교 학년(gradeYear) 부여 — 미부여 시 스카우팅 파견/대회 판정이 전원 '고3'으로 폴백돼
         //  고1·고2 필터/파견이 무효였다. 초기 풀(gm-setup)과 동일 분포(고3 110 · 고2 50 · 고1 40) + 학년별 나이.
-        const gradeYear = isInd ? 5 : isUniv ? 4 : idx < 110 ? 3 : idx < 160 ? 2 : 1;
+        const gradeYear = isInd ? 5 : isEarly ? 2 : isUniv ? 4 : idx < 110 ? 3 : idx < 160 ? 2 : 1;
         const p = genPlayerFn({
           pos,
           status: "DRAFT_POOL",
           teamId: null,
           tierMean: isInd ? 57 : isUniv ? 58 : 52,
           tierSpread: 9,
-          ageRange: isInd ? [21, 26] : isUniv ? [22, 23] : gradeYear === 3 ? [19, 19] : gradeYear === 2 ? [18, 18] : [17, 17],
+          ageRange: isInd ? [21, 26] : isEarly ? [20, 20] : isUniv ? [22, 23] : gradeYear === 3 ? [19, 19] : gradeYear === 2 ? [18, 18] : [17, 17],
           nationality: "KOR",
           origin,
           gradeYear,
