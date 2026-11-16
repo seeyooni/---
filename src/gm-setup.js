@@ -3773,6 +3773,9 @@
             rep.next = rep.next || {};
             rep.next.expectation =
               (userTeam && userTeam.ownerExpectation && (userTeam.ownerExpectation.goalTitle || userTeam.ownerExpectation.title)) || null;
+            // [수정·감사8] 이월금 백필 — 결산 생성 시점(4-C2-2)엔 전년 fin 의 carryover(시즌 중 미기록·0)를 읽는다.
+            //  finalize(computeNewSeasonBudget)가 새 해 fin 에 확정한 실제 이월을 다시 채운다 (표시 전용).
+            if (rep.finance && userTeam && userTeam.finance) rep.finance.carryover = userTeam.finance.carryover;
           }
         }
         context.currentYear = nextYear;
