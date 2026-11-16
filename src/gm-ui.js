@@ -4710,9 +4710,11 @@
       [1, 2, 3, 4, 5]
         .map((r) => {
           const pickYear = Number((yearsMap || {})[r] || ctx.currentYear);
-          const alreadyTraded = (ctx.tradedPicks || []).some(
-            (tp) => Number(tp.year) === pickYear && Number(tp.round) === r && tp.originalTeamId === teamId && tp.currentOwnerTeamId !== teamId
-          );
+          // [수정·감사5] 엔진(pickOwnedBy)과 동일한 현소유 기준 — 고유권이 양도됐어도 같은 (연도·라운드) 양수분을
+          //  보유 중이면 양도 가능. (기존: 원소속 기록만 검사해 B7 이 허용한 재양도를 UI 가 '양도됨'으로 계속 차단)
+          const pickRecs = (ctx.tradedPicks || []).filter((tp) => Number(tp.year) === pickYear && Number(tp.round) === r);
+          const ownRec = pickRecs.find((tp) => tp.originalTeamId === teamId);
+          const alreadyTraded = Boolean(ownRec && ownRec.currentOwnerTeamId !== teamId && !pickRecs.some((tp) => tp.currentOwnerTeamId === teamId));
           const checked = selectedRounds.includes(r);
           const yearTag = pickYear !== Number(ctx.currentYear) ? ` (${pickYear}년)` : "";
           return `
