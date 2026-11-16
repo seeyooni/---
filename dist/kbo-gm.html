@@ -32908,6 +32908,10 @@
     STATE.notifLog = Array.isArray(ctx.notifNote)
       ? ctx.notifNote.filter((n) => n && typeof n === "object" && typeof n.msg === "string").slice(0, 40)
       : [];
+    // [가시성·사용자 요청] 로드 시점의 기존 AI↔AI 체결은 '알림 완료'로 선(先)마킹 — 구세이브 첫 진행에서 과거 체결이 알림함을 도배하는 것 방지
+    (ctx.tradeHistory || []).forEach((t) => {
+      if (t && t.byAiLeagueTrade && !t.notified) t.notified = true;
+    });
     STATE.quickDoneIds = new Set(); // 비서 처리 항목도 게임 단위로 초기화
     // [감사3] 등록한 FA 입찰서를 컨텍스트와 '같은 객체'로 공유 — +4주·개막일 직행이 1/15 마감을 자동 통과할 때도
     //  엔진이 등록 입찰을 반영한다(기존: UI 상태에만 있어 빈 입찰로 돌아 무음 폐기, 감사2 P14·감사4).
@@ -40056,6 +40060,20 @@
     }
   }
 
+  /** [가시성·사용자 요청] AI↔AI 트레이드 체결을 알림함에 1줄 적재 — 리그 뉴스에만 묻혀 있던 리그 트레이드를 인지.
+      메아리 스트립은 A안(내 구단 소식만) 유지 — 여기는 알림함(전량 보관)만. notified 마커로 1회(세이브에 유지).
+      구세이브 폭탄 방지: 로드 시 기존 체결은 enterDashboardWithContext에서 선(先)마킹한다. */
+  function notifyAiLeagueTrades(ctx) {
+    ((ctx && ctx.tradeHistory) || []).forEach((t) => {
+      if (!t || !t.byAiLeagueTrade || t.notified) return;
+      t.notified = true;
+      const sent = t.sentPlayer && t.sentPlayer.name ? `${t.sentPlayer.name}(${t.sentPlayer.pos || "-"})` : "선수";
+      const counterpart = t.receivedPlayer && t.receivedPlayer.name ? `${t.receivedPlayer.name}(${t.receivedPlayer.pos || "-"})` : Number(t.cashOfferManwon) ? `현금 ${(Math.abs(t.cashOfferManwon) / 10000).toFixed(1)}억` : "-";
+      const cashNote = t.receivedPlayer && t.receivedPlayer.name && Number(t.cashOfferManwon) > 0 ? ` (+현금 ${(t.cashOfferManwon / 10000).toFixed(1)}억)` : "";
+      pushNotif(`[리그 트레이드] ${t.fromTeamName || "?"} ${sent} ↔ ${t.toTeamName || "?"} ${counterpart}${cashNote}`, "info", { tab: "news" });
+    });
+  }
+
   function advanceDaysUI(days = 1) {
     const ctx = STATE.ctx;
     if (!ctx) return;
@@ -40129,6 +40147,7 @@
         STATE.lastWeeklyReport = res.latestWeeklyReport;
       }
       buildEcho(res, ctx);
+      notifyAiLeagueTrades(ctx); // [가시성] 리그(AI↔AI) 트레이드 체결 → 알림함 1줄(메아리 불변)
       // §3-16 스토브 다이내믹스 A(2026-10-27 승인 C안): 시즌 밖(11~1월) 주간 진행에 루머 1줄 —
       // 기존 상태(AI 목표·니즈·FA 풀)의 발행일 뿐, 밸런스·시뮬 무관. 저장(주간 회전용)·알림함·메아리(여유 시)에 싣는다.
       publishStoveRumor(ctx);
