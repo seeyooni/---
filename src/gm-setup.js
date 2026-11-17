@@ -5086,7 +5086,10 @@
       ];
       if (!Number.isFinite(Number(t.budget))) out.push(`${t.id}: 예산 NaN(${t.budget})`);
       if ((t.roster1G || []).length > ((t.entryLimits && t.entryLimits.register) || 29)) out.push(`${t.id}: 1군 정원 초과 ${t.roster1G.length}명`);
-      if ((t.roster2G || []).length > 30) out.push(`${t.id}: 2군 정원 초과 ${t.roster2G.length}명`);
+      // [수정·감사6] 정원 산정은 IL 등재 선수 제외(정본 규정, gm-schema movePlayerStatus와 동일 기준) —
+      //  원시 length 비교는 시즌 중 IL 등재만으로 "2군 정원 초과" 오탐이 났다.
+      const c2g = (t.roster2G || []).filter((p) => !p.ilActive).length;
+      if (c2g > 30) out.push(`${t.id}: 2군 정원 초과 ${c2g}명`);
       if ((t.militaryList || []).length > 4) out.push(`${t.id}: 상무 명단 상한 초과 ${t.militaryList.length}명`);
       lists.forEach(([tag, arr]) => {
         arr.forEach((p) => {
@@ -5970,9 +5973,11 @@
             auditFlags.budgetOutOfBoundsCount += 1;
             errors.push(`[Day ${dayCount} 예산 범위 이탈] ${tm.id}: ${tm.budget}만원`);
           }
-          if (tm.roster1G.length > ((tm.entryLimits && tm.entryLimits.register) || 29) || tm.roster2G.length > 30) {
+          // [수정·감사6] 2군 정원 산정은 IL 등재 제외(auditLeagueInvariants와 동일 기준)
+          const c2gDaily = (tm.roster2G || []).filter((p) => !p.ilActive).length;
+          if (tm.roster1G.length > ((tm.entryLimits && tm.entryLimits.register) || 29) || c2gDaily > 30) {
             auditFlags.entryLimitViolations += 1;
-            errors.push(`[Day ${dayCount} 엔트리 정원 초과] ${tm.id}: 1G=${tm.roster1G.length}, 2G=${tm.roster2G.length}`);
+            errors.push(`[Day ${dayCount} 엔트리 정원 초과] ${tm.id}: 1G=${tm.roster1G.length}, 2G=${c2gDaily}`);
           }
           if (tm.rosterDev.some((p) => p.nationality && p.nationality !== "KOR")) {
             auditFlags.foreignInDevViolations += 1;
