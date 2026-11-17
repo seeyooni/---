@@ -297,6 +297,10 @@
         // 1) FA 연차(faYears) 누적 — [규약] 1시즌 인정 = 1군 등록일수 145일 이상(IL 등재 최대 30일 소급 합산)
         if (advanceServiceTime) {
           const serviceCredit = computeFAServiceCredit(p);
+          // [수정·감사6] NT 포인트 사용분 차감 — "145일 부족분만 소진, 잔여 이월" 주석 의도가 구현되지 않아
+          //  포인트가 매년 재사용돼 FA 연차가 과다 적립됐다(실측 0→5). 연차 적립 소비처는 이 곳이 유일.
+          const baseDays = (p.serviceDaysThisYear || 0) + Math.min(30, p.ilDaysThisSeason || 0);
+          p.ntPoints = Math.max(0, (p.ntPoints || 0) - Math.min(p.ntPoints || 0, Math.max(0, 145 - baseDays)));
           if (serviceCredit >= 145) {
             p.faYears = (p.faYears || 0) + 1;
           }
