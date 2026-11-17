@@ -1091,6 +1091,15 @@
     player.militaryDaysLeft = options.serviceDays || SANGMU_SERVICE_DAYS;
     player.militaryAllowanceMonthsLeft = 10; // [규약 제62조 ④] 군보류수당 — 연봉 25%(월 최대 1,200만원) 10개월 지급
     player.enlistedDate = context.currentDate || `${context.currentYear}-12-01`;
+    // [수정·감사6] 입대 시 IL·재활 상태 정리 — 복무 중 상태 시계가 멈춰 전역 후에도 유령 IL 배지가 남고
+    //  IL 재등재가 "부상 중인 선수만" 사유 불일치로 막혔다.
+    delete player.ilActive;
+    delete player.ilType;
+    delete player.ilStartDate;
+    delete player.ilRequiredDays;
+    delete player.ilExtensionUsed;
+    delete player.inRehab;
+    delete player.rehabStartDate;
     // [복잡도 2차-13] prevRosterStatus·isForcedEnlistment 쓰기 제거 — 전 저장소 읽기 0회(죽은 상태, 세이브 필드 축소)
 
     team.militaryList.push(player);
@@ -1157,6 +1166,13 @@
           if (mp.injury && mp.injury.active) {
             mp.injury = { active: false, name: null, part: null, label: null, weeksLeft: 0, daysLeft: 0, major: false };
           }
+          // [수정·감사6] 전역 시 IL·재활 상태 정리 — 구세이브의 유령 IL(ilActive 잔존)도 복귀 시 해소
+          delete mp.ilActive;
+          delete mp.ilType;
+          delete mp.ilStartDate;
+          delete mp.ilRequiredDays;
+          delete mp.inRehab;
+          delete mp.rehabStartDate;
           // [수정·감사] 정원 판정을 IL 제외 카운트로 통일(다른 배치 경로와 동일 기준) — 기존 원시 카운트라 자리가 있어도 육성군 강등됐다
           if (team.roster1G.length < entryRegLimit(team) && mp.getTrueOvr() >= 72) {
             mp.status = "1GUN";
