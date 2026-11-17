@@ -3287,7 +3287,9 @@
       : "";
 
     // [요청 4-A] 신인드래프트 지명 순서 때 이름은 뒤의 마스코트 이름(표범즈 등)으로 표기 + 양도 지명권 반영
-    const orderMascotLabels = state.draftOrder.map((origTid, i) => {
+    // [수정·감사6] 1라운드는 round1Order가 실제 집행 순서(CBT 페널티 지명 밀림 반영) — draftOrder 배너 불일치 해소
+    const shownDraftOrder = nextRound === 1 && Array.isArray(state.round1Order) && state.round1Order.length === state.draftOrder.length ? state.round1Order : state.draftOrder;
+    const orderMascotLabels = shownDraftOrder.map((origTid, i) => {
       const mascot = fmtMascot(origTid);
       const curOwnerTid =
         GM.Draft && typeof GM.Draft.getPickOwnerTeamId === "function" && !isDone
