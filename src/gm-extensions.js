@@ -2545,6 +2545,7 @@
         },
         pendingMandateModal: null,
         pendingTradeVetoModal: null,
+        vetoRewardedIds: [],
         activeTradeDirectives: [],
         pendingBoardHearing: null,
         conflictLogs: []
@@ -2558,6 +2559,8 @@
     st.canFireManager = Boolean(st.crisisStage >= 3 || st.managerTrust <= 20);
     // [수정·3b] 구상태 보강 — 필드가 없으면 12주차 지시서 생성(st.activeTradeDirectives.length)이 크래시한다.
     if (!Array.isArray(st.activeTradeDirectives)) st.activeTradeDirectives = [];
+    // [수정·감사6] 거부권 신뢰도 보너스 수령 id — 구세이브 보강
+    if (!Array.isArray(st.vetoRewardedIds)) st.vetoRewardedIds = [];
     return st;
   }
 
@@ -2987,7 +2990,11 @@
     };
 
     st.pendingTradeVetoModal = vetoEvent;
-    if (Array.isArray(context.pendingEvents)) {
+    if (
+      Array.isArray(context.pendingEvents) &&
+      !context.pendingEvents.some((e) => e && e.id === vetoEvent.id)
+    ) {
+      // [수정·감사6] 같은 거부권 id는 1건만 — 제안→철회 루프마다 이벤트가 누적되던 것
       context.pendingEvents.push(vetoEvent);
     }
 
@@ -3010,12 +3017,18 @@
     const st = ensureManagerConflictState(team);
     const curDate = context.currentDate || `${context.currentYear || 2025}-06-15`;
     const activeVeto = st.pendingTradeVetoModal;
-    const targetName = (activeVeto && activeVeto.playerName) || "핵심 주전 선수";
+    // [수정·감사6] 대기 중 거부권이 없으면 결정 불가 — 철회 버튼 반복으로 신임도 +10을 파밍하던 경로 차단
+    if (!activeVeto) return { ok: false, reason: "대기 중인 감독 거부권이 없습니다." };
+    const targetName = activeVeto.playerName || "핵심 주전 선수";
 
     if (decision === "WITHDRAW_TRADE") {
-      st.managerTrust = clamp(st.managerTrust + 10, 0, 100);
+      // 같은 거부권에 대한 신임도 보너스는 1회만
+      if (!st.vetoRewardedIds.includes(activeVeto.id)) {
+        st.vetoRewardedIds.push(activeVeto.id);
+        st.managerTrust = clamp(st.managerTrust + 10, 0, 100);
+      }
       st.conflictGauge = clamp(100 - st.managerTrust, 0, 100);
-      if (activeVeto) activeVeto.resolved = true;
+      activeVeto.resolved = true;
       st.pendingTradeVetoModal = null;
 
       const msg = `[트레이드 거부권 수용] ${st.managerName} 감독의 거부권을 존중하여 ${targetName} 트레이드 카드를 철회했습니다. (감독 신임도 +10 → ${st.managerTrust})`;

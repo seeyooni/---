@@ -2683,7 +2683,11 @@
       mgrConflict &&
       typeof mgrConflict.resolveTradeVeto === "function"
     ) {
-      mgrConflict.resolveTradeVeto(context, context.userTeamId, "FORCE_TRADE");
+      // [수정·감사6] 대기 거부권이 없으면 강행 불가(신임도 감소 없이 무단 통과 차단)
+      const forceRes = mgrConflict.resolveTradeVeto(context, context.userTeamId, "FORCE_TRADE");
+      if (!forceRes || !forceRes.ok) {
+        return { ok: false, reason: (forceRes && forceRes.reason) || "대기 중인 감독 거부권이 없습니다." };
+      }
     }
 
     // 1) 선수 이동
