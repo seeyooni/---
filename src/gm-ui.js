@@ -2519,10 +2519,11 @@
             );
           }
           // [규약] 부상자 명단(IL) 10/15/30일 선택 — 1군 자리를 비우고 등록일수를 인정
-          // [복잡도 2차-9·감사3 N8b] 잔여는 엔진(registerInjuredList/extendInjuredList)과 같은 공식 max(planned, days) —
-          //  주간 적립(ilDays)이 더 크면 엔진이 거부하는 버튼을 상시 노출하던 '눌러 봐야 사유 토스트' 경로 제거. 잔여 1줄 병기.
+          // [복잡도 2차-9·감사3 N8b] 잔여는 엔진(registerInjuredList/extendInjuredList)과 같은 공식 —
+          //  [수정·감사6] 한도는 등재일수(ilPlannedDaysThisSeason)만. 미등재 부상 주간 소급(ilDaysThisSeason,
+          //  FA 등록일수)은 한도를 잠식하지 않는다. 잔여 1줄 병기.
           const ilMax = (GM.Setup.IL_RULES && GM.Setup.IL_RULES.seasonMaxDays) || 30;
-          const ilRemain = ilMax - Math.max(Number(p.ilPlannedDaysThisSeason || 0), Number(p.ilDaysThisSeason || 0));
+          const ilRemain = ilMax - Number(p.ilPlannedDaysThisSeason || 0);
           if (p.injury && p.injury.active && p.status === "1GUN" && !p.ilActive) {
             menuItems.push(`<div class="row-menu-label">부상자 명단(IL) — 시즌 잔여 ${Math.max(0, ilRemain)}일</div>`);
             [10, 15, 30]

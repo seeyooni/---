@@ -1157,7 +1157,9 @@
     if (!IL_RULES.types.includes(type)) {
       return { ok: false, reason: `부상자 명단 기간은 ${IL_RULES.types.join("/")}일 중에서 선택해야 합니다.` };
     }
-    const used = Math.max(Number(p.ilPlannedDaysThisSeason || 0), Number(p.ilDaysThisSeason || 0));
+    // [수정·감사6] 한도는 등재일수(ilPlannedDaysThisSeason)만 — 미등재 부상 주간 소급(FA 등록일수 ilDaysThisSeason,
+    //  30일 캡)과 한도 카운터를 공유하면 소급만으로 IL 등재가 막혔다. FA 소급 기산은 ilDaysThisSeason 그대로.
+    const used = Number(p.ilPlannedDaysThisSeason || 0);
     const remaining = IL_RULES.seasonMaxDays - used;
     if (type > remaining) {
       return { ok: false, reason: `시즌 IL 한도(${IL_RULES.seasonMaxDays}일)를 초과합니다 (사용 ${used}일 · 잔여 ${remaining}일).` };
@@ -1193,7 +1195,8 @@
     if (!IL_RULES.types.includes(extra)) {
       return { ok: false, reason: `IL 연장 기간은 ${IL_RULES.types.join("/")}일 중에서 선택해야 합니다.` };
     }
-    const used = Math.max(Number(p.ilPlannedDaysThisSeason || 0), Number(p.ilDaysThisSeason || 0));
+    // [수정·감사6] 연장 한도도 등재일수 기준(registerInjuredList와 동일) — 소급일수와 분리
+    const used = Number(p.ilPlannedDaysThisSeason || 0);
     const remaining = IL_RULES.seasonMaxDays - used;
     if (extra > remaining) {
       return { ok: false, reason: `시즌 IL 한도(${IL_RULES.seasonMaxDays}일)를 초과합니다 (사용 ${used}일 · 잔여 ${remaining}일).` };
