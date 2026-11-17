@@ -2348,11 +2348,13 @@
         va = a.salary || 3000;
         vb = b.salary || 3000;
       } else if (sf === "fatigue") {
-        // 상태 열: 부상자 우선 → 컨디션(cond) 순 → 피로도
+        // 상태 열: 부상자 우선 → 피로도
+        // [수정·감사6] 화면에 없는 cond(×1000) 항 제거 — 피로 5(cond 0.95)가 피로 40(1.00)보다
+        //  아래로 밀리는 예측 불가 순서가 났다(실측). 표에 보이는 값(피로도)으로만 정렬.
         const inj = (x) => (x.injury && x.injury.active ? 0 : 1);
         if (inj(a) !== inj(b)) return (inj(a) - inj(b)) * dir;
-        va = Math.round((a.cond != null ? a.cond : 1) * 1000) + (a.fatigue || 0);
-        vb = Math.round((b.cond != null ? b.cond : 1) * 1000) + (b.fatigue || 0);
+        va = a.fatigue || 0;
+        vb = b.fatigue || 0;
       }
       if (va === vb) return (b.getTrueOvr() - a.getTrueOvr());
       return (va - vb) * dir;
