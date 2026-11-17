@@ -3653,7 +3653,8 @@
     rgm.managerArchetype = arch.key;
     st.managerStyle = arch.label;
     if (team.coachingStaff && team.coachingStaff.manager) {
-      team.coachingStaff.manager.style = arch.label;
+      // [수정·감사6] manager.style(스타일 프리셋 키) 보존 — 아키타입 라벨을 덮어쓰면 캠프·매치의
+      //  MANAGER_STYLES[style] 폴백(균형)으로 떨어져 감독 특화 보너스가 조용히 사라졌다.
       team.coachingStaff.manager.archetype = arch.key;
     }
 
