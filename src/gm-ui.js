@@ -297,7 +297,8 @@
     if (taskId && byId[taskId]) return byId[taskId];
     if (tab === "roster" || tab === "roster1g" || tab === "roster2g") {
       const rosterSub = sub || (tab === "roster2g" ? "2GUN" : "1GUN");
-      const areaTab = rosterSub === "2GUN" || rosterSub === "YUKSEONG" ? "roster2g" : "roster1g";
+      // [수정·감사6] MILITARY(군보류) 면도 2군 탭 소속 — 오배선으로 상무 딥링크가 1군으로 갔다.
+      const areaTab = rosterSub === "2GUN" || rosterSub === "YUKSEONG" || rosterSub === "MILITARY" ? "roster2g" : "roster1g";
       return { tab: areaTab, rosterSub };
     }
     if (tab === "records") return { tab: "records", recSub: sub || null };
@@ -7821,9 +7822,11 @@
    *   (디자인 개편 2026-10-23 자문 합의: 스트립 1층 → 조건부 시트는 후속)
    * ═══════════════════════════════════════════════════════════════════════ */
   const ECHO_TARGET = {
-    SANGMU_DISCHARGE: { tab: "roster" },
-    SANGMU_FORCED_ENLIST: { tab: "roster" },
-    SANGMU_REGULAR_ENLIST: { tab: "roster" },
+    // [수정·감사6] 상무 알림은 군보류 면으로 — {tab:"roster"}는 1군 엔트리로 오배선돼 클릭해도
+    //  상무 선수가 없는 1군 화면만 떴다(실측: MILITARY 서브를 줘도 roster1g로 계산).
+    SANGMU_DISCHARGE: { tab: "roster2g", sub: "MILITARY" },
+    SANGMU_FORCED_ENLIST: { tab: "roster2g", sub: "MILITARY" },
+    SANGMU_REGULAR_ENLIST: { tab: "roster2g", sub: "MILITARY" },
     RECOVERY: { tab: "roster" },
     FOREIGN_REHAB_READY: { tab: "offseason", sub: "foreign" },
     SPRING_CAMP_START: { tab: "offseason", sub: "camp" }, // [수정] 2/1 자동 출발 알림 딥링크
