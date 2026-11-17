@@ -517,8 +517,23 @@
       //  임계(90)는 파이프라인 isExact 와 단일 기준 — 그 미만은 기존 레벨 기반 오차 그대로(검증 04-N 계약 유지).
       const prog = clamp(Number(this.scoutProgress) || 0, 0, 100);
       const precise = !isOwnTeam && prog >= 90;
-      const effectiveSpread = precise ? 0 : baseSpread;
-      const bias = precise ? 0 : Math.round((rng() * 2 - 1) * (effectiveSpread * 0.6));
+      // [수정·감사6] 조사도 기반 폭 보존 — 일일 조사(applyDailyScoutProgress)가 좁혀둔 폭을 시설 증축 등의
+      //  리프레시가 레벨 폭으로 되돌려 "조사 81% / 오차 ±8" 모순·조사도 필드 소실이 났다(실측 폭 4→22).
+      //  두 폭 중 작은 값을 쓰고 편향·조사도를 보존한다. 90+ 정밀 가드·투수 1.4 승수·레벨 계수는 불변.
+      const prevErr = this.scoutError || null;
+      const prevProg = clamp(Number(prevErr && prevErr.scoutProgress) || 0, 0, 100);
+      const hasProgressRecord = prevProg > 0;
+      const progressSpread = hasProgressRecord && !isOwnTeam
+        ? prevProg >= 90
+          ? 0
+          : Math.max(1, Math.round(11 * (1 - prevProg / 95)))
+        : null;
+      const effectiveSpread = precise ? 0 : progressSpread != null ? Math.min(baseSpread, progressSpread) : baseSpread;
+      const bias = precise
+        ? 0
+        : hasProgressRecord && prevErr && typeof prevErr.bias === "number"
+          ? prevErr.bias
+          : Math.round((rng() * 2 - 1) * (effectiveSpread * 0.6));
       const perceivedCenter = clamp(trueOvr + bias, 20, 110);
 
       const statRanges = {};
@@ -533,6 +548,8 @@
       });
 
       this.scoutError = {
+        // 조사도 기록부 필드 보존(다음 날 편향 재계산·정밀 판정 폴백이 읽음)
+        ...(hasProgressRecord && prevErr ? prevErr : {}),
         ovrMin: clamp(perceivedCenter - effectiveSpread, 20, 110),
         ovrMax: clamp(perceivedCenter + effectiveSpread, 20, 110),
         statRanges,
