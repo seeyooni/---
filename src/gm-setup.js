@@ -2328,6 +2328,19 @@
    */
   function evaluateTradePackage(context, spec = {}) {
     if (!context) return { ok: false, canTradeNow: false, reason: "컨텍스트 없음" };
+    // [수정·감사6] 중복 자산 1건 축약 — 같은 선수·지명권을 여러 번 담으면 가치가 배수로 부풀고
+    //  실행 이력·지명권 원장이 중복 기록되던 엔진 경로(UI 밖 API·저장 편집) 차단.
+    {
+      const uniq = (arr, map) =>
+        Array.from(new Set((Array.isArray(arr) ? arr : []).map(map).filter((v) => v !== "" && v != null && !Number.isNaN(v))));
+      spec = {
+        ...spec,
+        myPlayerIds: uniq(spec.myPlayerIds, String),
+        targetPlayerIds: uniq(spec.targetPlayerIds, String),
+        myPickRounds: uniq(spec.myPickRounds, Number),
+        targetPickRounds: uniq(spec.targetPickRounds, Number)
+      };
+    }
     const phase = getSeasonPhaseByDate(context.currentDate);
     const userTeam = context.getUserTeam();
     const resolvedPartnerId = spec.targetTeamId || spec.partnerTeamId;
