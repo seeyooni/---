@@ -232,7 +232,10 @@
       const rec = team.record || { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
       const g = (rec.w || 0) + (rec.l || 0) + (rec.d || 0);
       const decisions = (rec.w || 0) + (rec.l || 0);
-      const winPct = decisions > 0 ? +((rec.w || 0) / decisions).toFixed(3) : 0.0;
+      // [수정·감사6] 정렬은 반올림 전 실제 승률 — 3자리 반올림으로 정렬하면 가짜 동률이 생겨
+      //  18승17패가 19승18패보다 아래로 밀리는 역전이 났다(실측). 표시값(3자리)은 그대로.
+      const winRaw = decisions > 0 ? (rec.w || 0) / decisions : 0;
+      const winPct = +winRaw.toFixed(3);
       const runDiff = (rec.rs || 0) - (rec.ra || 0);
       return {
         rank: 1,
@@ -244,6 +247,7 @@
         l: rec.l || 0,
         d: rec.d || 0,
         winPct,
+        winRaw,
         gb: 0,
         rs: rec.rs || 0,
         ra: rec.ra || 0,
@@ -253,7 +257,7 @@
       };
     });
 
-    rows.sort((a, b) => b.winPct - a.winPct || b.w - a.w || b.runDiff - a.runDiff);
+    rows.sort((a, b) => b.winRaw - a.winRaw || b.w - a.w || b.runDiff - a.runDiff);
 
     const leader = rows[0];
     rows.forEach((r, idx) => {
