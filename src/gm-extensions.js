@@ -4047,6 +4047,29 @@
         message: summary
       });
 
+      // [수정·감사6] 결렬 시 실제 조정위 접수 — "회부 신청" 문구와 달리 pendingArbitrationCases가
+      //  비어 1/30 일괄 판정이 처리할 케이스가 없었다(소비처 0 실측). 12월 접수분과 중복 접수 방지.
+      if (!(context.pendingArbitrationCases || []).some((pc) => pc && pc.playerId === player.id)) {
+        player.arbitrationPending = true;
+        if (!Array.isArray(context.pendingArbitrationCases)) context.pendingArbitrationCases = [];
+        context.pendingArbitrationCases.push({
+          status: "PENDING",
+          filedDate: context.currentDate,
+          teamId: team.id,
+          teamName: team.name,
+          playerId: player.id,
+          playerName: player.name,
+          pos: player.pos,
+          oldSalary: player.salary,
+          fairSalary,
+          clubOffer: offeredBase,
+          playerDemand,
+          finalSalary: null,
+          winner: null,
+          source: "MULTI_ISSUE_DEADLOCK"
+        });
+      }
+
       return {
         ok: true,
         agreed: false,
@@ -4089,6 +4112,7 @@
         return {
           ok: true,
           delegated: true,
+          decidedCount: decided,
           summary: `[1/30 연봉조정위 일괄 판정] 접수 ${decided}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${decided - playerWins}건`
         };
       }
