@@ -4710,10 +4710,12 @@
         })
         .join("");
 
-    const renderPickCheckboxes = (teamId, selectedRounds, attrName, yearsMap) =>
+    const renderPickCheckboxes = (teamId, selectedRounds, attrName, yearsMap, offerYear) =>
       [1, 2, 3, 4, 5]
         .map((r) => {
-          const pickYear = Number((yearsMap || {})[r] || ctx.currentYear);
+          // [수정·감사6] 미체크 라운드도 선택 중 제공 연도(offerYear)로 판정 — currentYear 고정이면
+          //  2027 제공 선택 시 '양도됨' 표시가 당해 연도 기준으로 어긋났다.
+          const pickYear = Number((yearsMap || {})[r] || offerYear || ctx.currentYear);
           // [수정·감사5] 엔진(pickOwnedBy)과 동일한 현소유 기준 — 고유권이 양도됐어도 같은 (연도·라운드) 양수분을
           //  보유 중이면 양도 가능. (기존: 원소속 기록만 검사해 B7 이 허용한 재양도를 UI 가 '양도됨'으로 계속 차단)
           const pickRecs = (ctx.tradedPicks || []).filter((tp) => Number(tp.year) === pickYear && Number(tp.round) === r);
@@ -4857,7 +4859,7 @@
                 )
                 .join("")}</div>
               <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
-                ${renderPickCheckboxes(userTeam.id, STATE.tradeMyPickRounds, "data-trade-my-pick", STATE.tradeMyPickYears)}
+                ${renderPickCheckboxes(userTeam.id, STATE.tradeMyPickRounds, "data-trade-my-pick", STATE.tradeMyPickYears, STATE.tradeMyPickOfferYear)}
               </div>
               <div class="tiny muted" style="margin-bottom:4px">현금 지급 (보유 예산: ${fmtMoney(userTeam.budget)})</div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -4887,7 +4889,7 @@
                 )
                 .join("")}</div>
               <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
-                ${renderPickCheckboxes(partnerTeam.id, STATE.tradeTargetPickRounds, "data-trade-target-pick", STATE.tradeTargetPickYears)}
+                ${renderPickCheckboxes(partnerTeam.id, STATE.tradeTargetPickRounds, "data-trade-target-pick", STATE.tradeTargetPickYears, STATE.tradeTargetPickOfferYear)}
               </div>
               <div class="tiny muted" style="margin-bottom:4px">상대에 현금 요구 (상대 예산: ${fmtMoney(partnerTeam.budget)})</div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -11267,6 +11269,9 @@
             targetPlayerIds: STATE.tradeTargetPlayerIds,
             myPickRounds: STATE.tradeMyPickRounds,
             targetPickRounds: STATE.tradeTargetPickRounds,
+            // [수정·감사6] 연도 맵 전달 — 누락 시 사용자가 고른 미래 연도 지명권이 당해 연도로 치환됐다(S20-3 B-3 같은 뿌리)
+            myPickYears: STATE.tradeMyPickYears,
+            targetPickYears: STATE.tradeTargetPickYears,
             cashToPartner: STATE.tradeCashToPartner,
             cashFromPartner: STATE.tradeCashFromPartner,
             forceOverrideVeto: true
