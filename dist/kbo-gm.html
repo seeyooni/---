@@ -4725,9 +4725,13 @@
             part: init.injury.part || null,
             label: init.injury.label || init.injury.name || null,
             weeksLeft: init.injury.weeksLeft || 0,
-            major: Boolean(init.injury.major)
+            major: Boolean(init.injury.major),
+            // [수정·감사6] 세이브 라운드트립 보존 — daysLeft(일 단위 잔여)·totalWeeks(완쾌 감쇄 기준)가
+            //  화이트리스트에서 빠져 로드 시 잔여일 재파생(+최대 6일)·감쇄 스킵·재활 배너 오표기가 났다.
+            daysLeft: init.injury.daysLeft ?? null,
+            totalWeeks: init.injury.totalWeeks ?? 0
           }
-        : { active: false, name: null, part: null, label: null, weeksLeft: 0, major: false };
+        : { active: false, name: null, part: null, label: null, weeksLeft: 0, major: false, daysLeft: null, totalWeeks: 0 };
 
       // 부상자 명단(IL) — 10/15/30일 선택, 시즌 최대 30일(한 선수), 연장 1회
       this.ilActive = Boolean(init.ilActive);
@@ -4827,8 +4831,23 @@
       //  임계(90)는 파이프라인 isExact 와 단일 기준 — 그 미만은 기존 레벨 기반 오차 그대로(검증 04-N 계약 유지).
       const prog = clamp(Number(this.scoutProgress) || 0, 0, 100);
       const precise = !isOwnTeam && prog >= 90;
-      const effectiveSpread = precise ? 0 : baseSpread;
-      const bias = precise ? 0 : Math.round((rng() * 2 - 1) * (effectiveSpread * 0.6));
+      // [수정·감사6] 조사도 기반 폭 보존 — 일일 조사(applyDailyScoutProgress)가 좁혀둔 폭을 시설 증축 등의
+      //  리프레시가 레벨 폭으로 되돌려 "조사 81% / 오차 ±8" 모순·조사도 필드 소실이 났다(실측 폭 4→22).
+      //  두 폭 중 작은 값을 쓰고 편향·조사도를 보존한다. 90+ 정밀 가드·투수 1.4 승수·레벨 계수는 불변.
+      const prevErr = this.scoutError || null;
+      const prevProg = clamp(Number(prevErr && prevErr.scoutProgress) || 0, 0, 100);
+      const hasProgressRecord = prevProg > 0;
+      const progressSpread = hasProgressRecord && !isOwnTeam
+        ? prevProg >= 90
+          ? 0
+          : Math.max(1, Math.round(11 * (1 - prevProg / 95)))
+        : null;
+      const effectiveSpread = precise ? 0 : progressSpread != null ? Math.min(baseSpread, progressSpread) : baseSpread;
+      const bias = precise
+        ? 0
+        : hasProgressRecord && prevErr && typeof prevErr.bias === "number"
+          ? prevErr.bias
+          : Math.round((rng() * 2 - 1) * (effectiveSpread * 0.6));
       const perceivedCenter = clamp(trueOvr + bias, 20, 110);
 
       const statRanges = {};
@@ -4843,6 +4862,8 @@
       });
 
       this.scoutError = {
+        // 조사도 기록부 필드 보존(다음 날 편향 재계산·정밀 판정 폴백이 읽음)
+        ...(hasProgressRecord && prevErr ? prevErr : {}),
         ovrMin: clamp(perceivedCenter - effectiveSpread, 20, 110),
         ovrMax: clamp(perceivedCenter + effectiveSpread, 20, 110),
         statRanges,
@@ -6817,7 +6838,10 @@
       const rec = team.record || { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
       const g = (rec.w || 0) + (rec.l || 0) + (rec.d || 0);
       const decisions = (rec.w || 0) + (rec.l || 0);
-      const winPct = decisions > 0 ? +((rec.w || 0) / decisions).toFixed(3) : 0.0;
+      // [수정·감사6] 정렬은 반올림 전 실제 승률 — 3자리 반올림으로 정렬하면 가짜 동률이 생겨
+      //  18승17패가 19승18패보다 아래로 밀리는 역전이 났다(실측). 표시값(3자리)은 그대로.
+      const winRaw = decisions > 0 ? (rec.w || 0) / decisions : 0;
+      const winPct = +winRaw.toFixed(3);
       const runDiff = (rec.rs || 0) - (rec.ra || 0);
       return {
         rank: 1,
@@ -6829,6 +6853,7 @@
         l: rec.l || 0,
         d: rec.d || 0,
         winPct,
+        winRaw,
         gb: 0,
         rs: rec.rs || 0,
         ra: rec.ra || 0,
@@ -6838,7 +6863,7 @@
       };
     });
 
-    rows.sort((a, b) => b.winPct - a.winPct || b.w - a.w || b.runDiff - a.runDiff);
+    rows.sort((a, b) => b.winRaw - a.winRaw || b.w - a.w || b.runDiff - a.runDiff);
 
     const leader = rows[0];
     rows.forEach((r, idx) => {
@@ -10210,6 +10235,10 @@
         // 1) FA 연차(faYears) 누적 — [규약] 1시즌 인정 = 1군 등록일수 145일 이상(IL 등재 최대 30일 소급 합산)
         if (advanceServiceTime) {
           const serviceCredit = computeFAServiceCredit(p);
+          // [수정·감사6] NT 포인트 사용분 차감 — "145일 부족분만 소진, 잔여 이월" 주석 의도가 구현되지 않아
+          //  포인트가 매년 재사용돼 FA 연차가 과다 적립됐다(실측 0→5). 연차 적립 소비처는 이 곳이 유일.
+          const baseDays = (p.serviceDaysThisYear || 0) + Math.min(30, p.ilDaysThisSeason || 0);
+          p.ntPoints = Math.max(0, (p.ntPoints || 0) - Math.min(p.ntPoints || 0, Math.max(0, 145 - baseDays)));
           if (serviceCredit >= 145) {
             p.faYears = (p.faYears || 0) + 1;
           }
@@ -10406,6 +10435,17 @@
       const team = context.getTeam(c.teamId);
       const p = team && team.getAllPlayers().find((x) => x.id === c.playerId);
       if (!p) return;
+      // [수정·감사6] 접수 후 다년계약으로 전환된 선수(비FA 재계약 등)는 무효 — 판결이 계약을 1년으로 붕괴시켰다.
+      if ((p.contractYears || 1) > 1 || (p.nonFAContract && p.nonFAContract.active)) {
+        delete p.arbitrationPending;
+        decidedCases.push({
+          ...c,
+          status: "INVALID_MULTIYEAR",
+          decidedDate: context.currentDate,
+          winner: null
+        });
+        return;
+      }
       const clubGap = Math.abs(c.fairSalary - c.clubOffer);
       const playerGap = Math.abs(c.playerDemand - c.fairSalary);
       const playerWon = playerGap <= clubGap || c.clubOffer / Math.max(1, c.fairSalary) < 0.75;
@@ -15717,6 +15757,15 @@
     player.militaryDaysLeft = options.serviceDays || SANGMU_SERVICE_DAYS;
     player.militaryAllowanceMonthsLeft = 10; // [규약 제62조 ④] 군보류수당 — 연봉 25%(월 최대 1,200만원) 10개월 지급
     player.enlistedDate = context.currentDate || `${context.currentYear}-12-01`;
+    // [수정·감사6] 입대 시 IL·재활 상태 정리 — 복무 중 상태 시계가 멈춰 전역 후에도 유령 IL 배지가 남고
+    //  IL 재등재가 "부상 중인 선수만" 사유 불일치로 막혔다.
+    delete player.ilActive;
+    delete player.ilType;
+    delete player.ilStartDate;
+    delete player.ilRequiredDays;
+    delete player.ilExtensionUsed;
+    delete player.inRehab;
+    delete player.rehabStartDate;
     // [복잡도 2차-13] prevRosterStatus·isForcedEnlistment 쓰기 제거 — 전 저장소 읽기 0회(죽은 상태, 세이브 필드 축소)
 
     team.militaryList.push(player);
@@ -15783,6 +15832,13 @@
           if (mp.injury && mp.injury.active) {
             mp.injury = { active: false, name: null, part: null, label: null, weeksLeft: 0, daysLeft: 0, major: false };
           }
+          // [수정·감사6] 전역 시 IL·재활 상태 정리 — 구세이브의 유령 IL(ilActive 잔존)도 복귀 시 해소
+          delete mp.ilActive;
+          delete mp.ilType;
+          delete mp.ilStartDate;
+          delete mp.ilRequiredDays;
+          delete mp.inRehab;
+          delete mp.rehabStartDate;
           // [수정·감사] 정원 판정을 IL 제외 카운트로 통일(다른 배치 경로와 동일 기준) — 기존 원시 카운트라 자리가 있어도 육성군 강등됐다
           if (team.roster1G.length < entryRegLimit(team) && mp.getTrueOvr() >= 72) {
             mp.status = "1GUN";
@@ -17171,6 +17227,7 @@
         },
         pendingMandateModal: null,
         pendingTradeVetoModal: null,
+        vetoRewardedIds: [],
         activeTradeDirectives: [],
         pendingBoardHearing: null,
         conflictLogs: []
@@ -17184,6 +17241,8 @@
     st.canFireManager = Boolean(st.crisisStage >= 3 || st.managerTrust <= 20);
     // [수정·3b] 구상태 보강 — 필드가 없으면 12주차 지시서 생성(st.activeTradeDirectives.length)이 크래시한다.
     if (!Array.isArray(st.activeTradeDirectives)) st.activeTradeDirectives = [];
+    // [수정·감사6] 거부권 신뢰도 보너스 수령 id — 구세이브 보강
+    if (!Array.isArray(st.vetoRewardedIds)) st.vetoRewardedIds = [];
     return st;
   }
 
@@ -17613,7 +17672,11 @@
     };
 
     st.pendingTradeVetoModal = vetoEvent;
-    if (Array.isArray(context.pendingEvents)) {
+    if (
+      Array.isArray(context.pendingEvents) &&
+      !context.pendingEvents.some((e) => e && e.id === vetoEvent.id)
+    ) {
+      // [수정·감사6] 같은 거부권 id는 1건만 — 제안→철회 루프마다 이벤트가 누적되던 것
       context.pendingEvents.push(vetoEvent);
     }
 
@@ -17636,12 +17699,18 @@
     const st = ensureManagerConflictState(team);
     const curDate = context.currentDate || `${context.currentYear || 2025}-06-15`;
     const activeVeto = st.pendingTradeVetoModal;
-    const targetName = (activeVeto && activeVeto.playerName) || "핵심 주전 선수";
+    // [수정·감사6] 대기 중 거부권이 없으면 결정 불가 — 철회 버튼 반복으로 신임도 +10을 파밍하던 경로 차단
+    if (!activeVeto) return { ok: false, reason: "대기 중인 감독 거부권이 없습니다." };
+    const targetName = activeVeto.playerName || "핵심 주전 선수";
 
     if (decision === "WITHDRAW_TRADE") {
-      st.managerTrust = clamp(st.managerTrust + 10, 0, 100);
+      // 같은 거부권에 대한 신임도 보너스는 1회만
+      if (!st.vetoRewardedIds.includes(activeVeto.id)) {
+        st.vetoRewardedIds.push(activeVeto.id);
+        st.managerTrust = clamp(st.managerTrust + 10, 0, 100);
+      }
       st.conflictGauge = clamp(100 - st.managerTrust, 0, 100);
-      if (activeVeto) activeVeto.resolved = true;
+      activeVeto.resolved = true;
       st.pendingTradeVetoModal = null;
 
       const msg = `[트레이드 거부권 수용] ${st.managerName} 감독의 거부권을 존중하여 ${targetName} 트레이드 카드를 철회했습니다. (감독 신임도 +10 → ${st.managerTrust})`;
@@ -18266,7 +18335,8 @@
     rgm.managerArchetype = arch.key;
     st.managerStyle = arch.label;
     if (team.coachingStaff && team.coachingStaff.manager) {
-      team.coachingStaff.manager.style = arch.label;
+      // [수정·감사6] manager.style(스타일 프리셋 키) 보존 — 아키타입 라벨을 덮어쓰면 캠프·매치의
+      //  MANAGER_STYLES[style] 폴백(균형)으로 떨어져 감독 특화 보너스가 조용히 사라졌다.
       team.coachingStaff.manager.archetype = arch.key;
     }
 
@@ -18659,6 +18729,29 @@
         message: summary
       });
 
+      // [수정·감사6] 결렬 시 실제 조정위 접수 — "회부 신청" 문구와 달리 pendingArbitrationCases가
+      //  비어 1/30 일괄 판정이 처리할 케이스가 없었다(소비처 0 실측). 12월 접수분과 중복 접수 방지.
+      if (!(context.pendingArbitrationCases || []).some((pc) => pc && pc.playerId === player.id)) {
+        player.arbitrationPending = true;
+        if (!Array.isArray(context.pendingArbitrationCases)) context.pendingArbitrationCases = [];
+        context.pendingArbitrationCases.push({
+          status: "PENDING",
+          filedDate: context.currentDate,
+          teamId: team.id,
+          teamName: team.name,
+          playerId: player.id,
+          playerName: player.name,
+          pos: player.pos,
+          oldSalary: player.salary,
+          fairSalary,
+          clubOffer: offeredBase,
+          playerDemand,
+          finalSalary: null,
+          winner: null,
+          source: "MULTI_ISSUE_DEADLOCK"
+        });
+      }
+
       return {
         ok: true,
         agreed: false,
@@ -18701,6 +18794,7 @@
         return {
           ok: true,
           delegated: true,
+          decidedCount: decided,
           summary: `[1/30 연봉조정위 일괄 판정] 접수 ${decided}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${decided - playerWins}건`
         };
       }
@@ -18708,6 +18802,10 @@
     }
     const player = team.getAllPlayers().find((p) => p.id === playerId);
     if (!player) return { ok: false, reason: "연봉조정 대상 선수가 없습니다." };
+    // [수정·감사6] 다년계약(FA/비FA)은 연봉조정위 대상이 아님 — 판결이 계약을 1년으로 붕괴·연봉을 덮어썼다(실측 cy 9→1).
+    if ((player.contractYears || 1) > 1 || (player.nonFAContract && player.nonFAContract.active)) {
+      return { ok: false, reason: `${player.name} 선수는 다년계약 중이라 연봉조정위원회 조정 대상이 아닙니다.` };
+    }
     if ((context.pendingArbitrationCases || []).some((c) => c && c.playerId === player.id)) {
       return { ok: false, reason: `${player.name} 선수는 12월 접수된 조정 케이스가 있습니다 — 1/30 일괄 판정으로 처리됩니다.` };
     }
@@ -19025,6 +19123,10 @@
    * 익년 1월에 지난 시즌 제안이 대기 수("딜 N건")로 남던 허수 제거(체결은 실행기가 7월·연도 검사로 이미 차단).
    */
   function getCurrentDeadlineProposals(context, rgmState) {
+    // [수정·감사6] 마감 구간(7월)에서만 조회 — 연도만 필터라 11~12월에도 실행 불가 딜 배너가 남았다(실측 shown=4).
+    //  실행 경로(executeDeadlineStanceDeal)는 이미 7월 전용 가드가 있으므로 조회와 기준을 맞춘다.
+    const md = String((context && context.currentDate) || "").slice(5, 10);
+    if (!(md >= "07-01" && md <= "07-31")) return [];
     const yearTag = String((context && context.currentYear) || 2025);
     const list = rgmState && Array.isArray(rgmState.deadlineProposals) ? rgmState.deadlineProposals : [];
     return list.filter((p) => p && String(p.id || "").indexOf(yearTag) >= 0);
@@ -19534,9 +19636,22 @@
     const unrenewedCount = userTeam
       .getAllPlayers()
       .filter((p) => p.nationality === "KOR" && (p.contractYears || 1) <= 1).length;
+    // [수정·감사6] 스토브 카드 처리 판정 = 스토브 시즌 키(같은 겨울 = 같은 키) — 달력 연도로 비교하면
+    //  11월 처리분이 1월(연도 +1)에 '미처리'로 복귀해 필수 카드가 다시 떴다. 구세이브는 연도 플래그를 승격.
+    const stoveSeasonKey =
+      gm.Offseason && typeof gm.Offseason.getStoveSeasonKey === "function"
+        ? gm.Offseason.getStoveSeasonKey(context)
+        : context.currentYear;
+    const legacyStoveYear = context._lastOffseasonProcessedYear;
+    const processedStoveKey =
+      context._lastOffseasonProcessedStoveKey !== undefined
+        ? context._lastOffseasonProcessedStoveKey
+        : legacyStoveYear === context.currentYear || (legacyStoveYear === context.currentYear - 1 && mm <= 2)
+          ? stoveSeasonKey
+          : null;
     if (
       isStoveSeason &&
-      context._lastOffseasonProcessedYear !== context.currentYear &&
+      processedStoveKey !== stoveSeasonKey &&
       ((context.faPool && context.faPool.length > 0) || dd <= 20 || curWeek === 30)
     ) {
       mustDo.push({
@@ -19824,8 +19939,11 @@
         if ((!options.respectDeadlines || afterForeignDeadline) && !stoveDone("foreign")) {
           gm.Offseason.processForeignPlayerContracts(context, null);
         }
-        // 브리핑 카드 잔존·다음 해 재실행 방지(위임 경로와 같은 부작용 플래그)
-        context._lastOffseasonProcessedYear = context.currentYear;
+        // 브리핑 카드 잔존·다음 해 재실행 방지(위임 경로와 같은 부작용 플래그) — 스토브 시즌 키로 기록
+        context._lastOffseasonProcessedStoveKey =
+          gm.Offseason && typeof gm.Offseason.getStoveSeasonKey === "function"
+            ? gm.Offseason.getStoveSeasonKey(context)
+            : context.currentYear;
         return {
           ok: true,
           summary:
@@ -21791,7 +21909,9 @@
     if (!IL_RULES.types.includes(type)) {
       return { ok: false, reason: `부상자 명단 기간은 ${IL_RULES.types.join("/")}일 중에서 선택해야 합니다.` };
     }
-    const used = Math.max(Number(p.ilPlannedDaysThisSeason || 0), Number(p.ilDaysThisSeason || 0));
+    // [수정·감사6] 한도는 등재일수(ilPlannedDaysThisSeason)만 — 미등재 부상 주간 소급(FA 등록일수 ilDaysThisSeason,
+    //  30일 캡)과 한도 카운터를 공유하면 소급만으로 IL 등재가 막혔다. FA 소급 기산은 ilDaysThisSeason 그대로.
+    const used = Number(p.ilPlannedDaysThisSeason || 0);
     const remaining = IL_RULES.seasonMaxDays - used;
     if (type > remaining) {
       return { ok: false, reason: `시즌 IL 한도(${IL_RULES.seasonMaxDays}일)를 초과합니다 (사용 ${used}일 · 잔여 ${remaining}일).` };
@@ -21827,7 +21947,8 @@
     if (!IL_RULES.types.includes(extra)) {
       return { ok: false, reason: `IL 연장 기간은 ${IL_RULES.types.join("/")}일 중에서 선택해야 합니다.` };
     }
-    const used = Math.max(Number(p.ilPlannedDaysThisSeason || 0), Number(p.ilDaysThisSeason || 0));
+    // [수정·감사6] 연장 한도도 등재일수 기준(registerInjuredList와 동일) — 소급일수와 분리
+    const used = Number(p.ilPlannedDaysThisSeason || 0);
     const remaining = IL_RULES.seasonMaxDays - used;
     if (extra > remaining) {
       return { ok: false, reason: `시즌 IL 한도(${IL_RULES.seasonMaxDays}일)를 초과합니다 (사용 ${used}일 · 잔여 ${remaining}일).` };
@@ -22962,6 +23083,19 @@
    */
   function evaluateTradePackage(context, spec = {}) {
     if (!context) return { ok: false, canTradeNow: false, reason: "컨텍스트 없음" };
+    // [수정·감사6] 중복 자산 1건 축약 — 같은 선수·지명권을 여러 번 담으면 가치가 배수로 부풀고
+    //  실행 이력·지명권 원장이 중복 기록되던 엔진 경로(UI 밖 API·저장 편집) 차단.
+    {
+      const uniq = (arr, map) =>
+        Array.from(new Set((Array.isArray(arr) ? arr : []).map(map).filter((v) => v !== "" && v != null && !Number.isNaN(v))));
+      spec = {
+        ...spec,
+        myPlayerIds: uniq(spec.myPlayerIds, String),
+        targetPlayerIds: uniq(spec.targetPlayerIds, String),
+        myPickRounds: uniq(spec.myPickRounds, Number),
+        targetPickRounds: uniq(spec.targetPickRounds, Number)
+      };
+    }
     const phase = getSeasonPhaseByDate(context.currentDate);
     const userTeam = context.getUserTeam();
     const resolvedPartnerId = spec.targetTeamId || spec.partnerTeamId;
@@ -23144,6 +23278,9 @@
       targetPlayerIds: Array.isArray(spec.targetPlayerIds) ? [...spec.targetPlayerIds] : [],
       myPickRounds: Array.isArray(spec.myPickRounds) ? [...spec.myPickRounds] : [],
       targetPickRounds: Array.isArray(spec.targetPickRounds) ? [...spec.targetPickRounds] : [],
+      // [수정·감사6] 연도 맵 보존 — 유실 시 사용자가 고른 미래 연도 지명권이 당해 연도로 재해석됐다.
+      myPickYears: spec.myPickYears && typeof spec.myPickYears === "object" ? { ...spec.myPickYears } : {},
+      targetPickYears: spec.targetPickYears && typeof spec.targetPickYears === "object" ? { ...spec.targetPickYears } : {},
       cashOfferManwon: initCash
     };
 
@@ -23190,6 +23327,7 @@
       if (deficit >= 60000 && nextSpec.myPickRounds.length === 0) {
         const suggestedRound = deficit >= 150000 ? 1 : deficit >= 90000 ? 2 : deficit >= 40000 ? 3 : 4;
         nextSpec.myPickRounds = [suggestedRound];
+        nextSpec.myPickYears[suggestedRound] = context.currentYear || 2025;
         check = evaluateTradePackage(context, nextSpec);
       }
       // 남은 차액은 현금 트레이드 금액으로 보정 (현금 = 가치 1:1 × pickCashPref)
@@ -23201,7 +23339,9 @@
     } else if (check.diff > 40000) {
       // 내가 너무 손해보는 카드면 상대에게 지명권 또는 현금을 요구하도록 보정
       if (nextSpec.targetPickRounds.length === 0 && check.diff >= 90000) {
-        nextSpec.targetPickRounds = [check.diff >= 180000 ? 2 : 3];
+        const suggestedRound = check.diff >= 180000 ? 2 : 3;
+        nextSpec.targetPickRounds = [suggestedRound];
+        nextSpec.targetPickYears[suggestedRound] = context.currentYear || 2025;
       } else if (nextSpec.cashOfferManwon > 0) {
         nextSpec.cashOfferManwon = Math.max(
           0,
@@ -23214,12 +23354,16 @@
     const cashToPartner = nextSpec.cashOfferManwon > 0 ? nextSpec.cashOfferManwon : 0;
     const cashFromPartner = nextSpec.cashOfferManwon < 0 ? Math.abs(nextSpec.cashOfferManwon) : 0;
 
+    // [수정·감사6] 최종 평가 실패(예: 제안 지명권이 이미 양도됨)는 ok:false로 — UI가 ok만 보고 성공 토스트를 띄웠다.
     return {
-      ok: true,
+      ok: Boolean(finalEval && finalEval.ok),
+      reason: (finalEval && finalEval.reason) || undefined,
       myPlayerIds: nextSpec.myPlayerIds,
       targetPlayerIds: nextSpec.targetPlayerIds,
       myPickRounds: nextSpec.myPickRounds,
       targetPickRounds: nextSpec.targetPickRounds,
+      myPickYears: nextSpec.myPickYears,
+      targetPickYears: nextSpec.targetPickYears,
       cashToPartner,
       cashFromPartner,
       balancedSpec: nextSpec,
@@ -23304,7 +23448,11 @@
       mgrConflict &&
       typeof mgrConflict.resolveTradeVeto === "function"
     ) {
-      mgrConflict.resolveTradeVeto(context, context.userTeamId, "FORCE_TRADE");
+      // [수정·감사6] 대기 거부권이 없으면 강행 불가(신임도 감소 없이 무단 통과 차단)
+      const forceRes = mgrConflict.resolveTradeVeto(context, context.userTeamId, "FORCE_TRADE");
+      if (!forceRes || !forceRes.ok) {
+        return { ok: false, reason: (forceRes && forceRes.reason) || "대기 중인 감독 거부권이 없습니다." };
+      }
     }
 
     // 1) 선수 이동
@@ -25690,7 +25838,10 @@
       ];
       if (!Number.isFinite(Number(t.budget))) out.push(`${t.id}: 예산 NaN(${t.budget})`);
       if ((t.roster1G || []).length > ((t.entryLimits && t.entryLimits.register) || 29)) out.push(`${t.id}: 1군 정원 초과 ${t.roster1G.length}명`);
-      if ((t.roster2G || []).length > 30) out.push(`${t.id}: 2군 정원 초과 ${t.roster2G.length}명`);
+      // [수정·감사6] 정원 산정은 IL 등재 선수 제외(정본 규정, gm-schema movePlayerStatus와 동일 기준) —
+      //  원시 length 비교는 시즌 중 IL 등재만으로 "2군 정원 초과" 오탐이 났다.
+      const c2g = (t.roster2G || []).filter((p) => !p.ilActive).length;
+      if (c2g > 30) out.push(`${t.id}: 2군 정원 초과 ${c2g}명`);
       if ((t.militaryList || []).length > 4) out.push(`${t.id}: 상무 명단 상한 초과 ${t.militaryList.length}명`);
       lists.forEach(([tag, arr]) => {
         arr.forEach((p) => {
@@ -26574,9 +26725,11 @@
             auditFlags.budgetOutOfBoundsCount += 1;
             errors.push(`[Day ${dayCount} 예산 범위 이탈] ${tm.id}: ${tm.budget}만원`);
           }
-          if (tm.roster1G.length > ((tm.entryLimits && tm.entryLimits.register) || 29) || tm.roster2G.length > 30) {
+          // [수정·감사6] 2군 정원 산정은 IL 등재 제외(auditLeagueInvariants와 동일 기준)
+          const c2gDaily = (tm.roster2G || []).filter((p) => !p.ilActive).length;
+          if (tm.roster1G.length > ((tm.entryLimits && tm.entryLimits.register) || 29) || c2gDaily > 30) {
             auditFlags.entryLimitViolations += 1;
-            errors.push(`[Day ${dayCount} 엔트리 정원 초과] ${tm.id}: 1G=${tm.roster1G.length}, 2G=${tm.roster2G.length}`);
+            errors.push(`[Day ${dayCount} 엔트리 정원 초과] ${tm.id}: 1G=${tm.roster1G.length}, 2G=${c2gDaily}`);
           }
           if (tm.rosterDev.some((p) => p.nationality && p.nationality !== "KOR")) {
             auditFlags.foreignInDevViolations += 1;
@@ -30628,7 +30781,12 @@
   // 처리한 태스크의 엔진 측 부작용. STOVE 는 브리핑 조건과 12월 마감 자동처리(백스톱)가
   // 같은 플래그를 보므로, 위임이 처리했으면 백스톱이 재실행되지 않게 플래그를 세운다.
   function applyHandledSideEffects(context, id) {
-    if (id === "STOVE_LEAGUE_RENEWAL_FA") context._lastOffseasonProcessedYear = context.currentYear;
+    if (id === "STOVE_LEAGUE_RENEWAL_FA") {
+      // [수정·감사6] 브리핑·백스톱과 같은 스토브 시즌 키로 기록(같은 겨울의 1월 재등장 방지)
+      const off = gm().Offseason;
+      context._lastOffseasonProcessedStoveKey =
+        off && typeof off.getStoveSeasonKey === "function" ? off.getStoveSeasonKey(context) : context.currentYear;
+    }
   }
 
   function refreshCandidates(context, team) {
@@ -34338,11 +34496,13 @@
         va = a.salary || 3000;
         vb = b.salary || 3000;
       } else if (sf === "fatigue") {
-        // 상태 열: 부상자 우선 → 컨디션(cond) 순 → 피로도
+        // 상태 열: 부상자 우선 → 피로도
+        // [수정·감사6] 화면에 없는 cond(×1000) 항 제거 — 피로 5(cond 0.95)가 피로 40(1.00)보다
+        //  아래로 밀리는 예측 불가 순서가 났다(실측). 표에 보이는 값(피로도)으로만 정렬.
         const inj = (x) => (x.injury && x.injury.active ? 0 : 1);
         if (inj(a) !== inj(b)) return (inj(a) - inj(b)) * dir;
-        va = Math.round((a.cond != null ? a.cond : 1) * 1000) + (a.fatigue || 0);
-        vb = Math.round((b.cond != null ? b.cond : 1) * 1000) + (b.fatigue || 0);
+        va = a.fatigue || 0;
+        vb = b.fatigue || 0;
       }
       if (va === vb) return (b.getTrueOvr() - a.getTrueOvr());
       return (va - vb) * dir;
@@ -34509,10 +34669,11 @@
             );
           }
           // [규약] 부상자 명단(IL) 10/15/30일 선택 — 1군 자리를 비우고 등록일수를 인정
-          // [복잡도 2차-9·감사3 N8b] 잔여는 엔진(registerInjuredList/extendInjuredList)과 같은 공식 max(planned, days) —
-          //  주간 적립(ilDays)이 더 크면 엔진이 거부하는 버튼을 상시 노출하던 '눌러 봐야 사유 토스트' 경로 제거. 잔여 1줄 병기.
+          // [복잡도 2차-9·감사3 N8b] 잔여는 엔진(registerInjuredList/extendInjuredList)과 같은 공식 —
+          //  [수정·감사6] 한도는 등재일수(ilPlannedDaysThisSeason)만. 미등재 부상 주간 소급(ilDaysThisSeason,
+          //  FA 등록일수)은 한도를 잠식하지 않는다. 잔여 1줄 병기.
           const ilMax = (GM.Setup.IL_RULES && GM.Setup.IL_RULES.seasonMaxDays) || 30;
-          const ilRemain = ilMax - Math.max(Number(p.ilPlannedDaysThisSeason || 0), Number(p.ilDaysThisSeason || 0));
+          const ilRemain = ilMax - Number(p.ilPlannedDaysThisSeason || 0);
           if (p.injury && p.injury.active && p.status === "1GUN" && !p.ilActive) {
             menuItems.push(`<div class="row-menu-label">부상자 명단(IL) — 시즌 잔여 ${Math.max(0, ilRemain)}일</div>`);
             [10, 15, 30]
@@ -35276,7 +35437,9 @@
       : "";
 
     // [요청 4-A] 신인드래프트 지명 순서 때 이름은 뒤의 마스코트 이름(표범즈 등)으로 표기 + 양도 지명권 반영
-    const orderMascotLabels = state.draftOrder.map((origTid, i) => {
+    // [수정·감사6] 1라운드는 round1Order가 실제 집행 순서(CBT 페널티 지명 밀림 반영) — draftOrder 배너 불일치 해소
+    const shownDraftOrder = nextRound === 1 && Array.isArray(state.round1Order) && state.round1Order.length === state.draftOrder.length ? state.round1Order : state.draftOrder;
+    const orderMascotLabels = shownDraftOrder.map((origTid, i) => {
       const mascot = fmtMascot(origTid);
       const curOwnerTid =
         GM.Draft && typeof GM.Draft.getPickOwnerTeamId === "function" && !isDone
@@ -36697,10 +36860,12 @@
         })
         .join("");
 
-    const renderPickCheckboxes = (teamId, selectedRounds, attrName, yearsMap) =>
+    const renderPickCheckboxes = (teamId, selectedRounds, attrName, yearsMap, offerYear) =>
       [1, 2, 3, 4, 5]
         .map((r) => {
-          const pickYear = Number((yearsMap || {})[r] || ctx.currentYear);
+          // [수정·감사6] 미체크 라운드도 선택 중 제공 연도(offerYear)로 판정 — currentYear 고정이면
+          //  2027 제공 선택 시 '양도됨' 표시가 당해 연도 기준으로 어긋났다.
+          const pickYear = Number((yearsMap || {})[r] || offerYear || ctx.currentYear);
           // [수정·감사5] 엔진(pickOwnedBy)과 동일한 현소유 기준 — 고유권이 양도됐어도 같은 (연도·라운드) 양수분을
           //  보유 중이면 양도 가능. (기존: 원소속 기록만 검사해 B7 이 허용한 재양도를 UI 가 '양도됨'으로 계속 차단)
           const pickRecs = (ctx.tradedPicks || []).filter((tp) => Number(tp.year) === pickYear && Number(tp.round) === r);
@@ -36844,7 +37009,7 @@
                 )
                 .join("")}</div>
               <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
-                ${renderPickCheckboxes(userTeam.id, STATE.tradeMyPickRounds, "data-trade-my-pick", STATE.tradeMyPickYears)}
+                ${renderPickCheckboxes(userTeam.id, STATE.tradeMyPickRounds, "data-trade-my-pick", STATE.tradeMyPickYears, STATE.tradeMyPickOfferYear)}
               </div>
               <div class="tiny muted" style="margin-bottom:4px">현금 지급 (보유 예산: ${fmtMoney(userTeam.budget)})</div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -36874,7 +37039,7 @@
                 )
                 .join("")}</div>
               <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
-                ${renderPickCheckboxes(partnerTeam.id, STATE.tradeTargetPickRounds, "data-trade-target-pick", STATE.tradeTargetPickYears)}
+                ${renderPickCheckboxes(partnerTeam.id, STATE.tradeTargetPickRounds, "data-trade-target-pick", STATE.tradeTargetPickYears, STATE.tradeTargetPickOfferYear)}
               </div>
               <div class="tiny muted" style="margin-bottom:4px">상대에 현금 요구 (상대 예산: ${fmtMoney(partnerTeam.budget)})</div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -39169,6 +39334,10 @@
     const curArch = archMap[rgm.managerArchetype] || { label: "베테랑 선호형", desc: "검증된 베테랑과 주전 기용 선호" };
     const moraleIssues = ext.getMoraleIssuePlayers(userTeam);
     const topStarForSal = userTeam.roster1G.slice().sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
+    // [수정·감사6] 조정위 버튼 대상은 단년 재계약 대상만 — 다년계약 선수는 조정 대상이 아님(엔진 가드와 동일 조건)
+    const arbTargetForSal = userTeam.roster1G
+      .filter((p) => (p.contractYears || 1) <= 1 && !(p.nonFAContract && p.nonFAContract.active))
+      .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
 
     // [T3 조각 8] 감독 탭 3면 분리 — 사기 면·외압·파국 타워 면 컨테이너 (이동만)
     const moraleBox = $("managerMoraleBox");
@@ -39247,7 +39416,7 @@
                 <button type="button" class="btn-xs primary" data-rgm-multi-issue-neg="${topStarForSal ? topStarForSal.id : ""}">
                   패키지 협상 제안
                 </button>
-                <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${topStarForSal ? topStarForSal.id : ""}">
+                <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${arbTargetForSal ? arbTargetForSal.id : ""}" ${arbTargetForSal ? "" : "disabled"}>
                   연봉조정위원회 판결 실행
                 </button>
               </div>
@@ -41045,6 +41214,9 @@
       }
       STATE.tradeMyPickRounds = res.myPickRounds || [];
       STATE.tradeTargetPickRounds = res.targetPickRounds || [];
+      // [수정·감사6] 자동 보정 후 연도 맵도 엔진 결과로 동기화 — 신규 제안 라운드가 당해 연도로 고정
+      STATE.tradeMyPickYears = res.myPickYears || {};
+      STATE.tradeTargetPickYears = res.targetPickYears || {};
       STATE.tradeCashToPartner = res.cashToPartner || 0;
       STATE.tradeCashFromPartner = res.cashFromPartner || 0;
       // [요청 16] 자동 조율 후에도 상대가 거절하는 카드면 그대로 알려준다 (성공 토스트로 오인 방지)
@@ -43247,6 +43419,9 @@
             targetPlayerIds: STATE.tradeTargetPlayerIds,
             myPickRounds: STATE.tradeMyPickRounds,
             targetPickRounds: STATE.tradeTargetPickRounds,
+            // [수정·감사6] 연도 맵 전달 — 누락 시 사용자가 고른 미래 연도 지명권이 당해 연도로 치환됐다(S20-3 B-3 같은 뿌리)
+            myPickYears: STATE.tradeMyPickYears,
+            targetPickYears: STATE.tradeTargetPickYears,
             cashToPartner: STATE.tradeCashToPartner,
             cashFromPartner: STATE.tradeCashFromPartner,
             forceOverrideVeto: true
