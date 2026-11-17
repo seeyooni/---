@@ -411,9 +411,13 @@
             part: init.injury.part || null,
             label: init.injury.label || init.injury.name || null,
             weeksLeft: init.injury.weeksLeft || 0,
-            major: Boolean(init.injury.major)
+            major: Boolean(init.injury.major),
+            // [수정·감사6] 세이브 라운드트립 보존 — daysLeft(일 단위 잔여)·totalWeeks(완쾌 감쇄 기준)가
+            //  화이트리스트에서 빠져 로드 시 잔여일 재파생(+최대 6일)·감쇄 스킵·재활 배너 오표기가 났다.
+            daysLeft: init.injury.daysLeft ?? null,
+            totalWeeks: init.injury.totalWeeks ?? 0
           }
-        : { active: false, name: null, part: null, label: null, weeksLeft: 0, major: false };
+        : { active: false, name: null, part: null, label: null, weeksLeft: 0, major: false, daysLeft: null, totalWeeks: 0 };
 
       // 부상자 명단(IL) — 10/15/30일 선택, 시즌 최대 30일(한 선수), 연장 1회
       this.ilActive = Boolean(init.ilActive);
