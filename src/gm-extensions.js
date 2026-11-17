@@ -4908,9 +4908,22 @@
     const unrenewedCount = userTeam
       .getAllPlayers()
       .filter((p) => p.nationality === "KOR" && (p.contractYears || 1) <= 1).length;
+    // [수정·감사6] 스토브 카드 처리 판정 = 스토브 시즌 키(같은 겨울 = 같은 키) — 달력 연도로 비교하면
+    //  11월 처리분이 1월(연도 +1)에 '미처리'로 복귀해 필수 카드가 다시 떴다. 구세이브는 연도 플래그를 승격.
+    const stoveSeasonKey =
+      gm.Offseason && typeof gm.Offseason.getStoveSeasonKey === "function"
+        ? gm.Offseason.getStoveSeasonKey(context)
+        : context.currentYear;
+    const legacyStoveYear = context._lastOffseasonProcessedYear;
+    const processedStoveKey =
+      context._lastOffseasonProcessedStoveKey !== undefined
+        ? context._lastOffseasonProcessedStoveKey
+        : legacyStoveYear === context.currentYear || (legacyStoveYear === context.currentYear - 1 && mm <= 2)
+          ? stoveSeasonKey
+          : null;
     if (
       isStoveSeason &&
-      context._lastOffseasonProcessedYear !== context.currentYear &&
+      processedStoveKey !== stoveSeasonKey &&
       ((context.faPool && context.faPool.length > 0) || dd <= 20 || curWeek === 30)
     ) {
       mustDo.push({
@@ -5198,8 +5211,11 @@
         if ((!options.respectDeadlines || afterForeignDeadline) && !stoveDone("foreign")) {
           gm.Offseason.processForeignPlayerContracts(context, null);
         }
-        // 브리핑 카드 잔존·다음 해 재실행 방지(위임 경로와 같은 부작용 플래그)
-        context._lastOffseasonProcessedYear = context.currentYear;
+        // 브리핑 카드 잔존·다음 해 재실행 방지(위임 경로와 같은 부작용 플래그) — 스토브 시즌 키로 기록
+        context._lastOffseasonProcessedStoveKey =
+          gm.Offseason && typeof gm.Offseason.getStoveSeasonKey === "function"
+            ? gm.Offseason.getStoveSeasonKey(context)
+            : context.currentYear;
         return {
           ok: true,
           summary:

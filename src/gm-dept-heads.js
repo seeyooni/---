@@ -300,7 +300,12 @@
   // 처리한 태스크의 엔진 측 부작용. STOVE 는 브리핑 조건과 12월 마감 자동처리(백스톱)가
   // 같은 플래그를 보므로, 위임이 처리했으면 백스톱이 재실행되지 않게 플래그를 세운다.
   function applyHandledSideEffects(context, id) {
-    if (id === "STOVE_LEAGUE_RENEWAL_FA") context._lastOffseasonProcessedYear = context.currentYear;
+    if (id === "STOVE_LEAGUE_RENEWAL_FA") {
+      // [수정·감사6] 브리핑·백스톱과 같은 스토브 시즌 키로 기록(같은 겨울의 1월 재등장 방지)
+      const off = gm().Offseason;
+      context._lastOffseasonProcessedStoveKey =
+        off && typeof off.getStoveSeasonKey === "function" ? off.getStoveSeasonKey(context) : context.currentYear;
+    }
   }
 
   function refreshCandidates(context, team) {
