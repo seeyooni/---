@@ -4095,6 +4095,10 @@
     }
     const player = team.getAllPlayers().find((p) => p.id === playerId);
     if (!player) return { ok: false, reason: "연봉조정 대상 선수가 없습니다." };
+    // [수정·감사6] 다년계약(FA/비FA)은 연봉조정위 대상이 아님 — 판결이 계약을 1년으로 붕괴·연봉을 덮어썼다(실측 cy 9→1).
+    if ((player.contractYears || 1) > 1 || (player.nonFAContract && player.nonFAContract.active)) {
+      return { ok: false, reason: `${player.name} 선수는 다년계약 중이라 연봉조정위원회 조정 대상이 아닙니다.` };
+    }
     if ((context.pendingArbitrationCases || []).some((c) => c && c.playerId === player.id)) {
       return { ok: false, reason: `${player.name} 선수는 12월 접수된 조정 케이스가 있습니다 — 1/30 일괄 판정으로 처리됩니다.` };
     }

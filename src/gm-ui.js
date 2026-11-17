@@ -7180,6 +7180,10 @@
     const curArch = archMap[rgm.managerArchetype] || { label: "베테랑 선호형", desc: "검증된 베테랑과 주전 기용 선호" };
     const moraleIssues = ext.getMoraleIssuePlayers(userTeam);
     const topStarForSal = userTeam.roster1G.slice().sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
+    // [수정·감사6] 조정위 버튼 대상은 단년 재계약 대상만 — 다년계약 선수는 조정 대상이 아님(엔진 가드와 동일 조건)
+    const arbTargetForSal = userTeam.roster1G
+      .filter((p) => (p.contractYears || 1) <= 1 && !(p.nonFAContract && p.nonFAContract.active))
+      .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
 
     // [T3 조각 8] 감독 탭 3면 분리 — 사기 면·외압·파국 타워 면 컨테이너 (이동만)
     const moraleBox = $("managerMoraleBox");
@@ -7258,7 +7262,7 @@
                 <button type="button" class="btn-xs primary" data-rgm-multi-issue-neg="${topStarForSal ? topStarForSal.id : ""}">
                   패키지 협상 제안
                 </button>
-                <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${topStarForSal ? topStarForSal.id : ""}">
+                <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${arbTargetForSal ? arbTargetForSal.id : ""}" ${arbTargetForSal ? "" : "disabled"}>
                   연봉조정위원회 판결 실행
                 </button>
               </div>

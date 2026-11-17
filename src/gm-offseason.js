@@ -497,6 +497,17 @@
       const team = context.getTeam(c.teamId);
       const p = team && team.getAllPlayers().find((x) => x.id === c.playerId);
       if (!p) return;
+      // [수정·감사6] 접수 후 다년계약으로 전환된 선수(비FA 재계약 등)는 무효 — 판결이 계약을 1년으로 붕괴시켰다.
+      if ((p.contractYears || 1) > 1 || (p.nonFAContract && p.nonFAContract.active)) {
+        delete p.arbitrationPending;
+        decidedCases.push({
+          ...c,
+          status: "INVALID_MULTIYEAR",
+          decidedDate: context.currentDate,
+          winner: null
+        });
+        return;
+      }
       const clubGap = Math.abs(c.fairSalary - c.clubOffer);
       const playerGap = Math.abs(c.playerDemand - c.fairSalary);
       const playerWon = playerGap <= clubGap || c.clubOffer / Math.max(1, c.fairSalary) < 0.75;
