@@ -4457,6 +4457,10 @@
    * 익년 1월에 지난 시즌 제안이 대기 수("딜 N건")로 남던 허수 제거(체결은 실행기가 7월·연도 검사로 이미 차단).
    */
   function getCurrentDeadlineProposals(context, rgmState) {
+    // [수정·감사6] 마감 구간(7월)에서만 조회 — 연도만 필터라 11~12월에도 실행 불가 딜 배너가 남았다(실측 shown=4).
+    //  실행 경로(executeDeadlineStanceDeal)는 이미 7월 전용 가드가 있으므로 조회와 기준을 맞춘다.
+    const md = String((context && context.currentDate) || "").slice(5, 10);
+    if (!(md >= "07-01" && md <= "07-31")) return [];
     const yearTag = String((context && context.currentYear) || 2025);
     const list = rgmState && Array.isArray(rgmState.deadlineProposals) ? rgmState.deadlineProposals : [];
     return list.filter((p) => p && String(p.id || "").indexOf(yearTag) >= 0);
