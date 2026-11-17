@@ -9056,6 +9056,9 @@
       }
       STATE.tradeMyPickRounds = res.myPickRounds || [];
       STATE.tradeTargetPickRounds = res.targetPickRounds || [];
+      // [수정·감사6] 자동 보정 후 연도 맵도 엔진 결과로 동기화 — 신규 제안 라운드가 당해 연도로 고정
+      STATE.tradeMyPickYears = res.myPickYears || {};
+      STATE.tradeTargetPickYears = res.targetPickYears || {};
       STATE.tradeCashToPartner = res.cashToPartner || 0;
       STATE.tradeCashFromPartner = res.cashFromPartner || 0;
       // [요청 16] 자동 조율 후에도 상대가 거절하는 카드면 그대로 알려준다 (성공 토스트로 오인 방지)

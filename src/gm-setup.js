@@ -2526,6 +2526,9 @@
       targetPlayerIds: Array.isArray(spec.targetPlayerIds) ? [...spec.targetPlayerIds] : [],
       myPickRounds: Array.isArray(spec.myPickRounds) ? [...spec.myPickRounds] : [],
       targetPickRounds: Array.isArray(spec.targetPickRounds) ? [...spec.targetPickRounds] : [],
+      // [수정·감사6] 연도 맵 보존 — 유실 시 사용자가 고른 미래 연도 지명권이 당해 연도로 재해석됐다.
+      myPickYears: spec.myPickYears && typeof spec.myPickYears === "object" ? { ...spec.myPickYears } : {},
+      targetPickYears: spec.targetPickYears && typeof spec.targetPickYears === "object" ? { ...spec.targetPickYears } : {},
       cashOfferManwon: initCash
     };
 
@@ -2572,6 +2575,7 @@
       if (deficit >= 60000 && nextSpec.myPickRounds.length === 0) {
         const suggestedRound = deficit >= 150000 ? 1 : deficit >= 90000 ? 2 : deficit >= 40000 ? 3 : 4;
         nextSpec.myPickRounds = [suggestedRound];
+        nextSpec.myPickYears[suggestedRound] = context.currentYear || 2025;
         check = evaluateTradePackage(context, nextSpec);
       }
       // 남은 차액은 현금 트레이드 금액으로 보정 (현금 = 가치 1:1 × pickCashPref)
@@ -2583,7 +2587,9 @@
     } else if (check.diff > 40000) {
       // 내가 너무 손해보는 카드면 상대에게 지명권 또는 현금을 요구하도록 보정
       if (nextSpec.targetPickRounds.length === 0 && check.diff >= 90000) {
-        nextSpec.targetPickRounds = [check.diff >= 180000 ? 2 : 3];
+        const suggestedRound = check.diff >= 180000 ? 2 : 3;
+        nextSpec.targetPickRounds = [suggestedRound];
+        nextSpec.targetPickYears[suggestedRound] = context.currentYear || 2025;
       } else if (nextSpec.cashOfferManwon > 0) {
         nextSpec.cashOfferManwon = Math.max(
           0,
@@ -2596,12 +2602,16 @@
     const cashToPartner = nextSpec.cashOfferManwon > 0 ? nextSpec.cashOfferManwon : 0;
     const cashFromPartner = nextSpec.cashOfferManwon < 0 ? Math.abs(nextSpec.cashOfferManwon) : 0;
 
+    // [수정·감사6] 최종 평가 실패(예: 제안 지명권이 이미 양도됨)는 ok:false로 — UI가 ok만 보고 성공 토스트를 띄웠다.
     return {
-      ok: true,
+      ok: Boolean(finalEval && finalEval.ok),
+      reason: (finalEval && finalEval.reason) || undefined,
       myPlayerIds: nextSpec.myPlayerIds,
       targetPlayerIds: nextSpec.targetPlayerIds,
       myPickRounds: nextSpec.myPickRounds,
       targetPickRounds: nextSpec.targetPickRounds,
+      myPickYears: nextSpec.myPickYears,
+      targetPickYears: nextSpec.targetPickYears,
       cashToPartner,
       cashFromPartner,
       balancedSpec: nextSpec,
