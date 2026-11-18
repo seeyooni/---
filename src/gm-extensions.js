@@ -4352,8 +4352,6 @@
       .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())
       .map((p) => {
         const curSal = p.salary || 15000;
-        const bump150Sal = round100(curSal * 1.5);
-        const bump200Sal = round100(curSal * 2.0);
         return {
           playerId: p.id,
           name: p.name,
@@ -4362,13 +4360,8 @@
           faYears: p.faYears || 7,
           trueOvr: p.getTrueOvr(),
           currentSalaryManwon: curSal,
-          bump150SalaryManwon: bump150Sal,
-          bump200SalaryManwon: bump200Sal,
-          currentComp200Manwon: curSal * 2,
-          currentComp300Manwon: curSal * 3,
-          bumpedComp200Manwon: bump200Sal * 2,
-          bumpedComp300Manwon: bump200Sal * 3,
-          aiBidDropEstimatePct: p.preemptiveBumpApplied ? 75 : 68,
+          // ponytail: 150/200% 카드·보상금 추정 필드 7개는 소비처 0(감사7 실측) — UI가
+          // currentSalaryManwon으로 자체 계산. 150% 옵션을 다시 노출할 계획이 생기면 되돌린다.
           alreadyBumped: Boolean(p.preemptiveBumpApplied)
         };
       });
