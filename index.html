@@ -4203,13 +4203,17 @@
         <div class="panel-head">
           <h2 class="panel-title">리그 뉴스</h2>
           <div class="subtab-bar" id="newsFilterBar">
-            <button type="button" class="subtab-btn active" data-news-filter="all">전체</button>
-            <button type="button" class="subtab-btn" data-news-filter="fa">FA · 이적</button>
-            <button type="button" class="subtab-btn" data-news-filter="trade">트레이드</button>
-            <button type="button" class="subtab-btn" data-news-filter="draft">드래프트</button>
-            <button type="button" class="subtab-btn" data-news-filter="postseason">포스트시즌</button>
-            <button type="button" class="subtab-btn" data-news-filter="stove">스토브</button>
-            <button type="button" class="subtab-btn" data-news-filter="etc">기타</button>
+            <!-- [복잡도·감사7] 종류 필터 버튼 7개 → 셀렉트 1개(팀 고르기와 동일 툴바 패턴) -->
+            <label class="news-toolbar-label" for="newsKindFilter">종류</label>
+            <select id="newsKindFilter" class="news-team-select" aria-label="리그 뉴스 종류별 보기">
+              <option value="all">전체</option>
+              <option value="fa">FA · 이적</option>
+              <option value="trade">트레이드</option>
+              <option value="draft">드래프트</option>
+              <option value="postseason">포스트시즌</option>
+              <option value="stove">스토브</option>
+              <option value="etc">기타</option>
+            </select>
           </div>
         </div>
 

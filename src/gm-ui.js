@@ -162,7 +162,7 @@
     inboxFilter: "ALL",         // 받은 보고 출처 필터: 'ALL' | 'MINE' | 'SCOUT' | 'LEAGUE'
     notifLog: [],               // 알림함 (최근 알림 40건)
     notifUnread: 0,
-    newsFilter: "all",          // 리그 뉴스 필터: 'all' | 'fa' | 'trade' | 'draft' | 'postseason' | 'etc'
+    newsFilter: "all",          // 리그 뉴스 필터: 'all' | 'fa' | 'trade' | 'draft' | 'postseason' | 'stove' | 'etc' (newsKindFilter 셀렉트)
     newsTeam: "all"             // 리그 뉴스 팀 고르기: 'all' | 팀 id
   };
 
@@ -5892,9 +5892,9 @@
     if (!ctx || !box) return;
 
     const filter = STATE.newsFilter || "all";
-    document.querySelectorAll("[data-news-filter]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.newsFilter === filter);
-    });
+    // [복잡도·감사7] 버튼 active 토글 → 셀렉트 값 동기화
+    const kindSel = $("newsKindFilter");
+    if (kindSel && kindSel.value !== filter) kindSel.value = filter;
 
     // 팀 고르기 셀렉트 (팀 목록이 바뀔 때만 다시 그린다 — 매 렌더 재생성은 선택/포커스를 흔든다)
     const teamSel = $("newsTeamFilter");
@@ -9540,13 +9540,14 @@
       renderRecordsTab();
     });
 
-    // 리그 뉴스 필터 · 팀 고르기
-    document.querySelectorAll("[data-news-filter]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        STATE.newsFilter = btn.dataset.newsFilter;
+    // 리그 뉴스 필터 · 팀 고르기 — [복잡도·감사7] 종류 필터는 셀렉트 1개 배선
+    const newsKindSel = $("newsKindFilter");
+    if (newsKindSel) {
+      newsKindSel.addEventListener("change", () => {
+        STATE.newsFilter = newsKindSel.value;
         renderLeagueNews();
       });
-    });
+    }
     const newsTeamSel = $("newsTeamFilter");
     if (newsTeamSel) {
       newsTeamSel.addEventListener("change", () => {
