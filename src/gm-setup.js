@@ -865,7 +865,7 @@
       p.scoutProgress = +progress.toFixed(1);
 
       // scoutProgress(0~100%)에 반비례하여 오차 반경(halfWidth) 축소
-      const isExact = p.scoutProgress >= 90;
+      const isExact = p.scoutProgress >= KBO_GM.SCOUT_EXACT_PCT; // [복잡도·감사7] 정밀 임계 단일 출처
       // [복잡도·감사7] 반폭 산식은 gm-schema.scoutSpreadOf 단일 출처
       const halfWidth = isExact ? 0 : KBO_GM.scoutSpreadOf(p.scoutProgress);
       const trueOvr = p.getTrueOvr();
@@ -964,7 +964,7 @@
     if (!player) return null;
 
     const se = player.scoutError || { ovrMin: 55, ovrMax: 68, statRanges: {}, isExact: false, scoutProgress: 20 };
-    const isExact = Boolean(isOwnTeam || se.isExact || (se.ovrMin === se.ovrMax));
+    const isExact = KBO_GM.isScoutExactRecord(se, isOwnTeam); // [복잡도·감사7] 기록 기준 판정 단일 출처
     // [수정] 조사도 정본은 player.scoutProgress(해외 정밀조사가 쓰는 필드) — 기존엔 se.scoutProgress만 읽어
     //   해외 후보를 75%까지 조사해도 모달이 "조사 25% 고정"이었다(이중 필드)
     const progress = isOwnTeam ? 100 : Math.round(Number(player.scoutProgress) || se.scoutProgress || 25);

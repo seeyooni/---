@@ -3476,7 +3476,7 @@
                   const state =
                     scouts === 0
                       ? '<span class="text-bad">미파견 (조사 진척 없음)</span>'
-                      : prog >= 90
+                      : prog >= GM.SCOUT_EXACT_PCT
                         ? '<span class="text-good">정밀 조사 완료</span>'
                         : prog >= 50
                           ? "조사 진행 중"
@@ -3559,7 +3559,7 @@
           const progPct = Math.round(p.scoutProgress || 25);
           // [요청] 조사도 스테일화 — 주가 급변으로 낡은 리포트가 된 선수는 배지로 재조사를 안내한다
           const recheckBadge = p.needsRecheck ? ` <span class="text-bad" title="주가가 크게 변동했습니다 — 스카우트를 다시 파견해 조사하세요">재조사 필요</span>` : "";
-          const ovrText = `${se.isExact || se.ovrMin === se.ovrMax ? `${p.getTrueOvr()} (정밀 조사 완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`}${recheckBadge}`; // [복잡도 1차] 정밀 어휘 통일
+          const ovrText = `${GM.isScoutExactRecord(se) ? `${p.getTrueOvr()} (정밀 조사 완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`}${recheckBadge}`; // [복잡도 1차] 정밀 어휘 통일 · [복잡도·감사7] 기록 판정 단일 출처
           // 행을 누르면 스카우트 리포트, 버튼은 지금 할 수 있는 동작 하나만 (지명 기간 밖에는 버튼 없이 안내 글자)
           return `
             <tr class="player-row" data-player-modal="${p.id}" data-pool="draft" title="눌러서 스카우트 리포트 보기">
@@ -3567,7 +3567,7 @@
               <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
               <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
               <td>${grpText}</td>
-              <td class="tnum ${se.isExact || se.ovrMin === se.ovrMax ? "" : "est-val"}">${ovrText}</td>
+              <td class="tnum ${GM.isScoutExactRecord(se) ? "" : "est-val"}">${ovrText}</td>
               <td>${esc(proj)}</td>
               <td class="action-cell">
                 ${
@@ -4179,7 +4179,7 @@
     pObj.scoutProgress = Math.min(100, (Number(pObj.scoutProgress) || 0) + amount);
     const trueOvr = typeof pObj.getTrueOvr === "function" ? pObj.getTrueOvr() : null;
     const progress = pObj.scoutProgress;
-    const isExact = progress >= 90;
+    const isExact = progress >= GM.SCOUT_EXACT_PCT; // [복잡도·감사7] 정밀 임계 단일 출처
     const remain = 1 - progress / 100;
     // [복잡도·감사7] OVR 반폭도 표준 산식(scoutSpreadOf)으로 — 제4공식(6−floor(p/20)) 분열 해소.
     //  일부 구간에서 폭이 달라진다(예: 30% ±5→±8)지만 파견 검증·정원·오차 계수는 불변.
@@ -4608,7 +4608,7 @@
                         const left = Math.max(0, Math.round((Date.parse(req.dueDate) - Date.parse(ctx.currentDate)) / 86400000));
                         return `<button type="button" class="btn-xs ghost" disabled title="파견 ${esc(req.requestedDate)} · 보고 예정 ${esc(req.dueDate)}">${req.kind === "PRECISE" ? "정밀 조사" : "추가 조사"} 진행 중 (D-${left})</button>`;
                       }
-                      return `<button type="button" class="btn-xs ${pObj && Number(pObj.scoutProgress) >= 90 ? "ghost" : "primary"}" data-npb-scout="${c.playerId}" title="스카우트 파견 3일 — 보고 시 조사도 +25%p">정밀 조사 ${pObj ? `${Math.round(Number(pObj.scoutProgress) || 0)}%` : ""}</button>
+                      return `<button type="button" class="btn-xs ${pObj && Number(pObj.scoutProgress) >= GM.SCOUT_EXACT_PCT ? "ghost" : "primary"}" data-npb-scout="${c.playerId}" title="스카우트 파견 3일 — 보고 시 조사도 +25%p">정밀 조사 ${pObj ? `${Math.round(Number(pObj.scoutProgress) || 0)}%` : ""}</button>
                         <button type="button" class="btn-xs ghost" data-npb-scout-request="${c.playerId}" title="스카우트 1주 파견 — 완료 시 조사도 +30%p 추가 보고">추가 조사(1주)</button>`;
                     })()}
                   </div>

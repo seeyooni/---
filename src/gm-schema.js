@@ -318,6 +318,15 @@
     return Math.max(1, Math.round(11 * (1 - (Number(progress) || 0) / 95)));
   }
 
+  /**
+   * [복잡도·감사7] 정밀(Exact) 판정 단일화 — 조사도 임계 90%를 SCOUT_EXACT_PCT로, 기록 기준 판정
+   * (se.isExact 또는 폭 0)을 isScoutExactRecord로. 스키마·셋업·UI 7곳 복제의 임계 드리프트 차단(결과 불변).
+   */
+  const SCOUT_EXACT_PCT = 90;
+  function isScoutExactRecord(se, isOwnTeam) {
+    return Boolean(isOwnTeam || (se && (se.isExact || (se.ovrMin != null && se.ovrMin === se.ovrMax))));
+  }
+
   // v16.8 연령 성장 계수
   function ageCoef(age) {
     if (age <= 25) return +(1.60 - (age - 16) * 0.0667).toFixed(3);
@@ -525,7 +534,7 @@
       //  조사 96%·정밀(60~60) 리포트를 난수 범위(49~71)로 덮어써 표시(조사%)와 판정(오차범위)이 불일치했다.
       //  임계(90)는 파이프라인 isExact 와 단일 기준 — 그 미만은 기존 레벨 기반 오차 그대로(검증 04-N 계약 유지).
       const prog = clamp(Number(this.scoutProgress) || 0, 0, 100);
-      const precise = !isOwnTeam && prog >= 90;
+      const precise = !isOwnTeam && prog >= SCOUT_EXACT_PCT;
       // [수정·감사6] 조사도 기반 폭 보존 — 일일 조사(applyDailyScoutProgress)가 좁혀둔 폭을 시설 증축 등의
       //  리프레시가 레벨 폭으로 되돌려 "조사 81% / 오차 ±8" 모순·조사도 필드 소실이 났다(실측 폭 4→22).
       //  두 폭 중 작은 값을 쓰고 편향·조사도를 보존한다. 90+ 정밀 가드·투수 1.4 승수·레벨 계수는 불변.
@@ -1365,6 +1374,8 @@
     grade,
     getMinSalary,
     scoutSpreadOf,
+    SCOUT_EXACT_PCT,
+    isScoutExactRecord,
     kmh,
     costFor,
     ageCoef,
