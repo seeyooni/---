@@ -7261,17 +7261,18 @@
     const archMap = ext.MANAGER_ARCHETYPES || {};
     const curArch = archMap[rgm.managerArchetype] || { label: "베테랑 선호형", desc: "검증된 베테랑과 주전 기용 선호" };
     const moraleIssues = ext.getMoraleIssuePlayers(userTeam);
-    const topStarForSal = userTeam.roster1G.slice().sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
     // [수정·감사6] 조정위 버튼 대상은 단년 재계약 대상만 — 다년계약 선수는 조정 대상이 아님(엔진 가드와 동일 조건)
     // [감사7] 대기 접수 케이스가 있는 선수 제외 — 1/30 일괄 판정 대상이라 클릭해도 무반응이었다.
     // [복잡도·감사7] 다년 잠깐 판정은 공용 술어(gm-offseason.isMultiYearLocked)로 — 3소비처 동일식
-    const arbTargetForSal = userTeam.roster1G
-      .filter(
-        (p) =>
-          !GM.Offseason.isMultiYearLocked(p) &&
-          !((STATE.ctx.pendingArbitrationCases || []).some((pc) => pc && pc.playerId === p.id))
-      )
-      .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
+    // [복잡도·감사7 A-4] 단년 적격 풀을 한 번 필터·정렬해 두 버튼이 공유 — 패키지 협상 버튼도 다년
+    //  최고 OVR을 골라 엔진 거부로 무산되던 것(무산 컨트롤 2→0), roster1G 이중 정렬 제거.
+    const singleYearRanked = userTeam.roster1G
+      .filter((p) => !GM.Offseason.isMultiYearLocked(p))
+      .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+    const topStarForSal = singleYearRanked[0];
+    const arbTargetForSal = singleYearRanked.find(
+      (p) => !((STATE.ctx.pendingArbitrationCases || []).some((pc) => pc && pc.playerId === p.id))
+    );
 
     // [T3 조각 8] 감독 탭 3면 분리 — 사기 면·외압·파국 타워 면 컨테이너 (이동만)
     const moraleBox = $("managerMoraleBox");
