@@ -3590,13 +3590,17 @@
           context.releasedPool = keepReleased;
         }
         // [규약] 1월 30일: 12월에 접수된 연봉조정 케이스를 일괄 판정 (신청 마감 1/10 · 종결 1/30)
-        if (month === 1 && dayOfMonth === 30 && typeof off.processArbitrationHearings === "function") {
+        // [수정·감사7] 3월 1일 추가 판정 — 2월 접수분이 1/30 단일 트리거로 영구 stale되던 것(S21-4 B-3)
+        if (
+          ((month === 1 && dayOfMonth === 30) || (month === 3 && dayOfMonth === 1)) &&
+          typeof off.processArbitrationHearings === "function"
+        ) {
           const arb = off.processArbitrationHearings(context);
           if (arb.decidedCount > 0) {
             const playerWins = arb.cases.filter((c) => c.winner === "PLAYER").length;
             stoveEvent(
               "STOVE_ARBITRATION_DECIDED",
-              `[1월 30일 연봉조정위원회] ${arb.decidedCount}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${arb.decidedCount - playerWins}건`
+              `[${month}월 ${dayOfMonth}일 연봉조정위원회] ${arb.decidedCount}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${arb.decidedCount - playerWins}건`
             );
           }
         }
