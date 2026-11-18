@@ -4146,6 +4146,21 @@
    * 1월 말 협상 결렬 시 [KBO 연봉조정위원회] 판결 실행
    * - 승리(CLUB_WON) 시: 구단 제시액으로 연봉 절감 성공, 그러나 해당 선수 사기(morale) -50 및 구단 신뢰도(clubTrustScore) -50 락바텀 하락!
    */
+  // [복잡도·감사7] "올해 판결 완료" 판정 — 장부 2개(rgm.arbitrationHistory·ctx.arbitrationResults)에
+  //  흩어진 이력 검사 13줄을 술어 1개로. 연도 일치 규칙(year 동일 OR decidedDate 접두)은 그대로 보존.
+  //  장부가 갈라진 것이 S21-4 B-1(이중 정산)의 원인 — 재발 시 여기만 고치면 된다.
+  function isArbitrationDecidedThisYear(context, rgm, playerId) {
+    const year = Number(context && context.currentYear);
+    if (((rgm && rgm.arbitrationHistory) || []).some((c) => c && c.playerId === playerId && Number(c.year) === year)) return true;
+    return ((context && context.arbitrationResults) || []).some(
+      (c) =>
+        c &&
+        c.playerId === playerId &&
+        c.status === "DECIDED" &&
+        (Number(c.year) === year || String(c.decidedDate || "").startsWith(String(year)))
+    );
+  }
+
   function runSalaryArbitrationHearing(context, teamId, playerId, clubBriefSalaryManwon = null, options = {}) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
@@ -4188,17 +4203,8 @@
     if ((context.pendingArbitrationCases || []).some((c) => c && c.playerId === player.id)) {
       return { ok: false, reason: `${player.name} 선수는 12월 접수된 조정 케이스가 있습니다 — 1/30 일괄 판정으로 처리됩니다.` };
     }
-    if (
-      (rgm.arbitrationHistory || []).some((c) => c && c.playerId === player.id && Number(c.year) === Number(context.currentYear)) ||
-      // [수정·감사7] 1/30 일괄판정 결과(ctx.arbitrationResults)도 판정 이력 — 미반영 시 1/31 단건 재판정으로 이중 정산(실측 22000→19400)
-      (context.arbitrationResults || []).some(
-        (c) =>
-          c &&
-          c.playerId === player.id &&
-          c.status === "DECIDED" &&
-          (Number(c.year) === Number(context.currentYear) || String(c.decidedDate || "").startsWith(String(context.currentYear)))
-      )
-    ) {
+    // [수정·감사7] 1/30 일괄판정 결과(ctx.arbitrationResults)도 판정 이력 — 미반영 시 1/31 단건 재판정으로 이중 정산(실측 22000→19400)
+    if (isArbitrationDecidedThisYear(context, rgm, player.id)) {
       return { ok: false, reason: `${player.name} 선수는 올해 이미 판결이 완료되었습니다 (연 1회).` };
     }
 
