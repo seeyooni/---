@@ -523,17 +523,28 @@
       const prevErr = this.scoutError || null;
       const prevProg = clamp(Number(prevErr && prevErr.scoutProgress) || 0, 0, 100);
       const hasProgressRecord = prevProg > 0;
+      // [수정·감사7] 기존 기록의 실제 반폭을 우선 — 아마추어(일일 조사)와 NPB(중심 고정식)가 공식이 달라도
+      //  리프레시가 폭을 재확대·중심을 재추첨하지 않는다(NPB 조사 30% → ±5 유지, 실측).
+      const prevHalf = prevErr && prevErr.ovrMin != null && prevErr.ovrMax != null
+        ? Math.abs(Number(prevErr.ovrMax) - Number(prevErr.ovrMin)) / 2
+        : null;
       const progressSpread = hasProgressRecord && !isOwnTeam
-        ? prevProg >= 90
-          ? 0
-          : Math.max(1, Math.round(11 * (1 - prevProg / 95)))
+        ? Math.min(
+            prevProg >= 90 ? 0 : Math.max(1, Math.round(11 * (1 - prevProg / 95))),
+            prevHalf != null ? Math.round(prevHalf) : 99
+          )
         : null;
       const effectiveSpread = precise ? 0 : progressSpread != null ? Math.min(baseSpread, progressSpread) : baseSpread;
-      const bias = precise
-        ? 0
-        : hasProgressRecord && prevErr && typeof prevErr.bias === "number"
-          ? prevErr.bias
-          : Math.round((rng() * 2 - 1) * (effectiveSpread * 0.6));
+      // 폭 0(정밀)이면 중심도 참값으로 — 이중 필드 불일치(scoutProgress 80 vs 기록 96)에서 편향 잔존 방지
+      const prevMid = prevErr && prevErr.ovrMin != null && prevErr.ovrMax != null
+        ? (Number(prevErr.ovrMin) + Number(prevErr.ovrMax)) / 2
+        : null;
+      const bias =
+        precise || effectiveSpread === 0
+          ? 0
+          : hasProgressRecord && prevMid != null
+            ? Math.round(prevMid - trueOvr)
+            : Math.round((rng() * 2 - 1) * (effectiveSpread * 0.6));
       const perceivedCenter = clamp(trueOvr + bias, 20, 110);
 
       const statRanges = {};
@@ -550,6 +561,7 @@
       this.scoutError = {
         // 조사도 기록부 필드 보존(다음 날 편향 재계산·정밀 판정 폴백이 읽음)
         ...(hasProgressRecord && prevErr ? prevErr : {}),
+        bias, // [감사7] 항상 계산값 — 폭 0(정밀)이면 0으로 강제, prevErr.bias가 되살아나지 않는다
         ovrMin: clamp(perceivedCenter - effectiveSpread, 20, 110),
         ovrMax: clamp(perceivedCenter + effectiveSpread, 20, 110),
         statRanges,
