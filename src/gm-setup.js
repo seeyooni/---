@@ -2484,7 +2484,9 @@
     const hasAnyAsset =
       myPlayers.length > 0 || targetPlayers.length > 0 || myPicks.length > 0 || targetPicks.length > 0 || Math.abs(cash) > 0;
 
-    const isAcceptable = phase.canTrade && hasAnyAsset && !nationalityMismatch && diff >= tolerance;
+    // [수정·감사6] 현금 지급액이 여유 예산을 넘으면 실행이 실패한다(gm-setup 2694) — 판정을 실행 결과와 일치시킨다
+    const budgetShort = cash > 0 && cash > userTeam.getAvailableBudget();
+    const isAcceptable = phase.canTrade && hasAnyAsset && !nationalityMismatch && !budgetShort && diff >= tolerance;
 
     let reactionLabel = "카드 선택 대기";
     let aiComment = "좌측(우리 구단)과 우측(상대 구단)에서 교환할 선수(내국인↔내국인 또는 외국인↔외국인), 신인 지명권(1~5R), 현금을 선택해 직접 트레이드를 제안하세요.";
@@ -2495,7 +2497,10 @@
       reactionLabel = "규정 위반 (내국인↔내국인 / 외국인↔외국인)";
       aiComment = nationalityErrorReason;
     } else if (hasAnyAsset) {
-      if (diff >= bigWin) {
+      if (budgetShort) {
+        reactionLabel = "예산 초과 (조정 필요)";
+        aiComment = `"${targetTeam.name} 단장: 카드 구성은 좋지만 현금 지급 여력이 부족합니다. 여유 예산(${(userTeam.getAvailableBudget() / 10000).toFixed(1)}억) 안으로 현금을 낮춰 주십시오."`;
+      } else if (diff >= bigWin) {
         reactionLabel = "즉시 수락 (대환영)";
         aiComment = `"${targetTeam.name} 단장: 아주 매력적인 제안입니다! 당장 합의서에 도장을 찍겠습니다."`;
       } else if (diff >= tolerance) {
