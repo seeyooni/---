@@ -4112,22 +4112,18 @@
       if (!(context.pendingArbitrationCases || []).some((pc) => pc && pc.playerId === player.id)) {
         player.arbitrationPending = true;
         if (!Array.isArray(context.pendingArbitrationCases)) context.pendingArbitrationCases = [];
-        context.pendingArbitrationCases.push({
-          status: "PENDING",
-          filedDate: context.currentDate,
-          teamId: team.id,
-          teamName: team.name,
-          playerId: player.id,
-          playerName: player.name,
-          pos: player.pos,
-          oldSalary: player.salary,
-          fairSalary,
-          clubOffer: offeredBase,
-          playerDemand,
-          finalSalary: null,
-          winner: null,
-          source: "MULTI_ISSUE_DEADLOCK"
-        });
+        context.pendingArbitrationCases.push(
+          gm.Offseason.makeArbitrationCase({
+            context,
+            team,
+            player,
+            oldSalary: player.salary,
+            fairSalary,
+            clubOffer: offeredBase,
+            playerDemand,
+            source: "MULTI_ISSUE_DEADLOCK"
+          })
+        );
       }
 
       return {

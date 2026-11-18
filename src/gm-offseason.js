@@ -370,21 +370,15 @@
             statusNote = "연봉조정 신청(1월 30일 판정)";
             p.arbitrationPending = true;
             if (!Array.isArray(context.pendingArbitrationCases)) context.pendingArbitrationCases = [];
-            const pendingCase = {
-              status: "PENDING",
-              filedDate: context.currentDate,
-              teamId: team.id,
-              teamName: team.name,
-              playerId: p.id,
-              playerName: p.name,
-              pos: p.pos,
+            const pendingCase = makeArbitrationCase({
+              context,
+              team,
+              player: p,
               oldSalary,
               fairSalary,
               clubOffer,
-              playerDemand,
-              finalSalary: null,
-              winner: null
-            };
+              playerDemand
+            });
             context.pendingArbitrationCases.push(pendingCase);
             arbitrationCases.push(pendingCase);
           } else {
@@ -728,6 +722,28 @@
     return `${header} 접수 ${n}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${n - playerWins - invalidN}건${
       invalidN ? ` · 무효(다년 전환) ${invalidN}건` : ""
     }`;
+  }
+
+  // [복잡도·감사7] 조정위 접수 케이스 리터럴 14필드 ×2(12월 접수·패키지 협상 결렬) → 팩토리 1개.
+  //  source가 있을 때만 키를 넣어 기존 저장 형태를 비트 단위로 유지.
+  function makeArbitrationCase({ context, team, player, oldSalary, fairSalary, clubOffer, playerDemand, source }) {
+    const c = {
+      status: "PENDING",
+      filedDate: context && context.currentDate,
+      teamId: team && team.id,
+      teamName: team && team.name,
+      playerId: player && player.id,
+      playerName: player && player.name,
+      pos: player && player.pos,
+      oldSalary,
+      fairSalary,
+      clubOffer,
+      playerDemand,
+      finalSalary: null,
+      winner: null
+    };
+    if (source) c.source = source;
+    return c;
   }
 
   function determineGrade(player, contextOrOptions = {}) {
@@ -3397,6 +3413,7 @@
     calculateFairSalary,
     isMultiYearLocked,
     summarizeArbitrationCases,
+    makeArbitrationCase,
     processSalaryRenewals,
     calculateHoldoutAllowance,
     processMonthlyAllowances,
