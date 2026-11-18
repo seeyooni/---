@@ -1132,6 +1132,11 @@
   const REREGISTER_LOCK_DAYS = 10; // [요청 20] KBO 규정: 1군 엔트리 말소 후 10일이 지나야 재등록 가능 (14일로 늘리려면 이 상수만 수정)
   // [규약] 부상자 명단(IL) — 10/15/30일 선택, 한 선수 시즌 최대 30일(10일 3회·15일 2회·30일 1회 조합과 동일), 연장 1회
   const IL_RULES = { types: [10, 15, 30], seasonMaxDays: 30, rehabMinDays: 10 };
+  // [복잡도·감사7] IL 시즌 잔여일 산식 `seasonMaxDays − ilPlannedDaysThisSeason` — 등재·연장 판정과
+  //  UI 잔여 라벨 3곳이 복제 중(b1401a0 구조). 단일 헬퍼로 규정 변경 시 드리프트 차단.
+  function ilRemainingDays(p) {
+    return IL_RULES.seasonMaxDays - Number((p && p.ilPlannedDaysThisSeason) || 0);
+  }
   function daysBetweenISO(fromISO, toISO) {
     const a = Date.parse(String(fromISO));
     const b = Date.parse(String(toISO));
@@ -1160,7 +1165,7 @@
     // [수정·감사6] 한도는 등재일수(ilPlannedDaysThisSeason)만 — 미등재 부상 주간 소급(FA 등록일수 ilDaysThisSeason,
     //  30일 캡)과 한도 카운터를 공유하면 소급만으로 IL 등재가 막혔다. FA 소급 기산은 ilDaysThisSeason 그대로.
     const used = Number(p.ilPlannedDaysThisSeason || 0);
-    const remaining = IL_RULES.seasonMaxDays - used;
+    const remaining = ilRemainingDays(p);
     if (type > remaining) {
       return { ok: false, reason: `시즌 IL 한도(${IL_RULES.seasonMaxDays}일)를 초과합니다 (사용 ${used}일 · 잔여 ${remaining}일).` };
     }
@@ -1197,7 +1202,7 @@
     }
     // [수정·감사6] 연장 한도도 등재일수 기준(registerInjuredList와 동일) — 소급일수와 분리
     const used = Number(p.ilPlannedDaysThisSeason || 0);
-    const remaining = IL_RULES.seasonMaxDays - used;
+    const remaining = ilRemainingDays(p);
     if (extra > remaining) {
       return { ok: false, reason: `시즌 IL 한도(${IL_RULES.seasonMaxDays}일)를 초과합니다 (사용 ${used}일 · 잔여 ${remaining}일).` };
     }
@@ -6261,6 +6266,7 @@
     extendInjuredList,
     setRehabList,
     IL_RULES,
+    ilRemainingDays,
     releaseForeignPlayer,
     getEligibleRehabForeignPlayers,
     signSixWeekReplacementForeigner,
