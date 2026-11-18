@@ -1137,6 +1137,15 @@
   function ilRemainingDays(p) {
     return IL_RULES.seasonMaxDays - Number((p && p.ilPlannedDaysThisSeason) || 0);
   }
+  // [복잡도·감사7] 재활 최소기간(10일) 게이트·문구 2중 복제(setRehabList·movePlayerEntryWithForeignRule)
+  //  → 단일 술어. rehabStartDate 부재 시 경과=rehabMinDays 폴백(해제 허용)도 그대로 보존.
+  function rehabLockReason(p, context) {
+    const elapsed = p && p.rehabStartDate ? daysBetweenISO(p.rehabStartDate, context && context.currentDate) : IL_RULES.rehabMinDays;
+    if (elapsed < IL_RULES.rehabMinDays) {
+      return { ok: false, reason: `치료·재활 명단은 최소 ${IL_RULES.rehabMinDays}일 유지해야 합니다 (D+${elapsed}/${IL_RULES.rehabMinDays}).` };
+    }
+    return { ok: true };
+  }
   function daysBetweenISO(fromISO, toISO) {
     const a = Date.parse(String(fromISO));
     const b = Date.parse(String(toISO));
@@ -1226,13 +1235,8 @@
       p.rehabStartDate = p.rehabStartDate || context.currentDate || `${context.currentYear || 2025}-03-22`;
       return { ok: true, player: p };
     }
-    const elapsed = p.rehabStartDate ? daysBetweenISO(p.rehabStartDate, context.currentDate) : IL_RULES.rehabMinDays;
-    if (elapsed < IL_RULES.rehabMinDays) {
-      return {
-        ok: false,
-        reason: `치료·재활 명단은 최소 ${IL_RULES.rehabMinDays}일 유지해야 합니다 (D+${elapsed}/${IL_RULES.rehabMinDays}).`
-      };
-    }
+    const gate = rehabLockReason(p, context);
+    if (!gate.ok) return gate;
     delete p.inRehab;
     delete p.rehabStartDate;
     return { ok: true, player: p };
@@ -1256,15 +1260,10 @@
         return { ok: false, reason: `부상이 완쾌된 후 IL에서 복귀할 수 있습니다 (잔여 ${target.injury.weeksLeft}주).` };
       }
     }
-    // [규약] 치료·재활 명단 최소 10일 유지
+    // [규약] 치료·재활 명단 최소 10일 유지 — [복잡도·감사7] 게이트·문구는 공용 술어로
     if (target && targetStatus === "1GUN" && target.status !== "1GUN" && target.inRehab && target.rehabStartDate) {
-      const elapsed = daysBetweenISO(target.rehabStartDate, context.currentDate);
-      if (elapsed < IL_RULES.rehabMinDays) {
-        return {
-          ok: false,
-          reason: `치료·재활 명단은 최소 ${IL_RULES.rehabMinDays}일 유지해야 합니다 (D+${elapsed}/${IL_RULES.rehabMinDays}).`
-        };
-      }
+      const gate = rehabLockReason(target, context);
+      if (!gate.ok) return gate;
     }
     // [요청 20] 1군 말소 후 10일 재등록 제한
     if (target && targetStatus === "1GUN" && target.status !== "1GUN" && target.registeredOutDate) {
