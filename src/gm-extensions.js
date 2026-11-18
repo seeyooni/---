@@ -3646,11 +3646,18 @@
     if (!team) return null;
     const conflictSt = ensureManagerConflictState(team);
     if (!team.realisticGMState || typeof team.realisticGMState !== "object") {
-      const styleStr = (conflictSt && conflictSt.managerStyle) || "";
+      // [수정·감사7] 구세이브 기본 아키타입 추론 — 감독 스타일 프리셋 키(육성/데이터/베테랑중시)를 우선 읽고,
+      //  갈등 라벨이 아키타입 어휘("현장 고집형" 등)인 경우도 함께 인식(크로스 매핑: 베테랑→VETERAN_PREF).
+      const styleStr =
+        (team.coachingStaff && team.coachingStaff.manager && team.coachingStaff.manager.style) ||
+        (conflictSt && conflictSt.managerStyle) ||
+        "";
       const defaultArch =
         styleStr.includes("육성") || styleStr.includes("데이터")
           ? "DATA_RECEPTIVE"
-          : styleStr.includes("베테랑")
+          : styleStr.includes("베테랑") || styleStr.includes("선호형")
+          ? "VETERAN_PREF"
+          : styleStr.includes("현장") || styleStr.includes("고집")
           ? "FIELD_STUBBORN"
           : "VETERAN_PREF";
       team.realisticGMState = {
@@ -4315,7 +4322,9 @@
       .filter((p) => (!p.nationality || p.nationality === "KOR") && p.status !== "MILITARY");
 
     // 1순위: faYears === 7 (또는 대졸 6년차), 없으면 FA 임박 핵심 선수(faYears >= 5) 상위 노출
-    let candidates = allDom.filter((p) => p.faYears === 7 || (p.origin === "UNIV" && p.faYears === 6));
+    let candidates = allDom.filter(
+      (p) => (p.faYears === 7 || (p.origin === "UNIV" && p.faYears === 6)) && (p.contractYears || 1) <= 1
+    );
     if (candidates.length === 0) {
       candidates = allDom
         .filter((p) => (p.faYears || 0) >= 5 && (p.contractYears || 1) <= 1)
@@ -4364,6 +4373,10 @@
     //  연봉 1.8배 누적·예산 반복 차감이 가능했다(실측 10,000→20,000→40,000).
     if (player.preemptiveBumpApplied) {
       return { ok: false, reason: `${player.name} 선수는 이미 예비 FA 보상금 뻥튀기를 적용한 선수입니다.` };
+    }
+    // [수정·감사7] 자격 가드 — UI 밖 API 경로에서 신인 faYears 0→7·다년계약 연봉 인상이 가능했다(실측).
+    if ((player.contractYears || 1) > 1 || (player.faYears || 0) < (player.origin === "UNIV" ? 6 : 7)) {
+      return { ok: false, reason: `${player.name} 선수는 예비 FA 방어 대상이 아닙니다(FA 자격 도달·단년 계약만).` };
     }
 
     const mult = clamp(Number(bumpMultiplier) || 1.8, 1.5, 2.0);
@@ -5267,6 +5280,8 @@
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const gm = getGM();
     const userTeam = context.getUserTeam();
+    // [수정·감사7] getUserTeam 널 가드 — 시설 원클릭이 userTeam.id 접근에서 크래시(실측)
+    if (!userTeam) return { ok: false, reason: "구단을 찾을 수 없습니다." };
 
     if (taskId === "DRAFT_WEEK") {
       if (gm && gm.Draft) {
