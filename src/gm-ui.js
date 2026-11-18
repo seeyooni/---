@@ -2455,8 +2455,13 @@
           regElapsed != null && regElapsed < 10
             ? ` · <strong class="text-bad">재등록까지 ${10 - regElapsed}일</strong>`
             : "";
+        // [수정·감사6] 연장 시 ilType은 원 등재일수로 남아 "IL 10일 D+n/20" 모순 — "IL 10+10일"로 표기
+        const ilLabel =
+          p.ilExtensionUsed && Number(p.ilRequiredDays) > Number(p.ilType || 0)
+            ? `${p.ilType}+${Number(p.ilRequiredDays) - Number(p.ilType)}`
+            : String(p.ilType);
         const ilBadge = p.ilActive
-          ? `<strong class="text-bad">IL ${p.ilType}일 D+${Math.min(999, ilElapsed)}/${p.ilRequiredDays}</strong>`
+          ? `<strong class="text-bad">IL ${ilLabel}일 D+${Math.min(999, ilElapsed)}/${p.ilRequiredDays}</strong>`
           : "";
         // [복잡도 2차-9·승인] 상태 셀 정리 — 정상 행은 '피로 N'만('정상' 문구 제거) · '재활군 전념'→'재활' ·
         //  조각 순서 고정(부상 → IL → 재등록 잠금 → 합류 → 미필 → 재활 — 마감 신호가 왼쪽).
@@ -2592,7 +2597,7 @@
             ? `<span class="inline-tag" title="라인업 역할">${p.lineupRole === "STARTER" ? "주전" : "백업"}</span>`
             : ""
         }${
-          p.status === "1GUN" && p.type === "pitcher" && p.bullpenRole
+          p.status === "1GUN" && p.type === "pitcher" && p.pos !== "SP" && p.bullpenRole
             ? `<span class="inline-tag" title="불펜 역할">${
                 p.bullpenRole === "HIGH_LEVERAGE" ? "필승조" : p.bullpenRole === "LONG" ? "롱릴리프" : "패전조"
               }</span>`
@@ -3635,14 +3640,21 @@
 
     // [복잡도 2차-12·승인] 요약 면 재편 — 1군은 상시 표, 2군·육성·복무는 접힘(요약 1줄 상시 · 헌법③). 행·입력 id·엔진 경로 불변.
     const salaryRowHtml = (p) => {
-      const fair = GM.Offseason.calculateFairSalary(p);
+      const rawFair = GM.Offseason.calculateFairSalary(p);
+      // [수정·감사6] NEGOTIATOR 5% 할인(processSalaryRenewals와 동일식) 반영 — 프리필·표시·괴리 기준이 실제 적용액과 일치
+      const negDisc =
+        (ctx.gmProfile && ctx.gmProfile.trait === "NEGOTIATOR") || ctx.negotiationDiscount > 0
+          ? ctx.negotiationDiscount || 0.05
+          : 0;
+      const minSal = GM.getMinSalary ? GM.getMinSalary(ctx.currentYear) : 3000;
+      const fair = negDisc > 0 ? Math.max(minSal, Math.round((rawFair * (1 - negDisc)) / 100) * 100) : rawFair;
       const curOffer =
         STATE.userSalaryOffers[p.id] != null
           ? STATE.userSalaryOffers[p.id]
           : STATE.userSalaryPolicy === "GENEROUS"
             ? Math.round((fair * 1.06) / 100) * 100
             : STATE.userSalaryPolicy === "AUSTERITY"
-              ? Math.max(3000, Math.round((fair * 0.80) / 100) * 100)
+              ? Math.max(minSal, Math.round((fair * 0.80) / 100) * 100)
               : fair;
       const diff = curOffer - p.salary;
       // [복잡도 2차-12] FA 자격(faYears ≥ 7/8)은 엔진(processSalaryRenewals 3단계)이 이 표를 건너뛴다 — 배지 1개로 표시 정합(입력 잠금은 하지 않음)
@@ -3659,7 +3671,7 @@
           <td class="tnum">${fmtMoney(p.salary)}</td>
           <td class="tnum">${fmtMoney(fair)}</td>
           <td>
-            <input type="number" class="num-input tnum" step="0.1" min="0.3" value="${toEokNum(curOffer)}" data-salary-input="${p.id}" id="salaryOffer_${esc(p.id)}" name="salaryOffer" aria-label="${esc(p.name)} 연봉 제시액(억)"> 억
+            <input type="number" class="num-input tnum" step="0.1" min="${minSal / 10000}" value="${toEokNum(curOffer)}" data-salary-input="${p.id}" id="salaryOffer_${esc(p.id)}" name="salaryOffer" aria-label="${esc(p.name)} 연봉 제시액(억)"> 억
           </td>
           <td class="tnum ${diff >= 0 ? "text-good" : "text-bad"}">${diff >= 0 ? "+" : ""}${fmtMoney(diff)}${salaryGapBarHtml(p.salary, fair)}</td>
         </tr>
@@ -11578,7 +11590,7 @@
       const salInput = e.target.closest("[data-salary-input]");
       if (salInput) {
         const pid = salInput.dataset.salaryInput;
-        STATE.userSalaryOffers[pid] = fromEokInput(salInput.value, 3000);
+        STATE.userSalaryOffers[pid] = fromEokInput(salInput.value, GM.getMinSalary ? GM.getMinSalary(STATE.ctx && STATE.ctx.currentYear) : 3000);
         renderSalarySubPanel();
         return;
       }
