@@ -3693,7 +3693,7 @@
               .slice(0, 4)
               .map(
                 (c) =>
-                  `<div class="tiny" style="margin-top:4px">· [1/30 판정 · ${esc(c.teamName)}] ${esc(c.playerName)}(${c.pos}): <strong>${c.winner === "PLAYER" ? "선수 승" : "구단 승"} (${fmtMoney(c.finalSalary)})</strong></div>`
+                  `<div class="tiny" style="margin-top:4px">· [1/30 판정 · ${esc(c.teamName)}] ${esc(c.playerName)}(${c.pos}): <strong>${c.status === "INVALID_MULTIYEAR" ? `무효 (다년 전환)` : `${c.winner === "PLAYER" ? "선수 승" : "구단 승"} (${fmtMoney(c.finalSalary)})`}</strong></div>`
               )
               .join("")}
           </div>
@@ -7191,8 +7191,14 @@
     const moraleIssues = ext.getMoraleIssuePlayers(userTeam);
     const topStarForSal = userTeam.roster1G.slice().sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
     // [수정·감사6] 조정위 버튼 대상은 단년 재계약 대상만 — 다년계약 선수는 조정 대상이 아님(엔진 가드와 동일 조건)
+    // [감사7] 대기 접수 케이스가 있는 선수 제외 — 1/30 일괄 판정 대상이라 클릭해도 무반응이었다.
     const arbTargetForSal = userTeam.roster1G
-      .filter((p) => (p.contractYears || 1) <= 1 && !(p.nonFAContract && p.nonFAContract.active))
+      .filter(
+        (p) =>
+          (p.contractYears || 1) <= 1 &&
+          !(p.nonFAContract && p.nonFAContract.active) &&
+          !((STATE.ctx.pendingArbitrationCases || []).some((pc) => pc && pc.playerId === p.id))
+      )
       .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
 
     // [T3 조각 8] 감독 탭 3면 분리 — 사기 면·외압·파국 타워 면 컨테이너 (이동만)
@@ -11463,6 +11469,9 @@
           if (res && res.ok) {
             showToast(res.summary, "bad");
             renderAll();
+          } else {
+            // [감사7] 거부 사유 안내 — 대기 케이스 있는 선수는 1/30 일괄 판정 대상이라 무반응이었다.
+            showToast((res && res.reason) || "조정위 판결을 실행할 수 없습니다.", "info");
           }
         }
         return;
@@ -11488,6 +11497,12 @@
       if (dlStanceBtn) {
         const stance = dlStanceBtn.dataset.rgmDeadlineStance || "BUYER";
         const rgmMod = GM.RealisticGM || GM.Extensions;
+        // [감사7] 마감 구간(7월) 밖 수동 생성 방지 — 조회 게이트가 7월 전용이라 생성해도 0건 노출이었다.
+        const dlMM = Number(String(STATE.ctx.currentDate || "").slice(5, 7)) || 0;
+        if (dlMM !== 7) {
+          showToast("마감 스탠스 딜은 트레이드 마감 월(7월)에만 생성할 수 있습니다.", "info");
+          return;
+        }
         if (rgmMod && typeof rgmMod.generateDeadlineTradeProposals === "function") {
           const res = rgmMod.generateDeadlineTradeProposals(STATE.ctx, stance);
           if (res && res.ok) {
