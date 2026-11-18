@@ -510,14 +510,16 @@
   const plainText = (msg) => String(msg).replace(EMOJI_RE, "");
   // 알림함 적재 — 토스트 없이도 쌓을 수 있게 분리 (주간 메아리 '외 N건 → 알림함')
   //   [요청] target({tab, sub, ...}) 을 주면 알림을 클릭해 원인 화면으로 직통할 수 있다 (보고서 도착 → 바로 열기)
-  function pushNotif(msg, type = "info", target = null) {
+  function pushNotif(msg, type = "info", target = null, when = null) {
     if (!msg) return;
     const msgStr = String(msg);
     // [복잡도 2차-18] 중복 가드 확장 — 직전 1건 → 로그 내 동일 문구 스킵(같은 문구가 주 단위로 반복 적재돼 40캡을 잠식하던 것)
     if (STATE.notifLog.some((n) => n.msg === msgStr)) return;
     const ctx = STATE.ctx;
+    // [수정·감사6] 이벤트 발생일 우선 — 7일 진행 시 dailyEvents마다 날짜가 다른데 알림함은 전부 마지막 날짜로 찍혔다.
+    const whenDate = when || (ctx && ctx.currentDate);
     STATE.notifLog.unshift({
-      when: ctx && GM.Setup && ctx.currentDate ? GM.Setup.formatKoreanDate(ctx.currentDate) : "",
+      when: whenDate && GM.Setup && GM.Setup.formatKoreanDate ? GM.Setup.formatKoreanDate(whenDate) : "",
       msg: msgStr,
       type,
       target: target && (target.tab || target.sub || target.off) ? target : null
@@ -5869,8 +5871,9 @@
     const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
 
     // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
-    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "예산 상한 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브", defenseaward: "KBO 수비상", retirednum: "영구결번" };
-    const summary = ["move", "retain", "trade", "draft", "ps", "foreign", "cbt", "rumor", "retire", "release", "award", "milestone", "rename", "goldglove", "defenseaward", "retirednum"]
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", foreign: "외국인 방출", cbt: "예산 상한 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브", defenseaward: "KBO 수비상", retirednum: "영구결번", allstar: "올스타" };
+    // [수정·감사6] 요약 키는 label 맵에서 유도 — 이중 정의라 allstar가 빠져 "총 N건"과 요약 합계가 어긋났다.
+    const summary = Object.keys(label)
       .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
       .filter((x) => x.n > 0)
       .map((x) => `${label[x.k]} ${x.n}`)
@@ -7891,7 +7894,7 @@
     (res.dailyEvents || []).forEach((ev) => {
       if (!ev.message) return;
       const msg = plainText(ev.message);
-      pushNotif(msg, "info", ECHO_TARGET[ev.type] || null); // [요청] 알림 클릭 직통 — 메아리와 같은 딥링크
+      pushNotif(msg, "info", ECHO_TARGET[ev.type] || null, ev.date); // [요청] 알림 클릭 진입 ? 메아리와 동일 딥링크 · 발생일 표기 // [요청] 알림 클릭 직통 — 메아리와 같은 딥링크
       if (ECHO_NOISE_TYPES[ev.type]) {
         const isMine = ev.teamId ? ev.teamId === teamId : Boolean(userTeamNameForEcho && msg.includes(userTeamNameForEcho));
         if (!isMine) return;
