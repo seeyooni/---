@@ -756,14 +756,8 @@
     return `${bKor}타-${tKor}투`;
   }
 
-  const AMATEUR_SCOUT_GROUPS = {
-    HS_1: { id: "HS_1", label: "고교 1학년 리그", origin: "HS", gradeYear: 1, baseAge: 17 },
-    HS_2: { id: "HS_2", label: "고교 2학년 리그", origin: "HS", gradeYear: 2, baseAge: 18 },
-    HS_3: { id: "HS_3", label: "고교 3학년 (드래프트반)", origin: "HS", gradeYear: 3, baseAge: 19 },
-    UNIV_EARLY: { id: "UNIV_EARLY", label: "대학 2학년 (얼리드래프트 · 3·4년제)", origin: "UNIV", gradeYear: 2, baseAge: 20 },
-    UNIV: { id: "UNIV", label: "대학 야구 연맹 (U-리그 · 4학년 졸업예정)", origin: "UNIV", gradeYear: 4, baseAge: 22 },
-    IND:  { id: "IND",  label: "독립야구단 경기도리그 (연천·성남·파주 등)", origin: "IND", gradeYear: 5, baseAge: 24 }
-  };
+  // [복잡도·감사6] AMATEUR_SCOUT_GROUPS(6그룹 정의) 삭제 — src 소비처 0(정의+export뿐 실측).
+  //  파견은 HS_1~3/UNIV/IND 5키를 직접 쓰고, 대2 얼리는 origin==="UNIV"로 UNIV 그룹에 포함된다(A-3).
 
   /**
    * 고교 1~3학년, 대학 리그, 독립야구단에 보유 스카우트 인원(1~5명)을 전략적으로 파견/배정
@@ -6235,7 +6229,6 @@
     DRAFT_SCHEDULE_CONFIG,
     POSTSEASON_SCHEDULE_CONFIG,
     SECONDARY_DRAFT_SCHEDULE_CONFIG,
-    AMATEUR_SCOUT_GROUPS,
     BUDGET_REQUEST_TIERS,
     resolveTeamId,
     getShortTeamMascot,
