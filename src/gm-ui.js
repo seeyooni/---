@@ -511,10 +511,10 @@
   // 알림함 적재 — 토스트 없이도 쌓을 수 있게 분리 (주간 메아리 '외 N건 → 알림함')
   //   [요청] target({tab, sub, ...}) 을 주면 알림을 클릭해 원인 화면으로 직통할 수 있다 (보고서 도착 → 바로 열기)
   function pushNotif(msg, type = "info", target = null, when = null) {
-    if (!msg) return;
+    if (!msg) return null;
     const msgStr = String(msg);
     // [복잡도 2차-18] 중복 가드 확장 — 직전 1건 → 로그 내 동일 문구 스킵(같은 문구가 주 단위로 반복 적재돼 40캡을 잠식하던 것)
-    if (STATE.notifLog.some((n) => n.msg === msgStr)) return;
+    if (STATE.notifLog.some((n) => n.msg === msgStr)) return null;
     const ctx = STATE.ctx;
     // [수정·감사6] 이벤트 발생일 우선 — 7일 진행 시 dailyEvents마다 날짜가 다른데 알림함은 전부 마지막 날짜로 찍혔다.
     const whenDate = when || (ctx && ctx.currentDate);
@@ -527,6 +527,7 @@
     if (STATE.notifLog.length > 40) STATE.notifLog.length = 40;
     STATE.notifUnread = Math.min(99, STATE.notifUnread + 1);
     renderNotifBadge();
+    return STATE.notifLog[0];
   }
   function showToast(msg, type = "info") {
     const el = $("gmToast");
@@ -566,7 +567,9 @@
     if (errorLog.length > 20) errorLog.shift();
     try {
       showToast(`화면 오류가 났습니다 (${entry.date} · ${where}). 알림함에 기록했습니다: ${entry.message}`, "bad");
-      STATE.notifLog[0].msg += ` [위치: ${stackLine || "알 수 없음"}]`;
+      // [수정·감사6] 중복 접기로 알림이 생성되지 않았을 수 있어 인덱스 0 가정 제거 — 우리 오류 문구가 최상단일 때만 스택 부착
+      const n = STATE.notifLog[0];
+      if (n && String(n.msg).indexOf(entry.message) >= 0) n.msg += ` [위치: ${stackLine || "알 수 없음"}]`;
     } catch (e) {}
   }
   if (typeof window !== "undefined") {
@@ -5974,9 +5977,10 @@
   function buildAmateurRankingHtml() {
     const ctx = STATE.ctx;
     if (!ctx) return "";
-    const rDir = STATE.recordsSortAsc ? 1 : -1;
+    // [수정·감사6] 정렬 키와 무관한 단일 복합지표(OVR×1000+potential)라 정렬 헤더는 죽은 컨트롤이었다 —
+    //  화살표만 바뀌고 순서는 방향 토글뿐. 키 없이 항상 상위(내림차순) 고정 표기로.
     const amGet = (x) => (x.scoutError ? x.scoutError.ovrMin : 0) * 1000 + (x.potential || 0);
-    const topAmateur = ctx.draftPool.slice().sort((a, b) => (amGet(a) - amGet(b)) * rDir).slice(0, 30);
+    const topAmateur = ctx.draftPool.slice().sort((a, b) => amGet(b) - amGet(a)).slice(0, 30);
     if (!topAmateur.length) {
       return `<div class="empty-box">아직 스카우트한 아마추어 유망주가 없습니다. '스카우팅 › 파견 · 조사' 면에서 스카우트를 보내 유망주를 조사하세요.</div>`;
     }
@@ -5992,7 +5996,7 @@
           <table class="gm-table">
             <thead>
               <tr>
-                <th>예상순위</th><th>유망주명</th><th>구분</th><th>포지션</th>${recordSortHeadHtml("ovr", "스카우트 OVR")}<th>대회/스카우팅 노트</th><th>지명 예상 라운드</th>
+                <th>예상순위</th><th>유망주명</th><th>구분</th><th>포지션</th><th>스카우트 OVR</th><th>대회/스카우팅 노트</th><th>지명 예상 라운드</th>
               </tr>
             </thead>
             <tbody>
@@ -11738,7 +11742,8 @@
       if (futTrainSel && GM.Extensions) {
         const pid = futTrainSel.dataset.futuresTrainingSelect;
         const progKey = futTrainSel.value;
-        if (progKey) {
+        // [수정·감사6] 빈 값(과제 선택)도 엔진으로 — 해제 API 신설로 무반응 제거
+        {
           const res = GM.Extensions.setPlayerFuturesTraining(STATE.ctx, STATE.ctx.userTeamId, pid, progKey);
           if (res && res.ok) {
             showToast(res.summary, "good");
