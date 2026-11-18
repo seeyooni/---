@@ -6107,10 +6107,9 @@
     if (!container) return;
 
     // [요청 24] 기록실 정렬: 헤더 클릭으로 지표 기준 오름/내림 정렬
+    // [복잡도·감사6] 헤더 빌더는 recordSortHeadHtml(보드 공용) 단일 출처 — 동일 문자열 생성 복제 제거
     const rKey = STATE.recordsSortKey || "war";
     const rDir = STATE.recordsSortAsc ? 1 : -1;
-    const rHead = (key, label) =>
-      `<th data-rec-sort="${key}" style="cursor:pointer" title="클릭하여 ${label} 기준 정렬">${label} ${rKey === key ? (STATE.recordsSortAsc ? "▲" : "▼") : "↕"}</th>`;
 
     // 모든 KBO 선수 수집
     // [수정] 군 복무(상무) 선수도 기록실에 보인다 — getAllPlayers()는 3개 로스터만 담아 순위·어워드·통산에서 3중 소멸했다
@@ -6151,7 +6150,7 @@
           <table class="gm-table">
             <thead>
               <tr>
-                <th>순위</th><th>선수명</th><th>소속</th><th>보직</th><th>경기</th><th>이닝</th><th>승-패-세-홀</th>${rHead("era", "ERA")}${rHead("whip", "WHIP")}${rHead("k", "탈삼진")}${rHead("war", "WAR")}
+                <th>순위</th><th>선수명</th><th>소속</th><th>보직</th><th>경기</th><th>이닝</th><th>승-패-세-홀</th>${recordSortHeadHtml("era", "ERA")}${recordSortHeadHtml("whip", "WHIP")}${recordSortHeadHtml("k", "탈삼진")}${recordSortHeadHtml("war", "WAR")}
               </tr>
             </thead>
             <tbody>
@@ -6199,7 +6198,7 @@
           <table class="gm-table">
             <thead>
               <tr>
-                <th>순위</th><th>선수명</th><th>소속</th><th>포지션</th><th>경기</th>${rHead("avg", "타율")}${rHead("hr", "홈런")}${rHead("rbi", "타점")}${rHead("sb", "도루")}${rHead("ops", "OPS")}${rHead("war", "WAR")}
+                <th>순위</th><th>선수명</th><th>소속</th><th>포지션</th><th>경기</th>${recordSortHeadHtml("avg", "타율")}${recordSortHeadHtml("hr", "홈런")}${recordSortHeadHtml("rbi", "타점")}${recordSortHeadHtml("sb", "도루")}${recordSortHeadHtml("ops", "OPS")}${recordSortHeadHtml("war", "WAR")}
               </tr>
             </thead>
             <tbody>
@@ -6268,7 +6267,7 @@
         <div style="margin:10px 0 6px"><strong>통산 타자 TOP 25</strong> <span class="tiny muted">(${board.bat.length}명 중)</span></div>
         <div class="table-wrap">
           <table class="gm-table">
-            <thead><tr><th>순위</th><th>선수명</th><th>소속</th><th>포지션</th><th>시즌</th>${rHead("h", "안타")}${rHead("hr", "홈런")}${rHead("rbi", "타점")}${rHead("avg", "타율")}${rHead("ops", "OPS")}${rHead("war", "WAR")}</tr></thead>
+            <thead><tr><th>순위</th><th>선수명</th><th>소속</th><th>포지션</th><th>시즌</th>${recordSortHeadHtml("h", "안타")}${recordSortHeadHtml("hr", "홈런")}${recordSortHeadHtml("rbi", "타점")}${recordSortHeadHtml("avg", "타율")}${recordSortHeadHtml("ops", "OPS")}${recordSortHeadHtml("war", "WAR")}</tr></thead>
             <tbody>
               ${
                 batTop.length
@@ -6300,7 +6299,7 @@
         <div style="margin:14px 0 6px"><strong>통산 투수 TOP 25</strong> <span class="tiny muted">(${board.pit.length}명 중)</span></div>
         <div class="table-wrap">
           <table class="gm-table">
-            <thead><tr><th>순위</th><th>선수명</th><th>소속</th><th>보직</th><th>시즌</th><th>이닝</th>${rHead("w", "승")}${rHead("sv", "세")}${rHead("k", "탈삼진")}${rHead("era", "ERA")}${rHead("war", "WAR")}</tr></thead>
+            <thead><tr><th>순위</th><th>선수명</th><th>소속</th><th>보직</th><th>시즌</th><th>이닝</th>${recordSortHeadHtml("w", "승")}${recordSortHeadHtml("sv", "세")}${recordSortHeadHtml("k", "탈삼진")}${recordSortHeadHtml("era", "ERA")}${recordSortHeadHtml("war", "WAR")}</tr></thead>
             <tbody>
               ${
                 pitTop.length
