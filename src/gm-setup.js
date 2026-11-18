@@ -1431,6 +1431,22 @@
    * [시스템 7] 6주 장기 부상 외국인 선수를 '일시 부상 재활 명단(FOREIGN_REHAB)'으로 옮기고
    *           npbPool에서 6주 단기 대체 외국인 선수를 즉시 영입
    */
+  // [복잡도·감사7] 6주 대체 외인 권한 이벤트 해소 — 영입(signSixWeek)·복귀 결정(resolveReturned) 2곳이
+  //  동일 블록 복제(edcc8de 선수 스코프 조건 포함). 헬퍼 1개로 통일 — AI 경로(weekly-sim)는 갱신 시점이
+  //  달라 배치 대상 아님.
+  function resolve6WkRight(context, teamId, playerId) {
+    (context.pendingEvents || []).forEach((e) => {
+      if (
+        e &&
+        e.type === "FOREIGN_6WK_REPLACEMENT_RIGHT" &&
+        e.teamId === teamId &&
+        (!e.playerId || e.playerId === playerId) &&
+        !e.resolved
+      )
+        e.resolved = true;
+    });
+  }
+
   function signSixWeekReplacementForeigner(context, teamId, injuredForeignId, replacementCandidateId) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
@@ -1500,17 +1516,8 @@
 
     // [수정·감사6] 긴급 영입 결정 이벤트 해소 — resolved 미갱신으로 "지울 수 없는 긴급 결정"이
     //  결정 대기함·브리핑에 무한 잔존했다(AI 경로 gm-weekly-sim은 이미 같은 갱신을 함).
-    //  [수정·감사7] 대상 선수 이벤트에 한정 — 팀 전량 해소하면 같은 팀 다른 외국인의 미결정 권리까지 지워졌다.
-    (context.pendingEvents || []).forEach((e) => {
-      if (
-        e &&
-        e.type === "FOREIGN_6WK_REPLACEMENT_RIGHT" &&
-        e.teamId === team.id &&
-        (!e.playerId || e.playerId === injuredPlayer.id) &&
-        !e.resolved
-      )
-        e.resolved = true;
-    });
+    //  [수정·감사7] 대상 선수 이벤트에 한정 — [복잡도·감사7] 해소 블록은 공용 헬퍼로
+    resolve6WkRight(context, team.id, injuredPlayer.id);
 
     return {
       ok: true,
@@ -1548,17 +1555,8 @@
     team.foreignRehabList = rehabList.filter((p) => p.id !== origPlayer.id);
     origPlayer.injury = { active: false, name: null, part: null, label: null, weeksLeft: 0, daysLeft: 0, major: false };
     // [수정·감사6] 재활 종료 결정 시 긴급 영입 이벤트도 해소 — 구세이브 유잔분 정리(영입 경로와 동일 규칙)
-    //  [수정·감사7] 대상 선수 이벤트에 한정(영입 경로와 동일 스코프)
-    (context.pendingEvents || []).forEach((e) => {
-      if (
-        e &&
-        e.type === "FOREIGN_6WK_REPLACEMENT_RIGHT" &&
-        e.teamId === team.id &&
-        (!e.playerId || e.playerId === origPlayer.id) &&
-        !e.resolved
-      )
-        e.resolved = true;
-    });
+    //  [수정·감사7] 대상 선수 이벤트에 한정(영입 경로와 동일 스코프) — [복잡도·감사7] 공용 헬퍼
+    resolve6WkRight(context, team.id, origPlayer.id);
 
     if (decision === "CONVERT_REPLACEMENT" && tempPlayer) {
       // 대체 외국인을 정식 잔여시즌 계약으로 전환 (추가 계약금 지급) 및 원 외국인 퇴출(FOREIGN_RELEASED)
