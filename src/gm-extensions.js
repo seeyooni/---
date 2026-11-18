@@ -4143,7 +4143,17 @@
     if ((context.pendingArbitrationCases || []).some((c) => c && c.playerId === player.id)) {
       return { ok: false, reason: `${player.name} 선수는 12월 접수된 조정 케이스가 있습니다 — 1/30 일괄 판정으로 처리됩니다.` };
     }
-    if ((rgm.arbitrationHistory || []).some((c) => c && c.playerId === player.id && Number(c.year) === Number(context.currentYear))) {
+    if (
+      (rgm.arbitrationHistory || []).some((c) => c && c.playerId === player.id && Number(c.year) === Number(context.currentYear)) ||
+      // [수정·감사7] 1/30 일괄판정 결과(ctx.arbitrationResults)도 판정 이력 — 미반영 시 1/31 단건 재판정으로 이중 정산(실측 22000→19400)
+      (context.arbitrationResults || []).some(
+        (c) =>
+          c &&
+          c.playerId === player.id &&
+          c.status === "DECIDED" &&
+          (Number(c.year) === Number(context.currentYear) || String(c.decidedDate || "").startsWith(String(context.currentYear)))
+      )
+    ) {
       return { ok: false, reason: `${player.name} 선수는 올해 이미 판결이 완료되었습니다 (연 1회).` };
     }
 
