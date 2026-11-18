@@ -2578,6 +2578,18 @@
     if (!Array.isArray(st.activeTradeDirectives)) st.activeTradeDirectives = [];
     // [수정·감사6] 거부권 신뢰도 보너스 수령 id — 구세이브 보강
     if (!Array.isArray(st.vetoRewardedIds)) st.vetoRewardedIds = [];
+    // [수정·감사7] 구세이브(부분 객체) 보강 — conflictLogs(소비처 17곳)·지명 잠금·결정 모달 3종 기본값
+    if (!Array.isArray(st.conflictLogs)) st.conflictLogs = [];
+    if (!st.lockedMandatePlayers || typeof st.lockedMandatePlayers !== "object") {
+      st.lockedMandatePlayers = { FA_20: [], FA_25: [], DRAFT_35: [] };
+    } else {
+      ["FA_20", "FA_25", "DRAFT_35"].forEach((k) => {
+        if (!Array.isArray(st.lockedMandatePlayers[k])) st.lockedMandatePlayers[k] = [];
+      });
+    }
+    if (st.pendingMandateModal === undefined) st.pendingMandateModal = null;
+    if (st.pendingTradeVetoModal === undefined) st.pendingTradeVetoModal = null;
+    if (st.pendingBoardHearing === undefined) st.pendingBoardHearing = null;
     return st;
   }
 
@@ -3656,6 +3668,14 @@
         realisticLogs: []
       };
     }
+    // [수정·감사7] 구세이브(부분 객체) 보강 — 신규 필드가 없는 구세이브에서 조정위·아키타입·패키지 협상·
+    //  예비FA 4소비처가 unshift/대입 크래시를 냈다(실측). 정상 세이브 무변화, 없는 필드만 기본값 채움.
+    const rgmState = team.realisticGMState;
+    if (!Array.isArray(rgmState.arbitrationHistory)) rgmState.arbitrationHistory = [];
+    if (!Array.isArray(rgmState.realisticLogs)) rgmState.realisticLogs = [];
+    if (!rgmState.multiIssueContracts || typeof rgmState.multiIssueContracts !== "object") rgmState.multiIssueContracts = {};
+    if (!Array.isArray(rgmState.preemptiveBumpedPlayerIds)) rgmState.preemptiveBumpedPlayerIds = [];
+    if (!Array.isArray(rgmState.deadlineProposals)) rgmState.deadlineProposals = [];
     return team.realisticGMState;
   }
 
@@ -3666,7 +3686,11 @@
 
     const rgm = ensureRealisticGMState(team);
     const st = ensureManagerConflictState(team);
-    const arch = MANAGER_ARCHETYPES[archetypeKey] || MANAGER_ARCHETYPES.FIELD_STUBBORN;
+    // [수정·감사7] 프로토타입 키("__proto__")·오타 키 폴백 — Object.prototype이 truthy라 undefined 필드가
+    //  그대로 기록되던 것(실측 ok:true + refusalProb undefined)
+    const arch = Object.prototype.hasOwnProperty.call(MANAGER_ARCHETYPES, archetypeKey)
+      ? MANAGER_ARCHETYPES[archetypeKey]
+      : MANAGER_ARCHETYPES.FIELD_STUBBORN;
     rgm.managerArchetype = arch.key;
     st.managerStyle = arch.label;
     if (team.coachingStaff && team.coachingStaff.manager) {
