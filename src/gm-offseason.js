@@ -1450,7 +1450,9 @@
       homeFACount: homeFAs.length,
       externalFACount: externalFAs.length,
       totalFACount: faPool.length,
-      signedHistoryCount: Array.isArray(context.faSignedHistory) ? context.faSignedHistory.length : 0
+      // [수정·감사6] 금년 스토브 타결분 — 누적 전체 길이는 "금년 실시간 타결 누적"과 어긋나서(실측 13 vs 5)
+      //  countUserFASignsThisStove와 같은 기준(개장일 이후)으로 센다.
+      signedHistoryCount: countUserFASignsThisStove(context)
     };
   }
 

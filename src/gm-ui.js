@@ -3913,7 +3913,7 @@
                 <span class="tiny">${esc(phaseInfo.phaseLabel)}</span>
               </div>
               <div class="tiny muted" style="margin-top:3px">
-                내 구단 원소속 FA: <strong>${phaseInfo.homeFACount}명</strong> · 외부 구단 FA: <strong>${phaseInfo.externalFACount}명</strong> (표시 중 · 협상은 종료 후) · 금년 실시간 타결 누적: <strong>${(ctx.faSignedHistory || []).length}건</strong>
+                내 구단 원소속 FA: <strong>${phaseInfo.homeFACount}명</strong> · 외부 구단 FA: <strong>${phaseInfo.externalFACount}명</strong> (표시 중 · 협상은 종료 후) · 금년 실시간 타결 누적: <strong>${GM.Offseason && typeof GM.Offseason.countUserFASignsThisStove === "function" ? GM.Offseason.countUserFASignsThisStove(ctx) : (ctx.faSignedHistory || []).length}건</strong>
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -3929,7 +3929,7 @@
             <span class="sep">·</span>
             <span>${nextFaStart ? `다음 FA 공시 ${md(nextFaStart.start)} (D-${nextFaStart.dDay})` : "다음 겨울 FA 공시를 기다리는 중"}</span>
             <span class="sep">·</span>
-            <span class="tiny muted">지난 겨울 타결 ${(ctx.faSignedHistory || []).length}건. 아래 목록은 남아 있는 미계약 FA입니다.</span>
+            <span class="tiny muted">지난 겨울 타결 ${GM.Offseason && typeof GM.Offseason.countUserFASignsThisStove === "function" ? GM.Offseason.countUserFASignsThisStove(ctx) : (ctx.faSignedHistory || []).length}건. 아래 목록은 남아 있는 미계약 FA입니다.</span>
           </div>`);
         if (phaseBar) phaseBar.innerHTML = phaseHtml;
         if (negBar) negBar.innerHTML = `
