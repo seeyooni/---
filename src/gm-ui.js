@@ -20,6 +20,14 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
 
+  // [복잡도·감사7] 딥링크 속성 조립 6곳(인박스·워치링크·타임라인·루머·메아리·결정시트) → 1개.
+  //  tab/sub 폴백은 인자로(기본 pennant), faFace·draftFace는 있을 때만 — 기존 출력과 바이트 동일.
+  function deepLinkAttrs(t, fallbackTab = "pennant", fallbackSub = "") {
+    return `data-goto-tab="${esc((t && t.tab) || fallbackTab)}" data-goto-sub="${esc((t && t.sub) || fallbackSub)}"${
+      t && t.faFace ? ` data-goto-faface="${esc(t.faFace)}"` : ""
+    }${t && t.draftFace ? ` data-goto-draftface="${esc(t.draftFace)}"` : ""}`;
+  }
+
   // 내부 만원 단위를 억 원(숫자)으로 변환 (예: 150000 -> 15, 3000 -> 0.3)
   function toEokNum(manwon) {
     const v = Number(manwon) || 0;
@@ -814,7 +822,7 @@
             <span class="tiny tnum">${esc(n.when)}</span>
             ${
               n.target
-                ? `<button type="button" class="notif-link" data-sheet-goto="1" data-goto-tab="${esc(n.target.tab || "pennant")}" data-goto-sub="${esc(n.target.sub || "")}"${n.target.faFace ? ` data-goto-faface="${esc(n.target.faFace)}"` : ""}${n.target.draftFace ? ` data-goto-draftface="${esc(n.target.draftFace)}"` : ""}${n.target.notifBudget ? ` data-notif-budget="1"` : ""} title="클릭하면 ${n.target.notifBudget ? "재정 장부(입금 내역)를 엽니다" : "해당 화면으로 이동합니다"}"><span class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</span> <span class="tiny muted">→ ${n.target.notifBudget ? "장부 열기" : "열기"}</span></button>`
+                ? `<button type="button" class="notif-link" data-sheet-goto="1" ${deepLinkAttrs(n.target)}${n.target.notifBudget ? ` data-notif-budget="1"` : ""} title="클릭하면 ${n.target.notifBudget ? "재정 장부(입금 내역)를 엽니다" : "해당 화면으로 이동합니다"}"><span class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</span> <span class="tiny muted">→ ${n.target.notifBudget ? "장부 열기" : "열기"}</span></button>`
                 : `<span class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</span>`
             }
           </div>`
@@ -1295,7 +1303,7 @@
           (w) => `
         <li class="watch-item is-${w.status}">
           <span class="watch-dot" aria-hidden="true"></span>
-          <button type="button" class="w-link" data-goto-tab="${esc(w.target.tab)}" data-goto-sub="${esc(w.target.sub || "")}">
+          <button type="button" class="w-link" ${deepLinkAttrs(w.target, "", "")}>
             <span class="w-label">${esc(w.label)}</span>
             <span class="sr-only">${w.status === "bad" ? "경고" : w.status === "warn" ? "주의" : "정상"}</span>
             <div class="w-note">${esc(w.note)}</div>
@@ -1534,7 +1542,7 @@
         <li>
           ${ddayBadge(c.dDay)}
           <div>
-            <div class="tl-title"><button type="button" data-goto-tab="${esc(c.tab || "pennant")}" data-goto-sub="${esc(c.subTab || "")}">${esc(c.title)}</button></div>
+            <div class="tl-title"><button type="button" ${deepLinkAttrs({ tab: c.tab, sub: c.subTab })}>${esc(c.title)}</button></div>
             <div class="tl-meta">${esc(kindLabel[c.kind] || "")} · ${esc(c.date.slice(5).replace("-", "/"))} · ${esc(c.detail)}</div>
           </div>
         </li>`
@@ -2756,7 +2764,7 @@
       list.innerHTML = rows
         .map((r) => {
           const tg = r.target || { tab: "offseason", sub: "fa" };
-          return `<li><button type="button" class="echo-item k-event" data-goto-tab="${esc(tg.tab || "offseason")}" data-goto-sub="${esc(tg.sub || "")}" title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(r.text)}</span></button></li>`;
+          return `<li><button type="button" class="echo-item k-event" ${deepLinkAttrs(tg, "offseason")} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(r.text)}</span></button></li>`;
         })
         .join("");
     }
@@ -5926,24 +5934,46 @@
     }
 
     const toneClass = (t) => (t === "good" ? "text-good" : t === "bad" ? "text-bad" : "");
+    // [복잡도·감사7] 300행 플랫 삽입 → 연도별 접힘(기록실 details 패턴 재사용) — 요약 1줄 상시·최신 연도만
+    //  open, 행 텍스트·배지·날짜·정렬·필터 동일. 펼치면 전 행 도달(접힘≠은닉).
+    const shown = items.slice(0, 300);
+    const yearOf = (x) => Number(x.year) || Number(String(x.date || "").slice(0, 4)) || 0;
+    const groups = [];
+    shown.forEach((x) => {
+      const y = yearOf(x);
+      let g = groups.find((g2) => g2.year === y);
+      if (!g) {
+        g = { year: y, items: [] };
+        groups.push(g);
+      }
+      g.items.push(x);
+    });
+    const latestYear = groups.length ? groups[0].year : null; // 정렬이 최신 우선 — 첫 그룹이 최신
     box.innerHTML = `
       <div class="news-summary">${esc(summary)}</div>
       <div class="tiny muted" style="margin-bottom:8px">
         ${team === "all" ? "전체 구단" : esc((ctx.getTeam(team) || {}).name || team)} · 총 <strong>${items.length}</strong>건 · 최근 소식부터
       </div>
-      <div class="news-feed">
-        ${items
-          .slice(0, 300)
-          .map(
-            (x) => `
-          <div class="news-row">
-            <div class="news-when">${esc(x.date || (x.year ? x.year + "년" : "-"))}</div>
-            <div class="news-badge">${esc(x.badge || "")}</div>
-            <div class="news-text ${toneClass(x.tone)}">${esc(x.text)}</div>
-          </div>`
-          )
-          .join("")}
-      </div>
+      ${groups
+        .map(
+          (g) => `
+        <details class="report-box" style="margin-bottom:12px"${g.year === latestYear ? " open" : ""}>
+          <summary class="tiny"><strong>${g.year ? `${g.year}년` : "연도 미상"}</strong> · ${g.items.length}건</summary>
+          <div class="news-feed">
+            ${g.items
+              .map(
+                (x) => `
+              <div class="news-row">
+                <div class="news-when">${esc(x.date || (x.year ? x.year + "년" : "-"))}</div>
+                <div class="news-badge">${esc(x.badge || "")}</div>
+                <div class="news-text ${toneClass(x.tone)}">${esc(x.text)}</div>
+              </div>`
+              )
+              .join("")}
+          </div>
+        </details>`
+        )
+        .join("")}
     `;
   }
 
@@ -8017,7 +8047,7 @@
       return;
     }
     const item = (l) =>
-      `<button type="button" class="echo-item k-${esc(l.kind || "event")}" data-goto-tab="${esc(l.tab || "pennant")}" data-goto-sub="${esc(l.sub || "")}"${l.faFace ? ` data-goto-faface="${esc(l.faFace)}"` : ""}${l.draftFace ? ` data-goto-draftface="${esc(l.draftFace)}"` : ""} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(l.text)}</span></button>`;
+      `<button type="button" class="echo-item k-${esc(l.kind || "event")}" ${deepLinkAttrs(l)} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(l.text)}</span></button>`;
     el.innerHTML =
       (echo.restored ? `<span class="echo-restored">지난 진행</span>` : "") +
       echo.lines.map(item).join("") +
@@ -8040,7 +8070,7 @@
           .map((t) => {
             const tg = resolveTaskTarget(t.id, t.targetTab, t.targetSubTab);
             const sub = tg.off || tg.rosterSub || tg.recSub || "";
-            const attrs = `data-goto-tab="${esc(tg.tab || "pennant")}" data-goto-sub="${esc(sub)}"${tg.draftFace ? ` data-goto-draftface="${esc(tg.draftFace)}"` : ""} data-sheet-goto="1"`;
+            const attrs = `${deepLinkAttrs({ tab: tg.tab, sub, draftFace: tg.draftFace })} data-sheet-goto="1"`;
             return `
         <li class="decision is-must">
           <span class="it it-action">결정 · 필수</span>

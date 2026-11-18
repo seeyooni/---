@@ -4203,13 +4203,17 @@
         <div class="panel-head">
           <h2 class="panel-title">리그 뉴스</h2>
           <div class="subtab-bar" id="newsFilterBar">
-            <button type="button" class="subtab-btn active" data-news-filter="all">전체</button>
-            <button type="button" class="subtab-btn" data-news-filter="fa">FA · 이적</button>
-            <button type="button" class="subtab-btn" data-news-filter="trade">트레이드</button>
-            <button type="button" class="subtab-btn" data-news-filter="draft">드래프트</button>
-            <button type="button" class="subtab-btn" data-news-filter="postseason">포스트시즌</button>
-            <button type="button" class="subtab-btn" data-news-filter="stove">스토브</button>
-            <button type="button" class="subtab-btn" data-news-filter="etc">기타</button>
+            <!-- [복잡도·감사7] 종류 필터 버튼 7개 → 셀렉트 1개(팀 고르기와 동일 툴바 패턴) -->
+            <label class="news-toolbar-label" for="newsKindFilter">종류</label>
+            <select id="newsKindFilter" class="news-team-select" aria-label="리그 뉴스 종류별 보기">
+              <option value="all">전체</option>
+              <option value="fa">FA · 이적</option>
+              <option value="trade">트레이드</option>
+              <option value="draft">드래프트</option>
+              <option value="postseason">포스트시즌</option>
+              <option value="stove">스토브</option>
+              <option value="etc">기타</option>
+            </select>
           </div>
         </div>
 
@@ -4623,6 +4627,24 @@
     return Number(year) >= 2027 ? 3300 : 3000;
   }
 
+  /**
+   * [복잡도·감사7] 스카우트 정밀도 반폭 — 조사도(0~100)에 반비례하는 표준 반폭.
+   * 일일 조사(gm-setup)·리프레시(gm-schema)·NPB 5스탯(gm-ui) 3곳 복제 + NPB OVR 제4공식
+   * (6−floor(progress/20)) 분열을 단일 출처로 통일한다(오차 척도 하나).
+   */
+  function scoutSpreadOf(progress) {
+    return Math.max(1, Math.round(11 * (1 - (Number(progress) || 0) / 95)));
+  }
+
+  /**
+   * [복잡도·감사7] 정밀(Exact) 판정 단일화 — 조사도 임계 90%를 SCOUT_EXACT_PCT로, 기록 기준 판정
+   * (se.isExact 또는 폭 0)을 isScoutExactRecord로. 스키마·셋업·UI 7곳 복제의 임계 드리프트 차단(결과 불변).
+   */
+  const SCOUT_EXACT_PCT = 90;
+  function isScoutExactRecord(se, isOwnTeam) {
+    return Boolean(isOwnTeam || (se && (se.isExact || (se.ovrMin != null && se.ovrMin === se.ovrMax))));
+  }
+
   // v16.8 연령 성장 계수
   function ageCoef(age) {
     if (age <= 25) return +(1.60 - (age - 16) * 0.0667).toFixed(3);
@@ -4830,7 +4852,7 @@
       //  조사 96%·정밀(60~60) 리포트를 난수 범위(49~71)로 덮어써 표시(조사%)와 판정(오차범위)이 불일치했다.
       //  임계(90)는 파이프라인 isExact 와 단일 기준 — 그 미만은 기존 레벨 기반 오차 그대로(검증 04-N 계약 유지).
       const prog = clamp(Number(this.scoutProgress) || 0, 0, 100);
-      const precise = !isOwnTeam && prog >= 90;
+      const precise = !isOwnTeam && prog >= SCOUT_EXACT_PCT;
       // [수정·감사6] 조사도 기반 폭 보존 — 일일 조사(applyDailyScoutProgress)가 좁혀둔 폭을 시설 증축 등의
       //  리프레시가 레벨 폭으로 되돌려 "조사 81% / 오차 ±8" 모순·조사도 필드 소실이 났다(실측 폭 4→22).
       //  두 폭 중 작은 값을 쓰고 편향·조사도를 보존한다. 90+ 정밀 가드·투수 1.4 승수·레벨 계수는 불변.
@@ -4844,7 +4866,7 @@
         : null;
       const progressSpread = hasProgressRecord && !isOwnTeam
         ? Math.min(
-            prevProg >= 90 ? 0 : Math.max(1, Math.round(11 * (1 - prevProg / 95))),
+            prevProg >= 90 ? 0 : scoutSpreadOf(prevProg),
             prevHalf != null ? Math.round(prevHalf) : 99
           )
         : null;
@@ -5669,6 +5691,9 @@
     KBO_TEAM_META,
     grade,
     getMinSalary,
+    scoutSpreadOf,
+    SCOUT_EXACT_PCT,
+    isScoutExactRecord,
     kmh,
     costFor,
     ageCoef,
@@ -10320,21 +10345,15 @@
             statusNote = "연봉조정 신청(1월 30일 판정)";
             p.arbitrationPending = true;
             if (!Array.isArray(context.pendingArbitrationCases)) context.pendingArbitrationCases = [];
-            const pendingCase = {
-              status: "PENDING",
-              filedDate: context.currentDate,
-              teamId: team.id,
-              teamName: team.name,
-              playerId: p.id,
-              playerName: p.name,
-              pos: p.pos,
+            const pendingCase = makeArbitrationCase({
+              context,
+              team,
+              player: p,
               oldSalary,
               fairSalary,
               clubOffer,
-              playerDemand,
-              finalSalary: null,
-              winner: null
-            };
+              playerDemand
+            });
             context.pendingArbitrationCases.push(pendingCase);
             arbitrationCases.push(pendingCase);
           } else {
@@ -10448,7 +10467,7 @@
       const p = team && team.getAllPlayers().find((x) => x.id === c.playerId);
       if (!p) return;
       // [수정·감사6] 접수 후 다년계약으로 전환된 선수(비FA 재계약 등)는 무효 — 판결이 계약을 1년으로 붕괴시켰다.
-      if ((p.contractYears || 1) > 1 || (p.nonFAContract && p.nonFAContract.active)) {
+      if (isMultiYearLocked(p)) {
         delete p.arbitrationPending;
         decidedCases.push({
           ...c,
@@ -10660,6 +10679,46 @@
    */
   function hasActiveNonFA(p) {
     return Boolean(p && p.nonFAContract && p.nonFAContract.active);
+  }
+
+  // [복잡도·감사7] 다년 잠김 판정 — 조정위 소비처 3곳(여기·gm-extensions·gm-ui)이 동일식 복제 중.
+  //  단일 술어로 통일해 규정 변경 시 3곳 드리프트 원천 차단(판정 결과 비트 단위 동일).
+  function isMultiYearLocked(p) {
+    return Boolean(p && ((p.contractYears || 1) > 1 || (p.nonFAContract && p.nonFAContract.active)));
+  }
+
+  // [복잡도·감사7] 조정위 일괄 판정 요약 — 2곳(advanceDays·단장실 위임)이 승패 산식을 복제하며
+  //  winner:null(무효)을 구단 승으로 흡수했다. PLAYER/CLUB만 승패로 집계, 무효는 별도 한 줄(정보 증가).
+  function summarizeArbitrationCases(rep, header) {
+    const cases = Array.isArray(rep && rep.cases) ? rep.cases : [];
+    const n = rep && rep.decidedCount != null ? rep.decidedCount : cases.length;
+    const playerWins = cases.filter((c) => c && c.winner === "PLAYER").length;
+    const invalidN = cases.filter((c) => c && c.status === "INVALID_MULTIYEAR").length;
+    return `${header} 접수 ${n}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${n - playerWins - invalidN}건${
+      invalidN ? ` · 무효(다년 전환) ${invalidN}건` : ""
+    }`;
+  }
+
+  // [복잡도·감사7] 조정위 접수 케이스 리터럴 14필드 ×2(12월 접수·패키지 협상 결렬) → 팩토리 1개.
+  //  source가 있을 때만 키를 넣어 기존 저장 형태를 비트 단위로 유지.
+  function makeArbitrationCase({ context, team, player, oldSalary, fairSalary, clubOffer, playerDemand, source }) {
+    const c = {
+      status: "PENDING",
+      filedDate: context && context.currentDate,
+      teamId: team && team.id,
+      teamName: team && team.name,
+      playerId: player && player.id,
+      playerName: player && player.name,
+      pos: player && player.pos,
+      oldSalary,
+      fairSalary,
+      clubOffer,
+      playerDemand,
+      finalSalary: null,
+      winner: null
+    };
+    if (source) c.source = source;
+    return c;
   }
 
   function determineGrade(player, contextOrOptions = {}) {
@@ -13327,6 +13386,9 @@
     filterAndGroupFAPlayers,
     negotiateFAPlayerDirect,
     calculateFairSalary,
+    isMultiYearLocked,
+    summarizeArbitrationCases,
+    makeArbitrationCase,
     processSalaryRenewals,
     calculateHoldoutAllowance,
     processMonthlyAllowances,
@@ -18793,22 +18855,18 @@
       if (!(context.pendingArbitrationCases || []).some((pc) => pc && pc.playerId === player.id)) {
         player.arbitrationPending = true;
         if (!Array.isArray(context.pendingArbitrationCases)) context.pendingArbitrationCases = [];
-        context.pendingArbitrationCases.push({
-          status: "PENDING",
-          filedDate: context.currentDate,
-          teamId: team.id,
-          teamName: team.name,
-          playerId: player.id,
-          playerName: player.name,
-          pos: player.pos,
-          oldSalary: player.salary,
-          fairSalary,
-          clubOffer: offeredBase,
-          playerDemand,
-          finalSalary: null,
-          winner: null,
-          source: "MULTI_ISSUE_DEADLOCK"
-        });
+        context.pendingArbitrationCases.push(
+          gm.Offseason.makeArbitrationCase({
+            context,
+            team,
+            player,
+            oldSalary: player.salary,
+            fairSalary,
+            clubOffer: offeredBase,
+            playerDemand,
+            source: "MULTI_ISSUE_DEADLOCK"
+          })
+        );
       }
 
       return {
@@ -18831,6 +18889,21 @@
    * 1월 말 협상 결렬 시 [KBO 연봉조정위원회] 판결 실행
    * - 승리(CLUB_WON) 시: 구단 제시액으로 연봉 절감 성공, 그러나 해당 선수 사기(morale) -50 및 구단 신뢰도(clubTrustScore) -50 락바텀 하락!
    */
+  // [복잡도·감사7] "올해 판결 완료" 판정 — 장부 2개(rgm.arbitrationHistory·ctx.arbitrationResults)에
+  //  흩어진 이력 검사 13줄을 술어 1개로. 연도 일치 규칙(year 동일 OR decidedDate 접두)은 그대로 보존.
+  //  장부가 갈라진 것이 S21-4 B-1(이중 정산)의 원인 — 재발 시 여기만 고치면 된다.
+  function isArbitrationDecidedThisYear(context, rgm, playerId) {
+    const year = Number(context && context.currentYear);
+    if (((rgm && rgm.arbitrationHistory) || []).some((c) => c && c.playerId === playerId && Number(c.year) === year)) return true;
+    return ((context && context.arbitrationResults) || []).some(
+      (c) =>
+        c &&
+        c.playerId === playerId &&
+        c.status === "DECIDED" &&
+        (Number(c.year) === year || String(c.decidedDate || "").startsWith(String(year)))
+    );
+  }
+
   function runSalaryArbitrationHearing(context, teamId, playerId, clubBriefSalaryManwon = null, options = {}) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
@@ -18849,14 +18922,12 @@
       if (pendingCount > 0 && gm && gm.Offseason && typeof gm.Offseason.processArbitrationHearings === "function") {
         const rep = gm.Offseason.processArbitrationHearings(context) || {};
         const decided = rep.decidedCount != null ? rep.decidedCount : pendingCount;
-        const playerWins = Array.isArray(rep.cases) ? rep.cases.filter((c) => c && c.winner === "PLAYER").length : 0;
-        // [감사7] 무효 판정(다년 전환)을 구단 승으로 오표기하지 않는다 — INVALID는 별도 집계.
-        const invalidN = Array.isArray(rep.cases) ? rep.cases.filter((c) => c && c.status === "INVALID_MULTIYEAR").length : 0;
+        // [복잡도·감사7] 요약 조립·무효 집계는 공용 헬퍼로 — INVALID를 구단 승으로 오표기하지 않는다(감사7)
         return {
           ok: true,
           delegated: true,
           decidedCount: decided,
-          summary: `[1/30 연봉조정위 일괄 판정] 접수 ${decided}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${decided - playerWins - invalidN}건${invalidN ? ` · 무효(다년 전환) ${invalidN}건` : ""}`
+          summary: gm.Offseason.summarizeArbitrationCases(rep, "[1/30 연봉조정위 일괄 판정]")
         };
       }
       return { ok: false, reason: "판정 대상 선수를 지정해야 합니다 (또는 12월 신청 접수 케이스가 있어야 합니다)." };
@@ -18864,23 +18935,19 @@
     const player = team.getAllPlayers().find((p) => p.id === playerId);
     if (!player) return { ok: false, reason: "연봉조정 대상 선수가 없습니다." };
     // [수정·감사6] 다년계약(FA/비FA)은 연봉조정위 대상이 아님 — 판결이 계약을 1년으로 붕괴·연봉을 덮어썼다(실측 cy 9→1).
-    if ((player.contractYears || 1) > 1 || (player.nonFAContract && player.nonFAContract.active)) {
+    // [복잡도·감사7] 공용 술어로 통일(gm-offseason.isMultiYearLocked) — 3소비처 드리프트 차단
+    if (
+      gm && gm.Offseason && typeof gm.Offseason.isMultiYearLocked === "function"
+        ? gm.Offseason.isMultiYearLocked(player)
+        : (player.contractYears || 1) > 1 || (player.nonFAContract && player.nonFAContract.active)
+    ) {
       return { ok: false, reason: `${player.name} 선수는 다년계약 중이라 연봉조정위원회 조정 대상이 아닙니다.` };
     }
     if ((context.pendingArbitrationCases || []).some((c) => c && c.playerId === player.id)) {
       return { ok: false, reason: `${player.name} 선수는 12월 접수된 조정 케이스가 있습니다 — 1/30 일괄 판정으로 처리됩니다.` };
     }
-    if (
-      (rgm.arbitrationHistory || []).some((c) => c && c.playerId === player.id && Number(c.year) === Number(context.currentYear)) ||
-      // [수정·감사7] 1/30 일괄판정 결과(ctx.arbitrationResults)도 판정 이력 — 미반영 시 1/31 단건 재판정으로 이중 정산(실측 22000→19400)
-      (context.arbitrationResults || []).some(
-        (c) =>
-          c &&
-          c.playerId === player.id &&
-          c.status === "DECIDED" &&
-          (Number(c.year) === Number(context.currentYear) || String(c.decidedDate || "").startsWith(String(context.currentYear)))
-      )
-    ) {
+    // [수정·감사7] 1/30 일괄판정 결과(ctx.arbitrationResults)도 판정 이력 — 미반영 시 1/31 단건 재판정으로 이중 정산(실측 22000→19400)
+    if (isArbitrationDecidedThisYear(context, rgm, player.id)) {
       return { ok: false, reason: `${player.name} 선수는 올해 이미 판결이 완료되었습니다 (연 1회).` };
     }
 
@@ -19028,8 +19095,6 @@
       .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())
       .map((p) => {
         const curSal = p.salary || 15000;
-        const bump150Sal = round100(curSal * 1.5);
-        const bump200Sal = round100(curSal * 2.0);
         return {
           playerId: p.id,
           name: p.name,
@@ -19038,13 +19103,8 @@
           faYears: p.faYears || 7,
           trueOvr: p.getTrueOvr(),
           currentSalaryManwon: curSal,
-          bump150SalaryManwon: bump150Sal,
-          bump200SalaryManwon: bump200Sal,
-          currentComp200Manwon: curSal * 2,
-          currentComp300Manwon: curSal * 3,
-          bumpedComp200Manwon: bump200Sal * 2,
-          bumpedComp300Manwon: bump200Sal * 3,
-          aiBidDropEstimatePct: p.preemptiveBumpApplied ? 75 : 68,
+          // ponytail: 150/200% 카드·보상금 추정 필드 7개는 소비처 0(감사7 실측) — UI가
+          // currentSalaryManwon으로 자체 계산. 150% 옵션을 다시 노출할 계획이 생기면 되돌린다.
           alreadyBumped: Boolean(p.preemptiveBumpApplied)
         };
       });
@@ -21701,8 +21761,9 @@
       p.scoutProgress = +progress.toFixed(1);
 
       // scoutProgress(0~100%)에 반비례하여 오차 반경(halfWidth) 축소
-      const isExact = p.scoutProgress >= 90;
-      const halfWidth = isExact ? 0 : Math.max(1, Math.round(11 * (1 - p.scoutProgress / 95)));
+      const isExact = p.scoutProgress >= KBO_GM.SCOUT_EXACT_PCT; // [복잡도·감사7] 정밀 임계 단일 출처
+      // [복잡도·감사7] 반폭 산식은 gm-schema.scoutSpreadOf 단일 출처
+      const halfWidth = isExact ? 0 : KBO_GM.scoutSpreadOf(p.scoutProgress);
       const trueOvr = p.getTrueOvr();
 
       const centerBias = p.scoutError && typeof p.scoutError.bias === "number" ? p.scoutError.bias : 0;
@@ -21799,7 +21860,7 @@
     if (!player) return null;
 
     const se = player.scoutError || { ovrMin: 55, ovrMax: 68, statRanges: {}, isExact: false, scoutProgress: 20 };
-    const isExact = Boolean(isOwnTeam || se.isExact || (se.ovrMin === se.ovrMax));
+    const isExact = KBO_GM.isScoutExactRecord(se, isOwnTeam); // [복잡도·감사7] 기록 기준 판정 단일 출처
     // [수정] 조사도 정본은 player.scoutProgress(해외 정밀조사가 쓰는 필드) — 기존엔 se.scoutProgress만 읽어
     //   해외 후보를 75%까지 조사해도 모달이 "조사 25% 고정"이었다(이중 필드)
     const progress = isOwnTeam ? 100 : Math.round(Number(player.scoutProgress) || se.scoutProgress || 25);
@@ -21968,6 +22029,20 @@
   const REREGISTER_LOCK_DAYS = 10; // [요청 20] KBO 규정: 1군 엔트리 말소 후 10일이 지나야 재등록 가능 (14일로 늘리려면 이 상수만 수정)
   // [규약] 부상자 명단(IL) — 10/15/30일 선택, 한 선수 시즌 최대 30일(10일 3회·15일 2회·30일 1회 조합과 동일), 연장 1회
   const IL_RULES = { types: [10, 15, 30], seasonMaxDays: 30, rehabMinDays: 10 };
+  // [복잡도·감사7] IL 시즌 잔여일 산식 `seasonMaxDays − ilPlannedDaysThisSeason` — 등재·연장 판정과
+  //  UI 잔여 라벨 3곳이 복제 중(b1401a0 구조). 단일 헬퍼로 규정 변경 시 드리프트 차단.
+  function ilRemainingDays(p) {
+    return IL_RULES.seasonMaxDays - Number((p && p.ilPlannedDaysThisSeason) || 0);
+  }
+  // [복잡도·감사7] 재활 최소기간(10일) 게이트·문구 2중 복제(setRehabList·movePlayerEntryWithForeignRule)
+  //  → 단일 술어. rehabStartDate 부재 시 경과=rehabMinDays 폴백(해제 허용)도 그대로 보존.
+  function rehabLockReason(p, context) {
+    const elapsed = p && p.rehabStartDate ? daysBetweenISO(p.rehabStartDate, context && context.currentDate) : IL_RULES.rehabMinDays;
+    if (elapsed < IL_RULES.rehabMinDays) {
+      return { ok: false, reason: `치료·재활 명단은 최소 ${IL_RULES.rehabMinDays}일 유지해야 합니다 (D+${elapsed}/${IL_RULES.rehabMinDays}).` };
+    }
+    return { ok: true };
+  }
   function daysBetweenISO(fromISO, toISO) {
     const a = Date.parse(String(fromISO));
     const b = Date.parse(String(toISO));
@@ -21996,7 +22071,7 @@
     // [수정·감사6] 한도는 등재일수(ilPlannedDaysThisSeason)만 — 미등재 부상 주간 소급(FA 등록일수 ilDaysThisSeason,
     //  30일 캡)과 한도 카운터를 공유하면 소급만으로 IL 등재가 막혔다. FA 소급 기산은 ilDaysThisSeason 그대로.
     const used = Number(p.ilPlannedDaysThisSeason || 0);
-    const remaining = IL_RULES.seasonMaxDays - used;
+    const remaining = ilRemainingDays(p);
     if (type > remaining) {
       return { ok: false, reason: `시즌 IL 한도(${IL_RULES.seasonMaxDays}일)를 초과합니다 (사용 ${used}일 · 잔여 ${remaining}일).` };
     }
@@ -22033,7 +22108,7 @@
     }
     // [수정·감사6] 연장 한도도 등재일수 기준(registerInjuredList와 동일) — 소급일수와 분리
     const used = Number(p.ilPlannedDaysThisSeason || 0);
-    const remaining = IL_RULES.seasonMaxDays - used;
+    const remaining = ilRemainingDays(p);
     if (extra > remaining) {
       return { ok: false, reason: `시즌 IL 한도(${IL_RULES.seasonMaxDays}일)를 초과합니다 (사용 ${used}일 · 잔여 ${remaining}일).` };
     }
@@ -22057,13 +22132,8 @@
       p.rehabStartDate = p.rehabStartDate || context.currentDate || `${context.currentYear || 2025}-03-22`;
       return { ok: true, player: p };
     }
-    const elapsed = p.rehabStartDate ? daysBetweenISO(p.rehabStartDate, context.currentDate) : IL_RULES.rehabMinDays;
-    if (elapsed < IL_RULES.rehabMinDays) {
-      return {
-        ok: false,
-        reason: `치료·재활 명단은 최소 ${IL_RULES.rehabMinDays}일 유지해야 합니다 (D+${elapsed}/${IL_RULES.rehabMinDays}).`
-      };
-    }
+    const gate = rehabLockReason(p, context);
+    if (!gate.ok) return gate;
     delete p.inRehab;
     delete p.rehabStartDate;
     return { ok: true, player: p };
@@ -22087,15 +22157,10 @@
         return { ok: false, reason: `부상이 완쾌된 후 IL에서 복귀할 수 있습니다 (잔여 ${target.injury.weeksLeft}주).` };
       }
     }
-    // [규약] 치료·재활 명단 최소 10일 유지
+    // [규약] 치료·재활 명단 최소 10일 유지 — [복잡도·감사7] 게이트·문구는 공용 술어로
     if (target && targetStatus === "1GUN" && target.status !== "1GUN" && target.inRehab && target.rehabStartDate) {
-      const elapsed = daysBetweenISO(target.rehabStartDate, context.currentDate);
-      if (elapsed < IL_RULES.rehabMinDays) {
-        return {
-          ok: false,
-          reason: `치료·재활 명단은 최소 ${IL_RULES.rehabMinDays}일 유지해야 합니다 (D+${elapsed}/${IL_RULES.rehabMinDays}).`
-        };
-      }
+      const gate = rehabLockReason(target, context);
+      if (!gate.ok) return gate;
     }
     // [요청 20] 1군 말소 후 10일 재등록 제한
     if (target && targetStatus === "1GUN" && target.status !== "1GUN" && target.registeredOutDate) {
@@ -22262,6 +22327,22 @@
    * [시스템 7] 6주 장기 부상 외국인 선수를 '일시 부상 재활 명단(FOREIGN_REHAB)'으로 옮기고
    *           npbPool에서 6주 단기 대체 외국인 선수를 즉시 영입
    */
+  // [복잡도·감사7] 6주 대체 외인 권한 이벤트 해소 — 영입(signSixWeek)·복귀 결정(resolveReturned) 2곳이
+  //  동일 블록 복제(edcc8de 선수 스코프 조건 포함). 헬퍼 1개로 통일 — AI 경로(weekly-sim)는 갱신 시점이
+  //  달라 배치 대상 아님.
+  function resolve6WkRight(context, teamId, playerId) {
+    (context.pendingEvents || []).forEach((e) => {
+      if (
+        e &&
+        e.type === "FOREIGN_6WK_REPLACEMENT_RIGHT" &&
+        e.teamId === teamId &&
+        (!e.playerId || e.playerId === playerId) &&
+        !e.resolved
+      )
+        e.resolved = true;
+    });
+  }
+
   function signSixWeekReplacementForeigner(context, teamId, injuredForeignId, replacementCandidateId) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
@@ -22331,17 +22412,8 @@
 
     // [수정·감사6] 긴급 영입 결정 이벤트 해소 — resolved 미갱신으로 "지울 수 없는 긴급 결정"이
     //  결정 대기함·브리핑에 무한 잔존했다(AI 경로 gm-weekly-sim은 이미 같은 갱신을 함).
-    //  [수정·감사7] 대상 선수 이벤트에 한정 — 팀 전량 해소하면 같은 팀 다른 외국인의 미결정 권리까지 지워졌다.
-    (context.pendingEvents || []).forEach((e) => {
-      if (
-        e &&
-        e.type === "FOREIGN_6WK_REPLACEMENT_RIGHT" &&
-        e.teamId === team.id &&
-        (!e.playerId || e.playerId === injuredPlayer.id) &&
-        !e.resolved
-      )
-        e.resolved = true;
-    });
+    //  [수정·감사7] 대상 선수 이벤트에 한정 — [복잡도·감사7] 해소 블록은 공용 헬퍼로
+    resolve6WkRight(context, team.id, injuredPlayer.id);
 
     return {
       ok: true,
@@ -22379,17 +22451,8 @@
     team.foreignRehabList = rehabList.filter((p) => p.id !== origPlayer.id);
     origPlayer.injury = { active: false, name: null, part: null, label: null, weeksLeft: 0, daysLeft: 0, major: false };
     // [수정·감사6] 재활 종료 결정 시 긴급 영입 이벤트도 해소 — 구세이브 유잔분 정리(영입 경로와 동일 규칙)
-    //  [수정·감사7] 대상 선수 이벤트에 한정(영입 경로와 동일 스코프)
-    (context.pendingEvents || []).forEach((e) => {
-      if (
-        e &&
-        e.type === "FOREIGN_6WK_REPLACEMENT_RIGHT" &&
-        e.teamId === team.id &&
-        (!e.playerId || e.playerId === origPlayer.id) &&
-        !e.resolved
-      )
-        e.resolved = true;
-    });
+    //  [수정·감사7] 대상 선수 이벤트에 한정(영입 경로와 동일 스코프) — [복잡도·감사7] 공용 헬퍼
+    resolve6WkRight(context, team.id, origPlayer.id);
 
     if (decision === "CONVERT_REPLACEMENT" && tempPlayer) {
       // 대체 외국인을 정식 잔여시즌 계약으로 전환 (추가 계약금 지급) 및 원 외국인 퇴출(FOREIGN_RELEASED)
@@ -24438,11 +24501,8 @@
         ) {
           const arb = off.processArbitrationHearings(context);
           if (arb.decidedCount > 0) {
-            const playerWins = arb.cases.filter((c) => c.winner === "PLAYER").length;
-            stoveEvent(
-              "STOVE_ARBITRATION_DECIDED",
-              `[${month}월 ${dayOfMonth}일 연봉조정위원회] ${arb.decidedCount}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${arb.decidedCount - playerWins}건`
-            );
+            // [복잡도·감사7] 요약 조립·무효 집계는 공용 헬퍼로 — 스토브 이벤트가 무효 판정을 구단 승으로 흡수하지 않는다
+            stoveEvent("STOVE_ARBITRATION_DECIDED", off.summarizeArbitrationCases(arb, `[${month}월 ${dayOfMonth}일 연봉조정위원회]`));
           }
         }
         if (month === 1 && dayOfMonth === 31) {
@@ -27100,6 +27160,7 @@
     extendInjuredList,
     setRehabList,
     IL_RULES,
+    ilRemainingDays,
     releaseForeignPlayer,
     getEligibleRehabForeignPlayers,
     signSixWeekReplacementForeigner,
@@ -32298,6 +32359,14 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
 
+  // [복잡도·감사7] 딥링크 속성 조립 6곳(인박스·워치링크·타임라인·루머·메아리·결정시트) → 1개.
+  //  tab/sub 폴백은 인자로(기본 pennant), faFace·draftFace는 있을 때만 — 기존 출력과 바이트 동일.
+  function deepLinkAttrs(t, fallbackTab = "pennant", fallbackSub = "") {
+    return `data-goto-tab="${esc((t && t.tab) || fallbackTab)}" data-goto-sub="${esc((t && t.sub) || fallbackSub)}"${
+      t && t.faFace ? ` data-goto-faface="${esc(t.faFace)}"` : ""
+    }${t && t.draftFace ? ` data-goto-draftface="${esc(t.draftFace)}"` : ""}`;
+  }
+
   // 내부 만원 단위를 억 원(숫자)으로 변환 (예: 150000 -> 15, 3000 -> 0.3)
   function toEokNum(manwon) {
     const v = Number(manwon) || 0;
@@ -32440,7 +32509,7 @@
     inboxFilter: "ALL",         // 받은 보고 출처 필터: 'ALL' | 'MINE' | 'SCOUT' | 'LEAGUE'
     notifLog: [],               // 알림함 (최근 알림 40건)
     notifUnread: 0,
-    newsFilter: "all",          // 리그 뉴스 필터: 'all' | 'fa' | 'trade' | 'draft' | 'postseason' | 'etc'
+    newsFilter: "all",          // 리그 뉴스 필터: 'all' | 'fa' | 'trade' | 'draft' | 'postseason' | 'stove' | 'etc' (newsKindFilter 셀렉트)
     newsTeam: "all"             // 리그 뉴스 팀 고르기: 'all' | 팀 id
   };
 
@@ -33092,7 +33161,7 @@
             <span class="tiny tnum">${esc(n.when)}</span>
             ${
               n.target
-                ? `<button type="button" class="notif-link" data-sheet-goto="1" data-goto-tab="${esc(n.target.tab || "pennant")}" data-goto-sub="${esc(n.target.sub || "")}"${n.target.faFace ? ` data-goto-faface="${esc(n.target.faFace)}"` : ""}${n.target.draftFace ? ` data-goto-draftface="${esc(n.target.draftFace)}"` : ""}${n.target.notifBudget ? ` data-notif-budget="1"` : ""} title="클릭하면 ${n.target.notifBudget ? "재정 장부(입금 내역)를 엽니다" : "해당 화면으로 이동합니다"}"><span class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</span> <span class="tiny muted">→ ${n.target.notifBudget ? "장부 열기" : "열기"}</span></button>`
+                ? `<button type="button" class="notif-link" data-sheet-goto="1" ${deepLinkAttrs(n.target)}${n.target.notifBudget ? ` data-notif-budget="1"` : ""} title="클릭하면 ${n.target.notifBudget ? "재정 장부(입금 내역)를 엽니다" : "해당 화면으로 이동합니다"}"><span class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</span> <span class="tiny muted">→ ${n.target.notifBudget ? "장부 열기" : "열기"}</span></button>`
                 : `<span class="${n.type === "bad" ? "text-bad" : ""}">${esc(n.msg)}</span>`
             }
           </div>`
@@ -33573,7 +33642,7 @@
           (w) => `
         <li class="watch-item is-${w.status}">
           <span class="watch-dot" aria-hidden="true"></span>
-          <button type="button" class="w-link" data-goto-tab="${esc(w.target.tab)}" data-goto-sub="${esc(w.target.sub || "")}">
+          <button type="button" class="w-link" ${deepLinkAttrs(w.target, "", "")}>
             <span class="w-label">${esc(w.label)}</span>
             <span class="sr-only">${w.status === "bad" ? "경고" : w.status === "warn" ? "주의" : "정상"}</span>
             <div class="w-note">${esc(w.note)}</div>
@@ -33812,7 +33881,7 @@
         <li>
           ${ddayBadge(c.dDay)}
           <div>
-            <div class="tl-title"><button type="button" data-goto-tab="${esc(c.tab || "pennant")}" data-goto-sub="${esc(c.subTab || "")}">${esc(c.title)}</button></div>
+            <div class="tl-title"><button type="button" ${deepLinkAttrs({ tab: c.tab, sub: c.subTab })}>${esc(c.title)}</button></div>
             <div class="tl-meta">${esc(kindLabel[c.kind] || "")} · ${esc(c.date.slice(5).replace("-", "/"))} · ${esc(c.detail)}</div>
           </div>
         </li>`
@@ -34487,9 +34556,18 @@
     const cnt2G = $r("cntRoster2G");
     const cntDev = $r("cntRosterDev");
     if (cnt1G) cnt1G.textContent = `${viewTeam.roster1G.length} / ${(viewTeam.entryLimits && viewTeam.entryLimits.register) || 29}명`;
-    if (cnt2G) cnt2G.textContent = `${viewTeam.roster2G.filter((p) => !p.ilActive).length} / 30명${
-      viewTeam.roster2G.some((p) => p.ilActive) ? ` (+IL ${viewTeam.roster2G.filter((p) => p.ilActive).length})` : ""
-    }`;
+    if (cnt2G) {
+      // [복잡도·감사7] 같은 배열 3회 전체 순회(filter+some+filter) → reduce 1회 — 표시 문자열 동일
+      const { nonIl, il } = viewTeam.roster2G.reduce(
+        (acc, p) => {
+          if (p.ilActive) acc.il++;
+          else acc.nonIl++;
+          return acc;
+        },
+        { nonIl: 0, il: 0 }
+      );
+      cnt2G.textContent = `${nonIl} / 30명${il > 0 ? ` (+IL ${il})` : ""}`;
+    }
     if (cntDev) cntDev.textContent = `${viewTeam.rosterDev.length}명`;
     const cntRehab = $r("cntRosterRehab");
     if (cntRehab) {
@@ -34825,8 +34903,8 @@
           // [복잡도 2차-9·감사3 N8b] 잔여는 엔진(registerInjuredList/extendInjuredList)과 같은 공식 —
           //  [수정·감사6] 한도는 등재일수(ilPlannedDaysThisSeason)만. 미등재 부상 주간 소급(ilDaysThisSeason,
           //  FA 등록일수)은 한도를 잠식하지 않는다. 잔여 1줄 병기.
-          const ilMax = (GM.Setup.IL_RULES && GM.Setup.IL_RULES.seasonMaxDays) || 30;
-          const ilRemain = ilMax - Number(p.ilPlannedDaysThisSeason || 0);
+          // [복잡도·감사7] 산식은 엔진 헬퍼(GM.Setup.ilRemainingDays) 단일 출처
+          const ilRemain = GM.Setup.ilRemainingDays(p);
           if (p.injury && p.injury.active && p.status === "1GUN" && !p.ilActive) {
             menuItems.push(`<div class="row-menu-label">부상자 명단(IL) — 시즌 잔여 ${Math.max(0, ilRemain)}일</div>`);
             [10, 15, 30]
@@ -35025,7 +35103,7 @@
       list.innerHTML = rows
         .map((r) => {
           const tg = r.target || { tab: "offseason", sub: "fa" };
-          return `<li><button type="button" class="echo-item k-event" data-goto-tab="${esc(tg.tab || "offseason")}" data-goto-sub="${esc(tg.sub || "")}" title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(r.text)}</span></button></li>`;
+          return `<li><button type="button" class="echo-item k-event" ${deepLinkAttrs(tg, "offseason")} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(r.text)}</span></button></li>`;
         })
         .join("");
     }
@@ -35754,7 +35832,7 @@
                   const state =
                     scouts === 0
                       ? '<span class="text-bad">미파견 (조사 진척 없음)</span>'
-                      : prog >= 90
+                      : prog >= GM.SCOUT_EXACT_PCT
                         ? '<span class="text-good">정밀 조사 완료</span>'
                         : prog >= 50
                           ? "조사 진행 중"
@@ -35837,7 +35915,7 @@
           const progPct = Math.round(p.scoutProgress || 25);
           // [요청] 조사도 스테일화 — 주가 급변으로 낡은 리포트가 된 선수는 배지로 재조사를 안내한다
           const recheckBadge = p.needsRecheck ? ` <span class="text-bad" title="주가가 크게 변동했습니다 — 스카우트를 다시 파견해 조사하세요">재조사 필요</span>` : "";
-          const ovrText = `${se.isExact || se.ovrMin === se.ovrMax ? `${p.getTrueOvr()} (정밀 조사 완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`}${recheckBadge}`; // [복잡도 1차] 정밀 어휘 통일
+          const ovrText = `${GM.isScoutExactRecord(se) ? `${p.getTrueOvr()} (정밀 조사 완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`}${recheckBadge}`; // [복잡도 1차] 정밀 어휘 통일 · [복잡도·감사7] 기록 판정 단일 출처
           // 행을 누르면 스카우트 리포트, 버튼은 지금 할 수 있는 동작 하나만 (지명 기간 밖에는 버튼 없이 안내 글자)
           return `
             <tr class="player-row" data-player-modal="${p.id}" data-pool="draft" title="눌러서 스카우트 리포트 보기">
@@ -35845,7 +35923,7 @@
               <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
               <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
               <td>${grpText}</td>
-              <td class="tnum ${se.isExact || se.ovrMin === se.ovrMax ? "" : "est-val"}">${ovrText}</td>
+              <td class="tnum ${GM.isScoutExactRecord(se) ? "" : "est-val"}">${ovrText}</td>
               <td>${esc(proj)}</td>
               <td class="action-cell">
                 ${
@@ -36457,9 +36535,11 @@
     pObj.scoutProgress = Math.min(100, (Number(pObj.scoutProgress) || 0) + amount);
     const trueOvr = typeof pObj.getTrueOvr === "function" ? pObj.getTrueOvr() : null;
     const progress = pObj.scoutProgress;
-    const isExact = progress >= 90;
+    const isExact = progress >= GM.SCOUT_EXACT_PCT; // [복잡도·감사7] 정밀 임계 단일 출처
     const remain = 1 - progress / 100;
-    const spread = isExact ? 0 : Math.max(1, 6 - Math.floor(progress / 20));
+    // [복잡도·감사7] OVR 반폭도 표준 산식(scoutSpreadOf)으로 — 제4공식(6−floor(p/20)) 분열 해소.
+    //  일부 구간에서 폭이 달라진다(예: 30% ±5→±8)지만 파견 검증·정원·오차 계수는 불변.
+    const spread = isExact ? 0 : GM.scoutSpreadOf(progress);
     // 추정 중심(중간값) — 진행도↑ → 참값 쪽으로 수렴 (참값을 알 수 없으면 기존 중심 유지)
     const se = pObj.scoutError;
     const prevMid = se ? (Number(se.ovrMin) + Number(se.ovrMax)) / 2 : 60;
@@ -36470,7 +36550,8 @@
       se.ovrMax = isExact && trueOvr != null ? trueOvr : clamp(mid + spread, 20, 110);
       if (isExact && trueOvr != null) se.isExact = true;
       // ② 5스탯 범위 — 중심을 참값 쪽으로 수렴 + 폭을 진행도에 비례해 축소 (90%+ = 참값)
-      const halfTarget = isExact ? 0 : Math.max(1, Math.round(11 * (1 - progress / 95)));
+      // [복잡도·감사7] 반폭 산식은 gm-schema.scoutSpreadOf 단일 출처
+      const halfTarget = isExact ? 0 : GM.scoutSpreadOf(progress);
       const sr = se.statRanges;
       if (sr && typeof sr === "object") {
         Object.keys(sr).forEach((k) => {
@@ -36883,7 +36964,7 @@
                         const left = Math.max(0, Math.round((Date.parse(req.dueDate) - Date.parse(ctx.currentDate)) / 86400000));
                         return `<button type="button" class="btn-xs ghost" disabled title="파견 ${esc(req.requestedDate)} · 보고 예정 ${esc(req.dueDate)}">${req.kind === "PRECISE" ? "정밀 조사" : "추가 조사"} 진행 중 (D-${left})</button>`;
                       }
-                      return `<button type="button" class="btn-xs ${pObj && Number(pObj.scoutProgress) >= 90 ? "ghost" : "primary"}" data-npb-scout="${c.playerId}" title="스카우트 파견 3일 — 보고 시 조사도 +25%p">정밀 조사 ${pObj ? `${Math.round(Number(pObj.scoutProgress) || 0)}%` : ""}</button>
+                      return `<button type="button" class="btn-xs ${pObj && Number(pObj.scoutProgress) >= GM.SCOUT_EXACT_PCT ? "ghost" : "primary"}" data-npb-scout="${c.playerId}" title="스카우트 파견 3일 — 보고 시 조사도 +25%p">정밀 조사 ${pObj ? `${Math.round(Number(pObj.scoutProgress) || 0)}%` : ""}</button>
                         <button type="button" class="btn-xs ghost" data-npb-scout-request="${c.playerId}" title="스카우트 1주 파견 — 완료 시 조사도 +30%p 추가 보고">추가 조사(1주)</button>`;
                     })()}
                   </div>
@@ -38158,9 +38239,9 @@
     if (!ctx || !box) return;
 
     const filter = STATE.newsFilter || "all";
-    document.querySelectorAll("[data-news-filter]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.newsFilter === filter);
-    });
+    // [복잡도·감사7] 버튼 active 토글 → 셀렉트 값 동기화
+    const kindSel = $("newsKindFilter");
+    if (kindSel && kindSel.value !== filter) kindSel.value = filter;
 
     // 팀 고르기 셀렉트 (팀 목록이 바뀔 때만 다시 그린다 — 매 렌더 재생성은 선택/포커스를 흔든다)
     const teamSel = $("newsTeamFilter");
@@ -38192,24 +38273,46 @@
     }
 
     const toneClass = (t) => (t === "good" ? "text-good" : t === "bad" ? "text-bad" : "");
+    // [복잡도·감사7] 300행 플랫 삽입 → 연도별 접힘(기록실 details 패턴 재사용) — 요약 1줄 상시·최신 연도만
+    //  open, 행 텍스트·배지·날짜·정렬·필터 동일. 펼치면 전 행 도달(접힘≠은닉).
+    const shown = items.slice(0, 300);
+    const yearOf = (x) => Number(x.year) || Number(String(x.date || "").slice(0, 4)) || 0;
+    const groups = [];
+    shown.forEach((x) => {
+      const y = yearOf(x);
+      let g = groups.find((g2) => g2.year === y);
+      if (!g) {
+        g = { year: y, items: [] };
+        groups.push(g);
+      }
+      g.items.push(x);
+    });
+    const latestYear = groups.length ? groups[0].year : null; // 정렬이 최신 우선 — 첫 그룹이 최신
     box.innerHTML = `
       <div class="news-summary">${esc(summary)}</div>
       <div class="tiny muted" style="margin-bottom:8px">
         ${team === "all" ? "전체 구단" : esc((ctx.getTeam(team) || {}).name || team)} · 총 <strong>${items.length}</strong>건 · 최근 소식부터
       </div>
-      <div class="news-feed">
-        ${items
-          .slice(0, 300)
-          .map(
-            (x) => `
-          <div class="news-row">
-            <div class="news-when">${esc(x.date || (x.year ? x.year + "년" : "-"))}</div>
-            <div class="news-badge">${esc(x.badge || "")}</div>
-            <div class="news-text ${toneClass(x.tone)}">${esc(x.text)}</div>
-          </div>`
-          )
-          .join("")}
-      </div>
+      ${groups
+        .map(
+          (g) => `
+        <details class="report-box" style="margin-bottom:12px"${g.year === latestYear ? " open" : ""}>
+          <summary class="tiny"><strong>${g.year ? `${g.year}년` : "연도 미상"}</strong> · ${g.items.length}건</summary>
+          <div class="news-feed">
+            ${g.items
+              .map(
+                (x) => `
+              <div class="news-row">
+                <div class="news-when">${esc(x.date || (x.year ? x.year + "년" : "-"))}</div>
+                <div class="news-badge">${esc(x.badge || "")}</div>
+                <div class="news-text ${toneClass(x.tone)}">${esc(x.text)}</div>
+              </div>`
+              )
+              .join("")}
+          </div>
+        </details>`
+        )
+        .join("")}
     `;
   }
 
@@ -39500,11 +39603,11 @@
     const topStarForSal = userTeam.roster1G.slice().sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
     // [수정·감사6] 조정위 버튼 대상은 단년 재계약 대상만 — 다년계약 선수는 조정 대상이 아님(엔진 가드와 동일 조건)
     // [감사7] 대기 접수 케이스가 있는 선수 제외 — 1/30 일괄 판정 대상이라 클릭해도 무반응이었다.
+    // [복잡도·감사7] 다년 잠깐 판정은 공용 술어(gm-offseason.isMultiYearLocked)로 — 3소비처 동일식
     const arbTargetForSal = userTeam.roster1G
       .filter(
         (p) =>
-          (p.contractYears || 1) <= 1 &&
-          !(p.nonFAContract && p.nonFAContract.active) &&
+          !GM.Offseason.isMultiYearLocked(p) &&
           !((STATE.ctx.pendingArbitrationCases || []).some((pc) => pc && pc.playerId === p.id))
       )
       .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
@@ -40283,7 +40386,7 @@
       return;
     }
     const item = (l) =>
-      `<button type="button" class="echo-item k-${esc(l.kind || "event")}" data-goto-tab="${esc(l.tab || "pennant")}" data-goto-sub="${esc(l.sub || "")}"${l.faFace ? ` data-goto-faface="${esc(l.faFace)}"` : ""}${l.draftFace ? ` data-goto-draftface="${esc(l.draftFace)}"` : ""} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(l.text)}</span></button>`;
+      `<button type="button" class="echo-item k-${esc(l.kind || "event")}" ${deepLinkAttrs(l)} title="클릭하면 해당 화면으로 이동합니다"><span class="echo-dot" aria-hidden="true"></span><span class="echo-text">${esc(l.text)}</span></button>`;
     el.innerHTML =
       (echo.restored ? `<span class="echo-restored">지난 진행</span>` : "") +
       echo.lines.map(item).join("") +
@@ -40306,7 +40409,7 @@
           .map((t) => {
             const tg = resolveTaskTarget(t.id, t.targetTab, t.targetSubTab);
             const sub = tg.off || tg.rosterSub || tg.recSub || "";
-            const attrs = `data-goto-tab="${esc(tg.tab || "pennant")}" data-goto-sub="${esc(sub)}"${tg.draftFace ? ` data-goto-draftface="${esc(tg.draftFace)}"` : ""} data-sheet-goto="1"`;
+            const attrs = `${deepLinkAttrs({ tab: tg.tab, sub, draftFace: tg.draftFace })} data-sheet-goto="1"`;
             return `
         <li class="decision is-must">
           <span class="it it-action">결정 · 필수</span>
@@ -41806,13 +41909,14 @@
       renderRecordsTab();
     });
 
-    // 리그 뉴스 필터 · 팀 고르기
-    document.querySelectorAll("[data-news-filter]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        STATE.newsFilter = btn.dataset.newsFilter;
+    // 리그 뉴스 필터 · 팀 고르기 — [복잡도·감사7] 종류 필터는 셀렉트 1개 배선
+    const newsKindSel = $("newsKindFilter");
+    if (newsKindSel) {
+      newsKindSel.addEventListener("change", () => {
+        STATE.newsFilter = newsKindSel.value;
         renderLeagueNews();
       });
-    });
+    }
     const newsTeamSel = $("newsTeamFilter");
     if (newsTeamSel) {
       newsTeamSel.addEventListener("change", () => {
