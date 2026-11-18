@@ -5248,7 +5248,7 @@
       const userTeam = ctx.getUserTeam();
       const sampleForeigner = userTeam.roster1G.find((p) => p.nationality !== "KOR");
       const moveDevBlock = movePlayerEntryWithForeignRule(ctx, userTeam.id, sampleForeigner.id, "YUKSEONG");
-      sampleForeigner.injury = { active: true, name: "팔꿈치 염좌", label: "6주 장기부상", weeksLeft: 6, daysLeft: 42 };
+      sampleForeigner.injury = { active: true, name: "팔꿈치 염좌", label: "6주 장기부상", weeksLeft: 6, daysLeft: 42, totalWeeks: 6 };
       const rep6wk = signSixWeekReplacementForeigner(ctx, userTeam.id, sampleForeigner.id);
       const resRehab = resolveReturnedForeignPlayer(ctx, userTeam.id, sampleForeigner.id, "RETURN_ORIGINAL");
       const foreignRuleOk = Boolean(moveDevBlock.ok === false && rep6wk.ok && resRehab.ok);
@@ -5894,6 +5894,7 @@
               label: "6주 장기 부상",
               weeksLeft: 6,
               daysLeft: 42,
+              totalWeeks: 6,
               major: true
             };
             const repRes = signSixWeekReplacementForeigner(ctx, uTeam.id, targetForeigner.id);

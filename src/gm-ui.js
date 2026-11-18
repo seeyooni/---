@@ -10821,7 +10821,7 @@
         const userTeam = STATE.ctx.getUserTeam();
         const fp = userTeam.getAllPlayers().find((p) => p.id === pid);
         if (fp) {
-          fp.injury = { active: true, name: "내측측부인대 부분 손상", label: "팔꿈치 6주 장기부상", weeksLeft: 6, daysLeft: 42, major: true };
+          fp.injury = { active: true, name: "내측측부인대 부분 손상", label: "팔꿈치 6주 장기부상", weeksLeft: 6, daysLeft: 42, totalWeeks: 6, major: true };
           showToast(`${fp.name} 선수에게 6주(42일) 장기 부상이 발생했습니다. '6주 대체 외국인 영입' 버튼이 활성화됩니다.`, "bad");
           renderAll();
         } else {

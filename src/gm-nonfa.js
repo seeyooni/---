@@ -381,7 +381,8 @@
         });
         events.push("재활 대성공 — 기량 완전 회복");
       } else {
-        player.injury = { active: true, name: "부상 재발", part: "재발", label: "부상 재발", weeksLeft: 12, daysLeft: 84, major: true };
+        // [수정·감사7] totalWeeks 기입 — 누락 시 완쾌 감쇄(finalizeInjuryRecovery)가 12주 재발에도 0
+        player.injury = { active: true, name: "부상 재발", part: "재발", label: "부상 재발", weeksLeft: 12, daysLeft: 84, totalWeeks: 12, major: true };
         player.majorInjuryYear = completedYear + 1;
         events.push("부상 재발 — 시즌 초반 12주 이탈");
       }
