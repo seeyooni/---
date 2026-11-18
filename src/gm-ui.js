@@ -5995,7 +5995,7 @@
         GM.updatePlayerMetrics(p);
         return p;
       })
-      .slice()
+      // [복잡도·감사6] map이 새 배열을 반환하므로 직전 .slice()는 중복 — 제거(정렬 결과 동일)
       .sort((a, b) => {
         const g = rKey === "ovr" ? (x) => (x.scoutError ? x.scoutError.ovrMin : 0) : (x) => (x.metrics ? x.metrics.war || 0 : 0);
         return (g(a) - g(b)) * rDir;
@@ -6098,7 +6098,7 @@
     const ctx = STATE.ctx;
     if (!ctx) return;
 
-    let sub = STATE.recordsSubTab; // [복잡도 2차-17] kboBat/kboPit → kboWar 정규화로 재대입
+    let sub = STATE.recordsSubTab;
     document.querySelectorAll("[data-rec-sub]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.recSub === sub);
     });
@@ -6121,11 +6121,8 @@
       });
     });
 
-    // [복잡도 2차-17·승인] WAR 2면 → 1면(타자/투수 토글) — 통산 3면 패턴 재사용, 직전 선택 기억. 구 값(kboBat/kboPit)은 흡수(딥링크 유입 0건 실측).
-    if (sub === "kboBat" || sub === "kboPit") {
-      STATE.recordsWarFace = sub === "kboPit" ? "pit" : "bat";
-      sub = STATE.recordsSubTab = "kboWar";
-    }
+    // [복잡도 2차-17·승인] WAR 2면 → 1면(타자/투수 토글) — 통산 3면 패턴 재사용, 직전 선택 기억.
+    // [복잡도·감사6] 구 딥링크 값(kboBat/kboPit) 흡수 분기 제거 — 유입 0건 실측, index.html 서브탭에 구 값 없음.
     if (sub === "kboWar") {
       const warFace = STATE.recordsWarFace === "pit" ? "pit" : "bat";
       const faceBar = `
