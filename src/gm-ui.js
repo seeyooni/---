@@ -2209,9 +2209,18 @@
     const cnt2G = $r("cntRoster2G");
     const cntDev = $r("cntRosterDev");
     if (cnt1G) cnt1G.textContent = `${viewTeam.roster1G.length} / ${(viewTeam.entryLimits && viewTeam.entryLimits.register) || 29}명`;
-    if (cnt2G) cnt2G.textContent = `${viewTeam.roster2G.filter((p) => !p.ilActive).length} / 30명${
-      viewTeam.roster2G.some((p) => p.ilActive) ? ` (+IL ${viewTeam.roster2G.filter((p) => p.ilActive).length})` : ""
-    }`;
+    if (cnt2G) {
+      // [복잡도·감사7] 같은 배열 3회 전체 순회(filter+some+filter) → reduce 1회 — 표시 문자열 동일
+      const { nonIl, il } = viewTeam.roster2G.reduce(
+        (acc, p) => {
+          if (p.ilActive) acc.il++;
+          else acc.nonIl++;
+          return acc;
+        },
+        { nonIl: 0, il: 0 }
+      );
+      cnt2G.textContent = `${nonIl} / 30명${il > 0 ? ` (+IL ${il})` : ""}`;
+    }
     if (cntDev) cntDev.textContent = `${viewTeam.rosterDev.length}명`;
     const cntRehab = $r("cntRosterRehab");
     if (cntRehab) {
