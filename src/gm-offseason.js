@@ -718,6 +718,18 @@
     return Boolean(p && ((p.contractYears || 1) > 1 || (p.nonFAContract && p.nonFAContract.active)));
   }
 
+  // [복잡도·감사7] 조정위 일괄 판정 요약 — 2곳(advanceDays·단장실 위임)이 승패 산식을 복제하며
+  //  winner:null(무효)을 구단 승으로 흡수했다. PLAYER/CLUB만 승패로 집계, 무효는 별도 한 줄(정보 증가).
+  function summarizeArbitrationCases(rep, header) {
+    const cases = Array.isArray(rep && rep.cases) ? rep.cases : [];
+    const n = rep && rep.decidedCount != null ? rep.decidedCount : cases.length;
+    const playerWins = cases.filter((c) => c && c.winner === "PLAYER").length;
+    const invalidN = cases.filter((c) => c && c.status === "INVALID_MULTIYEAR").length;
+    return `${header} 접수 ${n}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${n - playerWins - invalidN}건${
+      invalidN ? ` · 무효(다년 전환) ${invalidN}건` : ""
+    }`;
+  }
+
   function determineGrade(player, contextOrOptions = {}) {
     if (!player) {
       throw new Error("FA 등급 판정을 위해 유효한 player 객체가 필요합니다.");
@@ -3384,6 +3396,7 @@
     negotiateFAPlayerDirect,
     calculateFairSalary,
     isMultiYearLocked,
+    summarizeArbitrationCases,
     processSalaryRenewals,
     calculateHoldoutAllowance,
     processMonthlyAllowances,

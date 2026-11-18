@@ -3602,11 +3602,8 @@
         ) {
           const arb = off.processArbitrationHearings(context);
           if (arb.decidedCount > 0) {
-            const playerWins = arb.cases.filter((c) => c.winner === "PLAYER").length;
-            stoveEvent(
-              "STOVE_ARBITRATION_DECIDED",
-              `[${month}월 ${dayOfMonth}일 연봉조정위원회] ${arb.decidedCount}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${arb.decidedCount - playerWins}건`
-            );
+            // [복잡도·감사7] 요약 조립·무효 집계는 공용 헬퍼로 — 스토브 이벤트가 무효 판정을 구단 승으로 흡수하지 않는다
+            stoveEvent("STOVE_ARBITRATION_DECIDED", off.summarizeArbitrationCases(arb, `[${month}월 ${dayOfMonth}일 연봉조정위원회]`));
           }
         }
         if (month === 1 && dayOfMonth === 31) {

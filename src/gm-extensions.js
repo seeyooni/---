@@ -4168,14 +4168,12 @@
       if (pendingCount > 0 && gm && gm.Offseason && typeof gm.Offseason.processArbitrationHearings === "function") {
         const rep = gm.Offseason.processArbitrationHearings(context) || {};
         const decided = rep.decidedCount != null ? rep.decidedCount : pendingCount;
-        const playerWins = Array.isArray(rep.cases) ? rep.cases.filter((c) => c && c.winner === "PLAYER").length : 0;
-        // [감사7] 무효 판정(다년 전환)을 구단 승으로 오표기하지 않는다 — INVALID는 별도 집계.
-        const invalidN = Array.isArray(rep.cases) ? rep.cases.filter((c) => c && c.status === "INVALID_MULTIYEAR").length : 0;
+        // [복잡도·감사7] 요약 조립·무효 집계는 공용 헬퍼로 — INVALID를 구단 승으로 오표기하지 않는다(감사7)
         return {
           ok: true,
           delegated: true,
           decidedCount: decided,
-          summary: `[1/30 연봉조정위 일괄 판정] 접수 ${decided}건 판정 — 선수 승 ${playerWins}건 · 구단 승 ${decided - playerWins - invalidN}건${invalidN ? ` · 무효(다년 전환) ${invalidN}건` : ""}`
+          summary: gm.Offseason.summarizeArbitrationCases(rep, "[1/30 연봉조정위 일괄 판정]")
         };
       }
       return { ok: false, reason: "판정 대상 선수를 지정해야 합니다 (또는 12월 신청 접수 케이스가 있어야 합니다)." };
