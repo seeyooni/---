@@ -1100,6 +1100,7 @@
     delete player.ilExtensionUsed;
     delete player.inRehab;
     delete player.rehabStartDate;
+    delete player.trainingFocus; // [수정·감사7] 훈련 집중 코스 잔존 — 전역 후에도 1.25배가 남던 것(S21-5 B2)
     // [복잡도 2차-13] prevRosterStatus·isForcedEnlistment 쓰기 제거 — 전 저장소 읽기 0회(죽은 상태, 세이브 필드 축소)
 
     team.militaryList.push(player);
