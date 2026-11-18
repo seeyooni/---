@@ -182,6 +182,10 @@
     const head = fo && fo.heads ? fo.heads[dept] : null;
     if (!head) return { ok: false, reason: "이 부서는 팀장이 없습니다 — 단장이 직접 처리하세요." };
     const A = gm().Assistant;
+    // [수정·감사8] 중복 승인 차단 — isHandled 가드 없이 실행기 2회·handled 카운터 2증가(실측)
+    if (isHandled(context, team, taskId)) {
+      return { ok: true, already: true, taskId, summary: "이미 처리된 승인 항목입니다." };
+    }
     if (!A || typeof A.executeAssistantQuickAction !== "function") return { ok: false, reason: "실행기를 찾을 수 없습니다." };
     // 위임 자동 처리와 동일한 가드(드래프트 당일은 단장 직접 지명 보장)를 결재에도 적용
     if (taskId === "DRAFT_WEEK" && String(context.currentDate || "") <= `${context.currentYear || 2025}-09-23`) {

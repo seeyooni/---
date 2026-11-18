@@ -304,6 +304,10 @@
     const year = context.currentYear || 2025;
     const round = MEDIA_INSTALLMENT_DATES.indexOf(mmdd) + 1;
     if (round <= 0) return null;
+    // [수정·감사8] 회차·날짜 키 중복 차단 — 세이브 로드·갱신 등으로 같은 날짜 2회 호출 시 2배 입금(실측 247,500×2)
+    if (!Array.isArray(context._mediaPaidKeys)) context._mediaPaidKeys = [];
+    const paidKey = `${year}-${mmdd}`;
+    if (context._mediaPaidKeys.indexOf(paidKey) >= 0) return null;
     const installment = Math.round(getMediaRightsPerTeam(year) / MEDIA_INSTALLMENT_DATES.length);
     let userPaid = 0;
     context.kboTeams.forEach((team) => {
@@ -315,6 +319,7 @@
       fin.mediaPaid = (Number(fin.mediaPaid) || 0) + paid;
       if (team.id === context.userTeamId) userPaid = paid;
     });
+    context._mediaPaidKeys.push(paidKey);
     const audit = context._auditMetrics;
     if (audit) audit.economyMediaPaidCount = (audit.economyMediaPaidCount || 0) + 1;
     return { year, round, totalRounds: MEDIA_INSTALLMENT_DATES.length, perTeam: installment, userPaid };
