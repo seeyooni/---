@@ -6334,7 +6334,7 @@
               <details class="report-box" style="margin-bottom:12px" ${hIdx === hist.length - 1 ? "open" : ""}>
                 <summary style="cursor:pointer"><strong>${h.year}시즌 최종 순위</strong>${champ ? ` <span class="tiny muted">— 1위 ${esc(champ.teamName)}(${champ.w}승 ${champ.l}패)</span>` : ""}</summary>
                 <div class="tiny" style="margin-top:6px">
-                  ${h.standings.map((s) => `${s.rank}위 ${esc(s.teamName)}(${s.w}승 ${s.l}패)`).join(" · ")}
+                  ${(h.standings || []).map((s) => `${s.rank}위 ${esc(s.teamName)}(${s.w}승 ${s.l}패)`).join(" · ")}
                 </div>
                 ${awardsBlock(h.year)}
               </details>
@@ -9491,6 +9491,10 @@
       const warFaceBtn = e.target.closest("[data-rec-war-face]");
       if (!warFaceBtn) return;
       STATE.recordsWarFace = warFaceBtn.dataset.recWarFace === "pit" ? "pit" : "bat";
+      // [수정·감사7] 페이스 전환 시 정렬키·방향 초기화 — 공유 정렬키(예: avg↑)가 남아 pk가 war로 폴백되며
+      //  "1위=최악 WAR"+활성 화살표 소실(실측). WAR 기본은 내림차순.
+      STATE.recordsSortKey = "war";
+      STATE.recordsSortAsc = false;
       renderRecordsTab();
     });
 
