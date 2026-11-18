@@ -1149,7 +1149,7 @@
           mp.tp[chosenKey] = (mp.tp[chosenKey] || 0) + 18;
           if (mp.st && mp.st[chosenKey] < Math.min(105, (mp.potential || 80) + 2)) {
             mp.st[chosenKey] = clamp(mp.st[chosenKey] + 1, 20, 110);
-            mp.lastGrowthNote = `[상무 피닉스 복무 성장] ${chosenKey} +1`;
+            mp.lastGrowthNote = `[상무 피닉스 복무 성장] ${(KBO_GM && KBO_GM.LABEL && KBO_GM.LABEL[chosenKey]) || chosenKey} +1`;
           }
         }
 
@@ -1225,7 +1225,9 @@
     });
 
     // 매년 6월 1일 시점에 만 27세 이상 미필(UNFULFILLED) 선수 강제 입대 리스크 체크
-    if (context.currentDate && context.currentDate.endsWith("-06-01")) {
+    // [수정·감사6] 연 단위 멱등 가드 — 직호출(날짜 미전진) 시 같은 6/1에 반복 롤(12월 경로와 대칭화)
+    if (context.currentDate && context.currentDate.endsWith("-06-01") && context._lastForcedEnlistYear !== (context.currentYear || 2025)) {
+      context._lastForcedEnlistYear = context.currentYear || 2025;
       context.kboTeams.forEach((team) => {
         const overduePlayers = team
           .getAllPlayers()
@@ -2162,6 +2164,15 @@
 
     const player = team.getAllPlayers().find((p) => p.id === playerId);
     if (!player) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+
+    // [수정·감사6] 빈 값 = 과제 해제 — UI '과제 선택' 옵션이 무반응이던 것(해제 API 부재)
+    if (!programKey) {
+      if (!player.trainingFocus) {
+        return { ok: true, already: true, playerId: player.id, playerName: player.name, trainingFocus: null, summary: `${player.name} 선수는 수행 중인 집중 과제가 없습니다.` };
+      }
+      delete player.trainingFocus;
+      return { ok: true, playerId: player.id, playerName: player.name, trainingFocus: null, summary: `[2군 맞춤 육성 해제] ${player.name} 선수의 집중 과제를 해제했습니다.` };
+    }
 
     const prog = FUTURES_TRAINING_PROGRAMS[programKey];
     if (!prog) return { ok: false, reason: "유효하지 않은 훈련 프로그램입니다." };
