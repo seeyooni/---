@@ -4335,6 +4335,11 @@
     const rgm = ensureRealisticGMState(team);
     const player = team.getAllPlayers().find((p) => p.id === playerId);
     if (!player) return { ok: false, reason: "대상 선수를 찾을 수 없습니다." };
+    // [수정·감사6] 재적용 차단 — UI disabled가 유일한 방어선이라 API/세이브 경로에서 중복 호출 시
+    //  연봉 1.8배 누적·예산 반복 차감이 가능했다(실측 10,000→20,000→40,000).
+    if (player.preemptiveBumpApplied) {
+      return { ok: false, reason: `${player.name} 선수는 이미 예비 FA 보상금 뻥튀기를 적용한 선수입니다.` };
+    }
 
     const mult = clamp(Number(bumpMultiplier) || 1.8, 1.5, 2.0);
     const prevSalary = Math.max(10000, player.salary || 18000);
