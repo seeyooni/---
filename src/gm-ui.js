@@ -513,13 +513,25 @@
   function pushNotif(msg, type = "info", target = null, when = null) {
     if (!msg) return null;
     const msgStr = String(msg);
-    // [복잡도 2차-18] 중복 가드 확장 — 직전 1건 → 로그 내 동일 문구 스킵(같은 문구가 주 단위로 반복 적재돼 40캡을 잠식하던 것)
-    if (STATE.notifLog.some((n) => n.msg === msgStr)) return null;
     const ctx = STATE.ctx;
     // [수정·감사6] 이벤트 발생일 우선 — 7일 진행 시 dailyEvents마다 날짜가 다른데 알림함은 전부 마지막 날짜로 찍혔다.
     const whenDate = when || (ctx && ctx.currentDate);
+    const whenLabel = whenDate && GM.Setup && GM.Setup.formatKoreanDate ? GM.Setup.formatKoreanDate(whenDate) : "";
+    // [수정·감사7] 중복 문구 재발 시 기존 엔트리 날짜만 최신 발생일로 갱신·최상단 이동 — 최초 발생일 영구 고정(S21-10 B1),
+    //  엔트리 수는 유지해 40캡 보호(중복 접기)도 그대로.
+    const dupIdx = STATE.notifLog.findIndex((n) => n.msg === msgStr);
+    if (dupIdx >= 0) {
+      const dup = STATE.notifLog.splice(dupIdx, 1)[0];
+      dup.when = whenLabel;
+      dup.type = type;
+      if (target && (target.tab || target.sub || target.off)) dup.target = target;
+      STATE.notifLog.unshift(dup);
+      STATE.notifUnread = Math.min(99, STATE.notifUnread + 1);
+      renderNotifBadge();
+      return dup;
+    }
     STATE.notifLog.unshift({
-      when: whenDate && GM.Setup && GM.Setup.formatKoreanDate ? GM.Setup.formatKoreanDate(whenDate) : "",
+      when: whenLabel,
       msg: msgStr,
       type,
       target: target && (target.tab || target.sub || target.off) ? target : null
@@ -4708,7 +4720,6 @@
 
     const renderPlayerSelectRows = (players, selectedIds, attrName) =>
       players
-        .slice(0, 32)
         .map((p) => {
           const checked = selectedIds.includes(p.id);
           // [복잡도 1차] 국적 태그는 '아시아쿼터'만 — 기본 트랙(내국인끼리)의 전 행 `내국인(KOR)` 반복(≤64개)을 제거.
