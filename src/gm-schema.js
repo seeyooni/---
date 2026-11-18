@@ -309,6 +309,15 @@
     return Number(year) >= 2027 ? 3300 : 3000;
   }
 
+  /**
+   * [복잡도·감사7] 스카우트 정밀도 반폭 — 조사도(0~100)에 반비례하는 표준 반폭.
+   * 일일 조사(gm-setup)·리프레시(gm-schema)·NPB 5스탯(gm-ui) 3곳 복제 + NPB OVR 제4공식
+   * (6−floor(progress/20)) 분열을 단일 출처로 통일한다(오차 척도 하나).
+   */
+  function scoutSpreadOf(progress) {
+    return Math.max(1, Math.round(11 * (1 - (Number(progress) || 0) / 95)));
+  }
+
   // v16.8 연령 성장 계수
   function ageCoef(age) {
     if (age <= 25) return +(1.60 - (age - 16) * 0.0667).toFixed(3);
@@ -530,7 +539,7 @@
         : null;
       const progressSpread = hasProgressRecord && !isOwnTeam
         ? Math.min(
-            prevProg >= 90 ? 0 : Math.max(1, Math.round(11 * (1 - prevProg / 95))),
+            prevProg >= 90 ? 0 : scoutSpreadOf(prevProg),
             prevHalf != null ? Math.round(prevHalf) : 99
           )
         : null;
@@ -1355,6 +1364,7 @@
     KBO_TEAM_META,
     grade,
     getMinSalary,
+    scoutSpreadOf,
     kmh,
     costFor,
     ageCoef,

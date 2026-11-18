@@ -866,7 +866,8 @@
 
       // scoutProgress(0~100%)에 반비례하여 오차 반경(halfWidth) 축소
       const isExact = p.scoutProgress >= 90;
-      const halfWidth = isExact ? 0 : Math.max(1, Math.round(11 * (1 - p.scoutProgress / 95)));
+      // [복잡도·감사7] 반폭 산식은 gm-schema.scoutSpreadOf 단일 출처
+      const halfWidth = isExact ? 0 : KBO_GM.scoutSpreadOf(p.scoutProgress);
       const trueOvr = p.getTrueOvr();
 
       const centerBias = p.scoutError && typeof p.scoutError.bias === "number" ? p.scoutError.bias : 0;

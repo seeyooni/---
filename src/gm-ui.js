@@ -4181,7 +4181,9 @@
     const progress = pObj.scoutProgress;
     const isExact = progress >= 90;
     const remain = 1 - progress / 100;
-    const spread = isExact ? 0 : Math.max(1, 6 - Math.floor(progress / 20));
+    // [복잡도·감사7] OVR 반폭도 표준 산식(scoutSpreadOf)으로 — 제4공식(6−floor(p/20)) 분열 해소.
+    //  일부 구간에서 폭이 달라진다(예: 30% ±5→±8)지만 파견 검증·정원·오차 계수는 불변.
+    const spread = isExact ? 0 : GM.scoutSpreadOf(progress);
     // 추정 중심(중간값) — 진행도↑ → 참값 쪽으로 수렴 (참값을 알 수 없으면 기존 중심 유지)
     const se = pObj.scoutError;
     const prevMid = se ? (Number(se.ovrMin) + Number(se.ovrMax)) / 2 : 60;
@@ -4192,7 +4194,8 @@
       se.ovrMax = isExact && trueOvr != null ? trueOvr : clamp(mid + spread, 20, 110);
       if (isExact && trueOvr != null) se.isExact = true;
       // ② 5스탯 범위 — 중심을 참값 쪽으로 수렴 + 폭을 진행도에 비례해 축소 (90%+ = 참값)
-      const halfTarget = isExact ? 0 : Math.max(1, Math.round(11 * (1 - progress / 95)));
+      // [복잡도·감사7] 반폭 산식은 gm-schema.scoutSpreadOf 단일 출처
+      const halfTarget = isExact ? 0 : GM.scoutSpreadOf(progress);
       const sr = se.statRanges;
       if (sr && typeof sr === "object") {
         Object.keys(sr).forEach((k) => {
