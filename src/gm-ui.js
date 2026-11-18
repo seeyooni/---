@@ -3011,6 +3011,9 @@
                   </div>
                   <div class="scout-grid">
                     ${preFaList
+                      // [수정·감사7] 인상 완료 카드가 상위 3슬롯을 점유해 미적용 후보가 영구 미노출되던 것 — 미적용 우선
+                      .slice()
+                      .sort((a, b) => Number(a.alreadyBumped) - Number(b.alreadyBumped))
                       .slice(0, 3)
                       .map(
                         (c) => `
