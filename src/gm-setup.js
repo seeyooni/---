@@ -1495,8 +1495,16 @@
 
     // [수정·감사6] 긴급 영입 결정 이벤트 해소 — resolved 미갱신으로 "지울 수 없는 긴급 결정"이
     //  결정 대기함·브리핑에 무한 잔존했다(AI 경로 gm-weekly-sim은 이미 같은 갱신을 함).
+    //  [수정·감사7] 대상 선수 이벤트에 한정 — 팀 전량 해소하면 같은 팀 다른 외국인의 미결정 권리까지 지워졌다.
     (context.pendingEvents || []).forEach((e) => {
-      if (e && e.type === "FOREIGN_6WK_REPLACEMENT_RIGHT" && e.teamId === team.id && !e.resolved) e.resolved = true;
+      if (
+        e &&
+        e.type === "FOREIGN_6WK_REPLACEMENT_RIGHT" &&
+        e.teamId === team.id &&
+        (!e.playerId || e.playerId === injuredPlayer.id) &&
+        !e.resolved
+      )
+        e.resolved = true;
     });
 
     return {
@@ -1535,8 +1543,16 @@
     team.foreignRehabList = rehabList.filter((p) => p.id !== origPlayer.id);
     origPlayer.injury = { active: false, name: null, part: null, label: null, weeksLeft: 0, daysLeft: 0, major: false };
     // [수정·감사6] 재활 종료 결정 시 긴급 영입 이벤트도 해소 — 구세이브 유잔분 정리(영입 경로와 동일 규칙)
+    //  [수정·감사7] 대상 선수 이벤트에 한정(영입 경로와 동일 스코프)
     (context.pendingEvents || []).forEach((e) => {
-      if (e && e.type === "FOREIGN_6WK_REPLACEMENT_RIGHT" && e.teamId === team.id && !e.resolved) e.resolved = true;
+      if (
+        e &&
+        e.type === "FOREIGN_6WK_REPLACEMENT_RIGHT" &&
+        e.teamId === team.id &&
+        (!e.playerId || e.playerId === origPlayer.id) &&
+        !e.resolved
+      )
+        e.resolved = true;
     });
 
     if (decision === "CONVERT_REPLACEMENT" && tempPlayer) {
