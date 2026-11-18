@@ -498,7 +498,7 @@
       const p = team && team.getAllPlayers().find((x) => x.id === c.playerId);
       if (!p) return;
       // [수정·감사6] 접수 후 다년계약으로 전환된 선수(비FA 재계약 등)는 무효 — 판결이 계약을 1년으로 붕괴시켰다.
-      if ((p.contractYears || 1) > 1 || (p.nonFAContract && p.nonFAContract.active)) {
+      if (isMultiYearLocked(p)) {
         delete p.arbitrationPending;
         decidedCases.push({
           ...c,
@@ -710,6 +710,12 @@
    */
   function hasActiveNonFA(p) {
     return Boolean(p && p.nonFAContract && p.nonFAContract.active);
+  }
+
+  // [복잡도·감사7] 다년 잠김 판정 — 조정위 소비처 3곳(여기·gm-extensions·gm-ui)이 동일식 복제 중.
+  //  단일 술어로 통일해 규정 변경 시 3곳 드리프트 원천 차단(판정 결과 비트 단위 동일).
+  function isMultiYearLocked(p) {
+    return Boolean(p && ((p.contractYears || 1) > 1 || (p.nonFAContract && p.nonFAContract.active)));
   }
 
   function determineGrade(player, contextOrOptions = {}) {
@@ -3377,6 +3383,7 @@
     filterAndGroupFAPlayers,
     negotiateFAPlayerDirect,
     calculateFairSalary,
+    isMultiYearLocked,
     processSalaryRenewals,
     calculateHoldoutAllowance,
     processMonthlyAllowances,
