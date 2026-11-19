@@ -400,10 +400,12 @@
     push("WATCH_MORALE", "사기 저하 · 트레이드 요구", `${morale.length}명`, morale.length >= 3 ? "bad" : morale.length > 0 ? "warn" : "ok",
       morale.length ? `${morale[0].name} 사기 ${morale[0].morale}` : "문제 없음", { tab: "manager" });
 
-    const disp = context.scoutDispatch || { maxScouts: 4, allocation: {} };
+    const disp = context.scoutDispatch || {};
     const alloc = disp.allocation || {};
-    const used = Object.values(alloc).reduce((s, v) => s + (Number(v) || 0), 0);
-    const max = disp.maxScouts || 4;
+    // [복잡도·감사6] 배정합·폴백 정원 단일 출처(scoutAllocTotal·getScoutDispatchCap) — 기존 4 하드코딩은
+    //  시설 Lv1 정원 3과 어긋났다
+    const used = KBO_GM.scoutAllocTotal(alloc);
+    const max = disp.maxScouts || (ext && typeof ext.getScoutDispatchCap === "function" ? ext.getScoutDispatchCap(context) : 3);
     push("WATCH_SCOUT", "아마추어 스카우트 배정", `${used}/${max}명`, used < max ? "warn" : "ok", used < max ? "남는 스카우트가 있습니다." : "모두 배정됨", { tab: "offseason", sub: "draft" });
 
     return items;

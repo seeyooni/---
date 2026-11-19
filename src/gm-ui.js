@@ -3515,7 +3515,7 @@
       };
       const alloc = disp.allocation || { HS_1: 1, HS_2: 0, HS_3: 1, UNIV: 1, IND: 0 };
       const maxS = disp.maxScouts || capFn;
-      const totS = (alloc.HS_1 || 0) + (alloc.HS_2 || 0) + (alloc.HS_3 || 0) + (alloc.UNIV || 0) + (alloc.IND || 0);
+      const totS = GM.scoutAllocTotal(alloc); // [복잡도·감사6] 배정합 단일 출처
       scoutDispEl.innerHTML = `
         <div class="weekly-summary-banner" style="margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
           <div>

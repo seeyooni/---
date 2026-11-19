@@ -327,6 +327,15 @@
     return Boolean(isOwnTeam || (se && (se.isExact || (se.ovrMin != null && se.ovrMin === se.ovrMax))));
   }
 
+  /**
+   * [복잡도·감사6] 아마추어 스카우트 배정합 — 5키(HS_1~3·UNIV·IND) 합산이 셋업·UI·브리핑·워치리스트·
+   * 스토리지 하이드레이트 5곳에서 복제되던 것을 단일 출처로.
+   */
+  const SCOUT_ALLOC_KEYS = ["HS_1", "HS_2", "HS_3", "UNIV", "IND"];
+  function scoutAllocTotal(alloc) {
+    return SCOUT_ALLOC_KEYS.reduce((s, k) => s + (Number(alloc && alloc[k]) || 0), 0);
+  }
+
   // v16.8 연령 성장 계수
   function ageCoef(age) {
     if (age <= 25) return +(1.60 - (age - 16) * 0.0667).toFixed(3);
@@ -1376,6 +1385,8 @@
     scoutSpreadOf,
     SCOUT_EXACT_PCT,
     isScoutExactRecord,
+    SCOUT_ALLOC_KEYS,
+    scoutAllocTotal,
     kmh,
     costFor,
     ageCoef,

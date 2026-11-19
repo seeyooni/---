@@ -5182,10 +5182,12 @@
     }
 
     // (R-3) 아마추어 스카우트 팀 파견 재지정 점검
-    const disp = context.scoutDispatch || { maxScouts: 4, allocation: { HS_1: 1, HS_2: 1, HS_3: 1, UNIV: 1, IND: 0 } };
+    // [복잡도·감사6] 배정합은 공용 scoutAllocTotal, 폴백 정원도 getScoutDispatchCap 정본(기존 4 하드코딩은
+    //  시설 Lv1 정원 3과 어긋나 "0/4명" 허수 표기)
+    const disp = context.scoutDispatch || {};
     const alloc = disp.allocation || {};
-    const usedScouts = (alloc.HS_1 || 0) + (alloc.HS_2 || 0) + (alloc.HS_3 || 0) + (alloc.UNIV || 0) + (alloc.IND || 0);
-    const maxScouts = disp.maxScouts || clamp((context.scoutLevel || 1) + 2, 3, 7);
+    const usedScouts = KBO_GM.scoutAllocTotal(alloc);
+    const maxScouts = disp.maxScouts || getScoutDispatchCap(context);
     if (usedScouts < maxScouts || (mm >= 7 && mm <= 9 && (alloc.HS_3 || 0) < 2)) {
       recommended.push({
         id: "SCOUT_DISPATCH_CHECK",

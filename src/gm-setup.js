@@ -782,7 +782,7 @@
       IND:  clamp(Math.round(Number(allocation.IND) || 0), 0, 5)
     };
 
-    const totalRequested = cleanAlloc.HS_1 + cleanAlloc.HS_2 + cleanAlloc.HS_3 + cleanAlloc.UNIV + cleanAlloc.IND;
+    const totalRequested = KBO_GM.scoutAllocTotal(cleanAlloc); // [복잡도·감사6] 배정합 단일 출처
     if (totalRequested > maxScouts) {
       return {
         ok: false,

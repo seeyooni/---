@@ -181,11 +181,10 @@
         const ext = gm && gm.Extensions;
         const cap = ext && typeof ext.getScoutDispatchCap === "function" ? ext.getScoutDispatchCap(instance) : 3;
         const keys = ["HS_1", "HS_2", "HS_3", "UNIV", "IND"];
-        let total = 0;
         keys.forEach((k) => {
           disp.allocation[k] = Math.max(0, Math.round(Number(disp.allocation[k]) || 0));
-          total += disp.allocation[k];
         });
+        let total = KBO_GM.scoutAllocTotal(disp.allocation); // [복잡도·감사6] 배정합 단일 출처
         for (let i = keys.length - 1; i >= 0 && total > cap; i -= 1) {
           const cut = Math.min(total - cap, disp.allocation[keys[i]]);
           disp.allocation[keys[i]] -= cut;
