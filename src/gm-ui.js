@@ -5127,7 +5127,7 @@
         ${financeSparkHtml(fin.weekly)}
         <div class="tiny muted" style="margin-top:6px">
           다음 시즌 모기업 지원금: ${fin.subsidyTable
-            .filter((r) => [1, 3, 5, 8, 10].includes(r.rank))
+            // [복잡도·감사6] 엔진이 1·3·5·8·10위만 산출 — 필터 제거
             .map((r) => `${r.rank}위 ${fmtMoney(r.subsidy)}`)
             .join(" · ")}
         </div>
@@ -5143,7 +5143,7 @@
           <span class="sep">·</span>
           <span>구단주 신임도: <strong>${userTeam.ownerTrust} / 100</strong></span>
           <span class="sep">·</span>
-          <span>금년 증액 요청 횟수: <strong>${ctx.budgetRequestCountThisYear || 0} / 2회</strong></span>
+          <span>금년 증액 요청 횟수: <strong>${ctx.budgetRequestCountThisYear || 0} / ${tiers[0] ? tiers[0].maxCount : 2}회</strong></span>
         </div>
         <div class="tiny muted" style="margin-top:4px">
           구단주 신임도, 현재 순위(목표 대비 성적), 단장 특성(협상의 달인 등), 난이도에 따라 승인 확률이 자체 산출됩니다. 기각 시 구단주 신임도가 소폭 하락합니다.
@@ -5167,7 +5167,7 @@
               <div class="scout-reason">${esc(t.tier.desc)} (현재 ${t.currentRank}위 / 목표 ${t.targetRank}위권)</div>
               <div class="scout-actions">
                 <button type="button" class="btn-sm primary" data-exec-budget-req="${esc(t.tier.id)}" ${t.remainingRequests <= 0 ? "disabled" : ""}>
-                  ${t.remainingRequests <= 0 ? "금년 요청 한도 소진(2/2)" : `${fmtMoney(t.tier.amount)} 증액 결재 상신`}
+                  ${t.remainingRequests <= 0 ? `금년 요청 한도 소진(${t.usedCount || t.maxCount}/${t.maxCount})` : `${fmtMoney(t.tier.amount)} 증액 결재 상신`}
                 </button>
               </div>
             </div>
@@ -7009,7 +7009,7 @@
           const curOccAdj = (TP[curPolicy] || {}).occAdj || 0;
           const estOcc = lwCmp ? clamp((Number(lwCmp.occupancy) || 0) + (p.occAdj - curOccAdj), 0.1, 1.0) : null;
           const est = lwCmp
-            ? Math.round((Math.round((Number(lwCmp.capacity) || 20000) * estOcc * 3) * p.price) / 10000) // 홈 3경기/주(gm-economy 상수)
+            ? Math.round((Math.round((Number(lwCmp.capacity) || 20000) * estOcc * (GM.Economy.HOME_GAMES_PER_WEEK || 3)) * p.price) / 10000) // 홈 경기 수 — gm-economy 상수 단일 출처
             : null;
           const occ = `${p.occAdj > 0 ? "+" : p.occAdj < 0 ? "−" : "±"}${Math.abs(p.occAdj * 100).toFixed(1)}%p`;
           const fan = p.fanAdj === 0 ? "변동 없음" : `${p.fanAdj > 0 ? "+" : "−"}${Math.abs(p.fanAdj).toFixed(2)}/주`;

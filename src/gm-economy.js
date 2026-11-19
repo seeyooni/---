@@ -274,7 +274,8 @@
     if (team.id === context.userTeamId) {
       if (!Array.isArray(fin.weekly)) fin.weekly = [];
       fin.weekly.push({ week: context.currentWeek || 0, date: context.currentDate || null, attendance, gate, net });
-      if (fin.weekly.length > 20) fin.weekly.splice(0, fin.weekly.length - 20);
+      // [복잡도·감사6] 표시(스파크라인)가 12주뿐이므로 저장도 12주로 — ponytail: 13주+ 통계를 만들면 이 상수를 되돌릴 것
+      if (fin.weekly.length > 12) fin.weekly.splice(0, fin.weekly.length - 12);
     }
 
     let trustPenalty = 0;
@@ -433,9 +434,10 @@
       lastWeek: fin.lastWeek || null, // [§3-14] 지난주 관중·입장수입
       weekly: Array.isArray(fin.weekly) ? fin.weekly : [], // [§design 3개월-4] 주간 시계열(구세이브는 빈 배열)
       ticketPolicy: team.ticketPolicy || "normal",
-      subsidyTable: Array.from({ length: 10 }, (_, i) => ({
-        rank: i + 1,
-        subsidy: computeSeasonSubsidy(context, team, i + 1)
+      // [복잡도·감사6] 지원금 표 — 소비처(증액 모달)가 1·3·5·8·10위만 표시하므로 5개만 산출(기존 10회 호출)
+      subsidyTable: [1, 3, 5, 8, 10].map((rank) => ({
+        rank,
+        subsidy: computeSeasonSubsidy(context, team, rank)
       }))
     };
   }
@@ -611,6 +613,7 @@
   return {
     DIFFICULTY_PRESETS,
     STADIUM_CAPACITY,
+    HOME_GAMES_PER_WEEK, // [복잡도·감사6] UI 티켓 예상수입이 같은 상수를 읽게 — 리터럴 3 이중 정의 제거
     TICKET_POLICY,
     SUBSIDY_MULT_TOP,
     SUBSIDY_MULT_STEP,
