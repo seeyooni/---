@@ -7117,7 +7117,7 @@
                   <div>
                     <strong>[파국 3단계 · 단장 직권 감독 경질 및 신임 감독 선임]</strong>
                     <div class="tiny muted" style="margin-top:2px">
-                      감독 신임도 20 이하 추락 또는 이사회 청문회 결렬 시 활성화됩니다. 경질 시 잔여 계약 기간(${st.remainingContractYears}년) 위약금 <strong>${fmtMoney(severanceManwon)}</strong>이 구단 예산(${fmtMoney(userTeam.budget)})에서 즉시 차감됩니다.
+                      감독 신임도 20 이하 추락 또는 이사회 청문회 결렬 시 활성화됩니다. 경질 시 잔여 계약 위약금(상단 요약의 금액)이 구단 예산(${fmtMoney(userTeam.budget)})에서 즉시 차감됩니다.
                       <span class="tiny" style="display:block;margin-top:2px">감독 교체만으로 반등은 없다. 다음 시즌은 선수단 재편이 답.</span>
                     </div>
                   </div>
