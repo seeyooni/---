@@ -6907,13 +6907,6 @@
     const parkPresets = ext.PARK_REMODEL_PRESETS || {};
     const curParkPreset = userTeam.parkPresetKey || "NEUTRAL";
 
-    const facIcons = {
-      rehabCenter: "",
-      biomechLab: "",
-      scoutHq: "",
-      stadium: ""
-    };
-
     const facCardsHtml = ["rehabCenter", "biomechLab", "scoutHq", "stadium"]
       .map((fKey) => {
         const spec = ext.FACILITY_SPECS[fKey];
@@ -6925,7 +6918,7 @@
           <div class="panel" style="margin-bottom:0">
             <div class="panel-head">
               <div>
-                <h3 class="panel-title">${facIcons[fKey] || ""} ${esc(spec.name)}</h3>
+                <h3 class="panel-title">${esc(spec.name)}</h3>
                 ${facilityLevelBandHtml(fKey, curLv)}
               </div>
             </div>

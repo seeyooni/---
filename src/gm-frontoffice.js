@@ -20,13 +20,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : typeof self !== "undefined" ? self : this, function (KBO_GM) {
   "use strict";
 
-  // 정보 유형: 단장이 '무엇을 믿고 무엇을 의심할지' 구분하기 위한 분류
-  const INFO_TYPES = {
-    FACT: { key: "FACT", label: "확정", desc: "기록·계약·경기 결과 등 확인된 사실" },
-    ESTIMATE: { key: "ESTIMATE", label: "추정", desc: "스카우트 보고서·예측치. 오차가 있다" },
-    OPINION: { key: "OPINION", label: "의견", desc: "감독·스카우트팀·에이전트·언론의 주장. 이해관계가 있다" },
-    ACTION: { key: "ACTION", label: "결정", desc: "단장의 결정이 필요한 일" }
-  };
+  // [복잡도·감사6] INFO_TYPES(정보 유형 분류) 삭제 — src 소비처 0(정의+export뿐 실측)
 
   function gm() {
     return KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || {};
@@ -53,7 +47,6 @@
     // 올해와 내년 날짜 모두 검사 (연말 → 연초 마감)
     [y, y + 1].forEach((yr) => {
       const off = g.Offseason;
-      const stoveKeyNext = yr; // 12월 마감은 다음 시즌 키
       add(`${yr}-03-22`, "정규시즌 개막", "144경기 페넌트레이스 시작", "EVENT", "pennant");
       // [요청] 올스타 브레이크 — 전반기 종료 휴식(7/16) · 올스타전(7/17) · 후반기 개시(7/20, 엔트리 확대 규칙과 동일 기준일)
       add(`${yr}-07-16`, "올스타 브레이크 개막", "전반기 종료 — 리그 휴식 · 선수 피로 회복", "EVENT", "pennant", "schedule");
@@ -78,7 +71,6 @@
       if (!(off && off.isStoveStepDone && off.isStoveStepDone(context, "foreign", yr))) {
         add(`${yr}-01-31`, "외국인 계약 마감", "재계약·신규 영입을 하지 않으면 자동 처리", "DEADLINE", "offseason", "foreign");
       }
-      void stoveKeyNext;
     });
 
     // FA 원소속 우선협상 종료
@@ -682,7 +674,6 @@
   }
 
   return {
-    INFO_TYPES,
     getUpcomingCalendar,
     getStovePhases,
     // §3-16 스토브 다이내믹스 (2026-10-27 — A: 루머 발행)

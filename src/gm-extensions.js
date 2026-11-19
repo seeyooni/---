@@ -1363,18 +1363,14 @@
     const tpGainMul = FACILITY_SPECS.biomechLab.tpGainMultiplier[fac.biomechLab] || 1.0;
     const injuryRiskMul = FACILITY_SPECS.rehabCenter.injuryRiskMultiplier[fac.rehabCenter] || 1.0;
     return {
-      rehabCenterLevel: fac.rehabCenter,
-      rehabLv: fac.rehabCenter,
-      biomechLabLevel: fac.biomechLab,
+      // [복잡도·감사6] 죽은 별칭 6개(rehabCenterLevel·rehabLv·biomechLabLevel·scoutHqLevel·
+      //  stadiumLevel·tpGainMul) 삭제 — src 소비 0 실측. 살아있는 별칭 3개만 유지.
       biomechLv: fac.biomechLab,
-      scoutHqLevel: fac.scoutHq,
-      stadiumLevel: fac.stadium,
       stadiumLv: fac.stadium,
       stadiumCapacityMul: FACILITY_SPECS.stadium.capacityMul[fac.stadium] || 1.0,
       stadiumOccupancyBonus: FACILITY_SPECS.stadium.occupancyBonus[fac.stadium] || 0,
       injuryRiskMul,
       recoverySpeedBonus: FACILITY_SPECS.rehabCenter.recoverySpeedBonus[fac.rehabCenter] || 0,
-      tpGainMul,
       tpBonusMul: tpGainMul,
       veloBoostChance: FACILITY_SPECS.biomechLab.veloBoostChance[fac.biomechLab] || 0.1,
       maxScouts: FACILITY_SPECS.scoutHq.maxScoutsByLevel[fac.scoutHq] || 3
