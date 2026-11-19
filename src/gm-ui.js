@@ -28,6 +28,47 @@
     }${t && t.draftFace ? ` data-goto-draftface="${esc(t.draftFace)}"` : ""}`;
   }
 
+  // [복잡도·감사6] 트레이드 오퍼 목록 박스(AI 오퍼·탐색 결과) 공용 빌더 — 32줄×2 복제 흡수.
+  //  카드 없으면 빈 박스 숨김(ac786f5 원칙), 있으면 헤더 1줄 + scout-grid.
+  function renderOfferListHtml(el, { borderVar, title, hint, cards }) {
+    if (!el) return;
+    if (!cards.length) {
+      el.innerHTML = "";
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    el.innerHTML = `
+          <div class="report-box" style="border-left:4px solid ${borderVar}">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+              <strong>${title}</strong>
+              <span class="tiny muted">${hint}</span>
+            </div>
+            <div class="scout-grid">
+              ${cards
+                .map(
+                  (c) => `
+                  <div class="scout-card">
+                    <div class="scout-card-head">
+                      <strong>${c.head}</strong>
+                      <span class="scout-rank-tag tnum">${c.tag}</span>
+                    </div>
+                    <div class="tiny" style="margin:6px 0">
+                      <div>${c.l1}</div>
+                      <div style="margin-top:2px">${c.l2}</div>
+                    </div>
+                    <div class="scout-actions">
+                      ${c.actions}
+                    </div>
+                  </div>
+                `
+                )
+                .join("")}
+            </div>
+          </div>
+        `;
+  }
+
   // 내부 만원 단위를 억 원(숫자)으로 변환 (예: 150000 -> 15, 3000 -> 0.3)
   function toEokNum(manwon) {
     const v = Number(manwon) || 0;
@@ -4989,94 +5030,49 @@
           </div>
         </div>
       `;
+      }
     }
     // [복잡도 2차-11] 포지션 필터는 셀렉트로 이관 — 컨테이너 클릭 위임 제거(change 리스너 배선은 아래 문서 위임 1곳, 이중 위임 소멸)
 
     // 2-B-2) [활성 AI 단장] AI 구단이 먼저 제안한 트레이드 오퍼 렌더링 (수락/거절)
+    // [복잡도·감사6] AI 오퍼·탐색 결과 박스가 동일 마크업(헤더+카드+액션 2버튼) 32줄×2 복제 — 1개 빌더로
     const aiOfferEl = $("aiTradeOffersBox");
     if (aiOfferEl) {
       const offers = (ctx.pendingEvents || []).filter(
         (e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved && e.teamId === ctx.userTeamId
       );
-      if (!offers.length) {
-        aiOfferEl.innerHTML = ""; // [단순화] 빈 안내 박스 제거 — 오퍼가 도착하면 그때 표시
-        aiOfferEl.hidden = true;
-      } else {
-        aiOfferEl.hidden = false;
-        aiOfferEl.innerHTML = `
-          <div class="report-box" style="border-left:4px solid var(--accent)">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
-              <strong>🔥 도착한 AI 단장 트레이드 오퍼 (${offers.length}건)</strong>
-              <span class="tiny muted">AI 구단이 먼저 제안했습니다 — 유효 기간 내에 수락/거절하세요.</span>
-            </div>
-            <div class="scout-grid">
-              ${offers
-                .map(
-                  (of) => `
-                  <div class="scout-card">
-                    <div class="scout-card-head">
-                      <strong>${esc(of.fromTeamName)} 단장 제안</strong>
-                      <span class="scout-rank-tag tnum">${esc(of.fromObjectiveLabel || "전력 보강")} · ~${Math.max(0, of.expiresWeek - (ctx.currentWeek || 1))}주 남음</span>
-                    </div>
-                    <div class="tiny" style="margin:6px 0">
-                      <div>원하는 선수: <strong class="text-bad">${esc(of.wantPlayerName)} (${esc(of.wantPlayerPos)}, OVR ${of.wantPlayerOvr})</strong></div>
-                      <div style="margin-top:2px">제시 카드: <strong class="text-good">${of.givePlayerName ? `${esc(of.givePlayerName)} (${esc(of.givePlayerPos)}, OVR ${of.givePlayerOvr})` : "없음"}${of.cashGiveManwon > 0 ? ` + 현금 ${fmtMoney(of.cashGiveManwon)}` : ""}</strong></div>
-                    </div>
-                    <div class="scout-actions">
-                      <button type="button" class="btn-xs primary" data-ai-offer="${esc(of.id)}" data-ai-offer-action="accept">오퍼 수락 (트레이드 단행)</button>
-                      <button type="button" class="btn-xs ghost" data-ai-offer="${esc(of.id)}" data-ai-offer-action="reject">거절</button>
-                    </div>
-                  </div>
-                `
-                )
-                .join("")}
-            </div>
-          </div>
-        `;
-      }
+      renderOfferListHtml(aiOfferEl, {
+        borderVar: "var(--accent)",
+        title: `🔥 도착한 AI 단장 트레이드 오퍼 (${offers.length}건)`,
+        hint: "AI 구단이 먼저 제안했습니다 — 유효 기간 내에 수락/거절하세요.",
+        cards: offers.map((of) => ({
+          head: `${esc(of.fromTeamName)} 단장 제안`,
+          tag: `${esc(of.fromObjectiveLabel || "전력 보강")} · ~${Math.max(0, of.expiresWeek - (ctx.currentWeek || 1))}주 남음`,
+          l1: `원하는 선수: <strong class="text-bad">${esc(of.wantPlayerName)} (${esc(of.wantPlayerPos)}, OVR ${of.wantPlayerOvr})</strong>`,
+          l2: `제시 카드: <strong class="text-good">${of.givePlayerName ? `${esc(of.givePlayerName)} (${esc(of.givePlayerPos)}, OVR ${of.givePlayerOvr})` : "없음"}${of.cashGiveManwon > 0 ? ` + 현금 ${fmtMoney(of.cashGiveManwon)}` : ""}</strong>`,
+          actions: `<button type="button" class="btn-xs primary" data-ai-offer="${esc(of.id)}" data-ai-offer-action="accept">오퍼 수락 (트레이드 단행)</button>
+                      <button type="button" class="btn-xs ghost" data-ai-offer="${esc(of.id)}" data-ai-offer-action="reject">거절</button>`
+        }))
+      });
     }
 
     // 타구단 트레이드 역제안(오퍼 탐색) 결과 렌더링
     const expEl = $("tradeOffersExplorerBox");
     if (expEl) {
       const offers = STATE.exploredTradeOffers || [];
-      if (!offers.length) {
-        expEl.innerHTML = ""; // [단순화] 빈 안내 박스 제거 — 탐색 결과가 있을 때만 표시
-        expEl.hidden = true;
-      } else {
-        expEl.hidden = false;
-        expEl.innerHTML = `
-          <div class="report-box" style="border-left:4px solid var(--est)">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-              <strong>타구단 단장 역제안(트레이드 오퍼) 탐색 결과 (${offers.length}건)</strong>
-              <span class="tiny muted">마음에 드는 제안을 선택해 협상 테이블에 불러오거나 즉시 수락할 수 있습니다.</span>
-            </div>
-            <div class="scout-grid">
-              ${offers
-                .map(
-                  (of, idx) => `
-                  <div class="scout-card">
-                    <div class="scout-card-head">
-                      <strong>${esc(of.partnerTeamName)} 단장 역제안</strong>
-                      <span class="scout-rank-tag tnum">가치차 ${fmtMoney(of.diff)}</span>
-                    </div>
-                    <div class="tiny" style="margin:6px 0">
-                      <div>우리 제시: <strong>${esc(of.myDesc)}</strong></div>
-                      <div style="margin-top:2px">상대 제시: <strong class="text-good">${esc(of.targetDesc)}</strong></div>
-                    </div>
-                    <div class="scout-actions">
-                      <button type="button" class="btn-xs primary" data-accept-explored-trade="${idx}">즉시 제안 수락 (트레이드 단행)</button>
-                      <button type="button" class="btn-xs ghost" data-load-explored-trade="${idx}">협상 테이블로 불러오기</button>
-                    </div>
-                  </div>
-                `
-                )
-                .join("")}
-            </div>
-          </div>
-        `;
-      }
-    }
+      renderOfferListHtml(expEl, {
+        borderVar: "var(--est)",
+        title: `타구단 단장 역제안(트레이드 오퍼) 탐색 결과 (${offers.length}건)`,
+        hint: "마음에 드는 제안을 선택해 협상 테이블에 불러오거나 즉시 수락할 수 있습니다.",
+        cards: offers.map((of, idx) => ({
+          head: `${esc(of.partnerTeamName)} 단장 역제안`,
+          tag: `가치차 ${fmtMoney(of.diff)}`,
+          l1: `우리 제시: <strong>${esc(of.myDesc)}</strong>`,
+          l2: `상대 제시: <strong class="text-good">${esc(of.targetDesc)}</strong>`,
+          actions: `<button type="button" class="btn-xs primary" data-accept-explored-trade="${idx}">즉시 제안 수락 (트레이드 단행)</button>
+                      <button type="button" class="btn-xs ghost" data-load-explored-trade="${idx}">협상 테이블로 불러오기</button>`
+        }))
+      });
     }
 
     // 트레이드 성사 내역 및 양도된 지명권 현황 로그
