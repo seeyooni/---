@@ -3725,11 +3725,14 @@
           </div>
 
           <div class="subtab-bar">
-            <button type="button" class="subtab-btn active" data-pos-filter="ALL">전체 포지션</button>
-            <button type="button" class="subtab-btn" data-pos-filter="pitcher">투수진 (SP/RP/CP)</button>
-            <button type="button" class="subtab-btn" data-pos-filter="C">포수 (C)</button>
-            <button type="button" class="subtab-btn" data-pos-filter="IF">내야수 (IF/DH)</button>
-            <button type="button" class="subtab-btn" data-pos-filter="OF">외야수 (OF)</button>
+            <!-- [복잡도·감사6] 포지션 필터 5버튼 → 셀렉트 1(트레이드 필터 셀렉트화와 동일 계열) -->
+            <select id="rosterPosFilterSel" class="gm-select" style="font-size:12.5px" aria-label="포지션 필터">
+              <option value="ALL">전체 포지션</option>
+              <option value="pitcher">투수진 (SP/RP/CP)</option>
+              <option value="C">포수 (C)</option>
+              <option value="IF">내야수 (IF/DH)</option>
+              <option value="OF">외야수 (OF)</option>
+            </select>
           </div>
         </div>
 

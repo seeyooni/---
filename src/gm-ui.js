@@ -9205,10 +9205,11 @@
       });
     });
 
-    document.querySelectorAll("[data-pos-filter]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        STATE.rosterPosFilter = btn.dataset.posFilter;
-        document.querySelectorAll("[data-pos-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+    // [복잡도·감사6] 포지션 필터 — 버튼 5개 → 셀렉트 1개(change 배선)
+    document.querySelectorAll('[id="rosterPosFilterSel"]').forEach((sel) => {
+      sel.value = STATE.rosterPosFilter || "ALL";
+      sel.addEventListener("change", () => {
+        STATE.rosterPosFilter = sel.value;
         renderRosterTab();
       });
     });
