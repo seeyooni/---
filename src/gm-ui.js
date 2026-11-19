@@ -7253,6 +7253,9 @@
               .join("")}`;
     }).join("");
     const rows = `${mgrRow}${body}` || `<tr><td colspan="5" class="tiny muted">등록된 코칭스태프가 없습니다. (스프링캠프 패널에서 선임 가능)</td></tr>`;
+    // [복잡도·감사6] 명단 표 접힘 — 요약 1줄(감독·코치 수·총 연봉) 상시, 스토브 캠프의 편집 카드와의
+    //  이중 나열을 줄인다. 인 시즌 특성 조회는 펼침으로 100% 도달(은닉 아님).
+    const totalSalary = coaches.reduce((s, c) => s + (Number(c.salary) || 0), 0) + (mgr.name ? Number(mgr.annualSalaryManwon || mgr.salary) || 0 : 0);
     return `
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
@@ -7261,12 +7264,15 @@
               <div class="tiny">코치별 특성(주·보조)이 실제 효과로 반영됩니다 — 상한 내에서 %가 클수록 강합니다. 교체·유임은 스프링캠프 패널(코치진 인선)에서 결정하세요.</div>
             </div>
           </div>
-          <div class="table-wrap">
-            <table class="gm-table compact">
-              <thead><tr><th>직책</th><th>이름</th><th class="num">연봉(추정)</th><th>역할</th><th>특성</th></tr></thead>
-              <tbody>${rows}</tbody>
-            </table>
-          </div>
+          <details class="front-deep">
+            <summary><span class="tiny">감독 ${esc(mgr.name || "미정")} · 코치 ${coaches.length}명 · 총 연봉 <strong class="tnum">${fmtMoney(totalSalary)}</strong> — 명단 펼치기</span></summary>
+            <div class="table-wrap" style="margin-top:8px">
+              <table class="gm-table compact">
+                <thead><tr><th>직책</th><th>이름</th><th class="num">연봉(추정)</th><th>역할</th><th>특성</th></tr></thead>
+                <tbody>${rows}</tbody>
+              </table>
+            </div>
+          </details>
         </div>`;
   }
 
