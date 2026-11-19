@@ -2880,8 +2880,7 @@
   function applyFacilitiesFace() { STATE.facilitiesFace = applyPanelFace("facilities", FACILITIES_FACES, STATE.facilitiesFace); }
   function applyManagerFace() { STATE.managerFace = applyPanelFace("manager", MANAGER_FACES, STATE.managerFace); }
   // [T3 조각 10] 기록실 통산 3면(통산 기록 서브 안 — 컨테이너는 렌더 시 생성)
-  const CAREER_FACES = ["bat", "pit", "retired"];
-  function applyCareerFace() { STATE.careerFace = applyPanelFace("career", CAREER_FACES, STATE.careerFace); }
+  // [복잡도·감사6] applyCareerFace 제거 — 통산 면이 hidden 토글 → 단일 면 재렌더로 전환되어 소비처 0
 
   // [T3 조각 6] 샐러리캡(경쟁균형세)·비FA 다년계약 — front5 섹션 5에서 계약·이적으로 이관(이동만)
   function renderNonFaSubPanel() {
@@ -6263,7 +6262,8 @@
       }
     } else if (sub === "career") {
       // [T1 조각 3] 통산 기록 — 현역(careerTotals 실시간)+은퇴 아카이브 통합 (데이터 출처: gm-legacy.js › collectCareerRows)
-      // [T3 조각 10] 3면 분할 — 통산 타자 / 통산 투수 / 은퇴·레전드 (블록 이동만)
+      // [T3 조각 10] 3면 분할 — 통산 타자 / 통산 투수 / 은퇴·레전드
+      // [복잡도·감사6] 3면 동시 렌더(최대 110행 중 2/3 비노출) → 선택 면 1개만 생성(kboWar 토글 패턴과 동일)
       const board =
         GM.Legacy && typeof GM.Legacy.collectCareerRows === "function"
           ? GM.Legacy.collectCareerRows(ctx)
@@ -6272,28 +6272,15 @@
       const cPitGet = { war: (x) => x.war || 0, w: (x) => x.w || 0, sv: (x) => x.sv || 0, k: (x) => x.k || 0, era: (x) => -(x.era || 0) };
       const cbk = cBatGet[rKey] ? rKey : "war";
       const cpk = cPitGet[rKey] ? rKey : "war";
-      const batTop = board.bat.slice().sort((a, b) => (cBatGet[cbk](a) - cBatGet[cbk](b)) * rDir).slice(0, 25);
-      const pitTop = board.pit.slice().sort((a, b) => (cPitGet[cpk](a) - cPitGet[cpk](b)) * rDir).slice(0, 25);
-      const retiredList = board.retired
-        .slice()
-        .sort((a, b) =>
-          a.legend !== b.legend
-            ? (a.legend ? -1 : 1)
-            : a.legend
-              ? b.war - a.war
-              : (b.retiredYear || 0) - (a.retiredYear || 0) || b.war - a.war
-        )
-        .slice(0, 60);
       const liveRowAttrs = (x) => (x.live ? ` class="player-row" data-player-modal="${x.id}" data-team-id="${x.teamId}"` : "");
       const retireMark = (x) => (x.live ? "" : ` <span class="tiny muted">은퇴</span>`);
-      container.innerHTML = `
-        <div class="tiny muted" style="margin-bottom:8px">통산 = 게임 개시(2025) 이후 기록 합산 · 현역+은퇴 통합. 현역 행을 누르면 선수 상세가 열립니다.</div>
-        <div class="subtab-bar" role="group" aria-label="통산 기록 화면 전환" style="margin-bottom:12px">
-          <button type="button" class="subtab-btn" data-career-face="bat">통산 타자</button>
-          <button type="button" class="subtab-btn" data-career-face="pit">통산 투수</button>
-          <button type="button" class="subtab-btn" data-career-face="retired">은퇴 · 레전드</button>
-        </div>
-        <div id="careerFace_bat">
+      const careerFace = STATE.careerFace === "pit" || STATE.careerFace === "retired" ? STATE.careerFace : "bat";
+      const faceBtn = (key, label) =>
+        `<button type="button" class="subtab-btn ${careerFace === key ? "active" : ""}" data-career-face="${key}">${label}</button>`;
+      let faceHtml = "";
+      if (careerFace === "bat") {
+        const batTop = board.bat.slice().sort((a, b) => (cBatGet[cbk](a) - cBatGet[cbk](b)) * rDir).slice(0, 25);
+        faceHtml = `
         <div style="margin:10px 0 6px"><strong>통산 타자 TOP 25</strong> <span class="tiny muted">(${board.bat.length}명 중)</span></div>
         <div class="table-wrap">
           <table class="gm-table">
@@ -6322,11 +6309,11 @@
               }
             </tbody>
           </table>
-        </div>
-        </div>
-
-        <div id="careerFace_pit" hidden>
-        <div style="margin:14px 0 6px"><strong>통산 투수 TOP 25</strong> <span class="tiny muted">(${board.pit.length}명 중)</span></div>
+        </div>`;
+      } else if (careerFace === "pit") {
+        const pitTop = board.pit.slice().sort((a, b) => (cPitGet[cpk](a) - cPitGet[cpk](b)) * rDir).slice(0, 25);
+        faceHtml = `
+        <div style="margin:10px 0 6px"><strong>통산 투수 TOP 25</strong> <span class="tiny muted">(${board.pit.length}명 중)</span></div>
         <div class="table-wrap">
           <table class="gm-table">
             <thead><tr><th>순위</th><th>선수명</th><th>소속</th><th>보직</th><th>시즌</th><th>이닝</th>${recordSortHeadHtml("w", "승")}${recordSortHeadHtml("sv", "세")}${recordSortHeadHtml("k", "탈삼진")}${recordSortHeadHtml("era", "ERA")}${recordSortHeadHtml("war", "WAR")}</tr></thead>
@@ -6354,11 +6341,20 @@
               }
             </tbody>
           </table>
-        </div>
-        </div>
-
-        <div id="careerFace_retired" hidden>
-        <div style="margin:14px 0 6px"><strong>은퇴·레전드</strong> <span class="tiny muted">(아카이브 ${board.retired.length}명${board.retired.length > 60 ? ` · 상위 ${retiredList.length}명 표시` : ""} · 레전드 우선)</span></div>
+        </div>`;
+      } else {
+        const retiredList = board.retired
+          .slice()
+          .sort((a, b) =>
+            a.legend !== b.legend
+              ? (a.legend ? -1 : 1)
+              : a.legend
+                ? b.war - a.war
+                : (b.retiredYear || 0) - (a.retiredYear || 0) || b.war - a.war
+          )
+          .slice(0, 60);
+        faceHtml = `
+        <div style="margin:10px 0 6px"><strong>은퇴·레전드</strong> <span class="tiny muted">(아카이브 ${board.retired.length}명${board.retired.length > 60 ? ` · 상위 ${retiredList.length}명 표시` : ""} · 레전드 우선)</span></div>
         ${
           retiredList.length
             ? `<div class="table-wrap">
@@ -6383,10 +6379,15 @@
           </table>
         </div>`
             : `<div class="empty-box">아직 리그를 떠난 선수가 없습니다 — 시즌이 넘어가며 은퇴가 쌓이면 여기에 남습니다.</div>`
-        }
+        }`;
+      }
+      container.innerHTML = `
+        <div class="tiny muted" style="margin-bottom:8px">통산 = 게임 개시(2025) 이후 기록 합산 · 현역+은퇴 통합. 현역 행을 누르면 선수 상세가 열립니다.</div>
+        <div class="subtab-bar" role="group" aria-label="통산 기록 화면 전환" style="margin-bottom:12px">
+          ${faceBtn("bat", "통산 타자")}${faceBtn("pit", "통산 투수")}${faceBtn("retired", "은퇴 · 레전드")}
         </div>
+        ${faceHtml}
       `;
-      applyCareerFace();
     } else if (sub === "retro") {
       container.innerHTML = renderSeasonRetroHtml(ctx);
     } else {
@@ -9912,10 +9913,11 @@
         return;
       }
       // 통산 기록 3면 서브탭 [T3 조각 10] (컨테이너는 기록실 통산 렌더 시 생성)
+      // [복잡도·감사6] 단일 면 렌더 전환 — hidden 토글 대신 재렌더(선택 면만 생성)
       const careerFaceBtn = e.target.closest("[data-career-face]");
       if (careerFaceBtn) {
         STATE.careerFace = careerFaceBtn.dataset.careerFace;
-        applyCareerFace();
+        renderRecordsTab();
         return;
       }
       // 받은 보고 출처 필터
