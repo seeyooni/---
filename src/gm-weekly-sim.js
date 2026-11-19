@@ -1227,7 +1227,12 @@
 
       const staff = team.coachingStaff || {};
       const mgrStyle = (staff.manager && staff.manager.style) || "균형";
-      const youthMul = mgrStyle === "육성" ? 1.30 : 1.05;
+      // [수정·감사6 B3 승인] 감독 youthGrowthBonus 단일 출처 — 기존 "육성 1.30/그 외 1.05" 하드코딩은
+      //  캠프의 스타일 값(데이터 1.04·스몰볼 1.02·육성 1.22·윈나우 0.95·균형 1.06)과 어긋났고,
+      //  윈나우는 캠프 0.95(페널티) ↔ 주간 1.05(보너스)로 부호가 뒤집혔다(실측 5/5 스타일 불일치).
+      const youthMul =
+        (KBO_GM.SpringCamp && KBO_GM.SpringCamp.MANAGER_STYLES && KBO_GM.SpringCamp.MANAGER_STYLES[mgrStyle] &&
+          KBO_GM.SpringCamp.MANAGER_STYLES[mgrStyle].youthGrowthBonus) || 1.05;
       const pitMul = (staff.pitchingCoach && staff.pitchingCoach.trainBonus) || 1.08;
       const hitMul = (staff.hittingCoach && staff.hittingCoach.trainBonus) || 1.08;
 
@@ -1267,8 +1272,17 @@
 
         const ageBonus = p.age <= 21 ? 1.45 : p.age <= 24 ? 1.25 : p.age <= 27 ? 0.90 : 0.45;
         // [요청] 코치 특성 — 투수·타격 육성 특성이 퓨처스 성장 확률에 곱해진다(코치 교체가 성장에 직접 반영)
-        const trainMul = team.getCoachEffect ? (p.type === "pitcher" ? team.getCoachEffect("pitTrainMul") : team.getCoachEffect("hitTrainMul")) : 1;
-        const coachBonus = (p.type === "pitcher" ? pitMul : hitMul) * trainMul;
+        // [수정·감사6 B2 승인] 코치 훈련 보너스 이중 적용 제거 — 주간 성장은 코치 '특성'(pit/hitTrainMul)
+        //  단일 출처로, trainBonus(코치 기본 스탯)는 스프링캠프 전용 효과로 유지. 기존 두 값의 곱
+        //  (trainBonus 1.12 × 특성 1.029 = 1.1525)이 UI "훈련+12%" 표기와 어긋났다(실측).
+        const trainMul = team.getCoachEffect
+          ? p.type === "pitcher"
+            ? team.getCoachEffect("pitTrainMul")
+            : team.getCoachEffect("hitTrainMul")
+          : p.type === "pitcher"
+            ? pitMul
+            : hitMul;
+        const coachBonus = trainMul;
         const gmRoot =
           KBO_GM ||
           (typeof globalThis !== "undefined" && globalThis.KBO_GM) ||
