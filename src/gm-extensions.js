@@ -2751,6 +2751,7 @@
     }
 
     if (Array.isArray(context.pendingEvents) && triggeredEvents.length > 0) {
+      pruneStaleConflictEvents(context); // [위생·감사6] 신규 적재 전 청소 — 연간 누적 상한
       triggeredEvents.forEach((ev) => {
         context.pendingEvents.push({
           id: `MGR_CRISIS_${curDate}_${ev.type}`,
@@ -5482,6 +5483,28 @@
    *    - 단순 무충돌(No Crash)을 넘어, 정의된 6대 핵심 메카닉이 주간/일간 루프에서
    *      실제 호출·발동(Feature Fire Assertion)되는지 1,000회(1,000시즌 = 52,000주) 단속
    * ═══════════════════════════════════════════════════════════════════════ */
+  // [위생·감사6] 갈등 계열 pendingEvents 청소 — 표시 잔재(MGR_CRISIS_*/USAGE_REFUSAL_*/MANAGER_TRADE_DIRECTIVE/
+  // TRADE_DIRECTIVE_VETO/PROTECTION_MANDATE)가 resolved 또는 과년도 id로 무한 누적(소비처 0 실측 — 모달은 st.* 상태 구동).
+  // 당해 연도 미해결분은 보존. 모든 갈등 이벤트 id·date에 연도 토큰이 있다(생성부 실측).
+  const CONFLICT_EVENT_TYPES = new Set(["MANAGER_TRADE_DIRECTIVE", "TRADE_DIRECTIVE_VETO", "PROTECTION_MANDATE"]);
+  function isConflictFamilyEvent(e) {
+    if (!e) return false;
+    if (CONFLICT_EVENT_TYPES.has(e.type)) return true;
+    return /^MGR_CRISIS_|^USAGE_REFUSAL_/.test(String(e.type || "")) || /^MGR_CRISIS_|^USAGE_REFUSAL_/.test(String(e.id || ""));
+  }
+  function pruneStaleConflictEvents(context) {
+    if (!context || !Array.isArray(context.pendingEvents)) return 0;
+    const curYear = String(context.currentYear || 2025);
+    const before = context.pendingEvents.length;
+    context.pendingEvents = context.pendingEvents.filter((e) => {
+      if (!isConflictFamilyEvent(e)) return true;
+      if (e.resolved) return false;
+      const tagged = String(e.id || "") + " " + String(e.date || "");
+      return tagged.indexOf(curYear) >= 0;
+    });
+    return before - context.pendingEvents.length;
+  }
+
   function runWiringAudit1000(options = {}) {
     const gm = getGM();
     if (!gm || typeof gm.advanceOneWeek !== "function") {
@@ -5603,6 +5626,7 @@
       if (Array.isArray(context.pendingEvents) && context.pendingEvents.length > 80) {
         context.pendingEvents.splice(0, context.pendingEvents.length - 20);
       }
+      pruneStaleConflictEvents(context); // [위생·감사6] 갈등 계열 연말 청소 — resolved·과년도 잔재 제거
       context.currentYear += 1;
     }
     context._fastAuditMode = false;
