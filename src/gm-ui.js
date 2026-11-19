@@ -2004,32 +2004,32 @@
           <!-- [복잡도 2차-13·승인] 복무 명단 이중 표시 해소 — 상세(이름·전역 D-day·성장)는 아래 표 상태 열 단일화. 성장 수치 상세는 표 셀 title 툴팁으로 보존 -->
           <strong>현재 상무 복무 중인 우리 선수 (${servingList.length} / 4명)</strong> — 전역 D-day·복무 성장은 아래 표의 상태 열에서 확인합니다.
         </div>
-        <div class="scout-grid">
-          ${
-            sangmuCands.slice(0, 6).map(
+        ${
+          // [복잡도·감사6] 입대 후보 카드 6장(동일 버튼 16자 ×6 반복) → 표 1개 — 배선(data-enlist-sangmu)·
+          //  정원 disable 조건 유지, 시급 배지·OVR·포텐셜은 셀로 보존. 요약("복무 N/4명")은 상단 배너 상시.
+          sangmuCands.length
+            ? `<div class="table-wrap"><table class="gm-table compact">
+          <thead>
+            <tr><th>포지션</th><th>이름</th><th>나이</th><th>상태</th><th class="num">실제 OVR</th><th class="num">포텐셜</th><th class="num">동작</th></tr>
+          </thead>
+          <tbody>${sangmuCands
+            .slice(0, 6)
+            .map(
               (p) => `
-              <div class="scout-card">
-                <div class="scout-card-head">
-                  <span class="pos-code">${esc(p.pos)}</span>
-                  <strong>${esc(p.name)}</strong>
-                  <span class="muted">(${p.age}세 · ${esc(statusLabel(p.status))} · 미필)</span>
-                  ${p.age >= 26 ? `<span class="scout-rank-tag text-bad">입대 시급!</span>` : ""}
-                </div>
-                <div class="scout-metrics tnum">
-                  <span>실제 OVR: <strong>${p.getTrueOvr()}</strong></span>
-                  <span class="sep">·</span>
-                  <span>포텐셜: <strong>${p.potential}</strong></span>
-                </div>
-                <div class="scout-actions">
-                  <button type="button" class="btn-xs primary" data-enlist-sangmu="${p.id}" ${servingList.length >= 4 ? "disabled" : ""}>
-                    상무 피닉스 입대 신청 (18개월)
-                  </button>
-                </div>
-              </div>
-            `
-            ).join("") || `<div class="empty-box">입대 대상 미필 선수가 없습니다.</div>`
-          }
-        </div>
+            <tr>
+              <td><span class="pos-code">${esc(p.pos)}</span></td>
+              <td><strong>${esc(p.name)}</strong></td>
+              <td class="num">${p.age}세</td>
+              <td>${esc(statusLabel(p.status))} · 미필${p.age >= 26 ? ` <span class="scout-rank-tag text-bad">입대 시급!</span>` : ""}</td>
+              <td class="tnum num">${p.getTrueOvr()}</td>
+              <td class="tnum num">${p.potential}</td>
+              <td class="action-cell"><button type="button" class="btn-xs primary" data-enlist-sangmu="${p.id}" ${servingList.length >= 4 ? "disabled" : ""}>입대 신청 (18개월)</button></td>
+            </tr>`
+            )
+            .join("")}</tbody>
+        </table></div>`
+            : `<div class="empty-box">입대 대상 미필 선수가 없습니다.</div>`
+        }
       </div>
     `;
   }
