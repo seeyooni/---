@@ -347,6 +347,28 @@
     return p.gradeYear === 1 ? "HS_1" : p.gradeYear === 2 ? "HS_2" : "HS_3";
   }
 
+  /**
+   * [복잡도·감사6] scoutError 범위 기록 공용 빌더 — 일일 조사(applyDailyScoutProgress)·리프레시
+   * (updateScoutingReport) 두 경로가 ovrMin/Max clamp + 5스탯 statRanges 루프를 복제하던 것 단일화.
+   * 추정 모델(중심·반폭·산포)은 호출자가 그대로 넘긴다 — 계수·임계·값 불변(밸런스 이전 없음).
+   * - statOffset: 숫자(모든 스탯 동일 오프셋 — 일일 조사의 유효 편향) | "random"(스탯별 난수 산포 — 리프레시)
+   */
+  function buildScoutErrorRanges(p, { ovrCenter, halfWidth, statOffset = 0, rng = Math.random }) {
+    const hw = Number(halfWidth) || 0;
+    const keys = p.type === "pitcher" ? P_KEYS : B_KEYS;
+    const statRanges = {};
+    keys.forEach((k) => {
+      const tv = (p.st && p.st[k]) || 50;
+      const sb = statOffset === "random" ? Math.round((rng() * 2 - 1) * (Math.max(1, hw) * 0.6)) : Number(statOffset) || 0;
+      statRanges[k] = [clamp(tv + sb - hw, 20, 110), clamp(tv + sb + hw, 20, 110)];
+    });
+    return {
+      statRanges,
+      ovrMin: clamp(ovrCenter - hw, 20, 110),
+      ovrMax: clamp(ovrCenter + hw, 20, 110)
+    };
+  }
+
   // v16.8 연령 성장 계수
   function ageCoef(age) {
     if (age <= 25) return +(1.60 - (age - 16) * 0.0667).toFixed(3);
@@ -585,23 +607,20 @@
             : Math.round((rng() * 2 - 1) * (effectiveSpread * 0.6));
       const perceivedCenter = clamp(trueOvr + bias, 20, 110);
 
-      const statRanges = {};
-      const keys = this.type === "pitcher" ? P_KEYS : B_KEYS;
-      keys.forEach((k) => {
-        const tv = this.st[k];
-        const sb = precise ? 0 : Math.round((rng() * 2 - 1) * (Math.max(1, effectiveSpread) * 0.6));
-        statRanges[k] = [
-          clamp(tv + sb - effectiveSpread, 20, 110),
-          clamp(tv + sb + effectiveSpread, 20, 110)
-        ];
+      // [복잡도·감사6] 범위 기록은 공용 빌더 — 스탯별 산포(precise면 0)·clamp 경계 단일 출처
+      const { statRanges, ovrMin, ovrMax } = buildScoutErrorRanges(this, {
+        ovrCenter: perceivedCenter,
+        halfWidth: effectiveSpread,
+        statOffset: precise ? 0 : "random",
+        rng
       });
 
       this.scoutError = {
         // 조사도 기록부 필드 보존(다음 날 편향 재계산·정밀 판정 폴백이 읽음)
         ...(hasProgressRecord && prevErr ? prevErr : {}),
         bias, // [감사7] 항상 계산값 — 폭 0(정밀)이면 0으로 강제, prevErr.bias가 되살아나지 않는다
-        ovrMin: clamp(perceivedCenter - effectiveSpread, 20, 110),
-        ovrMax: clamp(perceivedCenter + effectiveSpread, 20, 110),
+        ovrMin,
+        ovrMax,
         statRanges,
         scoutedAtLevel: scoutLevel
       };
@@ -1399,6 +1418,7 @@
     SCOUT_ALLOC_KEYS,
     scoutAllocTotal,
     scoutGroupOf,
+    buildScoutErrorRanges,
     kmh,
     costFor,
     ageCoef,

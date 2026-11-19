@@ -859,13 +859,11 @@
       const effectiveBias = isExact ? 0 : Math.round(centerBias * (1 - p.scoutProgress / 100));
       const estCenter = clamp(trueOvr + effectiveBias, 25, 110);
 
-      const keys = p.type === "pitcher" ? P_KEYS : B_KEYS;
-      const statRanges = {};
-      keys.forEach((k) => {
-        const tv = (p.st && p.st[k]) || 50;
-        statRanges[k] = isExact
-          ? [tv, tv]
-          : [clamp(tv + effectiveBias - halfWidth, 20, 110), clamp(tv + effectiveBias + halfWidth, 20, 110)];
+      // [복잡도·감사6] 범위 기록은 공용 빌더 — isExact면 halfWidth 0·편향 0이라 [tv,tv]·trueOvr로 수렴(기존과 동일)
+      const { statRanges, ovrMin, ovrMax } = KBO_GM.buildScoutErrorRanges(p, {
+        ovrCenter: estCenter,
+        halfWidth,
+        statOffset: effectiveBias
       });
 
       p.scoutError = {
@@ -874,8 +872,8 @@
         scoutProgress: p.scoutProgress,
         isExact,
         bias: effectiveBias,
-        ovrMin: isExact ? trueOvr : clamp(estCenter - halfWidth, 20, 110),
-        ovrMax: isExact ? trueOvr : clamp(estCenter + halfWidth, 20, 110),
+        ovrMin,
+        ovrMax,
         statRanges
       };
     });
