@@ -4524,7 +4524,8 @@
     if (!(md >= "07-01" && md <= "07-31")) return [];
     const yearTag = String((context && context.currentYear) || 2025);
     const list = rgmState && Array.isArray(rgmState.deadlineProposals) ? rgmState.deadlineProposals : [];
-    return list.filter((p) => p && String(p.id || "").indexOf(yearTag) >= 0);
+    // [위생·감사6 리뷰 F2] 연도 매칭을 구조화 year 필드 우선으로 — id 부분문자열은 구세이브 폴백
+    return list.filter((p) => p && (p.year != null ? Number(p.year) === Number(yearTag) : String(p.id || "").indexOf(yearTag) >= 0));
   }
 
   /**
@@ -4578,6 +4579,7 @@
         if (rentalVet && askProspect) {
           proposals.push({
             id: `DEADLINE_BUY_${context.currentYear || 2025}_${sTeam.id}_${rentalVet.id}`,
+            year: context.currentYear || 2025, // [위생·감사6 리뷰 F2] 연도 매칭용 구조화 필드
             userStance: "BUYER",
             partnerTeamId: sTeam.id,
             partnerTeamName: sTeam.name,
@@ -4628,6 +4630,7 @@
         if (topProspect && sendVet) {
           proposals.push({
             id: `DEADLINE_SELL_${context.currentYear || 2025}_${bTeam.id}_${topProspect.id}`,
+            year: context.currentYear || 2025, // [위생·감사6 리뷰 F2] 연도 매칭용 구조화 필드
             userStance: "SELLER",
             partnerTeamId: bTeam.id,
             partnerTeamName: bTeam.name,
@@ -4680,9 +4683,11 @@
       generateDeadlineTradeProposals(context);
     }
     const yearTag = String(context.currentYear || 2025);
+    // [위생·감사6 리뷰 F2] 연도 매칭 구조화 필드 우선(구세이브는 id 폴백) — 선수 id가 연도 4자리를 품어도 유령 제안 없음
+    const isCurrentYear = (p) => p && (p.year != null ? Number(p.year) === Number(yearTag) : String(p.id || "").indexOf(yearTag) >= 0);
     const deal = proposalId
-      ? rgm.deadlineProposals.find((p) => p.id === proposalId && String(p.id).indexOf(yearTag) >= 0) || null
-      : rgm.deadlineProposals.find((p) => String(p.id).indexOf(yearTag) >= 0) || null;
+      ? rgm.deadlineProposals.find((p) => p.id === proposalId && isCurrentYear(p)) || null
+      : rgm.deadlineProposals.find(isCurrentYear) || null;
     if (!deal) return { ok: false, reason: proposalId ? "이미 처리되었거나 지난 시즌 제안입니다. (7월에 재생성)" : "체결 가능한 마감일 트레이드 오퍼가 없습니다." };
 
     const partnerTeam = context.getTeam(deal.partnerTeamId);
