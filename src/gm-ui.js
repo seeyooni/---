@@ -3007,13 +3007,31 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
               </div>
               <div class="weekly-summary-banner" style="margin-bottom:10px">
                 <strong>[${esc(pState.label)}]</strong> 현재 보호 지정: <strong class="tnum">${pState.currentCount} / ${pState.limit}명</strong>
-                (자동보호 ${pState.autoExemptPlayers.length}명 별도)
+                (자동보호 ${pState.autoExemptPlayers.length + (pState.autoProtectedPlayers || []).length}명 별도 — 제외 기준${(pState.autoProtectedPlayers || []).length ? ` + 당해 FA 보상선수 영입자 ${pState.autoProtectedPlayers.length}명 자동보호` : ""})
                 ${
                   pState.aiDangerTarget
                     ? ` · <strong class="text-bad">AI 보상/지명 1순위 타겟: ${esc(pState.aiDangerTarget.name)}(${pState.aiDangerTarget.pos}, ${pState.aiDangerTarget.age}세, OVR ${pState.aiDangerTarget.getTrueOvr()})</strong>`
                     : ""
                 }
               </div>
+              ${
+                // [요청·규정] 당해년도 FA 보상선수 영입자 — 자동보호 그룹 표시(해제 불가)
+                (pState.autoProtectedPlayers || []).length
+                  ? `<div class="report-box" style="margin-bottom:10px;border-left:4px solid var(--good)">
+                      <strong class="tiny">자동보호 — 당해년도 FA 보상선수로 영입한 선수 (${pState.autoProtectedPlayers.length}명 · 해제 불가 · 보상 대상 제외)</strong>
+                      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
+                        ${pState.autoProtectedPlayers
+                          .map(
+                            (ap) => `
+                          <span class="btn-xs" style="background:var(--good-soft);color:var(--good);cursor:default" title="당해년도 FA 보상선수 영입자는 자동 보호됩니다(규정)">
+                            [자동보호] ${esc(ap.name)} (${ap.pos}/${ap.age}세·OVR ${ap.getTrueOvr()})
+                          </span>`
+                          )
+                          .join("")}
+                      </div>
+                    </div>`
+                  : ""
+              }
               <div class="grid-2col">
                 <div>
                   <h4 style="font-size:13px;margin:0 0 6px">현재 보호명단 등록 선수 (${pState.protectedPlayers.length}/${pState.limit}명 · 클릭 시 해제)</h4>

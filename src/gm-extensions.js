@@ -2407,6 +2407,34 @@
     return team.customProtectedIds;
   }
 
+  // [요청·규정] KBO FA 보호명단 제외 기준 — FA_20/FA_25 보호명단에는 다음 선수를 넣을 수 없다.
+  //   육성선수 · 외국인(아시아쿼터 포함) · 군 복무 중 · 당해년도 신인 · 당해년도 FA 신분 ·
+  //   당해년도 2차 드래프트 지명자 · 당해년도 FA 보상선수 영입자(→ isFAAutoProtected, 자동보호).
+  //   임의해지(방출=명단 완전 제외)·군 복무 후 미등록(전역 시 즉시 로스터 등록)은 게임 모델에 상태가 없다.
+  function isFAProtectionExcluded(p, curYear) {
+    if (!p) return true;
+    if (p.nationality && p.nationality !== "KOR") return true;
+    if (p.isAsianQuarter) return true;
+    if (p.status === "YUKSEONG") return true; // 육성선수
+    if (p.status === "MILITARY") return true; // 군 복무 중
+    if (p.status === "FA_POOL" || p.status === "FA") return true; // 당해년도 FA 신분
+    if (p.draftInfo && Number(p.draftInfo.year) >= Number(curYear)) return true; // 당해년도 신인
+    const av = p.acquiredVia || null;
+    if (
+      av &&
+      (av.type === "SECONDARY_DRAFT" || av.type === "FA_COMPENSATION") &&
+      String(av.date || "").slice(0, 4) === String(curYear)
+    ) {
+      return true; // 당해년도 2차 드래프트 지명자 · 당해년도 FA 보상선수 영입자
+    }
+    return false;
+  }
+  // 당해년도 FA 보상선수로 영입한 선수 — '자동보호'(보호명단 자동 등록·해제 불가·보상 대상 제외)
+  function isFAAutoProtected(p, curYear) {
+    const av = p && p.acquiredVia;
+    return Boolean(av && av.type === "FA_COMPENSATION" && String(av.date || "").slice(0, 4) === String(curYear));
+  }
+
   function autoFillProtectedPlayers(context, teamId, mode = "FA_20") {
     if (!context) return { ok: false, protectedIds: [] };
     const team = context.getTeam(teamId || context.userTeamId);
@@ -2415,10 +2443,21 @@
     const store = ensureCustomProtectionStore(team);
     const spec = PROTECTION_MODE_LIMITS[mode] || PROTECTION_MODE_LIMITS.FA_20;
     const curYear = context.currentYear || 2025;
+    const isFaMode = spec.key === "FA_20" || spec.key === "FA_25";
 
-    const candidates = team
-      .getAllPlayers()
+    // [요청·규정] FA 보호명단(20인/25인) — KBO 제외 기준 적용(육성·외국인·군복무·당해 신인·당해 FA·
+    //  당해 2차 지명자 제외, 당해 FA 보상선수 영입자는 자동보호). 2차 드래프트 35인은 자체 규칙 유지.
+    const roster = team.getAllPlayers();
+    const autoProtectedIds = isFaMode
+      ? roster.filter((p) => isFAAutoProtected(p, curYear)).map((p) => p.id)
+      : [];
+    const candidates = roster
       .filter((p) => {
+        if (isFaMode) {
+          if (isFAProtectionExcluded(p, curYear)) return false;
+          if (autoProtectedIds.includes(p.id)) return false; // 자동보호는 별도 등록
+          return true;
+        }
         const isForeign = p.nationality && p.nationality !== "KOR";
         const isRecentRookie = p.draftInfo && Number(p.draftInfo.year) >= curYear;
         const isMilitary = p.status === "MILITARY";
@@ -2430,14 +2469,16 @@
         return vb - va;
       });
 
-    store[spec.key] = candidates.slice(0, spec.limit).map((p) => p.id);
+    const manualSlots = Math.max(0, spec.limit - autoProtectedIds.length);
+    store[spec.key] = [...autoProtectedIds, ...candidates.slice(0, manualSlots).map((p) => p.id)];
 
     return {
       ok: true,
       mode: spec.key,
       limit: spec.limit,
       protectedIds: store[spec.key],
-      summary: `[${spec.label}] OVR·잠재력·연령 가치 기반 핵심 ${store[spec.key].length}명 자동 보호명단 작성이 완료되었습니다!`
+      autoProtectedCount: autoProtectedIds.length,
+      summary: `[${spec.label}] OVR·잠재력·연령 가치 기반 핵심 ${manualSlots}명${autoProtectedIds.length ? ` + 당해 FA 보상선수 자동보호 ${autoProtectedIds.length}명` : ""} — 총 ${store[spec.key].length}명 자동 보호명단 작성이 완료되었습니다!`
     };
   }
 
@@ -2451,24 +2492,48 @@
     const curYear = context.currentYear || 2025;
 
     // 아직 보호명단이 비어 있으면 초기 추천 명단으로 자동 채움
-    const allValidIds = new Set(team.getAllPlayers().map((p) => p.id));
+    const allPlayers = team.getAllPlayers();
+    const allValidIds = new Set(allPlayers.map((p) => p.id));
     store[spec.key] = store[spec.key].filter((id) => allValidIds.has(id));
+    const isFaMode = spec.key === "FA_20" || spec.key === "FA_25";
+    if (isFaMode) {
+      // [요청·규정] 당해년도 FA 보상선수 영입자는 자동보호 — 수동 명단에 없으면 자동 등록(해제 불가)
+      allPlayers.forEach((p) => {
+        if (isFAAutoProtected(p, curYear) && !store[spec.key].includes(p.id)) store[spec.key].push(p.id);
+      });
+    }
     if (store[spec.key].length === 0) {
       autoFillProtectedPlayers(context, team.id, spec.key);
     }
 
     const protectedSet = new Set(store[spec.key]);
     const autoExemptPlayers = [];
+    const autoProtectedPlayers = [];
     const protectedPlayers = [];
     const exposedPlayers = [];
 
-    team.getAllPlayers().forEach((p) => {
-      const isForeign = p.nationality && p.nationality !== "KOR";
-      const isRecentRookie = p.draftInfo && Number(p.draftInfo.year) >= curYear;
-      const isMilitary = p.status === "MILITARY";
-      if (isForeign || isRecentRookie || isMilitary) {
-        autoExemptPlayers.push(p);
-      } else if (protectedSet.has(p.id)) {
+    allPlayers.forEach((p) => {
+      if (isFaMode) {
+        // [요청·규정] FA 보호명단 제외 기준 — 제외 카테고리는 보호·노출 양쪽에서 빠지고
+        //  당해년도 FA 보상선수 영입자는 자동보호 그룹으로 분리 표시
+        if (isFAAutoProtected(p, curYear)) {
+          autoProtectedPlayers.push(p);
+          return;
+        }
+        if (isFAProtectionExcluded(p, curYear)) {
+          autoExemptPlayers.push(p);
+          return;
+        }
+      } else {
+        const isForeign = p.nationality && p.nationality !== "KOR";
+        const isRecentRookie = p.draftInfo && Number(p.draftInfo.year) >= curYear;
+        const isMilitary = p.status === "MILITARY";
+        if (isForeign || isRecentRookie || isMilitary) {
+          autoExemptPlayers.push(p);
+          return;
+        }
+      }
+      if (protectedSet.has(p.id)) {
         protectedPlayers.push(p);
       } else {
         exposedPlayers.push(p);
@@ -2483,6 +2548,7 @@
       limit: spec.limit,
       currentCount: protectedPlayers.length,
       autoExemptPlayers,
+      autoProtectedPlayers,
       protectedPlayers,
       exposedPlayers,
       aiDangerTarget: exposedPlayers[0] || null
@@ -2498,6 +2564,26 @@
     const spec = PROTECTION_MODE_LIMITS[mode] || PROTECTION_MODE_LIMITS.FA_20;
     const list = store[spec.key];
     const idx = list.indexOf(playerId);
+    const curYear = context.currentYear || 2025;
+    const targetPlayer = team.getAllPlayers().find((p) => p.id === playerId);
+
+    if (spec.key === "FA_20" || spec.key === "FA_25") {
+      // [요청·규정] KBO FA 보호명단 제외 기준 — 제외 카테고리는 보호명단에 넣을 수 없고,
+      // 당해년도 FA 보상선수 영입자는 자동보호라 임의 해제도 불가하다
+      if (idx < 0 && targetPlayer && isFAProtectionExcluded(targetPlayer, curYear)) {
+        return {
+          ok: false,
+          reason: `[KBO 보호명단 규정] 육성선수·외국인·군 복무 중·당해년도 신인·당해년도 FA 신분·당해년도 2차 드래프트 지명자·당해년도 FA 보상선수 영입자는 보호명단에서 제외됩니다.`
+        };
+      }
+      if (idx >= 0 && targetPlayer && isFAAutoProtected(targetPlayer, curYear)) {
+        return {
+          ok: false,
+          autoProtected: true,
+          reason: `[자동보호] 당해년도 FA 보상선수로 영입한 선수는 자동 보호 대상입니다. 해제할 수 없습니다.`
+        };
+      }
+    }
 
     // [감독 외압 보호 고정 체크] 감독 요구 수용으로 보호 고정(Locked)된 베테랑은 임의 해제 불가
     const mcState = team.managerConflictState;
