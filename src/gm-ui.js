@@ -8281,21 +8281,59 @@ if (logEl) {
   }
 
   /** §3-16 스토브 다이내믹스 A — 시즌 밖 주간 진행에 루머 1줄(알림함·메아리·저장 광고판).
-      advanceDaysUI·개막일 직행(3b) 공용 — 같은 주기(회전 키)에는 1줄만. */
+      advanceDaysUI·개막일 직행(3b) 공용 — 같은 주기(회전 키)에는 1줄만.
+      [위생·감사6·감사10 B] 발행량이 advanceDays 호출 크기에 좌우되던 것 수정 — 호출이 건너뛴
+      주 키까지 소급 발행(1주=1줄). +4주 콜·개막 직행 청크도 주간 진행과 같은 밀도. */
   function publishStoveRumor(ctx) {
     if (!(GM.FrontOffice && typeof GM.FrontOffice.pickStoveRumorForWeek === "function")) return;
-    const rumorKey =
+    const curKey =
       typeof GM.FrontOffice.stoveRumorWeekKey === "function" ? GM.FrontOffice.stoveRumorWeekKey(ctx) : String(ctx.currentDate || "");
-    const rumor = GM.FrontOffice.pickStoveRumorForWeek(ctx);
-    if (rumor && ctx._lastStoveRumorKey !== rumorKey) {
-      ctx._lastStoveRumorKey = rumorKey;
-      pushNotif(rumor.text, "info", rumor.target || { tab: "offseason", sub: "fa" }); // [복잡도 2차-18] 루머 target 전달(딥링크 1줄)
+    if (ctx._lastStoveRumorKey === curKey) return; // 같은 주기 — 1줄 원칙
+    const parseKey = (k) => {
+      const m = /^(\d{4})-(\d{2})-W(\d)$/.exec(String(k || ""));
+      return m ? { y: Number(m[1]), m: Number(m[2]), w: Number(m[3]) } : null;
+    };
+    const savedDate = ctx.currentDate;
+    // 한 주 키를 발행(알림함·저장 광고판). 메아리는 최신 키만 — 다중 주 소급 시 폭주 방지.
+    const emit = (key, date, withEcho) => {
+      if (ctx._lastStoveRumorKey === key) return;
+      ctx.currentDate = date; // 회전 키 기준 날짜로 루머 선택(빌더는 상태를 읽기만 한다)
+      const rumor = GM.FrontOffice.pickStoveRumorForWeek(ctx);
+      ctx.currentDate = savedDate;
+      ctx._lastStoveRumorKey = key; // 루머가 없던 주도 처리 완료로 마킹 — 같은 키 재시도 방지
+      if (!rumor) return;
+      pushNotif(rumor.text, "info", rumor.target || { tab: "offseason", sub: "fa" }); // [복잡도 2차-18] target 전달(딥링크)
       if (!Array.isArray(ctx.stoveRumors)) ctx.stoveRumors = [];
-      ctx.stoveRumors.push({ date: ctx.currentDate, y: ctx.currentYear, text: rumor.text, teamIds: rumor.teamIds || [] });
+      ctx.stoveRumors.push({ date, y: Number(String(key).slice(0, 4)) || ctx.currentYear, text: rumor.text, teamIds: rumor.teamIds || [] });
       if (ctx.stoveRumors.length > 40) ctx.stoveRumors.splice(0, ctx.stoveRumors.length - 40);
-      const line = { kind: "event", date: ctx.currentDate, ...(rumor.target || { tab: "offseason", sub: "fa" }), text: rumor.text };
+      if (!withEcho) return;
+      const line = { kind: "event", date, ...(rumor.target || { tab: "offseason", sub: "fa" }), text: rumor.text };
       if (STATE.echo && STATE.echo.lines.length < 3) STATE.echo.lines.push(line);
-      else if (!STATE.echo) STATE.echo = { date: ctx.currentDate, lines: [line], overflow: 0 };
+      else if (!STATE.echo) STATE.echo = { date, lines: [line], overflow: 0 };
+    };
+    const prev = parseKey(ctx._lastStoveRumorKey);
+    const cur = parseKey(curKey);
+    if (prev && cur) {
+      // 소급 — 이전 발행 키 다음 주부터 현재 키까지(스토브 창 상한 12주)
+      let y = prev.y;
+      let m = prev.m;
+      let w = prev.w + 1;
+      for (let i = 0; i < 12 && (y < cur.y || m < cur.m || (y === cur.y && m === cur.m && w <= cur.w)); i++) {
+        const k = `${y}-${String(m).padStart(2, "0")}-W${w}`;
+        const isLatest = y === cur.y && m === cur.m && w === cur.w;
+        emit(k, isLatest ? savedDate : `${y}-${String(m).padStart(2, "0")}-${String(Math.min(28, w * 7 - 6)).padStart(2, "0")}`, isLatest);
+        w++;
+        if (w > 4) {
+          w = 1;
+          m++;
+          if (m > 12) {
+            m = 1;
+            y++;
+          }
+        }
+      }
+    } else {
+      emit(curKey, savedDate, true); // 키 파싱 불가(구세이브·날짜 이상) — 기존 동작
     }
   }
 

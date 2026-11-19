@@ -6991,8 +6991,10 @@
         team.facilities = { rehabCenter: 1, biomechLab: 1, biomechanics: 1, scoutHq: 1 };
       }
       const rehabLv = clamp(Number(team.facilities.rehabCenter || team.facilities.rehab) || 1, 1, 5);
-      const rehabMul = [1.0, 0.92, 0.85, 0.78, 0.72][rehabLv - 1] || 1.0;
-      const recoverySpeedBonus = [0, 0.10, 0.18, 0.26, 0.35][rehabLv - 1] || 0;
+      // [위생·감사6] 시설 계수 배열은 FACILITY_SPECS 단일 출처 — 하드코딩 사본(부상 실판정·회복 보너스) 제거
+      const rehabSpec = KBO_GM.Extensions && KBO_GM.Extensions.FACILITY_SPECS ? KBO_GM.Extensions.FACILITY_SPECS.rehabCenter : null;
+      const rehabMul = (rehabSpec && rehabSpec.injuryRiskMultiplier[rehabLv]) || 1.0;
+      const recoverySpeedBonus = (rehabSpec && rehabSpec.recoverySpeedBonus[rehabLv]) || 0;
       if (audit && (rehabLv > 1 || rehabMul < 1.0)) {
         audit.facilityEffectAppliedCount = (audit.facilityEffectAppliedCount || 0) + 1;
       }
@@ -7972,7 +7974,12 @@
             ? gmRoot.Extensions.getTeamFacilityEffects(team)
             : null;
         const biomechLv = facEffects ? facEffects.biomechLv : clamp((team.facilities && team.facilities.biomechLab) || 1, 1, 5);
-        const biomechTpMul = facEffects ? facEffects.tpBonusMul : [1.0, 1.12, 1.22, 1.32, 1.42][biomechLv - 1] || 1.0;
+        // [위생·감사6] TP 계수 폴백도 FACILITY_SPECS 단일 출처 — [1.0,1.12,...] 사본 제거
+        const biomechTpMul = facEffects
+          ? facEffects.tpBonusMul
+          : (gmRoot.Extensions && gmRoot.Extensions.FACILITY_SPECS
+              ? gmRoot.Extensions.FACILITY_SPECS.biomechLab.tpGainMultiplier[biomechLv] || 1.0
+              : 1.0);
         const audit = ensureAuditState(context);
         if (audit && (biomechLv > 1 || biomechTpMul > 1.0)) {
           audit.facilityEffectAppliedCount = (audit.facilityEffectAppliedCount || 0) + 1;
@@ -17544,6 +17551,7 @@
     }
 
     if (Array.isArray(context.pendingEvents) && triggeredEvents.length > 0) {
+      pruneStaleConflictEvents(context); // [위생·감사6] 신규 적재 전 청소 — 연간 누적 상한
       triggeredEvents.forEach((ev) => {
         context.pendingEvents.push({
           id: `MGR_CRISIS_${curDate}_${ev.type}`,
@@ -18011,7 +18019,7 @@
       type: "TRADE_DIRECTIVE",
       issuedDate: curDate,
       issuedWeek: curWeek,
-      deadlineWeek: Math.min(22, curWeek + 5),
+      // [위생·감사6] deadlineWeek 필드 제거 — src 전체 소비처 0(쓰기만 하는 죽은 연결)
       teamId: team.id,
       managerName: st.managerName,
       weakPosCode: weakestGroup.code,
@@ -19186,7 +19194,8 @@
       return { ok: false, reason: "여유 예산이 부족하여 전략적 고액 연봉 인상을 집행할 수 없습니다." };
     }
 
-    team.budget = (team.budget || 3000000) - extraCost;
+    // [위생·감사6] 예산 차감 clamp 통일 — 다른 경로는 전부 clamp(-750만~100억)인데 여기만 무클램프
+    team.budget = clamp((team.budget || 3000000) - extraCost, -7500000, 10000000);
     player.salary = bumpedSalary;
     player.faYears = 7;
     player.preemptiveBumpApplied = true;
@@ -19278,9 +19287,7 @@
       const effectiveStance =
         rgm && rgm.deadlineStance && rgm.deadlineStance !== "AUTO" ? rgm.deadlineStance : autoStance;
 
-      if (team) {
-        team.marketDeadlineStance = effectiveStance;
-      }
+      // [위생·감사6] team.marketDeadlineStance 쓰기 제거 — src 전체 참조 1회=이 쓰기뿐(읽는 곳 0)
 
       return {
         rank,
@@ -19317,7 +19324,8 @@
     if (!(md >= "07-01" && md <= "07-31")) return [];
     const yearTag = String((context && context.currentYear) || 2025);
     const list = rgmState && Array.isArray(rgmState.deadlineProposals) ? rgmState.deadlineProposals : [];
-    return list.filter((p) => p && String(p.id || "").indexOf(yearTag) >= 0);
+    // [위생·감사6 리뷰 F2] 연도 매칭을 구조화 year 필드 우선으로 — id 부분문자열은 구세이브 폴백
+    return list.filter((p) => p && (p.year != null ? Number(p.year) === Number(yearTag) : String(p.id || "").indexOf(yearTag) >= 0));
   }
 
   /**
@@ -19371,6 +19379,7 @@
         if (rentalVet && askProspect) {
           proposals.push({
             id: `DEADLINE_BUY_${context.currentYear || 2025}_${sTeam.id}_${rentalVet.id}`,
+            year: context.currentYear || 2025, // [위생·감사6 리뷰 F2] 연도 매칭용 구조화 필드
             userStance: "BUYER",
             partnerTeamId: sTeam.id,
             partnerTeamName: sTeam.name,
@@ -19421,6 +19430,7 @@
         if (topProspect && sendVet) {
           proposals.push({
             id: `DEADLINE_SELL_${context.currentYear || 2025}_${bTeam.id}_${topProspect.id}`,
+            year: context.currentYear || 2025, // [위생·감사6 리뷰 F2] 연도 매칭용 구조화 필드
             userStance: "SELLER",
             partnerTeamId: bTeam.id,
             partnerTeamName: bTeam.name,
@@ -19473,9 +19483,11 @@
       generateDeadlineTradeProposals(context);
     }
     const yearTag = String(context.currentYear || 2025);
+    // [위생·감사6 리뷰 F2] 연도 매칭 구조화 필드 우선(구세이브는 id 폴백) — 선수 id가 연도 4자리를 품어도 유령 제안 없음
+    const isCurrentYear = (p) => p && (p.year != null ? Number(p.year) === Number(yearTag) : String(p.id || "").indexOf(yearTag) >= 0);
     const deal = proposalId
-      ? rgm.deadlineProposals.find((p) => p.id === proposalId && String(p.id).indexOf(yearTag) >= 0) || null
-      : rgm.deadlineProposals.find((p) => String(p.id).indexOf(yearTag) >= 0) || null;
+      ? rgm.deadlineProposals.find((p) => p.id === proposalId && isCurrentYear(p)) || null
+      : rgm.deadlineProposals.find(isCurrentYear) || null;
     if (!deal) return { ok: false, reason: proposalId ? "이미 처리되었거나 지난 시즌 제안입니다. (7월에 재생성)" : "체결 가능한 마감일 트레이드 오퍼가 없습니다." };
 
     const partnerTeam = context.getTeam(deal.partnerTeamId);
@@ -19667,7 +19679,8 @@
       summary = `[미디어 인터뷰: 강경 원칙론 천명] "성적과 데이터 고과에 타협은 없다"고 발표했습니다. 예산 절감을 반긴 구단주 신임도는 +10(→${team.ownerTrust}) 상승했으나, 언론 여론 -18(→${rgm.mediaSentiment}), 팬 민심 -10(→${team.fanRatio}), 선수단 사기 -12(→${newMorale})로 냉각되었습니다.`;
     } else if (responseStrategy === "CONCILIATORY_BONUS") {
       // 2) 유화책 & 승리수당 인센티브 신설 ("선수단 자존심 존중 및 1.5억 포스트시즌 보너스 풀 약정"): 예산 -1.5억, 구단주 신임도 -4, 언론 여론 +22, 팬 민심 +14, 팀 컨디션/사기 완전 회복
-      team.budget = (team.budget || 3000000) - 15000;
+      // [위생·감사6] 예산 차감 clamp 통일 — 유화책 1.5억도 예산 하한(-750만) 보호
+      team.budget = clamp((team.budget || 3000000) - 15000, -7500000, 10000000);
       team.ownerTrust = clamp((team.ownerTrust || 60) - 4, 0, 100);
       rgm.mediaSentiment = clamp((rgm.mediaSentiment || 50) + 22, 0, 100);
       team.fanRatio = clamp((team.fanRatio || 50) + 14, 0, 100);
@@ -20275,6 +20288,28 @@
    *    - 단순 무충돌(No Crash)을 넘어, 정의된 6대 핵심 메카닉이 주간/일간 루프에서
    *      실제 호출·발동(Feature Fire Assertion)되는지 1,000회(1,000시즌 = 52,000주) 단속
    * ═══════════════════════════════════════════════════════════════════════ */
+  // [위생·감사6] 갈등 계열 pendingEvents 청소 — 표시 잔재(MGR_CRISIS_*/USAGE_REFUSAL_*/MANAGER_TRADE_DIRECTIVE/
+  // TRADE_DIRECTIVE_VETO/PROTECTION_MANDATE)가 resolved 또는 과년도 id로 무한 누적(소비처 0 실측 — 모달은 st.* 상태 구동).
+  // 당해 연도 미해결분은 보존. 모든 갈등 이벤트 id·date에 연도 토큰이 있다(생성부 실측).
+  const CONFLICT_EVENT_TYPES = new Set(["MANAGER_TRADE_DIRECTIVE", "TRADE_DIRECTIVE_VETO", "PROTECTION_MANDATE"]);
+  function isConflictFamilyEvent(e) {
+    if (!e) return false;
+    if (CONFLICT_EVENT_TYPES.has(e.type)) return true;
+    return /^MGR_CRISIS_|^USAGE_REFUSAL_/.test(String(e.type || "")) || /^MGR_CRISIS_|^USAGE_REFUSAL_/.test(String(e.id || ""));
+  }
+  function pruneStaleConflictEvents(context) {
+    if (!context || !Array.isArray(context.pendingEvents)) return 0;
+    const curYear = String(context.currentYear || 2025);
+    const before = context.pendingEvents.length;
+    context.pendingEvents = context.pendingEvents.filter((e) => {
+      if (!isConflictFamilyEvent(e)) return true;
+      if (e.resolved) return false;
+      const tagged = String(e.id || "") + " " + String(e.date || "");
+      return tagged.indexOf(curYear) >= 0;
+    });
+    return before - context.pendingEvents.length;
+  }
+
   function runWiringAudit1000(options = {}) {
     const gm = getGM();
     if (!gm || typeof gm.advanceOneWeek !== "function") {
@@ -20396,6 +20431,7 @@
       if (Array.isArray(context.pendingEvents) && context.pendingEvents.length > 80) {
         context.pendingEvents.splice(0, context.pendingEvents.length - 20);
       }
+      pruneStaleConflictEvents(context); // [위생·감사6] 갈등 계열 연말 청소 — resolved·과년도 잔재 제거
       context.currentYear += 1;
     }
     context._fastAuditMode = false;
@@ -37630,6 +37666,12 @@ if (logEl) {
     };
     if (mgrSel && !mgrSel.options.length) {
       mgrSel.appendChild(keepOpt(`현 감독 유지${staff.manager ? ` (${staff.manager.name})` : ""}`));
+    } else if (mgrSel) {
+      // [위생·감사6] '현 감독 유지' 라벨 갱신 — 감독 교체 후에도 선임 시점 이름으로 고정되던 것
+      const keepOption = [...mgrSel.options].find((o) => o.value === "");
+      if (keepOption) keepOption.textContent = `— 현 감독 유지${staff.manager ? ` (${staff.manager.name})` : ""} —`;
+    }
+    if (mgrSel && !mgrSel.options.length) {
       cands.managers.forEach((m) => {
         const opt = document.createElement("option");
         opt.value = m.name;
@@ -40640,21 +40682,59 @@ if (logEl) {
   }
 
   /** §3-16 스토브 다이내믹스 A — 시즌 밖 주간 진행에 루머 1줄(알림함·메아리·저장 광고판).
-      advanceDaysUI·개막일 직행(3b) 공용 — 같은 주기(회전 키)에는 1줄만. */
+      advanceDaysUI·개막일 직행(3b) 공용 — 같은 주기(회전 키)에는 1줄만.
+      [위생·감사6·감사10 B] 발행량이 advanceDays 호출 크기에 좌우되던 것 수정 — 호출이 건너뛴
+      주 키까지 소급 발행(1주=1줄). +4주 콜·개막 직행 청크도 주간 진행과 같은 밀도. */
   function publishStoveRumor(ctx) {
     if (!(GM.FrontOffice && typeof GM.FrontOffice.pickStoveRumorForWeek === "function")) return;
-    const rumorKey =
+    const curKey =
       typeof GM.FrontOffice.stoveRumorWeekKey === "function" ? GM.FrontOffice.stoveRumorWeekKey(ctx) : String(ctx.currentDate || "");
-    const rumor = GM.FrontOffice.pickStoveRumorForWeek(ctx);
-    if (rumor && ctx._lastStoveRumorKey !== rumorKey) {
-      ctx._lastStoveRumorKey = rumorKey;
-      pushNotif(rumor.text, "info", rumor.target || { tab: "offseason", sub: "fa" }); // [복잡도 2차-18] 루머 target 전달(딥링크 1줄)
+    if (ctx._lastStoveRumorKey === curKey) return; // 같은 주기 — 1줄 원칙
+    const parseKey = (k) => {
+      const m = /^(\d{4})-(\d{2})-W(\d)$/.exec(String(k || ""));
+      return m ? { y: Number(m[1]), m: Number(m[2]), w: Number(m[3]) } : null;
+    };
+    const savedDate = ctx.currentDate;
+    // 한 주 키를 발행(알림함·저장 광고판). 메아리는 최신 키만 — 다중 주 소급 시 폭주 방지.
+    const emit = (key, date, withEcho) => {
+      if (ctx._lastStoveRumorKey === key) return;
+      ctx.currentDate = date; // 회전 키 기준 날짜로 루머 선택(빌더는 상태를 읽기만 한다)
+      const rumor = GM.FrontOffice.pickStoveRumorForWeek(ctx);
+      ctx.currentDate = savedDate;
+      ctx._lastStoveRumorKey = key; // 루머가 없던 주도 처리 완료로 마킹 — 같은 키 재시도 방지
+      if (!rumor) return;
+      pushNotif(rumor.text, "info", rumor.target || { tab: "offseason", sub: "fa" }); // [복잡도 2차-18] target 전달(딥링크)
       if (!Array.isArray(ctx.stoveRumors)) ctx.stoveRumors = [];
-      ctx.stoveRumors.push({ date: ctx.currentDate, y: ctx.currentYear, text: rumor.text, teamIds: rumor.teamIds || [] });
+      ctx.stoveRumors.push({ date, y: Number(String(key).slice(0, 4)) || ctx.currentYear, text: rumor.text, teamIds: rumor.teamIds || [] });
       if (ctx.stoveRumors.length > 40) ctx.stoveRumors.splice(0, ctx.stoveRumors.length - 40);
-      const line = { kind: "event", date: ctx.currentDate, ...(rumor.target || { tab: "offseason", sub: "fa" }), text: rumor.text };
+      if (!withEcho) return;
+      const line = { kind: "event", date, ...(rumor.target || { tab: "offseason", sub: "fa" }), text: rumor.text };
       if (STATE.echo && STATE.echo.lines.length < 3) STATE.echo.lines.push(line);
-      else if (!STATE.echo) STATE.echo = { date: ctx.currentDate, lines: [line], overflow: 0 };
+      else if (!STATE.echo) STATE.echo = { date, lines: [line], overflow: 0 };
+    };
+    const prev = parseKey(ctx._lastStoveRumorKey);
+    const cur = parseKey(curKey);
+    if (prev && cur) {
+      // 소급 — 이전 발행 키 다음 주부터 현재 키까지(스토브 창 상한 12주)
+      let y = prev.y;
+      let m = prev.m;
+      let w = prev.w + 1;
+      for (let i = 0; i < 12 && (y < cur.y || m < cur.m || (y === cur.y && m === cur.m && w <= cur.w)); i++) {
+        const k = `${y}-${String(m).padStart(2, "0")}-W${w}`;
+        const isLatest = y === cur.y && m === cur.m && w === cur.w;
+        emit(k, isLatest ? savedDate : `${y}-${String(m).padStart(2, "0")}-${String(Math.min(28, w * 7 - 6)).padStart(2, "0")}`, isLatest);
+        w++;
+        if (w > 4) {
+          w = 1;
+          m++;
+          if (m > 12) {
+            m = 1;
+            y++;
+          }
+        }
+      }
+    } else {
+      emit(curKey, savedDate, true); // 키 파싱 불가(구세이브·날짜 이상) — 기존 동작
     }
   }
 
