@@ -34603,6 +34603,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
       if (p.status !== "1GUN") primaryBtn = `<button type="button" class="btn-xs" data-move-player="${p.id}" data-target-status="1GUN">1군 승격</button>`;
       else primaryBtn = `<button type="button" class="btn-xs ghost" data-move-player="${p.id}" data-target-status="2GUN">2군행</button>`;
       if (p.status !== "1GUN" && p.status !== "2GUN") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="2GUN">2군으로</button>`);
+      // [복잡도·감사6] 더보기 메뉴 3그룹 라벨 — 항목 삭제 없이 소속·보직 / 육성·재활 / 병역·방출로 묶음
+      menuItems.push(`<div class="row-menu-label">소속 · 보직</div>`);
       // [요청] 보직·포지션 전환 — 투수(선발/불펜/마무리) · 야수(수비 포지션 9개). 1군·2군·육성군 공통.
       const roleLabel = (code) => (GM.Setup.PITCHER_ROLE_LABELS && GM.Setup.PITCHER_ROLE_LABELS[code]) || (GM.POSITIONS && GM.POSITIONS[code] && GM.POSITIONS[code].n) || code;
       if (p.type === "pitcher") {
@@ -34622,12 +34624,6 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
           </select>`
         );
       }
-      // [요청] 역할 지정 3종 — 집중 육성(전 리그) · 스타팅/백업(1군 야수) · 불펜 역할(1군 불펜)
-      menuItems.push(
-        `<button type="button" data-focus-train="${p.id}">${
-          p.focusTrain ? "집중 육성 해제" : `집중 육성 지정 (최대 ${(GM.Setup && GM.Setup.FOCUS_TRAIN_MAX) || 5}명)`
-        }</button>`
-      );
       if (p.status === "1GUN" && p.type === "batter") {
         menuItems.push(
           `<div class="row-menu-label">라인업 역할 (스타팅/백업)</div>
@@ -34649,6 +34645,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
           </div>`
         );
       }
+      // [요청] 역할 지정 3종 — 집중 육성(전 리그)은 육성·재활 그룹 선두
+      menuItems.push(`<div class="row-menu-label">육성 · 재활</div>`);
+      menuItems.push(
+        `<button type="button" data-focus-train="${p.id}">${
+          p.focusTrain ? "집중 육성 해제" : `집중 육성 지정 (최대 ${(GM.Setup && GM.Setup.FOCUS_TRAIN_MAX) || 5}명)`
+        }</button>`
+      );
       // [규약] 부상자 명단(IL) 10/15/30일 선택 — 1군 자리를 비우고 등록일수를 인정
       // [복잡도 2차-9·감사3 N8b] 잔여는 엔진(registerInjuredList/extendInjuredList)과 같은 공식 —
       //  [수정·감사6] 한도는 등재일수(ilPlannedDaysThisSeason)만. 미등재 부상 주간 소급(ilDaysThisSeason,
@@ -34674,6 +34677,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
         menuItems.push(`<button type="button" data-rehab-enter="${p.id}">재활군 전념 (회복 가속)</button>`);
       }
       if (p.inRehab) menuItems.push(`<button type="button" data-rehab-exit="${p.id}">재활군에서 복귀</button>`);
+      menuItems.push(`<div class="row-menu-label">병역 · 방출</div>`);
       if (p.nationality === "KOR") {
         if (p.status !== "YUKSEONG") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="YUKSEONG">육성군으로</button>`);
         // [수정·감사] 자발 입대 판정은 19~26세(엔진) — 메뉴 게이트 `<=27`이 27세 미필에게 항상 실패하는 버튼을 노출했다.
