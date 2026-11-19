@@ -3541,16 +3541,17 @@
             </thead>
             <tbody>${(() => {
               // [요청 4] 스카우트 팀 조직 구조를 명시적으로 보여준다
+              // [복잡도·감사6] 그룹 분류는 GM.scoutGroupOf 단일 출처(엔진 일일 조사와 동일 규칙)
               const groupDefs = [
-                { key: "HS_1", label: "고교 1학년", test: (p) => p.origin === "HS" && (p.gradeYear || 3) === 1 },
-                { key: "HS_2", label: "고교 2학년", test: (p) => p.origin === "HS" && (p.gradeYear || 3) === 2 },
-                { key: "HS_3", label: "고교 3학년 (드래프트반)", test: (p) => p.origin === "HS" && (p.gradeYear || 3) >= 3 },
-                { key: "UNIV", label: "대학 리그 (대2 얼리 · 대4 졸업예정)", test: (p) => p.origin === "UNIV" },
-                { key: "IND", label: "독립야구단 경기도리그", test: (p) => p.origin === "IND" }
+                { key: "HS_1", label: "고교 1학년" },
+                { key: "HS_2", label: "고교 2학년" },
+                { key: "HS_3", label: "고교 3학년 (드래프트반)" },
+                { key: "UNIV", label: "대학 리그 (대2 얼리 · 대4 졸업예정)" },
+                { key: "IND", label: "독립야구단 경기도리그" }
               ];
               return groupDefs
                 .map((g) => {
-                  const pool = (ctx.draftPool || []).filter(g.test);
+                  const pool = (ctx.draftPool || []).filter((p) => GM.scoutGroupOf(p) === g.key);
                   const prog = pool.length
                     ? Math.round(pool.reduce((s, p) => s + (Number(p.scoutProgress) || 0), 0) / pool.length)
                     : 0;

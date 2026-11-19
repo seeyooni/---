@@ -830,16 +830,7 @@
     };
 
     context.draftPool.forEach((p) => {
-      const grpKey =
-        p.origin === "IND"
-          ? "IND"
-          : p.origin === "UNIV"
-            ? "UNIV"
-            : p.gradeYear === 1
-              ? "HS_1"
-              : p.gradeYear === 2
-                ? "HS_2"
-                : "HS_3";
+      const grpKey = KBO_GM.scoutGroupOf(p); // [복잡도·감사6] 그룹 분류 단일 출처(UI 담당 표와 동일 규칙)
 
       const assignedScouts = alloc[grpKey] || 0;
 

@@ -336,6 +336,17 @@
     return SCOUT_ALLOC_KEYS.reduce((s, k) => s + (Number(alloc && alloc[k]) || 0), 0);
   }
 
+  /**
+   * [복잡도·감사6] 아마추어 파견 그룹 분류(origin·gradeYear → 5키) — 엔진(일일 조사 진행)·UI(파견 담당 표)
+   * 2중 복제 단일화. gradeYear 미기재는 HS_3(드래프트반) 폴백 — 양쪽 기존 규칙 동일.
+   */
+  function scoutGroupOf(p) {
+    if (!p) return "HS_3";
+    if (p.origin === "IND") return "IND";
+    if (p.origin === "UNIV") return "UNIV";
+    return p.gradeYear === 1 ? "HS_1" : p.gradeYear === 2 ? "HS_2" : "HS_3";
+  }
+
   // v16.8 연령 성장 계수
   function ageCoef(age) {
     if (age <= 25) return +(1.60 - (age - 16) * 0.0667).toFixed(3);
@@ -1387,6 +1398,7 @@
     isScoutExactRecord,
     SCOUT_ALLOC_KEYS,
     scoutAllocTotal,
+    scoutGroupOf,
     kmh,
     costFor,
     ageCoef,
