@@ -3731,6 +3731,10 @@
           <div class="report-box">
             <div><strong>연봉 재계약 완료:</strong> 총 ${uSum.renewedCount || 0}명 계약 갱신 · 페이롤 변동 <span class="tnum">${fmtMoney(uSum.payrollDelta || 0)}</span></div>
             <div><strong>연봉 조정 신청:</strong> ${rep.arbitrationCases.length}건 (신청 마감 1/10 · 1월 30일 판정) · <strong>스프링캠프 불참:</strong> ${rep.holdoutEvents.length}건${rep.holdoutEvents.length ? ` · 보류수당 총 ${fmtMoney(rep.holdoutEvents.reduce((s, h) => s + (h.allowanceManwon || 0), 0))} (62일 · 약정 연봉 공제)` : ""}</div>
+            ${
+              // [복잡도·감사6] 조정 대기·판정 목록 최대 8줄 → details 접힘(요약 상시 2줄 유지, 행 텍스트 그대로)
+              rep.arbitrationCases.length || arbResults.length
+                ? `<details class="front-deep"><summary><span class="tiny">조정 대기 ${rep.arbitrationCases.length}건 · 1/30 판정 ${arbResults.length}건</span></summary><div style="margin-top:6px">
             ${rep.arbitrationCases
               .slice(0, 4)
               .map(
@@ -3745,6 +3749,9 @@
                   `<div class="tiny" style="margin-top:4px">· [1/30 판정 · ${esc(c.teamName)}] ${esc(c.playerName)}(${c.pos}): <strong>${c.status === "INVALID_MULTIYEAR" ? `무효 (다년 전환)` : `${c.winner === "PLAYER" ? "선수 승" : "구단 승"} (${fmtMoney(c.finalSalary)})`}</strong></div>`
               )
               .join("")}
+          </div></details>`
+                : ""
+            }
           </div>
         `;
       }
@@ -4169,7 +4176,14 @@
                 : ""
             }`
           : "";
-        repEl.innerHTML = `<div class="report-box">${directHtml}${batchHtml}</div>`;
+        // [복잡도·감사6] 동시 노출 최대 17줄(직접 8+일괄 8+무효) → details 접힘, summary에 건수 상시 1줄 —
+        //  행 생성·slice 한도·정렬·딥링크 그대로(펼치면 전량 도달 — 접힘≠은닉)
+        repEl.innerHTML = `<div class="report-box">
+          <details class="front-deep">
+            <summary><span class="tiny">FA 타결 내역 — 직접 협상 <strong>${directHist.length}건</strong>${rep ? ` · 일괄 마감 <strong>${rep.totalSigned}명</strong> (내 구단 ${rep.userTeamSignings.length}명)` : ""}${rep && (rep.rejectedUserBids || []).length ? ` · 무효 입찰 ${rep.rejectedUserBids.length}건` : ""}</span></summary>
+            <div style="margin-top:8px">${directHtml}${batchHtml}</div>
+          </details>
+        </div>`;
       }
     }
   }
