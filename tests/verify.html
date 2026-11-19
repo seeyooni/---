@@ -3458,36 +3458,39 @@
             </div>
           </div>
 
-          <!-- 사용자 맞춤 선택자 -->
-          <div style="display:flex;gap:var(--sp-3);flex-wrap:wrap;margin-bottom:var(--sp-3)">
-            <select class="my-office-select" id="myOfficeSlot1" aria-label="1번 카드에 표시할 항목 선택">
-              <option value="">1번 카드 선택</option>
-              <option value="roster1g">선수단 1군 현황</option>
-              <option value="contracts">계약·연봉 현황</option>
-              <option value="trade">트레이드 진행 상황</option>
-              <option value="scouting">스카우팅 요약</option>
-              <option value="records">기록실 주요 기록</option>
-              <option value="news">최신 리그 뉴스</option>
-            </select>
-            <select class="my-office-select" id="myOfficeSlot2" aria-label="2번 카드에 표시할 항목 선택">
-              <option value="">2번 카드 선택</option>
-              <option value="roster1g">선수단 1군 현황</option>
-              <option value="contracts">계약·연봉 현황</option>
-              <option value="trade">트레이드 진행 상황</option>
-              <option value="scouting">스카우팅 요약</option>
-              <option value="records">기록실 주요 기록</option>
-              <option value="news">최신 리그 뉴스</option>
-            </select>
-            <select class="my-office-select" id="myOfficeSlot3" aria-label="3번 카드에 표시할 항목 선택">
-              <option value="">3번 카드 선택</option>
-              <option value="roster1g">선수단 1군 현황</option>
-              <option value="contracts">계약·연봉 현황</option>
-              <option value="trade">트레이드 진행 상황</option>
-              <option value="scouting">스카우팅 요약</option>
-              <option value="records">기록실 주요 기록</option>
-              <option value="news">최신 리그 뉴스</option>
-            </select>
-          </div>
+          <!-- 사용자 맞춤 선택자 — [복잡도 P1·감사6] 슬롯 3종 접기(현재 선택은 카드 라벨에 상시 표시) -->
+          <details class="front-deep" style="margin-bottom:var(--sp-3)">
+            <summary><span class="tiny">표시 항목 3개 변경 — 드롭다운에서 선택</span></summary>
+            <div style="display:flex;gap:var(--sp-3);flex-wrap:wrap;margin-top:var(--sp-2)">
+              <select class="my-office-select" id="myOfficeSlot1" aria-label="1번 카드에 표시할 항목 선택">
+                <option value="">1번 카드 선택</option>
+                <option value="roster1g">선수단 1군 현황</option>
+                <option value="contracts">계약·연봉 현황</option>
+                <option value="trade">트레이드 진행 상황</option>
+                <option value="scouting">스카우팅 요약</option>
+                <option value="records">기록실 주요 기록</option>
+                <option value="news">최신 리그 뉴스</option>
+              </select>
+              <select class="my-office-select" id="myOfficeSlot2" aria-label="2번 카드에 표시할 항목 선택">
+                <option value="">2번 카드 선택</option>
+                <option value="roster1g">선수단 1군 현황</option>
+                <option value="contracts">계약·연봉 현황</option>
+                <option value="trade">트레이드 진행 상황</option>
+                <option value="scouting">스카우팅 요약</option>
+                <option value="records">기록실 주요 기록</option>
+                <option value="news">최신 리그 뉴스</option>
+              </select>
+              <select class="my-office-select" id="myOfficeSlot3" aria-label="3번 카드에 표시할 항목 선택">
+                <option value="">3번 카드 선택</option>
+                <option value="roster1g">선수단 1군 현황</option>
+                <option value="contracts">계약·연봉 현황</option>
+                <option value="trade">트레이드 진행 상황</option>
+                <option value="scouting">스카우팅 요약</option>
+                <option value="records">기록실 주요 기록</option>
+                <option value="news">최신 리그 뉴스</option>
+              </select>
+            </div>
+          </details>
 
           <!-- 카드 그리드: 사용자 선택 3개 + 비서 제안 1개 -->
           <div class="my-office-grid">
@@ -3533,20 +3536,8 @@
               </div>
               <div class="my-office-card-note" id="myOfficeCard3Note">3번 드롭다운에서 항목을 선택하세요.</div>
             </div>
-            <div id="myOfficeCardAdvice" class="my-office-card card-muted">
-              <div class="my-office-card-header">
-                <span class="my-office-card-label">비서 제안</span>
-                <span class="my-office-card-note">비서 추천</span>
-              </div>
-              <div class="my-office-card-value" id="myOfficeCardAdviceValue">—</div>
-              <div class="my-office-gauge">
-                <div class="my-office-gauge-track">
-                  <div class="my-office-gauge-fill" id="myOfficeCardAdviceGauge" style="width: 0%"></div>
-                </div>
-                <span class="my-office-gauge-text" id="myOfficeCardAdviceGaugeText">0%</span>
-              </div>
-              <div class="my-office-card-note" id="myOfficeCardAdviceNote">비서가 추천하는 항목이 여기에 표시됩니다.</div>
-            </div>
+            <!-- [복잡도 P1·감사6] '비서 제안' 카드 제거 — 게이지는 "고른 슬롯 수/3"(0/33/67/100%)로 정보가
+                 아니었고 안내 문구는 정적 힌트(비서 추천 카드·결정 대기함이 같은 역할) -->
           </div>
         </section>
 

@@ -2165,52 +2165,8 @@
       getCardData(i);
     }
 
-    const adviceValue = $("myOfficeCardAdviceValue");
-    const adviceNote = $("myOfficeCardAdviceNote");
-    const adviceGaugeEl = $("myOfficeCardAdviceGauge");
-    const adviceGaugeTextEl = $("myOfficeCardAdviceGaugeText");
-
-    // 사용자 선택 슬롯 수에 비례한 게이지
-    let selectedCount = 0;
-    let firstSel = null;
-    for (let i = 1; i <= 3; i++) {
-      const sel = $(`myOfficeSlot${i}`);
-      if (sel && sel.value) {
-        selectedCount++;
-        if (!firstSel) firstSel = sel;
-      }
-    }
-    const pct = Math.round((selectedCount / 3) * 100);
-
-    if (adviceValue) adviceValue.textContent = selectedCount > 0 ? (slotLabels[firstSel.value] || firstSel.value) : "선택 대기 중";
-    if (adviceNote) adviceNote.textContent = "사용자 선택 항목과 연관된 항목을 제안합니다.";
-    if (adviceGaugeEl) {
-      adviceGaugeEl.style.width = `${pct}%`;
-      adviceGaugeEl.style.background = "var(--est)";
-    }
-    if (adviceGaugeTextEl) adviceGaugeTextEl.textContent = `${pct}%`;
-
-    // 비서 제안 메시지 동적 업데이트
-    if (adviceNote) {
-      if (selectedCount === 0) {
-        adviceNote.textContent = "왼쪽 드롭다운에서 자주 보는 항목을 3개까지 선택하세요.";
-      } else {
-        // 첫 번째 선택 항목에 따른 추천 메시지
-        const firstSel = $("myOfficeSlot1");
-        const firstLabel = firstSel && firstSel.value ? slotLabels[firstSel.value] || firstSel.value : "";
-        let advice = "";
-        switch (firstSel?.value) {
-          case "roster1g": advice = "선수단 1군 OVR을 확인하세요. 평균 OVR이 낮으면 트레이드나 스카우팅을 고려하세요."; break;
-          case "contracts": advice = "FA 시장과 연봉 재계약을 확인하세요. 예산 상한 초과를 주의하세요."; break;
-          case "trade": advice = "트레이드 진행 상황을 확인하세요. 팀 전력 보강을 위한 단장 간 협상을 검토하세요."; break;
-          case "scouting": advice = "스카우팅 요약을 확인하세요. 유망주 조사를 통해 미래 전력을 준비하세요."; break;
-          case "records": advice = "기록실 주요 기록을 확인하세요. 시즌 어워드와 마일스톤을 추적하세요."; break;
-          case "news": advice = "최신 리그 뉴스를 확인하세요. 다른 구단의 움직임을 주시하세요."; break;
-          default: advice = "선택한 항목의 진행 상황을 한눈에 확인하세요.";
-        }
-        adviceNote.textContent = selectedCount === 1 ? `${firstLabel} · ${advice}` : `${firstLabel} 외 ${selectedCount - 1}개 항목 · ${advice}`;
-      }
-    }
+    // [복잡도 P1·감사6] '비서 제안' 카드(고른 슬롯 수/3 게이지·정적 힌트) 제거 — 비서 추천·결정 대기함이
+    //  같은 역할을 상시 담당하므로 중복 표기였다
   }
 
   if (!window.__myOfficeListenersRegistered) {
