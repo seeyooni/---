@@ -4828,10 +4828,8 @@
         : [];
       const activeDirective = pendingDirectives[0] || null;
 
-      if (false) {
-        // [버그 수정] 자리표시자 분기는 비활성 — 아래 else 블록(카드 빌더 + 상단 힌트)을 항상 렌더한다.
-        //   상대 구단 변경·협상 테이블 초기화·감독 거부권 철회 등으로 선택이 초기화돼도 입력칸이 사라지지 않는다.
-      } else {
+      // [복잡도·감사6] 죽은 자리표시자 분기(if(false)/else) 제거 — 카드 빌더가 항상 렌더된다(런타임 도달 불가 분기)
+      {
         boxEl.innerHTML = `
         <!-- [복잡도 2차-2·승인] 감독 트레이드 요청 — 대기 문서가 있을 때만 표시(빈 박스 숨김, ac786f5 원칙 연장).
              [복잡도 2차-15·승인] 실행(이행/기각)은 문서 전문·타임라인이 있는 감독 탭 › 외압·파국 면 1곳으로 단일화 — 협상실은 상태 1줄 + 딥링크. -->
@@ -4899,7 +4897,7 @@
         <div class="grid-2col">
           <!-- 좌측: 우리 구단 제시 카드 — [단순화] 지명권·현금은 접힌 고급 옵션 -->
           <div class="panel" style="margin-bottom:0">
-            <h3 style="font-size:14px;margin:0 0 6px">Step 2-A. 보낼 선수 — ${esc(userTeam.name)}</h3>
+            <h3 style="font-size:14px;margin:0 0 6px">보낼 선수 — ${esc(userTeam.name)}</h3>
             <div class="tiny muted" style="margin-bottom:6px">체크 최대 3명 (현재 ${STATE.tradeMyPlayerIds.length}명)</div>
             ${tradePosRow(STATE.tradeMyPosFilter, "data-trade-my-pos")}
             <div style="max-height:220px;overflow-y:auto;border:1px solid var(--surface-subtle);border-radius:8px;margin-bottom:6px">
@@ -4929,7 +4927,7 @@
 
           <!-- 우측: 상대 구단 요구 카드 — [단순화] 지명권·현금은 접힌 고급 옵션 -->
           <div class="panel" style="margin-bottom:0">
-            <h3 style="font-size:14px;margin:0 0 6px">Step 2-B. 데려올 선수 — ${esc(partnerTeam.name)}</h3>
+            <h3 style="font-size:14px;margin:0 0 6px">데려올 선수 — ${esc(partnerTeam.name)}</h3>
             <div class="tiny muted" style="margin-bottom:6px">체크 최대 3명 (현재 ${STATE.tradeTargetPlayerIds.length}명)</div>
             ${tradePosRow(STATE.tradeTargetPosFilter, "data-trade-target-pos")}
             <div style="max-height:220px;overflow-y:auto;border:1px solid var(--surface-subtle);border-radius:8px;margin-bottom:6px">
@@ -5002,7 +5000,7 @@
       }
     }
 
-    // 2-C) 타구단 트레이드 역제안(오퍼 탐색) 결과 렌더링
+    // 타구단 트레이드 역제안(오퍼 탐색) 결과 렌더링
     const expEl = $("tradeOffersExplorerBox");
     if (expEl) {
       const offers = STATE.exploredTradeOffers || [];
@@ -5045,7 +5043,7 @@
     }
     }
 
-    // 3) 트레이드 성사 내역 및 양도된 지명권 현황 로그
+    // 트레이드 성사 내역 및 양도된 지명권 현황 로그
     const histEl = $("tradeHistoryLogBox");
     if (histEl) {
       const th = ctx.tradeHistory || [];
