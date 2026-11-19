@@ -34515,6 +34515,235 @@
     }
   }
 
+  // [복잡도·감사6] renderRosterTab(453줄)에서 행 렌더러 분리 — 순수 이동(DOM·이벤트·엔진 호출 불변).
+  //  클로저 의존(isOwnTeam·viewTeam·trainingCol)은 env 객체로 전달.
+  function futuresTrainingSelectHtml(p) {
+      const extMod = GM.Extensions;
+      if (!extMod || !extMod.FUTURES_TRAINING_PROGRAMS) return "";
+      const progs = Object.values(extMod.FUTURES_TRAINING_PROGRAMS).filter((pg) => pg.role === p.type);
+      // [복잡도·감사6] +25% 가속 안내는 가이드라인 박스(상시) 단일 출처 — 툴팁은 1회 학습용으로 축약
+      return `<select class="gm-select" style="font-size:12px;min-width:128px" data-futures-training-select="${p.id}" aria-label="${esc(p.name)} 집중 육성 과제 선택" title="집중 과제 지정">
+        <option value="">과제 선택</option>
+        ${progs.map((pg) => `<option value="${pg.key}" ${p.trainingFocus === pg.key ? "selected" : ""}>${esc(pg.label)}</option>`).join("")}
+      </select>`;
+    }
+
+
+function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
+    const m = p.metrics || {};
+    const se = p.scoutError || { ovrMin: 60, ovrMax: 70 };
+    const ovrVal = isOwnTeam ? p.getTrueOvr() : (se.ovrMin + se.ovrMax) / 2;
+    const ovrDisplay = isOwnTeam
+      ? `<div class="ovr-bar"><div class="ovr-bar-fill ${ovrVal >= 80 ? 'high' : ''}" style="width: ${ovrVal}%"></div></div> <strong class="tnum">${p.getTrueOvr()}</strong> <span class="muted">(${GM.grade(p.getTrueOvr())})</span>`
+      : `<span class="tnum est-val" title="스카우트 추정치">${se.ovrMin}~${se.ovrMax}</span>`;
+    const potDisplay = isOwnTeam
+      ? `<span class="tnum">${p.potential}</span>`
+      : `<span class="muted">스카우팅</span>`;
+
+    // 이번 시즌 기록: 투수 G·이닝·ERA·승-패-세 / 타자 G·타율·홈런·OPS (2군 화면은 퓨처스 기록)
+    const fRec = p.futuresRec || { g: 0, ab: 0, h: 0, hr: 0, rbi: 0, ip: 0, er: 0, k: 0, w: 0, l: 0, statGains: 0 };
+    const useFutures = STATE.rosterSubTab !== "1GUN" && (fRec.g || 0) > 0;
+    let recCells;
+    if (p.type === "pitcher") {
+      const g = useFutures ? fRec.g : m.g || 0;
+      const ip = useFutures ? fRec.ip || 0 : Number(m.ip) || 0;
+      const era = useFutures ? (fRec.ip > 0 ? (fRec.er * 9) / fRec.ip : 0) : m.era || 0;
+      const wls = useFutures ? `${fRec.w}-${fRec.l}` : `${m.w || 0}-${m.l || 0}-${m.sv || 0}`;
+      recCells = [g, ip.toFixed(1), era.toFixed(2), wls];
+    } else {
+      const g = useFutures ? fRec.g : m.g || 0;
+      const avg = useFutures ? (fRec.ab > 0 ? fRec.h / fRec.ab : 0) : m.avg || 0;
+      const hr = useFutures ? fRec.hr : m.hr || 0;
+      const ops = useFutures ? null : m.ops || 0;
+      recCells = [g, avg.toFixed(3), hr, ops == null ? `${fRec.rbi}타점` : ops.toFixed(3)];
+    }
+    const growthTag = fRec.statGains > 0 ? ` <span class="text-good tiny" title="2군 실전 성장">+${fRec.statGains}</span>` : "";
+
+    // [버그 수정] 병역 정본 = militaryStatus (레거시 p.military 객체 폴백)
+    const milStatus = p.militaryStatus || (p.military && p.military.status) || null;
+    const ilElapsed =
+      p.ilActive && p.ilStartDate
+        ? Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.ilStartDate)) / 86400000))
+        : 0;
+    // [수정·감사] 재등록 잠금 잔여일 — 엔진 게이트(elapsed<10)와 단일 기준, 만료 후엔 배지 숨김(상시 '0일' 표시 제거)
+    const regElapsed = p.registeredOutDate
+      ? Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.registeredOutDate)) / 86400000))
+      : null;
+    const regBadge =
+      regElapsed != null && regElapsed < 10
+        ? ` · <strong class="text-bad">재등록까지 ${10 - regElapsed}일</strong>`
+        : "";
+    // [수정·감사6] 연장 시 ilType은 원 등재일수로 남아 "IL 10일 D+n/20" 모순 — "IL 10+10일"로 표기
+    const ilLabel =
+      p.ilExtensionUsed && Number(p.ilRequiredDays) > Number(p.ilType || 0)
+        ? `${p.ilType}+${Number(p.ilRequiredDays) - Number(p.ilType)}`
+        : String(p.ilType);
+    const ilBadge = p.ilActive
+      ? `<strong class="text-bad">IL ${ilLabel}일 D+${Math.min(999, ilElapsed)}/${p.ilRequiredDays}</strong>`
+      : "";
+    // [복잡도 2차-9·승인] 상태 셀 정리 — 정상 행은 '피로 N'만('정상' 문구 제거) · '재활군 전념'→'재활' ·
+    //  조각 순서 고정(부상 → IL → 재등록 잠금 → 합류 → 미필 → 재활 — 마감 신호가 왼쪽).
+    const injHtml =
+      p.status === "MILITARY"
+        ? `<span class="status-text good" ${p.lastGrowthNote ? `title="${esc(String(p.lastGrowthNote).replace(/^\[.*?\]\s*/, ""))}"` : ""}>상무 복무중 (전역 D-${p.militaryDaysLeft || 0}일${p.lastGrowthNote ? " · 복무 성장 중" : ""})</span>`
+        : p.injury && p.injury.active
+          ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? " · 재활" : ""}</span>`
+          : `<span class="status-text good">피로 ${p.fatigue || 0}${ilBadge ? ` · ${ilBadge}` : ""}${regBadge}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.inRehab ? ` · <strong>재활</strong>` : ""}</span>`;
+    // [규약 §151] 품위손상 제재 배지 — 출장정지 잔여 경기 / 실격 기간
+    const disc = p.discipline;
+    const discBadge =
+      disc && disc.active
+        ? `<strong class="text-bad">${disc.kind === "SUSPENSION" ? `출장정지 ${disc.gamesLeft}경기` : disc.permanent ? "영구 실격" : `실격 (${disc.untilDate}까지)`} · ${esc(disc.label || "")}</strong>`
+        : "";
+
+    // 행 동작: 가장 흔한 동작 1개만 보이고 나머지는 '⋯' 메뉴 (방출은 메뉴 안 · 확인 후 실행)
+    let primaryBtn = "";
+    const menuItems = [];
+    if (isOwnTeam && p.status !== "MILITARY") {
+      if (p.status !== "1GUN") primaryBtn = `<button type="button" class="btn-xs" data-move-player="${p.id}" data-target-status="1GUN">1군 승격</button>`;
+      else primaryBtn = `<button type="button" class="btn-xs ghost" data-move-player="${p.id}" data-target-status="2GUN">2군행</button>`;
+      if (p.status !== "1GUN" && p.status !== "2GUN") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="2GUN">2군으로</button>`);
+      // [요청] 보직·포지션 전환 — 투수(선발/불펜/마무리) · 야수(수비 포지션 9개). 1군·2군·육성군 공통.
+      const roleLabel = (code) => (GM.Setup.PITCHER_ROLE_LABELS && GM.Setup.PITCHER_ROLE_LABELS[code]) || (GM.POSITIONS && GM.POSITIONS[code] && GM.POSITIONS[code].n) || code;
+      if (p.type === "pitcher") {
+        ["SP", "RP", "CP"]
+          .filter((r) => r !== p.pos)
+          .forEach((r) => menuItems.push(`<button type="button" data-role-change="${p.id}" data-new-role="${r}">${roleLabel(r)}로 전환</button>`));
+      } else {
+        // [복잡도 2차-13·승인] 포지션 전환 9버튼 그리드 → 셀렉트 1개(타자 더보기 14항목 → 6) — 동일 convertPlayerRole 호출(change 위임)
+        menuItems.push(
+          `<div class="row-menu-label">포지션 전환</div>
+          <select class="gm-select" style="font-size:12px;width:100%" data-role-change-select="${p.id}" aria-label="${esc(p.name)} 포지션 전환 선택">
+            <option value="">포지션 선택…</option>
+            ${["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"]
+              .filter((r) => r !== p.pos)
+              .map((r) => `<option value="${r}">${roleLabel(r)}로</option>`)
+              .join("")}
+          </select>`
+        );
+      }
+      // [요청] 역할 지정 3종 — 집중 육성(전 리그) · 스타팅/백업(1군 야수) · 불펜 역할(1군 불펜)
+      menuItems.push(
+        `<button type="button" data-focus-train="${p.id}">${
+          p.focusTrain ? "집중 육성 해제" : `집중 육성 지정 (최대 ${(GM.Setup && GM.Setup.FOCUS_TRAIN_MAX) || 5}명)`
+        }</button>`
+      );
+      if (p.status === "1GUN" && p.type === "batter") {
+        menuItems.push(
+          `<div class="row-menu-label">라인업 역할 (스타팅/백업)</div>
+          <div class="row-menu-grid">
+            <button type="button" data-lineup-role="${p.id}" data-role-value="STARTER">주전(스타팅)${p.lineupRole === "STARTER" ? " ✓" : ""}</button>
+            <button type="button" data-lineup-role="${p.id}" data-role-value="BACKUP">백업${p.lineupRole === "BACKUP" ? " ✓" : ""}</button>
+            <button type="button" data-lineup-role="${p.id}" data-role-value="CLEAR">자동(OVR)${!p.lineupRole ? " ✓" : ""}</button>
+          </div>`
+        );
+      }
+      if (p.status === "1GUN" && p.type === "pitcher" && p.pos !== "SP") {
+        menuItems.push(
+          `<div class="row-menu-label">불펜 역할</div>
+          <div class="row-menu-grid">
+            <button type="button" data-bullpen-role="${p.id}" data-role-value="HIGH_LEVERAGE">필승조${p.bullpenRole === "HIGH_LEVERAGE" ? " ✓" : ""}</button>
+            <button type="button" data-bullpen-role="${p.id}" data-role-value="LONG">롱릴리프${p.bullpenRole === "LONG" ? " ✓" : ""}</button>
+            <button type="button" data-bullpen-role="${p.id}" data-role-value="MOP_UP">패전조${p.bullpenRole === "MOP_UP" ? " ✓" : ""}</button>
+            <button type="button" data-bullpen-role="${p.id}" data-role-value="CLEAR">자동${!p.bullpenRole ? " ✓" : ""}</button>
+          </div>`
+        );
+      }
+      // [규약] 부상자 명단(IL) 10/15/30일 선택 — 1군 자리를 비우고 등록일수를 인정
+      // [복잡도 2차-9·감사3 N8b] 잔여는 엔진(registerInjuredList/extendInjuredList)과 같은 공식 —
+      //  [수정·감사6] 한도는 등재일수(ilPlannedDaysThisSeason)만. 미등재 부상 주간 소급(ilDaysThisSeason,
+      //  FA 등록일수)은 한도를 잠식하지 않는다. 잔여 1줄 병기.
+      // [복잡도·감사7] 산식은 엔진 헬퍼(GM.Setup.ilRemainingDays) 단일 출처
+      const ilRemain = GM.Setup.ilRemainingDays(p);
+      if (p.injury && p.injury.active && p.status === "1GUN" && !p.ilActive) {
+        menuItems.push(`<div class="row-menu-label">부상자 명단(IL) — 시즌 잔여 ${Math.max(0, ilRemain)}일</div>`);
+        [10, 15, 30]
+          .filter((t) => t <= ilRemain)
+          .forEach((t) =>
+            menuItems.push(`<button type="button" data-il-register="${p.id}" data-il-type="${t}">IL 등재 (${t}일)</button>`)
+          );
+      }
+      if (p.ilActive && !p.ilExtensionUsed) {
+        const extra = Number(p.ilType || 10);
+        if (extra <= ilRemain) {
+          menuItems.push(`<button type="button" data-il-extend="${p.id}">IL 연장 (+${extra}일, 1회)</button>`);
+        }
+      }
+      // [요청 18] 부상 선수 재활군 배치/해제 (2군·육성군 소속일 때)
+      if (p.injury && p.injury.active && !p.inRehab && (p.status === "2GUN" || p.status === "YUKSEONG")) {
+        menuItems.push(`<button type="button" data-rehab-enter="${p.id}">재활군 전념 (회복 가속)</button>`);
+      }
+      if (p.inRehab) menuItems.push(`<button type="button" data-rehab-exit="${p.id}">재활군에서 복귀</button>`);
+      if (p.nationality === "KOR") {
+        if (p.status !== "YUKSEONG") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="YUKSEONG">육성군으로</button>`);
+        // [수정·감사] 자발 입대 판정은 19~26세(엔진) — 메뉴 게이트 `<=27`이 27세 미필에게 항상 실패하는 버튼을 노출했다.
+        if (milStatus === "UNFULFILLED" && p.age >= 19 && p.age <= 26) {
+          menuItems.push(`<button type="button" data-enlist-sangmu="${p.id}">상무 입대 (18개월)</button>`);
+        }
+        const estSave = Math.max(1000, Math.round((p.salary || 3000) * (p.status === "YUKSEONG" ? 1.0 : 0.85)));
+        menuItems.push(
+          p.status === "2GUN" || p.status === "YUKSEONG"
+            ? `<button type="button" class="text-bad" data-release-domestic="${p.id}">방출 (연봉 ${fmtMoney(estSave)} 절감)</button>`
+            : `<button type="button" class="text-bad" data-release-domestic="${p.id}">웨이버 방출</button>`
+        );
+      } else {
+        menuItems.push(`<button type="button" class="text-bad" data-release-foreign="${p.id}">외국인 방출 (영구 퇴출)</button>`);
+      }
+    }
+    const actionBtns = `${primaryBtn}${
+      menuItems.length
+        ? `<details class="row-menu"><summary class="btn-xs ghost" aria-label="${esc(p.name)} 다른 동작">더보기</summary><div class="row-menu-pop">${menuItems.join("")}</div></details>`
+        : ""
+    }`;
+
+    const originBadge =
+      p.isAsianQuarter
+        ? `<span class="inline-tag" style="background:var(--est-soft);color:var(--est)">아시아쿼터(${esc(p.nationality)})</span>`
+        : p.nationality !== "KOR"
+          ? `<span class="inline-tag">${esc(p.nationality)}</span>`
+          : p.origin === "IND"
+            ? `<span class="inline-tag" style="background:var(--opinion-soft);color:var(--opinion)">독립리그 출신</span>`
+            : "";
+
+    // [요청] 역할 배지 — 집중 육성 / 라인업 역할(주전·백업) / 불펜 역할(필승조·롱릴리프·패전조)
+    const roleBadges = `${
+      p.focusTrain
+        ? `<span class="inline-tag" style="background:var(--good-soft);color:var(--good)" title="집중 육성 — 해외 유학 파견 시 우선 고려되는 선수">집중육성</span>`
+        : ""
+    }${
+      p.status === "1GUN" && p.type === "batter" && p.lineupRole
+        ? `<span class="inline-tag" title="라인업 역할">${p.lineupRole === "STARTER" ? "주전" : "백업"}</span>`
+        : ""
+    }${
+      p.status === "1GUN" && p.type === "pitcher" && p.pos !== "SP" && p.bullpenRole
+        ? `<span class="inline-tag" title="불펜 역할">${
+            p.bullpenRole === "HIGH_LEVERAGE" ? "필승조" : p.bullpenRole === "LONG" ? "롱릴리프" : "패전조"
+          }</span>`
+        : ""
+    }`;
+
+    return `
+      <tr class="player-row" data-player-modal="${p.id}" data-team-id="${viewTeam.id}">
+        <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
+        <td>
+          <strong>${esc(p.name)}</strong>
+          ${originBadge}
+          ${roleBadges}
+        </td>
+        <td class="tnum num">${p.age}</td>
+        <td>${esc(fmtHand(p))}</td>
+        <td class="num">${ovrDisplay}</td>
+        <td class="num">${potDisplay}</td>
+        ${recCells.map((v, i) => `<td class="tnum num">${esc(String(v))}${i === 3 ? growthTag : ""}</td>`).join("")}
+        <td class="tnum num font-bold ${(m.war || 0) >= 2 ? "text-good" : (m.war || 0) < 0 ? "text-bad" : ""}">${(m.war || 0).toFixed(2)}</td>
+        <td class="tnum num">${fmtMoney(p.salary)}</td>
+        <td>${injHtml}${discBadge ? (injHtml ? " · " : "") + discBadge : ""}</td>
+        ${trainingCol ? `<td class="action-cell">${futuresTrainingSelectHtml(p)}</td>` : ""}
+        <td class="action-cell">${actionBtns}</td>
+      </tr>
+    `;
+}
+
   function renderRosterTab() {
     const ctx = STATE.ctx;
     if (!ctx) return;
@@ -34742,17 +34971,6 @@
     const trainingCol = STATE.rosterSubTab === "2GUN" || STATE.rosterSubTab === "YUKSEONG";
     const thTrainEl = $r("thFuturesTraining");
     if (thTrainEl) thTrainEl.hidden = !trainingCol;
-    const futuresTrainingSelectHtml = (p) => {
-      const extMod = GM.Extensions;
-      if (!extMod || !extMod.FUTURES_TRAINING_PROGRAMS) return "";
-      const progs = Object.values(extMod.FUTURES_TRAINING_PROGRAMS).filter((pg) => pg.role === p.type);
-      // [복잡도·감사6] +25% 가속 안내는 가이드라인 박스(상시) 단일 출처 — 툴팁은 1회 학습용으로 축약
-      return `<select class="gm-select" style="font-size:12px;min-width:128px" data-futures-training-select="${p.id}" aria-label="${esc(p.name)} 집중 육성 과제 선택" title="집중 과제 지정">
-        <option value="">과제 선택</option>
-        ${progs.map((pg) => `<option value="${pg.key}" ${p.trainingFocus === pg.key ? "selected" : ""}>${esc(pg.label)}</option>`).join("")}
-      </select>`;
-    };
-
     if (!list.length) {
       tbody.innerHTML = `<tr><td colspan="${trainingCol ? 15 : 14}" class="empty-cell">해당 분류에 등록된 선수가 없습니다.</td></tr>`;
       return;
@@ -34769,223 +34987,9 @@
         .join("")}<th colspan="${trainingCol ? 5 : 4}"></th></tr>`;
     const groups = ["pitcher", "batter"].map((t) => list.filter((p) => (t === "pitcher" ? p.type === "pitcher" : p.type !== "pitcher"))).filter((g) => g.length);
     tbody.innerHTML = groups
-      .map((g) => groupHead(g[0].type === "pitcher" ? "pitcher" : "batter") + g.map(renderRosterRow).join(""))
+      .map((g) => groupHead(g[0].type === "pitcher" ? "pitcher" : "batter") + g.map((p) => renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol })).join(""))
       .join("");
 
-    function renderRosterRow(p) {
-        const m = p.metrics || {};
-        const se = p.scoutError || { ovrMin: 60, ovrMax: 70 };
-        const ovrVal = isOwnTeam ? p.getTrueOvr() : (se.ovrMin + se.ovrMax) / 2;
-        const ovrDisplay = isOwnTeam
-          ? `<div class="ovr-bar"><div class="ovr-bar-fill ${ovrVal >= 80 ? 'high' : ''}" style="width: ${ovrVal}%"></div></div> <strong class="tnum">${p.getTrueOvr()}</strong> <span class="muted">(${GM.grade(p.getTrueOvr())})</span>`
-          : `<span class="tnum est-val" title="스카우트 추정치">${se.ovrMin}~${se.ovrMax}</span>`;
-        const potDisplay = isOwnTeam
-          ? `<span class="tnum">${p.potential}</span>`
-          : `<span class="muted">스카우팅</span>`;
-
-        // 이번 시즌 기록: 투수 G·이닝·ERA·승-패-세 / 타자 G·타율·홈런·OPS (2군 화면은 퓨처스 기록)
-        const fRec = p.futuresRec || { g: 0, ab: 0, h: 0, hr: 0, rbi: 0, ip: 0, er: 0, k: 0, w: 0, l: 0, statGains: 0 };
-        const useFutures = STATE.rosterSubTab !== "1GUN" && (fRec.g || 0) > 0;
-        let recCells;
-        if (p.type === "pitcher") {
-          const g = useFutures ? fRec.g : m.g || 0;
-          const ip = useFutures ? fRec.ip || 0 : Number(m.ip) || 0;
-          const era = useFutures ? (fRec.ip > 0 ? (fRec.er * 9) / fRec.ip : 0) : m.era || 0;
-          const wls = useFutures ? `${fRec.w}-${fRec.l}` : `${m.w || 0}-${m.l || 0}-${m.sv || 0}`;
-          recCells = [g, ip.toFixed(1), era.toFixed(2), wls];
-        } else {
-          const g = useFutures ? fRec.g : m.g || 0;
-          const avg = useFutures ? (fRec.ab > 0 ? fRec.h / fRec.ab : 0) : m.avg || 0;
-          const hr = useFutures ? fRec.hr : m.hr || 0;
-          const ops = useFutures ? null : m.ops || 0;
-          recCells = [g, avg.toFixed(3), hr, ops == null ? `${fRec.rbi}타점` : ops.toFixed(3)];
-        }
-        const growthTag = fRec.statGains > 0 ? ` <span class="text-good tiny" title="2군 실전 성장">+${fRec.statGains}</span>` : "";
-
-        // [버그 수정] 병역 정본 = militaryStatus (레거시 p.military 객체 폴백)
-        const milStatus = p.militaryStatus || (p.military && p.military.status) || null;
-        const ilElapsed =
-          p.ilActive && p.ilStartDate
-            ? Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.ilStartDate)) / 86400000))
-            : 0;
-        // [수정·감사] 재등록 잠금 잔여일 — 엔진 게이트(elapsed<10)와 단일 기준, 만료 후엔 배지 숨김(상시 '0일' 표시 제거)
-        const regElapsed = p.registeredOutDate
-          ? Math.max(0, Math.round((Date.parse(STATE.ctx.currentDate) - Date.parse(p.registeredOutDate)) / 86400000))
-          : null;
-        const regBadge =
-          regElapsed != null && regElapsed < 10
-            ? ` · <strong class="text-bad">재등록까지 ${10 - regElapsed}일</strong>`
-            : "";
-        // [수정·감사6] 연장 시 ilType은 원 등재일수로 남아 "IL 10일 D+n/20" 모순 — "IL 10+10일"로 표기
-        const ilLabel =
-          p.ilExtensionUsed && Number(p.ilRequiredDays) > Number(p.ilType || 0)
-            ? `${p.ilType}+${Number(p.ilRequiredDays) - Number(p.ilType)}`
-            : String(p.ilType);
-        const ilBadge = p.ilActive
-          ? `<strong class="text-bad">IL ${ilLabel}일 D+${Math.min(999, ilElapsed)}/${p.ilRequiredDays}</strong>`
-          : "";
-        // [복잡도 2차-9·승인] 상태 셀 정리 — 정상 행은 '피로 N'만('정상' 문구 제거) · '재활군 전념'→'재활' ·
-        //  조각 순서 고정(부상 → IL → 재등록 잠금 → 합류 → 미필 → 재활 — 마감 신호가 왼쪽).
-        const injHtml =
-          p.status === "MILITARY"
-            ? `<span class="status-text good" ${p.lastGrowthNote ? `title="${esc(String(p.lastGrowthNote).replace(/^\[.*?\]\s*/, ""))}"` : ""}>상무 복무중 (전역 D-${p.militaryDaysLeft || 0}일${p.lastGrowthNote ? " · 복무 성장 중" : ""})</span>`
-            : p.injury && p.injury.active
-              ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? " · 재활" : ""}</span>`
-              : `<span class="status-text good">피로 ${p.fatigue || 0}${ilBadge ? ` · ${ilBadge}` : ""}${regBadge}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.inRehab ? ` · <strong>재활</strong>` : ""}</span>`;
-        // [규약 §151] 품위손상 제재 배지 — 출장정지 잔여 경기 / 실격 기간
-        const disc = p.discipline;
-        const discBadge =
-          disc && disc.active
-            ? `<strong class="text-bad">${disc.kind === "SUSPENSION" ? `출장정지 ${disc.gamesLeft}경기` : disc.permanent ? "영구 실격" : `실격 (${disc.untilDate}까지)`} · ${esc(disc.label || "")}</strong>`
-            : "";
-
-        // 행 동작: 가장 흔한 동작 1개만 보이고 나머지는 '⋯' 메뉴 (방출은 메뉴 안 · 확인 후 실행)
-        let primaryBtn = "";
-        const menuItems = [];
-        if (isOwnTeam && p.status !== "MILITARY") {
-          if (p.status !== "1GUN") primaryBtn = `<button type="button" class="btn-xs" data-move-player="${p.id}" data-target-status="1GUN">1군 승격</button>`;
-          else primaryBtn = `<button type="button" class="btn-xs ghost" data-move-player="${p.id}" data-target-status="2GUN">2군행</button>`;
-          if (p.status !== "1GUN" && p.status !== "2GUN") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="2GUN">2군으로</button>`);
-          // [요청] 보직·포지션 전환 — 투수(선발/불펜/마무리) · 야수(수비 포지션 9개). 1군·2군·육성군 공통.
-          const roleLabel = (code) => (GM.Setup.PITCHER_ROLE_LABELS && GM.Setup.PITCHER_ROLE_LABELS[code]) || (GM.POSITIONS && GM.POSITIONS[code] && GM.POSITIONS[code].n) || code;
-          if (p.type === "pitcher") {
-            ["SP", "RP", "CP"]
-              .filter((r) => r !== p.pos)
-              .forEach((r) => menuItems.push(`<button type="button" data-role-change="${p.id}" data-new-role="${r}">${roleLabel(r)}로 전환</button>`));
-          } else {
-            // [복잡도 2차-13·승인] 포지션 전환 9버튼 그리드 → 셀렉트 1개(타자 더보기 14항목 → 6) — 동일 convertPlayerRole 호출(change 위임)
-            menuItems.push(
-              `<div class="row-menu-label">포지션 전환</div>
-              <select class="gm-select" style="font-size:12px;width:100%" data-role-change-select="${p.id}" aria-label="${esc(p.name)} 포지션 전환 선택">
-                <option value="">포지션 선택…</option>
-                ${["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"]
-                  .filter((r) => r !== p.pos)
-                  .map((r) => `<option value="${r}">${roleLabel(r)}로</option>`)
-                  .join("")}
-              </select>`
-            );
-          }
-          // [요청] 역할 지정 3종 — 집중 육성(전 리그) · 스타팅/백업(1군 야수) · 불펜 역할(1군 불펜)
-          menuItems.push(
-            `<button type="button" data-focus-train="${p.id}">${
-              p.focusTrain ? "집중 육성 해제" : `집중 육성 지정 (최대 ${(GM.Setup && GM.Setup.FOCUS_TRAIN_MAX) || 5}명)`
-            }</button>`
-          );
-          if (p.status === "1GUN" && p.type === "batter") {
-            menuItems.push(
-              `<div class="row-menu-label">라인업 역할 (스타팅/백업)</div>
-              <div class="row-menu-grid">
-                <button type="button" data-lineup-role="${p.id}" data-role-value="STARTER">주전(스타팅)${p.lineupRole === "STARTER" ? " ✓" : ""}</button>
-                <button type="button" data-lineup-role="${p.id}" data-role-value="BACKUP">백업${p.lineupRole === "BACKUP" ? " ✓" : ""}</button>
-                <button type="button" data-lineup-role="${p.id}" data-role-value="CLEAR">자동(OVR)${!p.lineupRole ? " ✓" : ""}</button>
-              </div>`
-            );
-          }
-          if (p.status === "1GUN" && p.type === "pitcher" && p.pos !== "SP") {
-            menuItems.push(
-              `<div class="row-menu-label">불펜 역할</div>
-              <div class="row-menu-grid">
-                <button type="button" data-bullpen-role="${p.id}" data-role-value="HIGH_LEVERAGE">필승조${p.bullpenRole === "HIGH_LEVERAGE" ? " ✓" : ""}</button>
-                <button type="button" data-bullpen-role="${p.id}" data-role-value="LONG">롱릴리프${p.bullpenRole === "LONG" ? " ✓" : ""}</button>
-                <button type="button" data-bullpen-role="${p.id}" data-role-value="MOP_UP">패전조${p.bullpenRole === "MOP_UP" ? " ✓" : ""}</button>
-                <button type="button" data-bullpen-role="${p.id}" data-role-value="CLEAR">자동${!p.bullpenRole ? " ✓" : ""}</button>
-              </div>`
-            );
-          }
-          // [규약] 부상자 명단(IL) 10/15/30일 선택 — 1군 자리를 비우고 등록일수를 인정
-          // [복잡도 2차-9·감사3 N8b] 잔여는 엔진(registerInjuredList/extendInjuredList)과 같은 공식 —
-          //  [수정·감사6] 한도는 등재일수(ilPlannedDaysThisSeason)만. 미등재 부상 주간 소급(ilDaysThisSeason,
-          //  FA 등록일수)은 한도를 잠식하지 않는다. 잔여 1줄 병기.
-          // [복잡도·감사7] 산식은 엔진 헬퍼(GM.Setup.ilRemainingDays) 단일 출처
-          const ilRemain = GM.Setup.ilRemainingDays(p);
-          if (p.injury && p.injury.active && p.status === "1GUN" && !p.ilActive) {
-            menuItems.push(`<div class="row-menu-label">부상자 명단(IL) — 시즌 잔여 ${Math.max(0, ilRemain)}일</div>`);
-            [10, 15, 30]
-              .filter((t) => t <= ilRemain)
-              .forEach((t) =>
-                menuItems.push(`<button type="button" data-il-register="${p.id}" data-il-type="${t}">IL 등재 (${t}일)</button>`)
-              );
-          }
-          if (p.ilActive && !p.ilExtensionUsed) {
-            const extra = Number(p.ilType || 10);
-            if (extra <= ilRemain) {
-              menuItems.push(`<button type="button" data-il-extend="${p.id}">IL 연장 (+${extra}일, 1회)</button>`);
-            }
-          }
-          // [요청 18] 부상 선수 재활군 배치/해제 (2군·육성군 소속일 때)
-          if (p.injury && p.injury.active && !p.inRehab && (p.status === "2GUN" || p.status === "YUKSEONG")) {
-            menuItems.push(`<button type="button" data-rehab-enter="${p.id}">재활군 전념 (회복 가속)</button>`);
-          }
-          if (p.inRehab) menuItems.push(`<button type="button" data-rehab-exit="${p.id}">재활군에서 복귀</button>`);
-          if (p.nationality === "KOR") {
-            if (p.status !== "YUKSEONG") menuItems.push(`<button type="button" data-move-player="${p.id}" data-target-status="YUKSEONG">육성군으로</button>`);
-            // [수정·감사] 자발 입대 판정은 19~26세(엔진) — 메뉴 게이트 `<=27`이 27세 미필에게 항상 실패하는 버튼을 노출했다.
-            if (milStatus === "UNFULFILLED" && p.age >= 19 && p.age <= 26) {
-              menuItems.push(`<button type="button" data-enlist-sangmu="${p.id}">상무 입대 (18개월)</button>`);
-            }
-            const estSave = Math.max(1000, Math.round((p.salary || 3000) * (p.status === "YUKSEONG" ? 1.0 : 0.85)));
-            menuItems.push(
-              p.status === "2GUN" || p.status === "YUKSEONG"
-                ? `<button type="button" class="text-bad" data-release-domestic="${p.id}">방출 (연봉 ${fmtMoney(estSave)} 절감)</button>`
-                : `<button type="button" class="text-bad" data-release-domestic="${p.id}">웨이버 방출</button>`
-            );
-          } else {
-            menuItems.push(`<button type="button" class="text-bad" data-release-foreign="${p.id}">외국인 방출 (영구 퇴출)</button>`);
-          }
-        }
-        const actionBtns = `${primaryBtn}${
-          menuItems.length
-            ? `<details class="row-menu"><summary class="btn-xs ghost" aria-label="${esc(p.name)} 다른 동작">더보기</summary><div class="row-menu-pop">${menuItems.join("")}</div></details>`
-            : ""
-        }`;
-
-        const originBadge =
-          p.isAsianQuarter
-            ? `<span class="inline-tag" style="background:var(--est-soft);color:var(--est)">아시아쿼터(${esc(p.nationality)})</span>`
-            : p.nationality !== "KOR"
-              ? `<span class="inline-tag">${esc(p.nationality)}</span>`
-              : p.origin === "IND"
-                ? `<span class="inline-tag" style="background:var(--opinion-soft);color:var(--opinion)">독립리그 출신</span>`
-                : "";
-
-        // [요청] 역할 배지 — 집중 육성 / 라인업 역할(주전·백업) / 불펜 역할(필승조·롱릴리프·패전조)
-        const roleBadges = `${
-          p.focusTrain
-            ? `<span class="inline-tag" style="background:var(--good-soft);color:var(--good)" title="집중 육성 — 해외 유학 파견 시 우선 고려되는 선수">집중육성</span>`
-            : ""
-        }${
-          p.status === "1GUN" && p.type === "batter" && p.lineupRole
-            ? `<span class="inline-tag" title="라인업 역할">${p.lineupRole === "STARTER" ? "주전" : "백업"}</span>`
-            : ""
-        }${
-          p.status === "1GUN" && p.type === "pitcher" && p.pos !== "SP" && p.bullpenRole
-            ? `<span class="inline-tag" title="불펜 역할">${
-                p.bullpenRole === "HIGH_LEVERAGE" ? "필승조" : p.bullpenRole === "LONG" ? "롱릴리프" : "패전조"
-              }</span>`
-            : ""
-        }`;
-
-        return `
-          <tr class="player-row" data-player-modal="${p.id}" data-team-id="${viewTeam.id}">
-            <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
-            <td>
-              <strong>${esc(p.name)}</strong>
-              ${originBadge}
-              ${roleBadges}
-            </td>
-            <td class="tnum num">${p.age}</td>
-            <td>${esc(fmtHand(p))}</td>
-            <td class="num">${ovrDisplay}</td>
-            <td class="num">${potDisplay}</td>
-            ${recCells.map((v, i) => `<td class="tnum num">${esc(String(v))}${i === 3 ? growthTag : ""}</td>`).join("")}
-            <td class="tnum num font-bold ${(m.war || 0) >= 2 ? "text-good" : (m.war || 0) < 0 ? "text-bad" : ""}">${(m.war || 0).toFixed(2)}</td>
-            <td class="tnum num">${fmtMoney(p.salary)}</td>
-            <td>${injHtml}${discBadge ? (injHtml ? " · " : "") + discBadge : ""}</td>
-            ${trainingCol ? `<td class="action-cell">${futuresTrainingSelectHtml(p)}</td>` : ""}
-            <td class="action-cell">${actionBtns}</td>
-          </tr>
-        `;
-    }
   }
 
   /* ── [요청] 육성선수 계약 — 신고선수 지망생 풀에서 게임 시작부터 연중 상시 영입 ── */
