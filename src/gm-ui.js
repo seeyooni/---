@@ -2347,8 +2347,9 @@
       const injured = subTabRoster.filter((p) => p.injury && p.injury.active);
       const ilUnlisted = injured.filter((p) => p.status === "1GUN" && !p.ilActive).length;
       injuryBox.innerHTML = injured.length
-        ? `<div class="weekly-summary-banner" style="border-left:3px solid var(--bad)"><strong>부상자 ${injured.length}명</strong>${injured
-            .map((p) => `<span class="tiny">${esc(p.name)}(${esc(p.pos)}) · ${esc(p.injury.label || p.injury.part || "부상")} · 잔여 ${p.injury.weeksLeft}주</span>`)
+        ? // [복잡도·감사6] 요약 1줄 상시 — 부상명은 툴팁으로, 잔여 주수는 행 상태 셀이 이미 표시(3필드 중복 제거)
+          `<div class="weekly-summary-banner" style="border-left:3px solid var(--bad)"><strong>부상자 ${injured.length}명</strong>${injured
+            .map((p) => `<span class="tiny" title="${esc(p.injury.label || p.injury.part || "부상")} · 잔여 ${p.injury.weeksLeft}주">${esc(p.name)}(${esc(p.pos)})</span>`)
             .join('<span class="sep">·</span>')}${ilUnlisted ? `<span class="tiny text-bad"> · IL 미등재 ${ilUnlisted}명 — 1군 자리를 차지합니다. 선수 메뉴에서 10/15/30일 등재</span>` : ""}</div>`
         : "";
     }
@@ -2415,7 +2416,8 @@
       const extMod = GM.Extensions;
       if (!extMod || !extMod.FUTURES_TRAINING_PROGRAMS) return "";
       const progs = Object.values(extMod.FUTURES_TRAINING_PROGRAMS).filter((pg) => pg.role === p.type);
-      return `<select class="gm-select" style="font-size:12px;min-width:128px" data-futures-training-select="${p.id}" aria-label="${esc(p.name)} 집중 육성 과제 선택" title="집중 과제 지정 시 주간 2군 성장 +25% 가속">
+      // [복잡도·감사6] +25% 가속 안내는 가이드라인 박스(상시) 단일 출처 — 툴팁은 1회 학습용으로 축약
+      return `<select class="gm-select" style="font-size:12px;min-width:128px" data-futures-training-select="${p.id}" aria-label="${esc(p.name)} 집중 육성 과제 선택" title="집중 과제 지정">
         <option value="">과제 선택</option>
         ${progs.map((pg) => `<option value="${pg.key}" ${p.trainingFocus === pg.key ? "selected" : ""}>${esc(pg.label)}</option>`).join("")}
       </select>`;
