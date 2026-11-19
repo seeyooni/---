@@ -4394,7 +4394,8 @@
       return { ok: false, reason: "여유 예산이 부족하여 전략적 고액 연봉 인상을 집행할 수 없습니다." };
     }
 
-    team.budget = (team.budget || 3000000) - extraCost;
+    // [위생·감사6] 예산 차감 clamp 통일 — 다른 경로는 전부 clamp(-750만~100억)인데 여기만 무클램프
+    team.budget = clamp((team.budget || 3000000) - extraCost, -7500000, 10000000);
     player.salary = bumpedSalary;
     player.faYears = 7;
     player.preemptiveBumpApplied = true;
@@ -4875,7 +4876,8 @@
       summary = `[미디어 인터뷰: 강경 원칙론 천명] "성적과 데이터 고과에 타협은 없다"고 발표했습니다. 예산 절감을 반긴 구단주 신임도는 +10(→${team.ownerTrust}) 상승했으나, 언론 여론 -18(→${rgm.mediaSentiment}), 팬 민심 -10(→${team.fanRatio}), 선수단 사기 -12(→${newMorale})로 냉각되었습니다.`;
     } else if (responseStrategy === "CONCILIATORY_BONUS") {
       // 2) 유화책 & 승리수당 인센티브 신설 ("선수단 자존심 존중 및 1.5억 포스트시즌 보너스 풀 약정"): 예산 -1.5억, 구단주 신임도 -4, 언론 여론 +22, 팬 민심 +14, 팀 컨디션/사기 완전 회복
-      team.budget = (team.budget || 3000000) - 15000;
+      // [위생·감사6] 예산 차감 clamp 통일 — 유화책 1.5억도 예산 하한(-750만) 보호
+      team.budget = clamp((team.budget || 3000000) - 15000, -7500000, 10000000);
       team.ownerTrust = clamp((team.ownerTrust || 60) - 4, 0, 100);
       rgm.mediaSentiment = clamp((rgm.mediaSentiment || 50) + 22, 0, 100);
       team.fanRatio = clamp((team.fanRatio || 50) + 14, 0, 100);
