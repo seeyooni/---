@@ -102,6 +102,10 @@
       receivedIds: deal.receivedIds || [],
       sentNames: (deal.sentIds || []).map(nameOf),
       receivedNames: (deal.receivedIds || []).map(nameOf),
+      // [위생·감사6·감사10] 장부에 지명권 병기 — 이력 카드에만 있던 정보(패키지 거래의 핵심 자산)가
+      //  장부 카드에 빠져 "선수없음"처럼 보이던 것. 라벨은 호출자가 만들어 넘긴다(연도·라운드 표기 통일).
+      sentPicks: deal.sentPicks || [],
+      receivedPicks: deal.receivedPicks || [],
       cashManwon: deal.cashManwon || 0
     };
     context.tradeLedger.push(entry);

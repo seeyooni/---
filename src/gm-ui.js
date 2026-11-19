@@ -5597,8 +5597,9 @@ if (logEl) {
     });
     (ctx.tradeLedger || []).forEach((t) => {
       if (!t) return;
-      const sent = (t.sentNames || []).join(", ") || "-";
-      const got = (t.receivedNames || []).join(", ") || "-";
+      // [위생·감사6·감사10] 장부 카드에 지명권 병기 — 패키지 거래의 핵심 자산이 이력 카드에만 있었다
+      const sent = [...(t.sentNames || []), ...(t.sentPicks || [])].join(", ") || "-";
+      const got = [...(t.receivedNames || []), ...(t.receivedPicks || [])].join(", ") || "-";
       const cashNote = Number(t.cashManwon) ? ` · 현금 ${eok(Math.abs(t.cashManwon))}` : ""; // [감사3] 장부 카드에 현금 병기(기존엔 이력 카드에만 있던 정보)
       items.push({
         kind: "trade",
