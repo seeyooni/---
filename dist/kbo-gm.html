@@ -3749,6 +3749,8 @@
                 <th data-roster-sort="fatigue" style="cursor:pointer" title="클릭하여 피로도순 정렬">상태/피로도 <span id="sortInd_fatigue"></span></th>
                 <!-- [복잡도 2차-8] 육성 과제 열 — 2군·육성 서브탭에서만 표시(카드 그리드 40장을 표 1칸으로 통합) -->
                 <th id="thFuturesTraining" hidden>육성 과제</th>
+                <!-- [요청] 라인업 역할 열 — 1군 서브탭에서만 표시(주전/백업 지정) -->
+                <th id="thLineupRole" hidden>라인업 역할</th>
                 <th>동작</th>
               </tr>
             </thead>
@@ -34730,7 +34732,7 @@
     }
 
 
-function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
+function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol }) {
     const m = p.metrics || {};
     const se = p.scoutError || { ovrMin: 60, ovrMax: 70 };
     const ovrVal = isOwnTeam ? p.getTrueOvr() : (se.ovrMin + se.ovrMax) / 2;
@@ -34944,6 +34946,20 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
         <td class="tnum num">${fmtMoney(p.salary)}</td>
         <td>${injHtml}${discBadge ? (injHtml ? " · " : "") + discBadge : ""}</td>
         ${trainingCol ? `<td class="action-cell">${futuresTrainingSelectHtml(p)}</td>` : ""}
+        ${
+          // [요청] 라인업 역할 셀렉트 — 1군 서브탭 한정, 야수만(투수는 불펜 역할 — 더보기 메뉴)
+          lineupRoleCol
+            ? `<td class="action-cell">${
+                p.type === "batter" && p.status === "1GUN"
+                  ? `<select class="gm-select" style="font-size:12px;min-width:96px" data-lineup-role-select="${p.id}" aria-label="${esc(p.name)} 라인업 역할 선택" title="주전/백업 지정 — 경기 라인업 선택에 반영됩니다">
+                      <option value="" ${!p.lineupRole ? "selected" : ""}>자동(OVR)</option>
+                      <option value="STARTER" ${p.lineupRole === "STARTER" ? "selected" : ""}>주전</option>
+                      <option value="BACKUP" ${p.lineupRole === "BACKUP" ? "selected" : ""}>백업</option>
+                    </select>`
+                  : `<span class="tiny muted">—</span>`
+              }</td>`
+            : ""
+        }
         <td class="action-cell">${actionBtns}</td>
       </tr>
     `;
@@ -35176,23 +35192,29 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
     const trainingCol = STATE.rosterSubTab === "2GUN" || STATE.rosterSubTab === "YUKSEONG";
     const thTrainEl = $r("thFuturesTraining");
     if (thTrainEl) thTrainEl.hidden = !trainingCol;
+    // [요청] 라인업 역할 열 — 1군 서브탭에서만(주전/백업 지정, 육성 과제 열과 같은 패턴)
+    const lineupRoleCol = STATE.rosterSubTab === "1GUN";
+    const thLineupEl = $r("thLineupRole");
+    if (thLineupEl) thLineupEl.hidden = !lineupRoleCol;
     if (!list.length) {
-      tbody.innerHTML = `<tr><td colspan="${trainingCol ? 15 : 14}" class="empty-cell">해당 분류에 등록된 선수가 없습니다.</td></tr>`;
+      const extraCols = (trainingCol ? 1 : 0) + (lineupRoleCol ? 1 : 0);
+      tbody.innerHTML = `<tr><td colspan="${14 + extraCols}" class="empty-cell">해당 분류에 등록된 선수가 없습니다.</td></tr>`;
       return;
     }
 
     // 투수와 타자는 기록 항목이 달라서 그룹으로 나누고, 그룹마다 열 이름 행을 둔다
     const futuresView = STATE.rosterSubTab !== "1GUN";
+    const tailCols = 3 + (trainingCol ? 1 : 0) + (lineupRoleCol ? 1 : 0); // WAR·연봉·상태 + (육성 과제) + (라인업 역할) + 동작
     const groupHead = (type) =>
       `<tr class="group-head"><th scope="colgroup" colspan="6">${type === "pitcher" ? "투수" : "타자"}</th>${(type === "pitcher"
         ? ["경기", "이닝", "ERA", futuresView ? "승-패" : "승-패-세"]
         : ["경기", "타율", "홈런", futuresView ? "OPS/타점" : "OPS"]
       )
         .map((h) => `<th scope="col" class="num">${h}</th>`)
-        .join("")}<th colspan="${trainingCol ? 5 : 4}"></th></tr>`;
+        .join("")}<th colspan="${tailCols}"></th></tr>`;
     const groups = ["pitcher", "batter"].map((t) => list.filter((p) => (t === "pitcher" ? p.type === "pitcher" : p.type !== "pitcher"))).filter((g) => g.length);
     tbody.innerHTML = groups
-      .map((g) => groupHead(g[0].type === "pitcher" ? "pitcher" : "batter") + g.map((p) => renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol })).join(""))
+      .map((g) => groupHead(g[0].type === "pitcher" ? "pitcher" : "batter") + g.map((p) => renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })).join(""))
       .join("");
 
   }
@@ -44399,6 +44421,17 @@ if (logEl) {
             showToast(res.reason, "bad");
           }
         }
+        return;
+      }
+
+      // [요청] 라인업 역할 셀렉트 — 1군 명단 표에서 주전/백업 지정(빈 값 = 자동(OVR) 해제, 더보기 메뉴와 동일 엔진)
+      const lineRoleSel = e.target.closest("[data-lineup-role-select]");
+      if (lineRoleSel && GM.Setup && typeof GM.Setup.setLineupRole === "function") {
+        const userTeam = STATE.ctx.getUserTeam();
+        const res = GM.Setup.setLineupRole(STATE.ctx, userTeam.id, lineRoleSel.dataset.lineupRoleSelect, lineRoleSel.value || "CLEAR");
+        if (res && res.ok) showToast(res.summary, "good");
+        else if (res) showToast(res.reason, "bad");
+        renderAll();
         return;
       }
     });
