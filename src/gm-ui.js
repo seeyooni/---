@@ -3322,6 +3322,146 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
     `;
   }
 
+  // [복잡도·감사6] renderDraftSubPanel(386줄)에서 자기완결 블록 3개 분리 — 순수 이동(DOM·배선 불변).
+  function renderYouthViewingBoxHtml(ctx) {
+const youthEl = $("youthViewingBox");
+if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function") {
+  const evs = GM.Draft.getYouthViewingEvents(ctx);
+  const statusLabel = { UPCOMING: "예정", OPEN: "직관 가능", ATTENDED: "직관 완료", MISSED: "지나감", LIMIT_REACHED: "횟수 소진" };
+  const lastSeen = STATE.lastYouthViewing;
+  youthEl.innerHTML = `
+    <div class="report-box" style="margin:12px 0">
+      <strong>청소년 국가대표 경기 단장 직관</strong>
+      <span class="tiny muted"> · 올해 ${evs.length ? evs[0].remaining : 0} / ${GM.Draft.YOUTH_VIEWING_LIMIT || 3}회 남음 · 행사일 ±${GM.Draft.YOUTH_VIEWING_WINDOW_DAYS || 10}일 안에만 가능 · 직관한 선수는 잠재력 추정이 크게 정확해집니다</span>
+      ${
+        // [복잡도 2차-14·승인] OPEN 행사만 카드(직관 가능 창 ±10일) — 나머지 행사는 다음 행사 1줄(행사명·날짜·상태 유지)
+        (() => {
+          const openEvs = evs.filter((ev) => ev.status === "OPEN");
+          if (openEvs.length) {
+            return `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">${openEvs
+              .map(
+                (ev) => `
+          <div class="scout-card" style="min-width:210px;flex:1">
+            <strong style="font-size:13px">${esc(ev.name)}</strong>
+            <div class="tiny muted">${esc(ev.date)} · 대표 ${ev.size}명 · ${statusLabel[ev.status] || ev.status}</div>
+            ${ev.note ? `<div class="tiny muted" style="margin-top:2px">${esc(ev.note)}</div>` : ""}
+            <button type="button" class="btn-xs primary" style="margin-top:6px" data-attend-youth="${esc(ev.id)}">단장 직관 가기</button>
+          </div>`
+              )
+              .join("")}</div>`;
+          }
+          const nextEv = evs.find((ev) => ev.status === "UPCOMING");
+          const limitOut = evs.some((ev) => ev.status === "LIMIT_REACHED");
+          return `<div class="tiny muted" style="margin-top:6px">${
+            nextEv
+              ? `다음 행사: ${esc(nextEv.name)} · ${esc(nextEv.date)} (예정)${limitOut ? " — 올해 직관 횟수를 모두 사용했습니다" : ""}`
+              : limitOut
+                ? "올해 직관 횟수를 모두 사용했습니다. 다음 시즌에 다시 열립니다."
+                : "올해 남은 직관 행사가 없습니다."
+          }</div>`;
+        })()
+      }
+      ${
+        lastSeen && lastSeen.seen
+          ? `<div class="tiny" style="margin-top:8px"><strong>최근 직관 (${esc(lastSeen.event.name)}):</strong> ${lastSeen.seen
+              .slice(0, 20)
+              .map((s) => `${esc(s.name)}(${esc(s.pos)} · 잠재력 ${s.potentialLow}~${s.potentialHigh})`)
+              .join(" · ")}</div>`
+          : ""
+      }
+    </div>`;
+}
+  }
+
+  function renderDraftPoolTableHtml(ctx, { isDone, canPickNow, nextRound }) {
+const poolBody = $("draftPoolTableBody");
+if (poolBody) {
+  if (!ctx.draftPool || ctx.draftPool.length === 0) {
+    poolBody.innerHTML = `<tr><td colspan="7" class="empty-cell">아직 스카우트한 유망주가 없습니다. 좌측 '파견 · 조사' 면에서 스카우트를 보내 유망주를 조사하세요.</td></tr>`;
+  } else {
+    poolBody.innerHTML = ctx.draftPool
+      .slice(0, 45)
+      .map((p, idx) => {
+      const se = p.scoutError || { ovrMin: 50, ovrMax: 65 };
+      const proj = p.draftProjection ? p.draftProjection.tierLabel : `${idx + 1}순위권 유망주`;
+      const grpText =
+        p.origin === "IND"
+          ? `<span style="color:var(--opinion);font-weight:700">독립(${esc(p.indClubName || "연천 미라클")}·${p.age}세)</span>`
+          : p.origin === "UNIV"
+            ? `대학(${p.gradeYear || 4}학년·${p.age}세)`
+            : `고교(${p.gradeYear || 3}학년·${p.age}세)`;
+      // [3b] 지명 자격 — 비자격(고1·2/대1·3)은 버튼 대신 안내(지명은 다음 해에)
+      const dEligible = GM.Draft && typeof GM.Draft.isProspectDraftEligible === "function" ? GM.Draft.isProspectDraftEligible(p) : true;
+      const progPct = Math.round(p.scoutProgress || 25);
+      // [요청] 조사도 스테일화 — 주가 급변으로 낡은 리포트가 된 선수는 배지로 재조사를 안내한다
+      const recheckBadge = p.needsRecheck ? ` <span class="text-bad" title="주가가 크게 변동했습니다 — 스카우트를 다시 파견해 조사하세요">재조사 필요</span>` : "";
+      const ovrText = `${GM.isScoutExactRecord(se) ? `${p.getTrueOvr()} (정밀 조사 완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`}${recheckBadge}`; // [복잡도 1차] 정밀 어휘 통일 · [복잡도·감사7] 기록 판정 단일 출처
+      // 행을 누르면 스카우트 리포트, 버튼은 지금 할 수 있는 동작 하나만 (지명 기간 밖에는 버튼 없이 안내 글자)
+      return `
+        <tr class="player-row" data-player-modal="${p.id}" data-pool="draft" title="눌러서 스카우트 리포트 보기">
+          <td class="tnum">${idx + 1}</td>
+          <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
+          <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
+          <td>${grpText}</td>
+          <td class="tnum ${GM.isScoutExactRecord(se) ? "" : "est-val"}">${ovrText}</td>
+          <td>${esc(proj)}</td>
+          <td class="action-cell">
+            ${
+              !isDone
+                ? canPickNow
+                  ? dEligible
+                    ? `<button type="button" class="btn-xs primary" data-draft-pick="${p.id}">${nextRound}R 지명</button>`
+                    : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 올해 지명 대상입니다">올해 지명 대상 아님</span>`
+                  : `<span class="tiny muted">9/23부터</span>`
+                : dEligible
+                  ? `<button type="button" class="btn-xs" data-sign-undrafted="${p.id}">육성 영입</button>`
+                  : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 계약 가능합니다">영입 대상 아님</span>`
+            }
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+  }
+}
+  }
+
+  function renderDraftMyPicksLogHtml(ctx, state) {
+    const userTeam = ctx.getUserTeam();
+const myPicks = (state.allPicks || []).filter((pk) => pk.teamId === userTeam.id);
+const signedRookiesCount = myPicks.filter((pk) => !pk.passed).length;
+const relStat = GM.Setup && GM.Setup.getRosterReleaseStatus ? GM.Setup.getRosterReleaseStatus(ctx, userTeam.id) : null;
+const logEl = $("draftMyPicksLog");
+if (logEl) {
+  const releaseActionBox =
+    signedRookiesCount > 0 && relStat
+      ? `
+        <div class="weekly-summary-banner" style="margin-bottom:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+          <div class="tiny">
+            <strong>신인 ${signedRookiesCount}명 입단 완료!</strong>
+            (방출 정리 잔여 쿼터: <strong>${relStat.remainingFreeReleaseQuota}명</strong>)
+          </div>
+          <button type="button" class="btn-xs primary" id="btnDraftAutoTrimNow" ${relStat.remainingFreeReleaseQuota <= 0 ? "disabled" : ""}>
+            입단 신인 수만큼 하위 선수 자동 방출 정리 (${relStat.remainingFreeReleaseQuota}명)
+          </button>
+        </div>
+      `
+      : "";
+
+  logEl.innerHTML =
+    releaseActionBox +
+    (myPicks.length
+      ? myPicks
+          .map((pk) =>
+            pk.passed
+              ? `<div class="log-row muted">${pk.round}라운드 (${pk.overallPick}순위 · ${esc(fmtMascot(pk.teamId))}): 지명권 포기 (PASS)</div>`
+              : `<div class="log-row"><strong>${pk.round}R (#${pk.overallPick} · ${esc(fmtMascot(pk.teamId))})</strong> ${esc(pk.playerName)} (${pk.pos}/${pk.origin === "IND" ? "독립리그" : pk.origin === "HS" ? "고졸" : (pk.gradeYear || 4) === 2 ? "얼리(대2)" : "대졸"}) — 계약금 <span class="tnum">${fmtMoney(pk.signingBonus)}</span> · 배정: ${pk.assignedStatus}</div>`
+          )
+          .join("")
+      : `<div class="empty-box">아직 지명한 신인 선수가 없습니다.</div>`);
+}
+  }
+
   function renderDraftSubPanel() {
     const ctx = STATE.ctx;
     const userTeam = ctx.getUserTeam();
@@ -3449,54 +3589,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
         </div>`;
     }
 
-    // 청소년 국가대표 경기 단장 직관 (연 3회)
-    const youthEl = $("youthViewingBox");
-    if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function") {
-      const evs = GM.Draft.getYouthViewingEvents(ctx);
-      const statusLabel = { UPCOMING: "예정", OPEN: "직관 가능", ATTENDED: "직관 완료", MISSED: "지나감", LIMIT_REACHED: "횟수 소진" };
-      const lastSeen = STATE.lastYouthViewing;
-      youthEl.innerHTML = `
-        <div class="report-box" style="margin:12px 0">
-          <strong>청소년 국가대표 경기 단장 직관</strong>
-          <span class="tiny muted"> · 올해 ${evs.length ? evs[0].remaining : 0} / ${GM.Draft.YOUTH_VIEWING_LIMIT || 3}회 남음 · 행사일 ±${GM.Draft.YOUTH_VIEWING_WINDOW_DAYS || 10}일 안에만 가능 · 직관한 선수는 잠재력 추정이 크게 정확해집니다</span>
-          ${
-            // [복잡도 2차-14·승인] OPEN 행사만 카드(직관 가능 창 ±10일) — 나머지 행사는 다음 행사 1줄(행사명·날짜·상태 유지)
-            (() => {
-              const openEvs = evs.filter((ev) => ev.status === "OPEN");
-              if (openEvs.length) {
-                return `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">${openEvs
-                  .map(
-                    (ev) => `
-              <div class="scout-card" style="min-width:210px;flex:1">
-                <strong style="font-size:13px">${esc(ev.name)}</strong>
-                <div class="tiny muted">${esc(ev.date)} · 대표 ${ev.size}명 · ${statusLabel[ev.status] || ev.status}</div>
-                ${ev.note ? `<div class="tiny muted" style="margin-top:2px">${esc(ev.note)}</div>` : ""}
-                <button type="button" class="btn-xs primary" style="margin-top:6px" data-attend-youth="${esc(ev.id)}">단장 직관 가기</button>
-              </div>`
-                  )
-                  .join("")}</div>`;
-              }
-              const nextEv = evs.find((ev) => ev.status === "UPCOMING");
-              const limitOut = evs.some((ev) => ev.status === "LIMIT_REACHED");
-              return `<div class="tiny muted" style="margin-top:6px">${
-                nextEv
-                  ? `다음 행사: ${esc(nextEv.name)} · ${esc(nextEv.date)} (예정)${limitOut ? " — 올해 직관 횟수를 모두 사용했습니다" : ""}`
-                  : limitOut
-                    ? "올해 직관 횟수를 모두 사용했습니다. 다음 시즌에 다시 열립니다."
-                    : "올해 남은 직관 행사가 없습니다."
-              }</div>`;
-            })()
-          }
-          ${
-            lastSeen && lastSeen.seen
-              ? `<div class="tiny" style="margin-top:8px"><strong>최근 직관 (${esc(lastSeen.event.name)}):</strong> ${lastSeen.seen
-                  .slice(0, 20)
-                  .map((s) => `${esc(s.name)}(${esc(s.pos)} · 잠재력 ${s.potentialLow}~${s.potentialHigh})`)
-                  .join(" · ")}</div>`
-              : ""
-          }
-        </div>`;
-    }
+    renderYouthViewingBoxHtml(ctx);
 
     const scoutDispEl = $("amateurScoutDispatchBox");
     if (scoutDispEl && GM.Setup) {
@@ -3616,57 +3709,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
       }
     }
 
-    // 전체 유망주 테이블 (상위 45명 — 고교/대학/독립리그 포함)
-    const poolBody = $("draftPoolTableBody");
-    if (poolBody) {
-      if (!ctx.draftPool || ctx.draftPool.length === 0) {
-        poolBody.innerHTML = `<tr><td colspan="7" class="empty-cell">아직 스카우트한 유망주가 없습니다. 좌측 '파견 · 조사' 면에서 스카우트를 보내 유망주를 조사하세요.</td></tr>`;
-      } else {
-        poolBody.innerHTML = ctx.draftPool
-          .slice(0, 45)
-          .map((p, idx) => {
-          const se = p.scoutError || { ovrMin: 50, ovrMax: 65 };
-          const proj = p.draftProjection ? p.draftProjection.tierLabel : `${idx + 1}순위권 유망주`;
-          const grpText =
-            p.origin === "IND"
-              ? `<span style="color:var(--opinion);font-weight:700">독립(${esc(p.indClubName || "연천 미라클")}·${p.age}세)</span>`
-              : p.origin === "UNIV"
-                ? `대학(${p.gradeYear || 4}학년·${p.age}세)`
-                : `고교(${p.gradeYear || 3}학년·${p.age}세)`;
-          // [3b] 지명 자격 — 비자격(고1·2/대1·3)은 버튼 대신 안내(지명은 다음 해에)
-          const dEligible = GM.Draft && typeof GM.Draft.isProspectDraftEligible === "function" ? GM.Draft.isProspectDraftEligible(p) : true;
-          const progPct = Math.round(p.scoutProgress || 25);
-          // [요청] 조사도 스테일화 — 주가 급변으로 낡은 리포트가 된 선수는 배지로 재조사를 안내한다
-          const recheckBadge = p.needsRecheck ? ` <span class="text-bad" title="주가가 크게 변동했습니다 — 스카우트를 다시 파견해 조사하세요">재조사 필요</span>` : "";
-          const ovrText = `${GM.isScoutExactRecord(se) ? `${p.getTrueOvr()} (정밀 조사 완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`}${recheckBadge}`; // [복잡도 1차] 정밀 어휘 통일 · [복잡도·감사7] 기록 판정 단일 출처
-          // 행을 누르면 스카우트 리포트, 버튼은 지금 할 수 있는 동작 하나만 (지명 기간 밖에는 버튼 없이 안내 글자)
-          return `
-            <tr class="player-row" data-player-modal="${p.id}" data-pool="draft" title="눌러서 스카우트 리포트 보기">
-              <td class="tnum">${idx + 1}</td>
-              <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
-              <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
-              <td>${grpText}</td>
-              <td class="tnum ${GM.isScoutExactRecord(se) ? "" : "est-val"}">${ovrText}</td>
-              <td>${esc(proj)}</td>
-              <td class="action-cell">
-                ${
-                  !isDone
-                    ? canPickNow
-                      ? dEligible
-                        ? `<button type="button" class="btn-xs primary" data-draft-pick="${p.id}">${nextRound}R 지명</button>`
-                        : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 올해 지명 대상입니다">올해 지명 대상 아님</span>`
-                      : `<span class="tiny muted">9/23부터</span>`
-                    : dEligible
-                      ? `<button type="button" class="btn-xs" data-sign-undrafted="${p.id}">육성 영입</button>`
-                      : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 계약 가능합니다">영입 대상 아님</span>`
-                }
-              </td>
-            </tr>
-          `;
-        })
-        .join("");
-      }
-    }
+    renderDraftPoolTableHtml(ctx, { isDone, canPickNow, nextRound });
 
     // [T3 조각 10] 유망주 보드 — 기록실에서 승격된 아마추어 랭킹·해외 풀 (공용 빌더 재사용 — 마크업 중복 0)
     const boardAmEl = $("boardAmateurBox");
@@ -3674,39 +3717,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
     const boardNpbEl = $("boardNpbBox");
     if (boardNpbEl) boardNpbEl.innerHTML = buildNpbPoolHtml();
 
-    // 내 구단 지명 결과 로그 + [요청 2] 신인 입단 인원수만큼 기존 선수 방출 정리 바로가기
-    const myPicks = (state.allPicks || []).filter((pk) => pk.teamId === userTeam.id);
-    const signedRookiesCount = myPicks.filter((pk) => !pk.passed).length;
-    const relStat = GM.Setup && GM.Setup.getRosterReleaseStatus ? GM.Setup.getRosterReleaseStatus(ctx, userTeam.id) : null;
-    const logEl = $("draftMyPicksLog");
-    if (logEl) {
-      const releaseActionBox =
-        signedRookiesCount > 0 && relStat
-          ? `
-            <div class="weekly-summary-banner" style="margin-bottom:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
-              <div class="tiny">
-                <strong>신인 ${signedRookiesCount}명 입단 완료!</strong>
-                (방출 정리 잔여 쿼터: <strong>${relStat.remainingFreeReleaseQuota}명</strong>)
-              </div>
-              <button type="button" class="btn-xs primary" id="btnDraftAutoTrimNow" ${relStat.remainingFreeReleaseQuota <= 0 ? "disabled" : ""}>
-                입단 신인 수만큼 하위 선수 자동 방출 정리 (${relStat.remainingFreeReleaseQuota}명)
-              </button>
-            </div>
-          `
-          : "";
-
-      logEl.innerHTML =
-        releaseActionBox +
-        (myPicks.length
-          ? myPicks
-              .map((pk) =>
-                pk.passed
-                  ? `<div class="log-row muted">${pk.round}라운드 (${pk.overallPick}순위 · ${esc(fmtMascot(pk.teamId))}): 지명권 포기 (PASS)</div>`
-                  : `<div class="log-row"><strong>${pk.round}R (#${pk.overallPick} · ${esc(fmtMascot(pk.teamId))})</strong> ${esc(pk.playerName)} (${pk.pos}/${pk.origin === "IND" ? "독립리그" : pk.origin === "HS" ? "고졸" : (pk.gradeYear || 4) === 2 ? "얼리(대2)" : "대졸"}) — 계약금 <span class="tnum">${fmtMoney(pk.signingBonus)}</span> · 배정: ${pk.assignedStatus}</div>`
-              )
-              .join("")
-          : `<div class="empty-box">아직 지명한 신인 선수가 없습니다.</div>`);
-    }
+    renderDraftMyPicksLogHtml(ctx, state);
   }
 
   /* [§design 6개월 ED 델타 뷰] 연봉 괴리 양방향 막대 — 중심=적정가, 오른쪽=높음(오버페이)·왼쪽=낮음.
