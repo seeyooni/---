@@ -311,8 +311,10 @@
         team.facilities = { rehabCenter: 1, biomechLab: 1, biomechanics: 1, scoutHq: 1 };
       }
       const rehabLv = clamp(Number(team.facilities.rehabCenter || team.facilities.rehab) || 1, 1, 5);
-      const rehabMul = [1.0, 0.92, 0.85, 0.78, 0.72][rehabLv - 1] || 1.0;
-      const recoverySpeedBonus = [0, 0.10, 0.18, 0.26, 0.35][rehabLv - 1] || 0;
+      // [위생·감사6] 시설 계수 배열은 FACILITY_SPECS 단일 출처 — 하드코딩 사본(부상 실판정·회복 보너스) 제거
+      const rehabSpec = KBO_GM.Extensions && KBO_GM.Extensions.FACILITY_SPECS ? KBO_GM.Extensions.FACILITY_SPECS.rehabCenter : null;
+      const rehabMul = (rehabSpec && rehabSpec.injuryRiskMultiplier[rehabLv]) || 1.0;
+      const recoverySpeedBonus = (rehabSpec && rehabSpec.recoverySpeedBonus[rehabLv]) || 0;
       if (audit && (rehabLv > 1 || rehabMul < 1.0)) {
         audit.facilityEffectAppliedCount = (audit.facilityEffectAppliedCount || 0) + 1;
       }
@@ -1292,7 +1294,12 @@
             ? gmRoot.Extensions.getTeamFacilityEffects(team)
             : null;
         const biomechLv = facEffects ? facEffects.biomechLv : clamp((team.facilities && team.facilities.biomechLab) || 1, 1, 5);
-        const biomechTpMul = facEffects ? facEffects.tpBonusMul : [1.0, 1.12, 1.22, 1.32, 1.42][biomechLv - 1] || 1.0;
+        // [위생·감사6] TP 계수 폴백도 FACILITY_SPECS 단일 출처 — [1.0,1.12,...] 사본 제거
+        const biomechTpMul = facEffects
+          ? facEffects.tpBonusMul
+          : (gmRoot.Extensions && gmRoot.Extensions.FACILITY_SPECS
+              ? gmRoot.Extensions.FACILITY_SPECS.biomechLab.tpGainMultiplier[biomechLv] || 1.0
+              : 1.0);
         const audit = ensureAuditState(context);
         if (audit && (biomechLv > 1 || biomechTpMul > 1.0)) {
           audit.facilityEffectAppliedCount = (audit.facilityEffectAppliedCount || 0) + 1;
