@@ -7633,29 +7633,35 @@
         KBO 3시즌 이상 · 만 21~35세 국내 선수. 선수 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 구단 여유 예산으로 정해집니다.
         옵션은 시즌 WAR ${NF.OPTION_WAR_THRESHOLD} 이상일 때만 지급되고, 선수는 옵션을 절반 가치로 봅니다. 포스팅 허용 조항이 없으면 계약 기간 중 포스팅할 수 없습니다.
       </div>
-      <div class="scout-grid">
-        ${
-          cands
+      ${
+        // [복잡도·감사6] 후보 카드 8장(카드당 동일 필드 반복) → 표 1개 — 협상 진입 버튼(data-nonfa-negotiate)은
+        //  행 동작 열로 유지, 요구액·포스팅 조항·notes는 셀/툴팁에 그대로
+        cands.length
+          ? `<div class="table-wrap"><table class="gm-table compact">
+          <thead>
+            <tr><th>포지션</th><th>이름</th><th class="num">나이</th><th class="num">OVR</th><th class="num">KBO</th><th class="num">FA까지</th><th class="num">현 연봉</th><th class="num">요구 (년 · 연평균)</th><th>비고</th><th class="num">동작</th></tr>
+          </thead>
+          <tbody>${cands
             .slice(0, 8)
             .map(
               (c) => `
-          <div class="scout-card">
-            <div class="scout-card-head">
-              <span class="pos-code">${esc(c.pos)}</span>
-              <strong>${esc(c.name)}</strong>
-              <span class="muted">(${c.age}세 · OVR ${c.trueOvr} · KBO ${c.kboSeasons}시즌 · FA까지 ${c.yearsToFA}년)</span>
-            </div>
-            <div class="scout-metrics tnum">
-              <span>현 연봉 ${fmtMoney(c.currentSalary)}</span><span class="sep">·</span>
-              <span>요구: <strong>${c.desiredYears}년 · 연평균 ${fmtMoney(c.demandAAV)}</strong></span>
-            </div>
-            <div class="tiny muted" style="margin:4px 0">${c.notes.map(esc).join(" · ")}${c.postingClauseValued ? " · 포스팅 조항을 원함(-8%)" : ""}</div>
-            <div class="scout-actions"><button type="button" class="btn-xs primary" data-nonfa-negotiate="${c.playerId}">협상 테이블 열기</button></div>
-          </div>`
+            <tr>
+              <td><span class="pos-code">${esc(c.pos)}</span></td>
+              <td><strong>${esc(c.name)}</strong></td>
+              <td class="tnum num">${c.age}세</td>
+              <td class="tnum num">${c.trueOvr}</td>
+              <td class="tnum num">${c.kboSeasons}시즌</td>
+              <td class="tnum num">${c.yearsToFA}년</td>
+              <td class="tnum num">${fmtMoney(c.currentSalary)}</td>
+              <td class="tnum num"><strong>${c.desiredYears}년 · ${fmtMoney(c.demandAAV)}</strong></td>
+              <td class="tiny muted" title="${esc(c.notes.map(esc).join(" · "))}">${c.notes.map(esc).join(" · ")}${c.postingClauseValued ? " · 포스팅 원함(-8%)" : ""}</td>
+              <td class="action-cell"><button type="button" class="btn-xs primary" data-nonfa-negotiate="${c.playerId}">협상 테이블 열기</button></td>
+            </tr>`
             )
-            .join("") || `<div class="empty-box">현재 비FA 다년계약 대상 선수가 없습니다.</div>`
-        }
-      </div>
+            .join("")}</tbody>
+        </table></div>`
+          : `<div class="empty-box">현재 비FA 다년계약 대상 선수가 없습니다.</div>`
+      }
       <div class="grid-2col" style="margin-top:10px">
         <div>
           <strong class="tiny">진행 중인 비FA 다년계약</strong>
