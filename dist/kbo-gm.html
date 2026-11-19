@@ -32361,6 +32361,39 @@
     }${t && t.draftFace ? ` data-goto-draftface="${esc(t.draftFace)}"` : ""}`;
   }
 
+  // [복잡도·감사6] 트레이드 성사 내역·양도 지명권 로그 박스 — renderTradeSubPanel에서 분리(순수 이동).
+  //  0건이면 빈 박스 숨김(ac786f5 원칙), 있으면 요약 1줄 상시 + 내역 펼침(헌법③).
+  function renderTradeHistoryLogHtml(ctx) {
+    const histEl = $("tradeHistoryLogBox");
+    if (!histEl) return;
+    const th = ctx.tradeHistory || [];
+    const tp = ctx.tradedPicks || [];
+    if (!th.length && !tp.length) {
+      histEl.innerHTML = "";
+      histEl.hidden = true;
+      return;
+    }
+    histEl.hidden = false;
+    histEl.innerHTML = `
+          <details class="front-deep">
+            <summary>최근 단장 간 트레이드 타결 기록 (${th.length}건) · 양도된 지명권 (${tp.length}건)</summary>
+            <div class="report-box" style="margin-top:6px">
+              ${
+                th.length
+                  ? th
+                      .slice(0, 6)
+                      .map(
+                        (r) =>
+                          `<div class="tiny" style="margin-top:4px">· [${esc(r.date)}] <strong>${esc(r.myTeamName)}</strong> (${(r.myPlayers || []).join(", ") || "선수없음"}${r.myPickRounds && r.myPickRounds.length ? ` + ${r.myPickRounds.map((x) => `${x}R지명권`).join(",")}` : ""}${r.cashToPartner > 0 ? ` + 현금 ${fmtMoney(r.cashToPartner)}` : ""}) ↔ <strong>${esc(r.partnerTeamName)}</strong> (${(r.targetPlayers || []).join(", ") || "선수없음"}${r.targetPickRounds && r.targetPickRounds.length ? ` + ${r.targetPickRounds.map((x) => `${x}R지명권`).join(",")}` : ""}${r.cashFromPartner > 0 ? ` + 현금 ${fmtMoney(r.cashFromPartner)}` : ""})</div>`
+                      )
+                      .join("")
+                  : `<div class="tiny muted" style="margin-top:4px">아직 성사된 트레이드가 없습니다.</div>`
+              }
+            </div>
+          </details>
+        `;
+  }
+
   // [복잡도·감사6] 트레이드 오퍼 목록 박스(AI 오퍼·탐색 결과) 공용 빌더 — 32줄×2 복제 흡수.
   //  카드 없으면 빈 박스 숨김(ac786f5 원칙), 있으면 헤더 1줄 + scout-grid.
   function renderOfferListHtml(el, { borderVar, title, hint, cards }) {
@@ -37373,36 +37406,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol }) {
     }
 
     // 트레이드 성사 내역 및 양도된 지명권 현황 로그
-    const histEl = $("tradeHistoryLogBox");
-    if (histEl) {
-      const th = ctx.tradeHistory || [];
-      const tp = ctx.tradedPicks || [];
-      // [복잡도 2차-11·승인] 이력 박스 — 0건이면 빈 박스 숨김(ac786f5 원칙), 있으면 요약 1줄 상시 + 내역 펼침(헌법③)
-      if (!th.length && !tp.length) {
-        histEl.innerHTML = "";
-        histEl.hidden = true;
-      } else {
-        histEl.hidden = false;
-        histEl.innerHTML = `
-          <details class="front-deep">
-            <summary>최근 단장 간 트레이드 타결 기록 (${th.length}건) · 양도된 지명권 (${tp.length}건)</summary>
-            <div class="report-box" style="margin-top:6px">
-              ${
-                th.length
-                  ? th
-                      .slice(0, 6)
-                      .map(
-                        (r) =>
-                          `<div class="tiny" style="margin-top:4px">· [${esc(r.date)}] <strong>${esc(r.myTeamName)}</strong> (${(r.myPlayers || []).join(", ") || "선수없음"}${r.myPickRounds && r.myPickRounds.length ? ` + ${r.myPickRounds.map((x) => `${x}R지명권`).join(",")}` : ""}${r.cashToPartner > 0 ? ` + 현금 ${fmtMoney(r.cashToPartner)}` : ""}) ↔ <strong>${esc(r.partnerTeamName)}</strong> (${(r.targetPlayers || []).join(", ") || "선수없음"}${r.targetPickRounds && r.targetPickRounds.length ? ` + ${r.targetPickRounds.map((x) => `${x}R지명권`).join(",")}` : ""}${r.cashFromPartner > 0 ? ` + 현금 ${fmtMoney(r.cashFromPartner)}` : ""})</div>`
-                      )
-                      .join("")
-                  : `<div class="tiny muted" style="margin-top:4px">아직 성사된 트레이드가 없습니다.</div>`
-              }
-            </div>
-          </details>
-        `;
-      }
-    }
+    renderTradeHistoryLogHtml(ctx);
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
