@@ -2685,21 +2685,39 @@
       </div>
       ${
         rows.length
-          ? `<div class="table-wrap"><table class="gm-table compact">
-              <thead>
-                <tr><th>포지션</th><th>이름</th><th>출신</th><th>추정 OVR</th><th>추정 잠재력</th><th class="num">동작</th></tr>
-              </thead>
-              <tbody>${rows
-                .map((p) => {
-                  const se = p.scoutError || { ovrMin: 50, ovrMax: 60 };
-                  const pot = GM.Setup && typeof GM.Setup.getPerceivedPotential === "function" ? GM.Setup.getPerceivedPotential(ctx, p) : null;
-                  const org =
-                    p.origin === "IND"
-                      ? `독립(${esc(p.indClubName || "독립리그")} · ${p.age}세)`
-                      : p.origin === "UNIV"
-                        ? `대학 미지명(${p.age}세)`
-                        : `고졸 미지명(${p.age}세)`;
-                  return `
+          ? // [복잡도·감사6] 6열×36행 플랫 → 출신별 3그룹 접힘(고졸/대학/독립) — 배선·정렬 유지,
+            //  가장 많은 그룹만 open(접힘≠은닉 — 요약에 인원 상시)
+            (() => {
+              const groupRows = (pred, label) => {
+                const list = rows.filter(pred);
+                return { label, list };
+              };
+              const groups = [
+                groupRows((p) => p.origin !== "IND" && p.origin !== "UNIV", "고졸 미지명"),
+                groupRows((p) => p.origin === "UNIV", "대학 미지명"),
+                groupRows((p) => p.origin === "IND", "독립리그")
+              ].filter((g) => g.list.length);
+              const maxN = Math.max(...groups.map((g) => g.list.length));
+              return groups
+                .map(
+                  (g) => `
+              <details class="report-box" style="margin-bottom:10px"${g.list.length === maxN ? " open" : ""}>
+                <summary class="tiny"><strong>${g.label}</strong> · ${g.list.length}명</summary>
+                <div class="table-wrap" style="margin-top:8px"><table class="gm-table compact">
+                  <thead>
+                    <tr><th>포지션</th><th>이름</th><th>출신</th><th>추정 OVR</th><th>추정 잠재력</th><th class="num">동작</th></tr>
+                  </thead>
+                  <tbody>${g.list
+                    .map((p) => {
+                      const se = p.scoutError || { ovrMin: 50, ovrMax: 60 };
+                      const pot = GM.Setup && typeof GM.Setup.getPerceivedPotential === "function" ? GM.Setup.getPerceivedPotential(ctx, p) : null;
+                      const org =
+                        p.origin === "IND"
+                          ? `독립(${esc(p.indClubName || "독립리그")} · ${p.age}세)`
+                          : p.origin === "UNIV"
+                            ? `대학 미지명(${p.age}세)`
+                            : `고졸 미지명(${p.age}세)`;
+                      return `
             <tr class="player-row" data-player-modal="${p.id}" data-pool="dev" title="눌러서 스카우트 리포트 보기">
               <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
               <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
@@ -2708,9 +2726,13 @@
               <td class="tnum est-val">${pot && pot.low != null ? `${pot.low}~${pot.high}` : "-"}</td>
               <td class="action-cell"><button type="button" class="btn-xs primary" data-sign-dev="${p.id}">육성선수 계약</button></td>
             </tr>`;
-                })
-                .join("")}</tbody>
-            </table></div>`
+                    })
+                    .join("")}</tbody>
+                </table></div>
+              </details>`
+                )
+                .join("");
+            })()
           : `<div class="empty-box">올해 지망생 풀이 비었습니다 — 다음 시즌에 새 지망생이 등록됩니다.</div>`
       }`;
   }
