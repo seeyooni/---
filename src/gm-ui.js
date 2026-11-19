@@ -5265,6 +5265,12 @@ if (logEl) {
     };
     if (mgrSel && !mgrSel.options.length) {
       mgrSel.appendChild(keepOpt(`현 감독 유지${staff.manager ? ` (${staff.manager.name})` : ""}`));
+    } else if (mgrSel) {
+      // [위생·감사6] '현 감독 유지' 라벨 갱신 — 감독 교체 후에도 선임 시점 이름으로 고정되던 것
+      const keepOption = [...mgrSel.options].find((o) => o.value === "");
+      if (keepOption) keepOption.textContent = `— 현 감독 유지${staff.manager ? ` (${staff.manager.name})` : ""} —`;
+    }
+    if (mgrSel && !mgrSel.options.length) {
       cands.managers.forEach((m) => {
         const opt = document.createElement("option");
         opt.value = m.name;

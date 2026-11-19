@@ -3219,7 +3219,7 @@
       type: "TRADE_DIRECTIVE",
       issuedDate: curDate,
       issuedWeek: curWeek,
-      deadlineWeek: Math.min(22, curWeek + 5),
+      // [위생·감사6] deadlineWeek 필드 제거 — src 전체 소비처 0(쓰기만 하는 죽은 연결)
       teamId: team.id,
       managerName: st.managerName,
       weakPosCode: weakestGroup.code,
@@ -4487,9 +4487,7 @@
       const effectiveStance =
         rgm && rgm.deadlineStance && rgm.deadlineStance !== "AUTO" ? rgm.deadlineStance : autoStance;
 
-      if (team) {
-        team.marketDeadlineStance = effectiveStance;
-      }
+      // [위생·감사6] team.marketDeadlineStance 쓰기 제거 — src 전체 참조 1회=이 쓰기뿐(읽는 곳 0)
 
       return {
         rank,
