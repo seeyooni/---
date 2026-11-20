@@ -71,10 +71,13 @@
       // [요청] 스타팅/백업 지정 반영 — 지정 전(자동)에는 OVR 정렬 그대로(밸런스 무이동).
       //  주전 지정자는 같은 포지션에서 OVR이 조금 낮아도 우선 배정되고, 백업 지정자는 뒤로 밀린다.
       // [요청·권한] 라인업 선발을 '감독·코치진 위임'으로 설정하면 프런트의 주전/백업 지정을 무시하고 전원 자동 배치.
+      // [요청] 포지션 숙련 우선 — 폴백 배정(어느 누구도 그 포지션 보유 없음)에서도 숙련 선수를 먼저 쓴다.
       const coachAutoLineup =
         KBO_GM && KBO_GM.context && KBO_GM.context.rosterControl && KBO_GM.context.rosterControl.lineup === "COACH";
       const lineupRank = (p) => (coachAutoLineup ? 1 : p.lineupRole === "STARTER" ? 2 : p.lineupRole === "BACKUP" ? 0 : 1);
-      candidates.sort((a, b) => lineupRank(b) - lineupRank(a) || b.getTrueOvr() - a.getTrueOvr());
+      candidates.sort(
+        (a, b) => posFamOf(b, pos) - posFamOf(a, pos) || lineupRank(b) - lineupRank(a) || b.getTrueOvr() - a.getTrueOvr()
+      );
       const chosen = candidates[0] || batters[0];
       if (chosen) {
         usedIds.add(chosen.id);
@@ -104,9 +107,19 @@
     );
     const orderedLineup = [s1, s2, s3, s4, s5, ...pool].filter(Boolean);
 
-    // 주전 포수 추출 (포수 블로킹 및 도루 저지 연산용)
+    // [요청] 미숙련 수비 페널티 — 유틸리티 세트 외 포지션에 선 만큼 상대 안타 확률이 오른다(수비 부실 → 실점).
+    //  선수당 (1-숙련도)×1.8%p, 팀 총량 상한 +3.5%p. 숙련(1.0)이면 기여 0.
+    const fieldPenalty = Math.min(
+      0.035,
+      assigned.reduce(
+        (s, a) => (a.player.type === "pitcher" || a.fieldPos === "DH" ? s : s + (1 - posFamOf(a.player, a.fieldPos)) * 0.018),
+        0
+      )
+    );
+
+    // 주전 포수 추출 (포수 블로킹 및 도루 저지 연산용) — 미숙련 포수는 도루 저지도 떨어진다
     const catcherEntry = orderedLineup.find((x) => x.fieldPos === "C") || orderedLineup[0];
-    const catcherDef = catcherEntry ? catcherEntry.player.st.defense || 65 : 65;
+    const catcherDef = catcherEntry ? (catcherEntry.player.st.defense || 65) * posFamOf(catcherEntry.player, "C") : 65;
 
     // 3. 투수진 구성: 선발(SP) 1명 + 마무리(CP) 1명 + 셋업/추격조(RP)
     const spPool = pitchers.filter((p) => p.pos === "SP");
@@ -140,6 +153,7 @@
     return {
       lineup: orderedLineup,
       catcherDef,
+      fieldPenalty,
       starter,
       closer: cpCandidate,
       setupMen,
@@ -168,6 +182,29 @@
     if (exp >= threshold) return 1; // 이미 1군 적응 완료
     const cur = Number((player.rec && (isPitcher ? player.rec.ip : player.rec.pa)) || 0) || 0;
     return exp + cur < threshold ? (isPitcher ? 0.80 : 0.82) : 1;
+  }
+
+  /**
+   * [요청] 포지션 숙련도(0~1) — 유틸리티 세트(subPos)·posFam 기록 포지션은 그 값(1.0=숙련),
+   *  세트 외 기용은 0.15에서 출장(훈련)으로 성장. posFam 기록이 없는 포지션 중 생성 시 주 포지션만
+   *  암묵적 숙련(1) — 전환 이력은 convertPlayerRole이 posFam에 기록하므로 순서가 중요하다.
+   */
+  function posFamOf(player, pos) {
+    if (!player || !pos || player.type === "pitcher") return 1;
+    if (Array.isArray(player.subPos) && player.subPos.includes(pos)) return 1;
+    const v = Number(player.posFam && player.posFam[pos]);
+    if (Number.isFinite(v)) return clamp(v, 0.15, 1);
+    return pos === player.pos ? 1 : 0.15;
+  }
+
+  /** [요청] 미숙련 포지션 선발 출전 1경기당 숙련도 +1.5%p — simulateMatch 종료 시 호출(풀출전 ~2.5개월 숙련) */
+  function applyPositionFamGrowth(plan) {
+    (plan.lineup || []).forEach((item) => {
+      if (!item.player || item.player.type === "pitcher" || item.fieldPos === "DH") return;
+      if (posFamOf(item.player, item.fieldPos) >= 1) return;
+      item.player.posFam = item.player.posFam || {};
+      item.player.posFam[item.fieldPos] = Math.round(clamp((Number(item.player.posFam[item.fieldPos]) || 0.15) + 0.015, 0.15, 1) * 1000) / 1000;
+    });
   }
 
   function createBatterBox(player, fieldPos, batOrder) {
@@ -302,6 +339,7 @@
 
     defState.usedPitcherIds.add(nextPitcher.id);
     const newBox = createPitcherBox(nextPitcher, false);
+    newBox.fieldPenalty = defState.fieldPenalty || 0; // [요청] 교체 투수도 같은 팀 수비 페널티 승계
     newBox.enteredInSaveSit = saveSit;
     defState.pitcherBoxes.push(newBox);
     defState.currentPitcherBox = newBox;
@@ -368,8 +406,13 @@
     }
 
     // 3. 인플레이 타구 안타 판정 (BB/K 이후 인플레이 타구 기준, 파크팩터 hit 반영 -> 리그 평균 타율 .270 내외)
+    //  [요청] 수비측 미숙련 수비 페널티(fieldPenalty)만큼 상대 안타 확률 상승
     const pitSuppress = ctrl * 0.35 + stuff * 0.35 + mov * 0.30;
-    const hitProb = clamp((0.313 + (con - pitSuppress) * 0.0025) * (park.hit || 1.0), 0.195, 0.450);
+    const hitProb = clamp(
+      (0.313 + (con - pitSuppress) * 0.0025) * (park.hit || 1.0) * (1 + (pitcherBox.fieldPenalty || 0)),
+      0.195,
+      0.450
+    );
 
     if (rng() < hitProb) {
       // 안타 중 장타(홈런 / 3루타 / 2루타 / 단타) 분기
@@ -442,6 +485,8 @@
     const createTeamMatchState = (team, plan) => {
       const batterBoxes = plan.lineup.map((item, idx) => createBatterBox(item.player, item.fieldPos, idx + 1));
       const starterBox = createPitcherBox(plan.starter, true);
+      // [요청] 자기 팀 미숙련 수비 페널티 — 상대 타석 판정(수비측 투수박스)에서 소비
+      starterBox.fieldPenalty = plan.fieldPenalty || 0;
       const staff = team.coachingStaff || {};
       // [E-8 D] 감독 교체 효과: 교체 후 30경기 동안 팀 공격·투구 효율 +5% (승률 +0.038 상당)
       // [논문 반영 2026-11-03] 박지현 외(2017): 시즌 중 감독 교체는 그 시즌 성적 악화(β=−0.560).
@@ -452,6 +497,7 @@
         batterBoxes,
         batIdx: 0,
         catcherDef: plan.catcherDef,
+        fieldPenalty: plan.fieldPenalty || 0, // [요청] 미숙련 수비 페널티 — 교체 투수 박스에 승계용
         closer: plan.closer,
         setupMen: plan.setupMen,
         middleRelievers: plan.middleRelievers,
@@ -892,6 +938,10 @@
           }
         : null;
 
+    // [요청] 미숙련 포지션 선발 출전 — 경기 1회 소화로 숙련도 +1.5%p (풀출전 ~2.5개월 숙련)
+    applyPositionFamGrowth(homePlan);
+    applyPositionFamGrowth(awayPlan);
+
     return {
       homeTeamId: homeTeam.id,
       awayTeamId: awayTeam.id,
@@ -915,7 +965,9 @@
   return {
     WEATHER_PRESETS,
     buildMatchLineup,
-    simulateMatch
+    simulateMatch,
+    posFamOf,
+    applyPositionFamGrowth
   };
 });
 

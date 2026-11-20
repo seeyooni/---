@@ -1291,6 +1291,30 @@
   const PITCHER_ROLE_LABELS = { SP: "선발", RP: "불펜", CP: "마무리" };
   const PITCHER_ROLES = ["SP", "RP", "CP"];
   const BATTER_POSITIONS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"];
+  // [요청] 포지션 유틸리티 인접 관계 — 실제 야구에서 흔한 병행 조합만 고정 배정한다(총 1~3개).
+  //  포수·DH는 전용(포수-외야 조합 부재), 중내야 2B-SS-3B, 코너 1B-3B, 1B-코너외야, 외야 LF-CF-RF.
+  const POS_UTILITY = {
+    C: [],
+    "1B": ["3B", "LF", "RF"],
+    "2B": ["SS", "3B"],
+    "3B": ["1B", "2B", "SS"],
+    SS: ["2B", "3B"],
+    LF: ["RF", "CF", "1B"],
+    CF: ["LF", "RF"],
+    RF: ["LF", "CF", "1B"],
+    DH: []
+  };
+  /** [요청] 포지션 세트 재배정 — 주 포지션이 바뀔 때(생성·실명 로스터 덮어쓰기) 인접 유틸리티를 다시 뽑는다 */
+  function reassignUtilitySet(p, rng = Math.random) {
+    if (!p || p.type !== "batter") return;
+    const pool = Array.isArray(POS_UTILITY[p.pos]) ? POS_UTILITY[p.pos].slice() : [];
+    const nSub = rng() < 0.35 ? 0 : rng() < 0.62 ? 1 : 2;
+    p.subPos = [];
+    for (let i = 0; i < nSub && pool.length; i++) {
+      p.subPos.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+    }
+  }
+
   function convertPlayerRole(context, teamId, playerId, newRole) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
@@ -1307,10 +1331,23 @@
     if (p.pos === newRole) return { ok: false, reason: "이미 같은 보직입니다." };
     const from = p.pos;
     p.pos = newRole;
-    // 야수: 부포지션에서 새 포지션·이전 포지션을 정리한다 — 라인업은 포지션 순서 스캔이라
-    //   부포지션 폴백이 먼저 잡으면 새 주포지션이 무시된다(전환 의도가 이기게).
-    if (p.type !== "pitcher" && Array.isArray(p.subPos)) {
-      p.subPos = p.subPos.filter((x) => x !== newRole && x !== from);
+    // 야수 전환 — [요청] 유틸리티 세트 내 전환은 서로 자리를 바꾼다(숙련·페널티 없음).
+    //  세트 외 전환은 미숙련(15%) 시작: 그 포지션은 출장(훈련)을 통해 숙련해야 한다.
+    //  이전 주포지션은 이미 숙련 — posFam 100%로 기록해 유지한다(부포지션 세트는 고정).
+    if (p.type !== "pitcher") {
+      p.posFam = p.posFam || {};
+      // 숙련 기록 보존 — 이미 출장으로 쌓은 적응도(posFam)는 전환해도 유지, 기록이 없는 포지션만 100%로 봉인
+      const sealFam = (pos) => {
+        if (!Number.isFinite(Number(p.posFam[pos]))) p.posFam[pos] = 1;
+      };
+      if (Array.isArray(p.subPos) && p.subPos.includes(newRole)) {
+        p.subPos = p.subPos.filter((x) => x !== newRole);
+        if (!p.subPos.includes(from)) p.subPos.push(from);
+        sealFam(from);
+      } else {
+        p.posFam[newRole] = Number(p.posFam[newRole]) || 0.15;
+        sealFam(from);
+      }
     }
     return { ok: true, player: p, from, to: newRole };
   }
@@ -1327,12 +1364,17 @@
     if (!convertPlayerRole(ctx, "T1", "p1", "CP").ok || sp.pos !== "CP") errors.push("선발→마무리 전환이 반영되지 않았습니다.");
     const back = convertPlayerRole(ctx, "T1", "p1", "RP");
     if (!back.ok || back.from !== "CP" || back.to !== "RP" || sp.pos !== "RP") errors.push("마무리→불펜 전환 기록이 잘못됐습니다.");
-    // 야수 포지션 (반영·부포지션 정리)
+    // 야수 포지션 (반영·유틸리티 세트 스왑 — 세트 내 전환은 자리 교환)
     lf.subPos = ["LF", "1B", "CF"]; // 기존 부포지션에 이전·새 포지션이 섞여 있는 케이스
     const conv = convertPlayerRole(ctx, "T1", "b1", "1B");
     if (!conv.ok || lf.pos !== "1B" || conv.from !== "LF") errors.push("좌익수→1루수 전환이 반영되지 않았습니다.");
-    if (lf.subPos.indexOf("LF") >= 0 || lf.subPos.indexOf("1B") >= 0) errors.push("부포지션에서 이전·새 포지션이 정리되지 않았습니다.");
+    if (lf.subPos.indexOf("1B") >= 0) errors.push("부포지션에서 새 포지션이 정리되지 않았습니다.");
+    if (lf.subPos.indexOf("LF") < 0) errors.push("이전 주포지션이 유틸리티 세트로 승계되지 않았습니다.");
     if (lf.subPos.indexOf("CF") < 0) errors.push("무관한 부포지션(CF)이 삭제되었습니다.");
+    // 세트 외 전환 — 미숙련(15%) 시작 + 이전 주포지션 숙련 유지
+    const conv2 = convertPlayerRole(ctx, "T1", "b1", "SS");
+    if (!conv2.ok || lf.pos !== "SS" || Number(lf.posFam && lf.posFam.SS) !== 0.15) errors.push("세트 외 전환이 미숙련(15%)으로 시작되지 않았습니다.");
+    if (Number(lf.posFam && lf.posFam["1B"]) !== 1) errors.push("이전 주포지션의 숙련이 유지되지 않았습니다.");
     // 차단 규칙
     if (convertPlayerRole(ctx, "T1", "b1", "SP").ok) errors.push("야수→투수 교차 전환이 차단되지 않았습니다.");
     if (convertPlayerRole(ctx, "T1", "p1", "C").ok) errors.push("투수→야수 교차 전환이 차단되지 않았습니다.");
@@ -4443,6 +4485,7 @@
       if (!f || !p) return;
       p.name = f.name;
       p.pos = f.pos;
+      reassignUtilitySet(p, rng); // [요청] 포지션이 바뀌면 유틸리티 세트도 새 주 포지션 기준으로 재배정
       p.salary = usdToManwon(f.usd);
       p.age = 30;
       applied += 1;
@@ -4458,6 +4501,7 @@
       if (target) {
         target.name = star.name;
         target.pos = star.pos;
+        reassignUtilitySet(target, rng); // [요청] 실명 스타 선수의 포지션 덮어쓰기 — 유틸리티 세트 재배정
         target.salary = star.salary;
         target.age = star.age;
         // 실제 대표 선수는 다년 계약 중이므로 개막 시점에 FA 공시되지 않도록 연차를 초기화한다
@@ -4608,6 +4652,10 @@
       p.gradeYear = gradeYear;
     }
     p.scoutProgress = isOwnTeam ? 100 : status === "DRAFT_POOL" ? 20 + scoutLevel * 8 : 35;
+
+    // [요청] 포지션 유틸리티 세트 — 주 포지션 외 실제 병행 가능한 보직 0~2개를 고정 배정(총 1~3개).
+    //  포수·DH는 전용. 분포: 35% 단일 / 40% +1 / 25% +2. 세트 외 포지션 기용은 posFam(적응도) 페널티로 간다.
+    if (type === "batter") reassignUtilitySet(p, rng);
     return p;
   }
 

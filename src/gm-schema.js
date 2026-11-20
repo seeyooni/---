@@ -422,6 +422,8 @@
       const posInfo = POSITIONS[this.pos] || POSITIONS.SP;
       this.type = init.type || posInfo.group;       // 'pitcher' | 'batter'
       this.subPos = Array.isArray(init.subPos) ? init.subPos : [];
+      // [요청] 포지션 숙련도(0~1) — 주·부 포지션은 항상 100%, 세트 외 포지션 기용은 0.15부터 출장으로 성장
+      this.posFam = init.posFam && typeof init.posFam === "object" ? { ...init.posFam } : {};
       this.throws = init.throws || "R";             // 'R' | 'L'
       this.bats = init.bats || "R";                 // 'R' | 'L' | 'S'(스위치)
 

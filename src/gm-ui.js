@@ -722,7 +722,7 @@
     $("gmModalBody").innerHTML = `
       <div class="weekly-summary-banner" style="margin-bottom:12px;border-left:4px solid var(--bad)">
         <div><strong>감독 아키타입:</strong> ${esc(ev.managerArchetypeLabel)} · <strong>벤치 방치 대상:</strong> ${esc(ev.playerName)}(${esc(ev.pos)}, ${ev.age}세, OVR ${ev.ovr} / 포텐 ${ev.potential})</div>
-        <div style="margin-top:8px;font-size:14px;line-height:1.6">${esc(ev.quote)}</div>
+        <div style="margin-top:8px;font-size:15px;line-height:1.6">${esc(ev.quote)}</div>
       </div>
       <!-- [복잡도 2차-15] 효과 전량은 본문 2줄 — 버튼은 동사+핵심 수치 1개로 스캔 가능하게 -->
       <div class="tiny" style="margin:0 0 10px;line-height:1.7">
@@ -1995,7 +1995,7 @@
           latestPs
             ? `
               <div class="report-box">
-                <div style="font-size:14px;margin-bottom:6px">
+                <div style="font-size:15px;margin-bottom:6px">
                   <strong class="text-good">[${latestPs.year} KBO 한국시리즈 통합 우승: ${esc(latestPs.championTeamName)}]</strong>
                   (준우승: ${esc(latestPs.runnerUpTeamName)})
                 </div>
@@ -2222,7 +2222,7 @@
       if (!extMod || !extMod.FUTURES_TRAINING_PROGRAMS) return "";
       const progs = Object.values(extMod.FUTURES_TRAINING_PROGRAMS).filter((pg) => pg.role === p.type);
       // [복잡도·감사6] +25% 가속 안내는 가이드라인 박스(상시) 단일 출처 — 툴팁은 1회 학습용으로 축약
-      return `<select class="gm-select" style="font-size:12px;min-width:128px" data-futures-training-select="${p.id}" aria-label="${esc(p.name)} 집중 육성 과제 선택" title="집중 과제 지정">
+      return `<select class="gm-select" style="font-size:13px;min-width:128px" data-futures-training-select="${p.id}" aria-label="${esc(p.name)} 집중 육성 과제 선택" title="집중 과제 지정">
         <option value="">과제 선택</option>
         ${progs.map((pg) => `<option value="${pg.key}" ${p.trainingFocus === pg.key ? "selected" : ""}>${esc(pg.label)}</option>`).join("")}
       </select>`;
@@ -2315,11 +2315,11 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
         // [복잡도 2차-13·승인] 포지션 전환 9버튼 그리드 → 셀렉트 1개(타자 더보기 14항목 → 6) — 동일 convertPlayerRole 호출(change 위임)
         menuItems.push(
           `<div class="row-menu-label">포지션 전환</div>
-          <select class="gm-select" style="font-size:12px;width:100%" data-role-change-select="${p.id}" aria-label="${esc(p.name)} 포지션 전환 선택">
+          <select class="gm-select" style="font-size:13px;width:100%" data-role-change-select="${p.id}" aria-label="${esc(p.name)} 포지션 전환 선택">
             <option value="">포지션 선택…</option>
             ${["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"]
               .filter((r) => r !== p.pos)
-              .map((r) => `<option value="${r}">${roleLabel(r)}로</option>`)
+              .map((r) => `<option value="${r}">${roleLabel(r)}로${p.subPos && p.subPos.includes(r) ? " (유틸·즉시)" : " (적응 필요)"}</option>`)
               .join("")}
           </select>`
         );
@@ -2410,6 +2410,17 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
             ? `<span class="inline-tag" style="background:var(--opinion-soft);color:var(--opinion)">독립리그 출신</span>`
             : "";
 
+    // [요청] 포지션 유틸리티 세트 + 미숙련 적응도 — 보직 옆 "(LF·RF)" 세트 표기, 세트 외 전환 중이면 "3B 적응 45%"
+    const posSetTag =
+      p.type === "batter" && Array.isArray(p.subPos) && p.subPos.length
+        ? ` <span class="tiny muted" title="유틸리티 포지션 세트 — 이 보직들은 숙련(페널티 없음)">(${esc(p.subPos.join("·"))})</span>`
+        : "";
+    const famVal = p.type === "batter" ? Number(p.posFam && p.posFam[p.pos]) : NaN;
+    const famTag =
+      p.type === "batter" && Number.isFinite(famVal) && famVal < 1
+        ? ` <span class="inline-tag" style="background:var(--opinion-soft);color:var(--opinion)" title="세트 외 포지션 — 출장(훈련)으로 숙련됩니다: 1군 선발 출전 경기당 +1.5%p">${esc(p.pos)} 적응 ${Math.round(famVal * 100)}%</span>`
+        : "";
+
     // [요청] 역할 배지 — 집중 육성 / 라인업 역할(주전·백업) / 불펜 역할(필승조·롱릴리프·패전조)
     const roleBadges = `${
       p.focusTrain
@@ -2429,7 +2440,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
 
     return `
       <tr class="player-row" data-player-modal="${p.id}" data-team-id="${viewTeam.id}">
-        <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
+        <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span>${posSetTag}${famTag}</td>
         <td>
           <strong>${esc(p.name)}</strong>
           ${originBadge}
@@ -2452,7 +2463,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
                 p.type === "batter" && p.status === "1GUN"
                   ? STATE.ctx && STATE.ctx.rosterControl && STATE.ctx.rosterControl.lineup === "COACH"
                     ? `<span class="inline-tag" title="감독·코치진 위임 모드 — 주전/백업 지정을 무시하고 OVR 자동 배치합니다">코치진 자동 배치</span>`
-                    : `<select class="gm-select" style="font-size:12px;min-width:96px" data-lineup-role-select="${p.id}" aria-label="${esc(p.name)} 라인업 역할 선택" title="주전/백업 지정 — 경기 라인업 선택에 반영됩니다">
+                    : `<select class="gm-select" style="font-size:13px;min-width:96px" data-lineup-role-select="${p.id}" aria-label="${esc(p.name)} 라인업 역할 선택" title="주전/백업 지정 — 경기 라인업 선택에 반영됩니다">
                       <option value="" ${!p.lineupRole ? "selected" : ""}>자동(OVR)</option>
                       <option value="STARTER" ${p.lineupRole === "STARTER" ? "selected" : ""}>주전</option>
                       <option value="BACKUP" ${p.lineupRole === "BACKUP" ? "selected" : ""}>백업</option>
@@ -2545,10 +2556,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
         const row = (key, title, desc) => `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
               <div style="min-width:0">
-                <strong style="font-size:13px">${title}</strong>
+                <strong style="font-size:14px">${title}</strong>
                 <div class="tiny muted">${desc}</div>
               </div>
-              <select class="gm-select" style="font-size:12.5px;min-width:160px" data-roster-control="${key}" aria-label="${title} 권한 선택">
+              <select class="gm-select" style="font-size:13.5px;min-width:160px" data-roster-control="${key}" aria-label="${title} 권한 선택">
                 ${opt(key, "FRONT", "프런트 직접 (단장)")}
                 ${opt(key, "COACH", "감독·코치진 위임")}
               </select>
@@ -3091,7 +3102,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
               }
               <div class="grid-2col">
                 <div>
-                  <h4 style="font-size:13px;margin:0 0 6px">현재 보호명단 등록 선수 (${pState.protectedPlayers.length}/${pState.limit}명 · 클릭 시 해제)</h4>
+                  <h4 style="font-size:14px;margin:0 0 6px">현재 보호명단 등록 선수 (${pState.protectedPlayers.length}/${pState.limit}명 · 클릭 시 해제)</h4>
                   <div style="display:flex;flex-wrap:wrap;gap:6px">
                     ${pState.protectedPlayers
                       .map((pp) => {
@@ -3106,7 +3117,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
                   </div>
                 </div>
                 <div>
-                  <h4 style="font-size:13px;margin:0 0 6px">보호 제외(노출) 선수 상위 15명 (클릭 시 보호명단 편입)</h4>
+                  <h4 style="font-size:14px;margin:0 0 6px">보호 제외(노출) 선수 상위 15명 (클릭 시 보호명단 편입)</h4>
                   <div style="display:flex;flex-wrap:wrap;gap:6px">
                     ${pState.exposedPlayers
                       .slice(0, 15)
@@ -3417,7 +3428,7 @@ if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function")
               .map(
                 (ev) => `
           <div class="scout-card" style="min-width:210px;flex:1">
-            <strong style="font-size:13px">${esc(ev.name)}</strong>
+            <strong style="font-size:14px">${esc(ev.name)}</strong>
             <div class="tiny muted">${esc(ev.date)} · 대표 ${ev.size}명 · ${statusLabel[ev.status] || ev.status}</div>
             ${ev.note ? `<div class="tiny muted" style="margin-top:2px">${esc(ev.note)}</div>` : ""}
             <button type="button" class="btn-xs primary" style="margin-top:6px" data-attend-youth="${esc(ev.id)}">단장 직관 가기</button>
@@ -4109,7 +4120,7 @@ if (logEl) {
           <!-- [요청 3] FA 협상 단계 (원소속 우선협상 기간 ↔ 전 구단 완전 개방 기간) -->
           <div class="weekly-summary-banner" style="margin-bottom:10px;border-left:4px solid ${isPriority ? "var(--warn)" : "var(--good)"};display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
             <div>
-              <div style="font-size:13.5px">
+              <div style="font-size:14.5px">
                 <strong>${isPriority ? "[1단계: 원소속구단 우선협상 기간]" : "[2단계: 전 구단 완전 개방 (Open Market) 기간]"}</strong>
                 <span class="sep">·</span>
                 <span class="tiny">${esc(phaseInfo.phaseLabel)}</span>
@@ -4146,7 +4157,7 @@ if (logEl) {
                     `<button type="button" class="btn-xs ${STATE.faGradeFilter === t.key ? "primary" : "ghost"}" data-fa-grade-filter="${t.key}">${t.label}</button>`
                 )
                 .join("")}
-              <select id="faAffSelect" class="gm-select" style="padding:3px 8px;font-size:12px" title="소속 구분">
+              <select id="faAffSelect" class="gm-select" style="padding:3px 8px;font-size:13px" title="소속 구분">
                 ${affTabs
                   .map(
                     (t) =>
@@ -4154,7 +4165,7 @@ if (logEl) {
                   )
                   .join("")}
               </select>
-              <select id="faPosSelect" class="gm-select" style="padding:3px 8px;font-size:12px" title="포지션">
+              <select id="faPosSelect" class="gm-select" style="padding:3px 8px;font-size:13px" title="포지션">
                 ${posTabs
                   .map(
                     (t) =>
@@ -4162,7 +4173,7 @@ if (logEl) {
                   )
                   .join("")}
               </select>
-              <select id="faSortSelect" class="gm-select" style="padding:3px 8px;font-size:12px">
+              <select id="faSortSelect" class="gm-select" style="padding:3px 8px;font-size:13px">
                 <option value="DEMAND" ${STATE.faSortBy === "DEMAND" ? "selected" : ""}>정렬: 요구총액 높은순</option>
                 <option value="OVR" ${STATE.faSortBy === "OVR" ? "selected" : ""}>정렬: OVR 능력치순</option>
                 <option value="WAR" ${STATE.faSortBy === "WAR" ? "selected" : ""}>정렬: 3년 가중 WAR순</option>
@@ -4894,7 +4905,7 @@ if (logEl) {
     };
     // [복잡도 2차-11·승인] 포지션 필터 버튼 5개 → 목록별 셀렉트 1개(상시 버튼 10→2) — 값 매핑·체크 선택 유지 동작 불변(FA 필터 이관과 같은 패턴)
     const tradePosRow = (cur, attr) =>
-      `<select class="gm-select" style="font-size:12px;margin-bottom:6px" ${attr} aria-label="포지션 필터">${TRADE_POS_FILTERS.map(
+      `<select class="gm-select" style="font-size:13px;margin-bottom:6px" ${attr} aria-label="포지션 필터">${TRADE_POS_FILTERS.map(
         ([k, label]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${label}</option>`
       ).join("")}</select>`;
     const myRosterView = myRoster.filter((p) => STATE.tradeMyPosFilter === "ALL" || tradePosGroup(p) === STATE.tradeMyPosFilter);
@@ -4996,7 +5007,7 @@ if (logEl) {
         ${
           activeDirective
             ? `<div class="report-box" style="margin-bottom:10px;border-left:4px solid var(--warn);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
-          <span class="tiny" style="font-size:12.5px">
+          <span class="tiny" style="font-size:13.5px">
             <strong>감독 트레이드 요청 도착</strong> — ${esc(activeDirective.docNumber)} ${esc(activeDirective.title)} · 현 감독 <strong>${esc(mgrState ? mgrState.managerName : "감독")}</strong> (신임도 ${mgrState ? mgrState.managerTrust : 65})
           </span>
           <button type="button" class="btn-xs primary" data-goto-tab="manager" data-goto-sub="tower">외압·파국 면에서 이행/기각 →</button>
@@ -5006,7 +5017,7 @@ if (logEl) {
 
         <!-- [단순화] 상대 구단 & 국가 트랙 — 드롭다운 단일화(구단 버튼 벽 제거) + 규정 한 줄 -->
         <div class="weekly-summary-banner" style="margin-bottom:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-          <strong style="font-size:13px">상대 구단</strong>
+          <strong style="font-size:14px">상대 구단</strong>
           <select id="tradePartnerSelect" class="gm-select">
             ${otherTeams
               .map(
@@ -5029,7 +5040,7 @@ if (logEl) {
         <div class="report-box" style="margin-bottom:14px;border-left:4px solid ${evalRes.isAcceptable ? "var(--good)" : "var(--warn)"}">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
             <div>
-              <div style="font-size:13.5px">
+              <div style="font-size:14.5px">
                 <strong>[내가 구성한 직접 트레이드 제안서]</strong>
                 <span class="sep">·</span>
                 <span>우리 제시: <strong class="text-good">${esc(myPkgSummary)}</strong></span>
@@ -5057,7 +5068,7 @@ if (logEl) {
         <div class="grid-2col">
           <!-- 좌측: 우리 구단 제시 카드 — [단순화] 지명권·현금은 접힌 고급 옵션 -->
           <div class="panel" style="margin-bottom:0">
-            <h3 style="font-size:14px;margin:0 0 6px">보낼 선수 — ${esc(userTeam.name)}</h3>
+            <h3 style="font-size:15px;margin:0 0 6px">보낼 선수 — ${esc(userTeam.name)}</h3>
             <div class="tiny muted" style="margin-bottom:6px">체크 최대 3명 (현재 ${STATE.tradeMyPlayerIds.length}명)</div>
             ${tradePosRow(STATE.tradeMyPosFilter, "data-trade-my-pos")}
             <div style="max-height:220px;overflow-y:auto;border:1px solid var(--surface-subtle);border-radius:8px;margin-bottom:6px">
@@ -5087,7 +5098,7 @@ if (logEl) {
 
           <!-- 우측: 상대 구단 요구 카드 — [단순화] 지명권·현금은 접힌 고급 옵션 -->
           <div class="panel" style="margin-bottom:0">
-            <h3 style="font-size:14px;margin:0 0 6px">데려올 선수 — ${esc(partnerTeam.name)}</h3>
+            <h3 style="font-size:15px;margin:0 0 6px">데려올 선수 — ${esc(partnerTeam.name)}</h3>
             <div class="tiny muted" style="margin-bottom:6px">체크 최대 3명 (현재 ${STATE.tradeTargetPlayerIds.length}명)</div>
             ${tradePosRow(STATE.tradeTargetPosFilter, "data-trade-target-pos")}
             <div style="max-height:220px;overflow-y:auto;border:1px solid var(--surface-subtle);border-radius:8px;margin-bottom:6px">
@@ -5405,7 +5416,7 @@ if (logEl) {
                     ({ c, i }) => `
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--border);border-radius:8px;padding:6px 8px">
                     <!-- [복잡도 2차-15] 카드 4줄→2줄 압축 — 직책·이름·연봉·특성 한 줄(말줄임 대신 title 병기), 버튼 우측 유지 -->
-                    <div style="min-width:0;font-size:12.5px" title="${esc(c.title)} · 특성 ${esc(coachTraitText(c))}">
+                    <div style="min-width:0;font-size:13.5px" title="${esc(c.title)} · 특성 ${esc(coachTraitText(c))}">
                       <strong>${esc(c.name)}</strong>
                       <span class="tiny muted">· ${esc(c.title)} · <span class="tnum">${fmtMoney(c.salary)}</span> · 특성 ${esc(coachTraitText(c))}</span>
                     </div>
@@ -5443,7 +5454,7 @@ if (logEl) {
           <div class="report-box" style="border-left:4px solid var(--est)">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
               <div>
-                <strong style="font-size:14px">[${esc(activeCamp.locationName)}] 스프링캠프 전지훈련 진행 중 (${activeCamp.progressDays} / ${activeCamp.durationDays}일차 · ${pct}%)</strong>
+                <strong style="font-size:15px">[${esc(activeCamp.locationName)}] 스프링캠프 전지훈련 진행 중 (${activeCamp.progressDays} / ${activeCamp.durationDays}일차 · ${pct}%)</strong>
                 <div class="tiny muted" style="margin-top:3px">
                   출발일: <strong>${esc(activeCamp.startDate)}</strong> · 귀국 및 결과 발표 예정일: <strong>${esc(activeCamp.endDate)}</strong> (잔여 ${remDays}일)
                 </div>
@@ -6894,7 +6905,7 @@ if (logEl) {
           <span class="sep">·</span>
           <span>현재 감독 신임도: <strong>${st.managerTrust} / 100</strong></span>
         </div>
-        <div style="margin-top:8px;font-size:14px;line-height:1.6">
+        <div style="margin-top:8px;font-size:15px;line-height:1.6">
           ${esc(ev.quote)}
         </div>
       </div>
@@ -6955,7 +6966,7 @@ if (logEl) {
           <span class="sep">·</span>
           <span>현재 감독 신임도: <strong>${st.managerTrust} / 100</strong></span>
         </div>
-        <div style="margin-top:8px;font-size:14px;line-height:1.6">
+        <div style="margin-top:8px;font-size:15px;line-height:1.6">
           ${esc(vetoEvent.quote)}
         </div>
       </div>
@@ -7236,7 +7247,7 @@ if (logEl) {
                     </div>
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                    <select id="fireMgrReplacementSelect" class="gm-select" style="font-size:12px" aria-label="신임 감독 후보 선택">
+                    <select id="fireMgrReplacementSelect" class="gm-select" style="font-size:13px" aria-label="신임 감독 후보 선택">
                       ${cands
                         .map(
                           (c) =>
@@ -7398,7 +7409,7 @@ if (logEl) {
               <div class="tiny">감독 신임도: <strong>${mc.managerTrust} / 100</strong> · 위기 단계: <strong>${mc.crisisStage}단계</strong> · 언론 여론 지수: <strong>${rgm.mediaSentiment} / 100</strong></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-              <select id="rgmArchetypeSelect" class="gm-select" style="font-size:12.5px" aria-label="감독 아키타입 선택">
+              <select id="rgmArchetypeSelect" class="gm-select" style="font-size:13.5px" aria-label="감독 아키타입 선택">
                 ${Object.values(archMap)
                   .map(
                     (a) =>
@@ -7441,17 +7452,17 @@ if (logEl) {
                 보장 출전 타석/이닝 + 성과 옵션 + 비FA 다년 전환 패키지 협상 또는 연봉조정위원회 회부를 결단합니다.
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                <select id="batnaUsageSel" class="gm-select" style="font-size:12px" aria-label="출전 보장 조항">
+                <select id="batnaUsageSel" class="gm-select" style="font-size:13px" aria-label="출전 보장 조항">
                   <option value="FULL_STARTER" selected>풀타임 주전 보장 (450타석·140이닝)</option>
                   <option value="SEMI_REGULAR">준주전 보장 (300타석·70이닝)</option>
                   <option value="NONE">출전 보장 없음</option>
                 </select>
-                <select id="batnaIncentiveSel" class="gm-select" style="font-size:12px" aria-label="성과 옵션">
+                <select id="batnaIncentiveSel" class="gm-select" style="font-size:13px" aria-label="성과 옵션">
                   <option value="MAJOR_OPT" selected>대형 옵션 +8천만 (WAR 4.0+)</option>
                   <option value="MODEST_OPT">성과 옵션 +3천만 (WAR 2.5+)</option>
                   <option value="NONE">옵션 없음</option>
                 </select>
-                <select id="batnaMultiSel" class="gm-select" style="font-size:12px" aria-label="계약 기간">
+                <select id="batnaMultiSel" class="gm-select" style="font-size:13px" aria-label="계약 기간">
                   <option value="EXTEND_2Y" selected>2년 다년 전환</option>
                   <option value="EXTEND_3Y">3년 다년 전환</option>
                   <option value="SINGLE_1Y">1년 단년 재계약</option>
@@ -7716,7 +7727,7 @@ if (logEl) {
     const franchiseList = NF.getFranchiseEligible(ctx, userTeam.id);
     const events = (ctx.nonFAEventLog || []).filter((e) => e.teamId === userTeam.id).slice(0, 5);
     return `
-      <h4 style="font-size:13.5px;margin:8px 0">비FA 다년계약 (계약금 없음 · 보장 연봉 + 성과 옵션 · 2~${NF.MAX_YEARS}년)</h4>
+      <h4 style="font-size:14.5px;margin:8px 0">비FA 다년계약 (계약금 없음 · 보장 연봉 + 성과 옵션 · 2~${NF.MAX_YEARS}년)</h4>
       <div class="tiny muted" style="margin-bottom:8px">
         KBO 3시즌 이상 · 만 21~35세 국내 선수. 선수 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 구단 여유 예산으로 정해집니다.
         옵션은 시즌 WAR ${NF.OPTION_WAR_THRESHOLD} 이상일 때만 지급되고, 선수는 옵션을 절반 가치로 봅니다. 포스팅 허용 조항이 없으면 계약 기간 중 포스팅할 수 없습니다.
@@ -8917,7 +8928,7 @@ if (logEl) {
       const bodyEl = $("gmModalBody");
       if (titleEl) titleEl.textContent = "도움말 · 야구 용어사전";
       if (bodyEl) bodyEl.innerHTML = `
-        <div style="line-height:1.7;font-size:13px">
+        <div style="line-height:1.7;font-size:14px">
           <p><strong>FA (자유계약선수)</strong>: 일정 연차(8년 이상) 이상 선수가 다른 구단과 자유롭게 계약할 수 있는 제도입니다.</p>
           <p><strong>연봉 조정 위원회</strong>: 구단과 선수가 연봉 합의에 이르지 못한 경우, 제3자가 적정 연봉을 결정하는 제도입니다.</p>
           <p><strong>지명권</strong>: 신인 드래프트에서 선수를 지명할 권리입니다. 트레이드로 양도받거나 양도할 수 있습니다.</p>
@@ -9013,7 +9024,7 @@ if (logEl) {
       btnGuide.addEventListener("click", () => {
         $("gmModalTitle").textContent = "KBO 단장 모드 v1.0 — 8대 핵심 시스템 안내";
         $("gmModalBody").innerHTML = `
-          <div style="display:grid;gap:10px;font-size:13.5px;line-height:1.6">
+          <div style="display:grid;gap:10px;font-size:14.5px;line-height:1.6">
             <div><strong>1. 단장 프로필 &amp; 고정 첫 계약:</strong> 첫 시작 시 단장 이름·특성·담당 구단을 선택하며, <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정 시작합니다. <strong>담당 구단은 한 번 정해지면 변경할 수 없습니다.</strong></div>
             <div><strong>2. 2025년 1월 1일 개막 &amp; 일자 진행:</strong> 2025년 1월 1일부터 FA·연봉·외국인·코치·트레이드가 즉시 활성화되며, <strong>+1일 진행</strong> 및 <strong>+7일 스킵 · +4주 진행</strong>을 지원합니다. +4주 중 멈출 이벤트(심각 부상·AI 트레이드 오퍼·마감 임박·예산 상한 임박)는 단장실에서 정책으로 켜고 끌 수 있고, <strong>신인 드래프트 당일(9/23)에는 무조건 정지</strong>해 직접 지명을 놓치지 않습니다.</div>
             <div><strong>3. 2024 순위 기반 체급 &amp; 역순 예산:</strong> 1위 KIA(전력 78 / 예산 300억)부터 10위 키움(전력 67 / 예산 437.5억)까지 역순 예산이 배정됩니다. <span class="tiny">※ 실제 KBO와 달리 하위권 구단에 더 많은 예산을 주어 전력 균형(리빌딩 자금)을 만드는 게임적 장치입니다.</span></div>
