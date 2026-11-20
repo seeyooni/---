@@ -4921,6 +4921,10 @@
     // [요청] 첫 시즌 기록 — 생성자가 미지정 필드를 버리므로 생성 후 직접 할당(저장은 확장 필드 보존 경로로 유지)
     context.firstPlayedSeason = firstPlayedSeason;
 
+    // [요청·권한] 전력 운영 권한 — 1군·2군 승강/부상자 처리/주전-백업 선발을 감독·코치진 위임(COACH) or
+    //  프런트 직접(FRONT)으로 선택. 기본값은 전부 프런트 직접(기존 동작 유지) — 구세이브(필드 없음)도 이 기본값으로 폴백.
+    context.rosterControl = { moves: "FRONT", injury: "FRONT", lineup: "FRONT" };
+
     // KBO registered seasons initial estimation (based on high school graduates entering at 19 · college graduates at 23, simple estimation without reflecting 18-month military service)
     kboTeams.forEach((team) => {
       team.getAllPlayers().forEach((p) => {

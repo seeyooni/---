@@ -70,7 +70,10 @@
       }
       // [요청] 스타팅/백업 지정 반영 — 지정 전(자동)에는 OVR 정렬 그대로(밸런스 무이동).
       //  주전 지정자는 같은 포지션에서 OVR이 조금 낮아도 우선 배정되고, 백업 지정자는 뒤로 밀린다.
-      const lineupRank = (p) => (p.lineupRole === "STARTER" ? 2 : p.lineupRole === "BACKUP" ? 0 : 1);
+      // [요청·권한] 라인업 선발을 '감독·코치진 위임'으로 설정하면 프런트의 주전/백업 지정을 무시하고 전원 자동 배치.
+      const coachAutoLineup =
+        KBO_GM && KBO_GM.context && KBO_GM.context.rosterControl && KBO_GM.context.rosterControl.lineup === "COACH";
+      const lineupRank = (p) => (coachAutoLineup ? 1 : p.lineupRole === "STARTER" ? 2 : p.lineupRole === "BACKUP" ? 0 : 1);
       candidates.sort((a, b) => lineupRank(b) - lineupRank(a) || b.getTrueOvr() - a.getTrueOvr());
       const chosen = candidates[0] || batters[0];
       if (chosen) {

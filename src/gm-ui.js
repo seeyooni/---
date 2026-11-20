@@ -2324,7 +2324,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
           </select>`
         );
       }
-      if (p.status === "1GUN" && p.type === "batter") {
+      // [요청·권한] '감독·코치진 위임' 모드에서는 라인업 역할 메뉴도 편집 불가(코치진 자동 배치)
+      if (p.status === "1GUN" && p.type === "batter" && !(STATE.ctx && STATE.ctx.rosterControl && STATE.ctx.rosterControl.lineup === "COACH")) {
         menuItems.push(
           `<div class="row-menu-label">라인업 역할 (스타팅/백업)</div>
           <div class="row-menu-grid">
@@ -2445,10 +2446,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
         ${trainingCol ? `<td class="action-cell">${futuresTrainingSelectHtml(p)}</td>` : ""}
         ${
           // [요청] 라인업 역할 셀렉트 — 1군 서브탭 한정, 야수만(투수는 불펜 역할 — 더보기 메뉴)
+          // [요청·권한] '감독·코치진 위임' 모드에서는 지정 편집 대신 안내 태그(코치진이 전원 자동 배치)
           lineupRoleCol
             ? `<td class="action-cell">${
                 p.type === "batter" && p.status === "1GUN"
-                  ? `<select class="gm-select" style="font-size:12px;min-width:96px" data-lineup-role-select="${p.id}" aria-label="${esc(p.name)} 라인업 역할 선택" title="주전/백업 지정 — 경기 라인업 선택에 반영됩니다">
+                  ? STATE.ctx && STATE.ctx.rosterControl && STATE.ctx.rosterControl.lineup === "COACH"
+                    ? `<span class="inline-tag" title="감독·코치진 위임 모드 — 주전/백업 지정을 무시하고 OVR 자동 배치합니다">코치진 자동 배치</span>`
+                    : `<select class="gm-select" style="font-size:12px;min-width:96px" data-lineup-role-select="${p.id}" aria-label="${esc(p.name)} 라인업 역할 선택" title="주전/백업 지정 — 경기 라인업 선택에 반영됩니다">
                       <option value="" ${!p.lineupRole ? "selected" : ""}>자동(OVR)</option>
                       <option value="STARTER" ${p.lineupRole === "STARTER" ? "selected" : ""}>주전</option>
                       <option value="BACKUP" ${p.lineupRole === "BACKUP" ? "selected" : ""}>백업</option>
@@ -2527,6 +2531,39 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
     if (devBox4) {
       devBox4.hidden = !(STATE.rosterSubTab === "2GUN" || STATE.rosterSubTab === "YUKSEONG") || !isOwnTeam;
       if (!devBox4.hidden) renderFuturesTrainingBox(devBox4);
+    }
+
+    // [요청·권한] 전력 운영 권한 — 승강/부상 처리/주전-백업 선발 모드 선택 (내 구단 전용, 전 서브탭 상시)
+    const rcBox = $r("rosterControlBox");
+    if (rcBox) {
+      if (!isOwnTeam) {
+        rcBox.hidden = true;
+        rcBox.innerHTML = "";
+      } else {
+        const rc = ctx.rosterControl || (ctx.rosterControl = { moves: "FRONT", injury: "FRONT", lineup: "FRONT" });
+        const opt = (key, val, label) => `<option value="${val}"${rc[key] === val ? " selected" : ""}>${label}</option>`;
+        const row = (key, title, desc) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <div style="min-width:0">
+                <strong style="font-size:13px">${title}</strong>
+                <div class="tiny muted">${desc}</div>
+              </div>
+              <select class="gm-select" style="font-size:12.5px;min-width:160px" data-roster-control="${key}" aria-label="${title} 권한 선택">
+                ${opt(key, "FRONT", "프런트 직접 (단장)")}
+                ${opt(key, "COACH", "감독·코치진 위임")}
+              </select>
+            </div>`;
+        rcBox.hidden = false;
+        rcBox.innerHTML = `
+          <div class="report-box" style="border-left:4px solid var(--est)">
+            <div style="margin-bottom:8px"><strong>전력 운영 권한</strong> <span class="tiny muted">— 각 항목을 감독·코치진에게 맡기거나 단장이 직접 결정합니다 (변경 즉시 적용)</span></div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              ${row("moves", "1군·2군 승강", "위임: 매주 1군 정원 미달분을 2군 최고 OVR로 자동 보충 · 직접: 승격·말소를 단장이 직접")}
+              ${row("injury", "부상자 처리", "위임: 부상자 자동 말소 + 같은 보직 2군 최고 OVR 콜업 · 직접: 알림만 — 직접 처리 (IL 등재는 항상 수동)")}
+              ${row("lineup", "주전-백업 선발", "위임: 주전·백업 지정을 무시하고 OVR 자동 배치 · 직접: 지정한 주전/백업 우선(미지정 자동)")}
+            </div>
+          </div>`;
+      }
     }
 
     // [요청 1 & 요청 2] 선수단 방출 정리 배너 (2군 및 육성선수 상시 방출 + 예산 절감 안내)
@@ -8044,6 +8081,11 @@ if (logEl) {
     injuries.forEach((inj) => {
       lines.push({ kind: "injury", tab: "roster", text: `부상 ${inj.playerName} (${inj.weeksLeft}주)` });
     });
+    // [요청·권한] '감독·코치진 위임' 모드의 주간 자동 로스터 조정 — 메아리 1줄(로스터 탭 딥링크)
+    const coachMoves = rep && rep.kbo && Array.isArray(rep.kbo.coachMoves) ? rep.kbo.coachMoves : [];
+    coachMoves.forEach((msg) => {
+      lines.push({ kind: "event", tab: "roster", text: plainText(msg) });
+    });
     // [복잡도 2차-1·승인] 리그 잡음 필터(A안) — 타 구단 복귀·군보류수당·외국인 재활 소식은 '메아리 줄'에서 제외.
     //  실측: 2시즌 638건 중 85%가 타 구단(내 구단 9%) → 주당 7.1줄이 3줄 슬롯을 잠식. 알림함 적재·딥링크는 전량 유지(A안).
     const ECHO_NOISE_TYPES = { RECOVERY: 1, MILITARY_ALLOWANCE: 1, FOREIGN_REHAB_READY: 1 };
@@ -11937,6 +11979,20 @@ if (logEl) {
             showToast(res.reason, "bad");
           }
         }
+        return;
+      }
+
+      // [요청·권한] 전력 운영 권한 셀렉트 — 승강/부상 처리/라인업 모드 변경 (즉시 ctx 반영, 저장 시 함께 저장)
+      const rcSel = e.target.closest("[data-roster-control]");
+      if (rcSel) {
+        const rc = STATE.ctx.rosterControl || (STATE.ctx.rosterControl = { moves: "FRONT", injury: "FRONT", lineup: "FRONT" });
+        rc[rcSel.dataset.rosterControl] = rcSel.value === "COACH" ? "COACH" : "FRONT";
+        const rcLabels = { moves: "1군·2군 승강", injury: "부상자 처리", lineup: "주전-백업 선발" };
+        showToast(
+          `[${rcLabels[rcSel.dataset.rosterControl] || "운영 권한"}] ${rcSel.value === "COACH" ? "감독·코치진 위임" : "프런트 직접"}으로 변경했습니다.`,
+          "good"
+        );
+        renderAll();
         return;
       }
 
