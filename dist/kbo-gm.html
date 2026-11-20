@@ -10203,7 +10203,9 @@
   function nextDecrementingRenewalKey(context) {
     const key = getStoveSeasonKey(context);
     const pending = isStoveStepDone(context, "salary", key) ? key + 1 : key;
-    const firstSeason = (context && context.startYear) || 2025;
+    // [요청] 첫 시즌(firstPlayedSeason — 2024-11-01 시작이면 2025) + 1부터 감차 재계약.
+    //  구세이브(firstPlayedSeason 없음)는 기존 startYear 폴백 유지.
+    const firstSeason = (context && (context.firstPlayedSeason || context.startYear)) || 2025;
     return Math.max(pending, firstSeason + 1);
   }
 
@@ -10303,8 +10305,9 @@
     const userPolicy = options.userPolicy || "FAIR";
     const advanceServiceTime = options.advanceServiceTime !== false;
     const stoveKey = getStoveSeasonKey(context);
-    // 첫해 1월 재계약은 게임 시작 전 시즌을 닫는 것 → 다년계약 연수는 그대로
-    const closesPlayedSeason = stoveKey - 1 >= ((context && context.startYear) || 2025);
+    // 첫 스토브(firstPlayedSeason 키) 재계약은 게임 시작 전 시즌을 닫는 것 → 다년계약 연수는 그대로
+    // (생성 로스터의 contractYears는 이미 '2024 시즌 소화 후' 값 — 감차하면 계약 사다리가 1년 당겨진다)
+    const closesPlayedSeason = stoveKey - 1 >= ((context && (context.firstPlayedSeason || context.startYear)) || 2025);
 
     const arbitrationCases = [];
     const holdoutEvents = [];
@@ -11396,6 +11399,8 @@
     markStoveStep(context, "declared");
     context.faMarketPhase = "PRIORITY";
     context.faPriorityEndsDate = addDaysToDate(context.currentDate, FA_PRIORITY_DAYS);
+    // [요청·규정] FA 공시 다음 날부터 협상 개시 — 공시일 당일 협상은 불가(11/5 공시 → 11/6 협상 개시)
+    context.faNegotiationOpenDate = addDaysToDate(context.currentDate, 1);
     const maxPerTeam = options.maxFAsPerTeam || 3;
     const newlyDeclared = [];
     const stoveKeyNow = getStoveSeasonKey(context);
@@ -11825,6 +11830,14 @@
     const faPlayer = context.faPool.find((p) => p.id === playerId);
     if (!faPlayer) {
       return { ok: false, message: "해당 선수는 이미 계약이 완료되었거나 FA 명단에 없습니다." };
+    }
+
+    // [요청·규정] 협상 개시일 가드 — 공시 다음 날부터 협상(11/5 공시 → 11/6 협상 개시)
+    if (context.faNegotiationOpenDate && String(context.currentDate || "") < String(context.faNegotiationOpenDate)) {
+      return {
+        ok: false,
+        message: `[FA 협상 개시 전] FA 공시 다음 날(${context.faNegotiationOpenDate})부터 협상할 수 있습니다.`
+      };
     }
 
     const prof = faPlayer.faProfile || evaluateFAPlayerMarketProfile(faPlayer, context);
@@ -13468,7 +13481,8 @@
     processForeignPlayerContracts,
     getForeignCapLimit,
     getNpbCandidateReport,
-    signNpbFreeAgent
+    signNpbFreeAgent,
+    addDaysToDate
   };
 });
 
@@ -14358,6 +14372,24 @@
     const rng = options.rng || Math.random;
     const completedYear = context.currentYear || 2026;
     const nextYear = completedYear + 1;
+
+    // [요청] 부임 전 시즌(팬텀 시즌) 장부 마감 — 2024-11-01 시작이면 12/31→1/1 연말 이관이 게임 시작 2개월 만에
+    //  오지만, 2024 시즌은 게임 밖에서 이미 치러졌고 생성 로스터(이름 시드·나이·계약)는 '2025 시즌 기준'이다.
+    //  팬텀 시즌에 전환(성장·노쇠·나이 +1·은퇴 롤)을 한 번 더 적용하면 로스터가 1년 더 나이 들어 기준선이 무너진다
+    //  (verify 실측 OVR 85+ 18→12). 여기서는 연도 장부 마감만 하고 선수 전환·은퇴·풀 재생성은 건너뛴다.
+    if (context.firstPlayedSeason != null && Number(completedYear) < Number(context.firstPlayedSeason)) {
+      context.kboTeams.forEach((team) => {
+        team.record = { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
+      });
+      context.seasonPhase = "OFFSEASON_STOVE";
+      return {
+        ok: true,
+        phantom: true,
+        completedYear,
+        nextYear,
+        summary: `[부임 전 시즌 마감] ${completedYear}시즌은 게임 시작 전 기록으로 장부만 마감했습니다 (로스터 전환 생략).`
+      };
+    }
 
     const createEmptyRec =
       (KBO_GM && KBO_GM.createEmptySeasonRecord) ||
@@ -15848,8 +15880,15 @@
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
 
     if (!Array.isArray(team.militaryList)) team.militaryList = [];
-    if (team.militaryList.length >= SANGMU_MAX_PER_TEAM && !options.forced) {
-      return { ok: false, reason: `구단당 상무 피닉스 동시 복무 인원 한도(최대 ${SANGMU_MAX_PER_TEAM}명)가 가득 찼습니다.` };
+    // [위생·감사6] 상무 정원(4명)은 강제 입대(6/1 미필 27세+)에도 적용 — 신규 타임라인(2024-11 시작)에서
+    //  12/10 정기 + 6/1 강제가 누적돼 상한 초과 명단이 생겼다(무결성 실측 5명). 정원 초과분은 다음 기회에 입대.
+    if (team.militaryList.length >= SANGMU_MAX_PER_TEAM) {
+      return {
+        ok: false,
+        reason: `구단당 상무 피닉스 동시 복무 인원 한도(최대 ${SANGMU_MAX_PER_TEAM}명)가 가득 찼습니다.${
+          options.forced ? " 강제 입대 대상이었으나 정원이 차 다음 기회에 입대합니다." : ""
+        }`
+      };
     }
 
     const player = team.getAllPlayers().find((p) => p.id === playerId);
@@ -24587,13 +24626,38 @@
       }
 
       // 4-C2) 스토브리그 마감일 자동 처리 (유저가 버튼으로 먼저 처리한 단계는 건너뜀)
-      //   - 12월 1일: 연봉 재계약(FA 연차 +1 포함) → FA 자격 선수 공시
+      //   - 11월 5일: 시즌 정산(연봉 재계약·FA 연차) → FA 자격 선수 공시 [요청·규정 — 11/5 공시·11/6 협상 개시]
+      //   - 12월 1일: (하위 호환 폴백) 11/5 트리거를 놓친 구세이브의 잔여 재계약·공시 처리
       //   - 1월 15일: FA 시장 마감 — 미계약 FA는 AI 구단 입찰로 정리 (유저 구단은 자기 FA 잔류 입찰만 자동 진행)
       //   - 1월 31일: 외국인 선수 재계약/신규 계약 마감 (첫해처럼 연봉 재계약이 남아 있으면 함께 처리)
       if (gm && gm.Offseason && typeof gm.Offseason.isStoveStepDone === "function") {
         const off = gm.Offseason;
         // extra: 모먼트 연출 등 UI 소비용 부가 데이터(선택) — 세이브에는 남지 않는다(진행 1회성 이벤트)
         const stoveEvent = (type, message, extra) => dailyEvents.push({ date: context.currentDate, type, message, ...(extra || {}) });
+        // [요청·규정] 11월 5일 — 시즌 정산(연봉 재계약·FA 연차 반영) 후 FA 공시, 11/6부터 협상 개시
+        if (month === 11 && dayOfMonth === 5) {
+          if (gm.NonFA && typeof gm.NonFA.runAIExtensions === "function" && context._aiExtensionYear !== context.currentYear) {
+            context._aiExtensionYear = context.currentYear;
+            gm.NonFA.runAIExtensions(context).forEach((summary) => stoveEvent("AI_NONFA_EXTENSION", summary));
+          }
+          if (!off.isStoveStepDone(context, "salary")) {
+            off.processSalaryRenewals(context, { userPolicy: "FAIR" });
+            stoveEvent("STOVE_SALARY_AUTO", "[11월 5일 시즌 정산] 미처리 연봉 계약을 '적정 협상' 기준으로 일괄 체결했습니다. (FA 자격 연차 반영)");
+          }
+          if (!off.isStoveStepDone(context, "declared")) {
+            // [균형] 첫 스토브 공시 상한은 기존 생성 경로와 동일(구단당 2명) — 이후 스토브는 기본 3명
+            const isFirstStove = context.firstPlayedSeason === gm.Offseason.getStoveSeasonKey(context);
+            const declared = off.declareEligibleFAPlayers(context, isFirstStove ? { maxFAsPerTeam: 2 } : {}) || [];
+            // [요청] 협상 개시 11/6 고정 — 우선협상 종료일 = 개시일 + FA_PRIORITY_DAYS(7일)
+            context.faPriorityEndsDate = off.addDaysToDate
+              ? off.addDaysToDate(`${context.currentYear || 2024}-11-06`, off.FA_PRIORITY_DAYS || 7)
+              : context.faPriorityEndsDate;
+            stoveEvent(
+              "STOVE_FA_DECLARED",
+              `[FA 공시] ${context.currentYear + 1}시즌 FA 자격 선수 ${declared.length || (context.faPool || []).length}명이 시장에 나왔습니다. 11월 6일부터 원소속구단 우선협상(${context.faPriorityEndsDate}까지)이 시작됩니다.`
+            );
+          }
+        }
         if (month === 12 && dayOfMonth === 1) {
           // AI 구단 비FA 다년계약 (FA 공시 직전 핵심 예비 FA 선점)
           if (gm.NonFA && typeof gm.NonFA.runAIExtensions === "function" && context._aiExtensionYear !== context.currentYear) {
@@ -25657,7 +25721,8 @@
 
   /* ═══════════════════════════════════════════════════════════════════════
    * [시스템 1·2·8] 신규 게임 세션 생성 함수 (initNewGameSession)
-   * - 시작 날짜: 2025년 1월 1일 ("2025-01-01")
+   * - 시작 날짜: 2024년 11월 1일 ("2024-11-01") — 한국시리즈 종료 직후 스토브리그(FA 시즌) 개시
+   *   · 11/5 FA 공시 → 11/6 협상 개시(원소속 우선협상) → 1월 연봉 재계약·조정위 → 3/22 개막
    * - 단장 첫 계약: 3년 총액 8억 원 (계약금 2억 원 + 연봉 2억 원) 고정
    * - 2024년 KBO 최종 순위 기반 구단 전력(tierMean) 및 역순 예산(10위 키움 437.5억 ~ 1위 KIA 300억)
    * ═══════════════════════════════════════════════════════════════════════ */
@@ -25682,8 +25747,10 @@
     const slotId = String(opts.slotId || "slot_1");
     const userTeamId = resolveTeamId(opts.userTeamId || "KIA");
     const gmProfile = createGMProfile(opts.gmName || "김단장", opts.gmTrait || "DATA_ANALYST");
-    const startYear = Number(opts.startYear) || 2025;
-    const startDate = opts.startDate || `${startYear}-01-01`;
+    // [요청] 기본 시작 = 2024-11-01(스토브리그 개시). startYear를 명시하면 기존 관례(해당 연도 1/1) 유지 —
+    //  자가진단 등 내부 하네스가 2025-01-01 타임라인을 명시적으로 고정한다.
+    const startYear = Number(opts.startYear) || 2024;
+    const startDate = opts.startDate || (Number(opts.startYear) ? `${startYear}-01-01` : "2024-11-01");
     const rng = opts.rng || Math.random;
 
     const baseScoutLevel = clamp(Number(opts.baseScoutLevel) || 1, 1, 5);
@@ -25925,11 +25992,16 @@
       [...t.roster1G, ...t.roster2G, ...t.rosterDev, ...(t.militaryList || []), ...(t.foreignRehabList || [])].forEach((p) => t.assignNumber(p));
     });
 
+    // [요청] 첫 시즌(스토브 키) 기록 — FA 공시(11/5) 이전이라도 계약·페이즈 계산이 올바른 시즌 키를 쓰도록.
+    //  2024-11-01 시작 시 스토브 시즌 키 = 2025(다음 시즌).
+    const firstPlayedSeason = Number(startDate.slice(5, 7)) >= 10 ? startYear + 1 : startYear;
+
     const context = new gm.GMGameContext({
       slotId,
       economyScaleApplied: true, // [마이그레이션] 신세이브는 스케일 재변환 방지 마커
       userTeamId,
       startYear,
+      firstPlayedSeason,
       currentYear: startYear,
       currentWeek: 1,
       currentDate: startDate,
@@ -25954,6 +26026,8 @@
       draftPool,
       faPool: []
     });
+    // [요청] 첫 시즌 기록 — 생성자가 미지정 필드를 버리므로 생성 후 직접 할당(저장은 확장 필드 보존 경로로 유지)
+    context.firstPlayedSeason = firstPlayedSeason;
 
     // KBO registered seasons initial estimation (based on high school graduates entering at 19 · college graduates at 23, simple estimation without reflecting 18-month military service)
     kboTeams.forEach((team) => {
@@ -25983,10 +26057,8 @@
       gm.Retro.takeRosterSnapshot(context);
     }
 
-    // 2025년 1월 1일 개막 시점에 즉시 FA 잔여 협상이 가능하도록 초기 FA 시장 자격 선수 공시
-    if (gm.Offseason && typeof gm.Offseason.declareEligibleFAPlayers === "function") {
-      gm.Offseason.declareEligibleFAPlayers(context, { maxFAsPerTeam: 2 });
-    }
+    // [요청] FA 공시는 11월 5일 자동 트리거(advanceDays)로 이관 — 생성 시점(11/1)에는 공시하지 않는다.
+    //  (기존: 생성 즉시 공시 → 11/5 공시·11/6 협상 개시 타임라인과 불일치)
 
     // 2024년 KBO 최종 순위를 초기 히스토리로 보존 (9월 3주차 신인 드래프트 역순 지명권 등에 활용)
     context.seasonHistory = [
@@ -26402,7 +26474,28 @@
         }
         // 2) 웨이버 클레임 — 정규시즌 중 최하위 구단이 이적료 300+이사비 100으로 영유
         //   (releaseDomesticPlayer의 제거→클레임 순서를 재현: 로스터에서 먼저 제거 후 클레임)
+        //   [플레이크 방지] 클레임은 '2군 정원 여유' 구단만 가능 — 생성 로스터는 2군 30명 전원이라
+        //   랜덤 배치에 따라 클레임 실패가 났다. 엔진과 동일한 성적 역순 정렬(무전적 tie → 팀 순서)로
+        //   선두 클레임 구단 2군 1명을 육성군으로 임시 이동해 공간을 확정한다(클레임 선수와 무관한 팀).
         ctx.currentDate = "2025-06-10";
+        {
+          const winPct = (t) => {
+            const r = t.record || { w: 0, l: 0, d: 0 };
+            const total = (r.w || 0) + (r.l || 0) + (r.d || 0);
+            return total > 0 ? (r.w || 0) / total : 0.5;
+          };
+          const sortedClaimants = ctx.kboTeams
+            .filter((t) => t.id !== myT.id && t.id !== ctx.userTeamId)
+            .sort((a, b) => winPct(a) - winPct(b));
+          const firstClaimant = sortedClaimants[0];
+          if (firstClaimant && (firstClaimant.roster2G || []).length >= 30) {
+            const moved = firstClaimant.roster2G.pop();
+            if (moved) {
+              moved.status = "YUKSEONG";
+              firstClaimant.rosterDev.push(moved);
+            }
+          }
+        }
         const releasable = myT.roster2G.find((p) => p.type === "batter" && p.getTrueOvr() >= 60);
         if (releasable) {
           myT.roster2G = myT.roster2G.filter((p) => p.id !== releasable.id);
@@ -30188,9 +30281,13 @@
       if (g.Extensions && g.Extensions.isBiennialDraftYear && g.Extensions.isBiennialDraftYear(yr)) {
         add(`${yr}-11-05`, "2차 드래프트", "35인 보호명단 외 지명 (11/14 마감)", "WINDOW", "offseason", "draft2");
       }
+      // [요청·규정] FA 시즌 캘린더 — 11/1 스토브리그 개시(한국시리즈 종료) · 11/5 공시 · 11/6 협상 개시
+      add(`${yr}-11-01`, "스토브리그 개시 · FA 시즌 오픈", "한국시리즈 종료 — FA 시장 준비 기간", "EVENT", "offseason", "fa");
+      add(`${yr}-11-05`, "FA 공시", "자격 취득 선수 전원 명단 공표 · 시즌 정산(연봉 재계약·FA 연차)", "DEADLINE", "offseason", "fa");
+      add(`${yr}-11-06`, "FA 협상 개시", "원소속구단 우선협상(공시 후 7일) — 이후 전 구단 자유협상", "WINDOW", "offseason", "fa");
       add(`${yr}-11-01`, "MLB 포스팅 기간 시작", "12/5까지 · OVR 90+ 또는 능력치 95+ · 7시즌+", "WINDOW", "offseason", "posting");
       if (!(off && off.isStoveStepDone && off.isStoveStepDone(context, "salary", yr + 1))) {
-        add(`${yr}-12-01`, "연봉 재계약 · FA 공시 마감", "직접 처리하지 않으면 '적정 협상'으로 자동 체결", "DEADLINE", "offseason", "salary");
+        add(`${yr}-12-01`, "연봉 재계약 마감 (폴백 자동 처리)", "직접 처리하지 않으면 '적정 협상'으로 자동 체결", "DEADLINE", "offseason", "salary");
       }
       add(`${yr}-12-10`, "예산 상한 심사 · 상무 정기 입대", "상한 초과 시 제재금 · 3회 연속 초과 시 1R 지명권 하락", "DEADLINE", "offseason", "nonfa"); // [복잡도 1차] 구용어 통일
       add(`${yr}-01-15`, "FA 시장 마감", "미계약 FA는 AI 구단 입찰로 정리", "DEADLINE", "offseason", "fa");
@@ -30234,16 +30331,18 @@
     const inSeason = (month > 3 && month < 10) || (month === 3 && String(today).slice(8) >= "22");
     const K = inSeason ? y + 1 : off && typeof off.getStoveSeasonKey === "function" ? off.getStoveSeasonKey(context) : month >= 10 ? y + 1 : y;
     const prevY = K - 1;
-    const firstYear = K === ((context && context.startYear) || 2025);
+    // [요청] 첫 스토브 여부 — firstPlayedSeason(2024-11-01 시작이면 2025)까지가 첫 스토브. 구세이브는 startYear 폴백.
+    const firstYear = K <= ((context && (context.firstPlayedSeason || context.startYear)) || 2025);
     const done = (step) => Boolean(off && typeof off.isStoveStepDone === "function" && off.isStoveStepDone(context, step, K));
     const declaredThisCycle = done("declared");
-    const priorityEnd = declaredThisCycle && context.faPriorityEndsDate ? context.faPriorityEndsDate : firstYear ? `${K}-01-08` : `${prevY}-12-08`;
+    const priorityEnd = declaredThisCycle && context.faPriorityEndsDate ? context.faPriorityEndsDate : firstYear ? `${prevY}-11-13` : `${prevY}-11-13`;
     const faOpenNow = declaredThisCycle && context.faMarketPhase && context.faMarketPhase !== "PRIORITY";
     const phases = [
-      { key: "salary", label: "연봉 재계약", start: firstYear ? `${K}-01-01` : `${prevY}-11-05`, end: firstYear ? `${K}-01-31` : `${prevY}-12-01`, isDone: done("salary"), target: { tab: "offseason", sub: "salary" } },
-      { key: "faPriority", label: "FA 원소속 우선협상", start: firstYear ? `${K}-01-01` : `${prevY}-12-01`, end: priorityEnd, isDone: faOpenNow, target: { tab: "offseason", sub: "fa" } },
+      // [요청·규정] FA 시즌 캘린더: 11/5 시즌 정산·공시 → 11/6 우선협상 개시(7일) → 이후 자유협상(1/15 마감)
+      { key: "salary", label: "시즌 정산 · 연봉 재계약", start: `${prevY}-11-05`, end: firstYear ? `${K}-01-31` : `${prevY}-12-01`, isDone: done("salary"), target: { tab: "offseason", sub: "salary" } },
+      { key: "faPriority", label: "FA 원소속 우선협상", start: `${prevY}-11-06`, end: priorityEnd, isDone: faOpenNow, target: { tab: "offseason", sub: "fa" } },
       { key: "faOpen", label: "FA 자유협상", start: priorityEnd, end: `${K}-01-15`, isDone: false, target: { tab: "offseason", sub: "fa" } },
-      { key: "foreign", label: "외국인 · 아시아쿼터 계약", start: firstYear ? `${K}-01-01` : `${prevY}-11-05`, end: `${K}-01-31`, isDone: done("foreign"), target: { tab: "offseason", sub: "foreign" } },
+      { key: "foreign", label: "외국인 · 아시아쿼터 계약", start: `${prevY}-11-05`, end: `${K}-01-31`, isDone: done("foreign"), target: { tab: "offseason", sub: "foreign" } },
       { key: "foreignIntent", label: "외국인 재계약 의사 통보(11/25 마감)", start: `${prevY}-11-20`, end: `${prevY}-11-25`, isDone: done("foreign"), target: { tab: "offseason", sub: "foreign" } },
       { key: "camp", label: "코치진 · 스프링캠프", start: `${K}-02-01`, end: `${K}-03-21`, isDone: false, target: { tab: "offseason", sub: "camp" } }
     ];

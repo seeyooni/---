@@ -43,7 +43,8 @@ for (const w of [375, 768, 1280]) {
 const HARD_WIDTHS = [768, 1280]; // 375 는 정보 전용
 
 // 공간 이름: 기존 "kbo-gm-uicheck" 는 사용자 소유가 되어(2026-10-26) 새 이름으로 로테이션 — 소유 충돌 시 이 이름만 바꾸면 된다.
-const task = await taskSpace("kbo-gm-uicheck6");
+// (2026-11-20) uicheck6 공간의 p1 탭이 대기 타임아웃으로 깨져 7으로 로테이션.
+const task = await taskSpace("kbo-gm-uicheck7");
 const page = task.page("p1");
 
 await page.cdp("Network.enable", {});
@@ -74,12 +75,13 @@ const boot = await page.evaluate(() => {
   }
 });
 
-// P1(주간 메아리) 이후 기준선은 '진행 후' 상태를 잰다 — +1주 ×2 로 1/15 FA 마감 메아리 스트립을 노출(내용 결정적, 진행은 1회만).
+// P1(주간 메아리) 이후 기준선은 '진행 후' 상태를 잰다 — +1주 ×2 진행(내용 결정적, 진행은 1회만).
+// [요청] 시작일 2024-11-01 타임라인 — +1주 = 11/8, +2주 = 11/15 (기존 2025-01-08/01-15).
 await page.click("#btnNextWeek");
-await page.waitForFunction(() => window.KBO_GM.UI.state.ctx.currentDate === "2025-01-08", undefined, { timeout: 120000 });
+await page.waitForFunction(() => window.KBO_GM.UI.state.ctx.currentDate === "2024-11-08", undefined, { timeout: 120000 });
 await page.click("#btnNextWeek");
 await page.waitForFunction(
-  () => window.KBO_GM.UI.state.ctx.currentDate === "2025-01-15" && document.getElementById("simOverlay").hidden !== false,
+  () => window.KBO_GM.UI.state.ctx.currentDate === "2024-11-15" && document.getElementById("simOverlay").hidden !== false,
   undefined,
   { timeout: 120000 }
 );
