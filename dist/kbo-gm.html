@@ -768,6 +768,63 @@
       font-size: 13px;
     }
 
+    /* ── 캠프 결과 그래프 (컴팩트 바 차트 — 제목·부제·막대+값 라벨·증감 화살표) ── */
+    .camp-chart {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 6px;
+    }
+    .camp-chart-row {
+      display: grid;
+      grid-template-columns: minmax(96px, 150px) 1fr 56px;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .camp-chart-label {
+      min-width: 0;
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text-main);
+    }
+    .camp-chart-track {
+      height: 16px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .camp-chart-bar {
+      height: 100%;
+      min-width: 2px;
+      border-radius: 3px 0 0 3px;
+      background: linear-gradient(90deg, var(--est), var(--good));
+      transition: width 0.25s;
+    }
+    .camp-chart-bar.mvp {
+      background: linear-gradient(90deg, var(--good), var(--est));
+    }
+    .camp-chart-val {
+      color: var(--good);
+      font-weight: 700;
+      text-align: right;
+    }
+    .camp-chart-mvp-badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: #fff;
+      background: var(--good);
+      border-radius: 4px;
+      padding: 0 4px;
+      margin-right: 3px;
+      vertical-align: 1px;
+    }
+
     /* ── Modal & Toast ── */
     .modal-backdrop {
       position: fixed;
@@ -38035,17 +38092,7 @@ if (logEl) {
           campRepEl.innerHTML = `<div class="empty-box">코치진 인선과 캠프지를 선택한 뒤 <strong>'스프링캠프 출발 (14일 전지훈련 시작)'</strong> 버튼을 누르세요. 출발 후 <strong>14일간의 캠프 일정</strong>이 진행된 뒤 최종 훈련 성과를 확인합니다.</div>`;
         } else {
           const u = rep.userCampReport;
-          campRepEl.innerHTML = `
-            <div class="report-box" style="border-left:4px solid var(--good)">
-              <div>
-                <strong>14일 스프링캠프 전지훈련 최종 결과 보고서:</strong>
-                ${esc(u.locationName)} (집행 비용 ${fmtMoney(u.cost)}${activeCamp ? ` · 기간: ${esc(activeCamp.startDate)} ~ ${esc(activeCamp.endDate)}` : ""})
-              </div>
-              ${u.campMvp ? `<div style="margin-top:4px">· <strong>캠프 MVP:</strong> ${esc(u.campMvp.name)} (${u.campMvp.pos}, ${u.campMvp.age}세) — 능력치 +${u.campMvp.totalStatGain}, 구종숙련 +${u.campMvp.pitchMasteryGain} (현 OVR ${u.campMvp.newTrueOvr})</div>` : ""}
-              ${u.newPitchUnlocked.length ? `<div style="margin-top:4px">· <strong>신구종 장착 투수:</strong> ${u.newPitchUnlocked.map((np) => `${esc(np.name)}(${np.pitchKey} 숙련 ${np.mastery})`).join(", ")}</div>` : ""}
-              ${u.campInjuries.length ? `<div class="text-bad" style="margin-top:4px">· <strong>캠프 부상자:</strong> ${u.campInjuries.map((ij) => `${esc(ij.name)}(${ij.label}, ${ij.weeksLeft}주)`).join(", ")}</div>` : `<div class="text-good" style="margin-top:4px">· 부상자 없이 전원 건강한 상태로 14일간의 캠프를 완주했습니다!</div>`}
-            </div>
-          `;
+          campRepEl.innerHTML = campResultChartHtml(u, activeCamp);
         }
       }
     }
@@ -38054,6 +38101,35 @@ if (logEl) {
     /* ═══════════════════════════════════════════════════════════════════════
    * 6. 탭 [4] 데이터 / 기록실 (KBO 타이틀 · NPB 라이브 · 아마추어 전국대회 랭킹 · 역대 시즌)
    * ═══════════════════════════════════════════════════════════════════════ */
+  /**
+   * [요청] 스프링캠프 최종 결과 보고서 — 텍스트 나열 대신 컴팩트 바 차트로 단장실에 인라인 렌더.
+   * 제목·부제(캠프지·비용·기간) + 선수별 능력치 상승 막대(topGrowers ≤6, MVP 하이라이트) + 값 라벨(▲ +N).
+   * 신구종·부상자는 수치가 아니어서 차트 아래 보조 줄로 유지.
+   */
+  function campResultChartHtml(u, activeCamp) {
+    const growers = Array.isArray(u.topGrowers) ? u.topGrowers.slice(0, 6) : [];
+    const maxGain = Math.max(1, ...growers.map((g) => g.totalStatGain || 0));
+    const rows = growers
+      .map((g, i) => {
+        const pct = Math.max(4, Math.round(((g.totalStatGain || 0) / maxGain) * 100));
+        return `
+        <div class="camp-chart-row">
+          <div class="camp-chart-label" title="${esc(g.name)} (${esc(g.pos)}, ${g.age}세) · 현 OVR ${g.newTrueOvr}${g.pitchMasteryGain ? ` · 구종숙련 +${g.pitchMasteryGain}` : ""}">${i === 0 ? `<span class="camp-chart-mvp-badge">MVP</span>` : ""}${esc(g.name)} <span class="tiny muted">${esc(g.pos)}</span></div>
+          <div class="camp-chart-track"><div class="camp-chart-bar${i === 0 ? " mvp" : ""}" style="width:${pct}%"></div></div>
+          <div class="camp-chart-val tnum">▲ +${g.totalStatGain || 0}</div>
+        </div>`;
+      })
+      .join("");
+    return `
+      <div class="report-box" style="border-left:4px solid var(--good)">
+        <strong>14일 스프링캠프 전지훈련 최종 결과</strong>
+        <div class="tiny muted" style="margin-top:2px">${esc(u.locationName)} · 집행 비용 ${fmtMoney(u.cost)}${activeCamp ? ` · 기간 ${esc(activeCamp.startDate)} ~ ${esc(activeCamp.endDate)}` : ""}</div>
+        <div class="tiny" style="margin-top:10px;font-weight:700;color:var(--text-main)">선수별 능력치 상승 TOP ${growers.length}</div>
+        <div class="camp-chart">${rows || `<div class="tiny muted">이번 캠프에서 눈에 띄는 능력치 상승이 없었습니다.</div>`}</div>
+        ${u.newPitchUnlocked.length ? `<div style="margin-top:8px">· <strong>신구종 장착 투수:</strong> ${u.newPitchUnlocked.map((np) => `${esc(np.name)}(${np.pitchKey} 숙련 ${np.mastery})`).join(", ")}</div>` : ""}
+        ${u.campInjuries.length ? `<div class="text-bad" style="margin-top:4px">· <strong>캠프 부상자:</strong> ${u.campInjuries.map((ij) => `${esc(ij.name)}(${ij.label}, ${ij.weeksLeft}주)`).join(", ")}</div>` : `<div class="text-good" style="margin-top:4px">· 부상자 없이 전원 건강한 상태로 14일간의 캠프를 완주했습니다!</div>`}
+      </div>`;
+  }
   /**
    * 시즌 회고 리포트 (KBO_GM.Retro): 단장의 결정이 승수에 미친 영향
    */

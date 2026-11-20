@@ -768,6 +768,63 @@
       font-size: 13px;
     }
 
+    /* ── 캠프 결과 그래프 (컴팩트 바 차트 — 제목·부제·막대+값 라벨·증감 화살표) ── */
+    .camp-chart {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 6px;
+    }
+    .camp-chart-row {
+      display: grid;
+      grid-template-columns: minmax(96px, 150px) 1fr 56px;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .camp-chart-label {
+      min-width: 0;
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text-main);
+    }
+    .camp-chart-track {
+      height: 16px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .camp-chart-bar {
+      height: 100%;
+      min-width: 2px;
+      border-radius: 3px 0 0 3px;
+      background: linear-gradient(90deg, var(--est), var(--good));
+      transition: width 0.25s;
+    }
+    .camp-chart-bar.mvp {
+      background: linear-gradient(90deg, var(--good), var(--est));
+    }
+    .camp-chart-val {
+      color: var(--good);
+      font-weight: 700;
+      text-align: right;
+    }
+    .camp-chart-mvp-badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: #fff;
+      background: var(--good);
+      border-radius: 4px;
+      padding: 0 4px;
+      margin-right: 3px;
+      vertical-align: 1px;
+    }
+
     /* ── Modal & Toast ── */
     .modal-backdrop {
       position: fixed;
