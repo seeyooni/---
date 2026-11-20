@@ -883,6 +883,24 @@
     const completedYear = context.currentYear || 2026;
     const nextYear = completedYear + 1;
 
+    // [요청] 부임 전 시즌(팬텀 시즌) 장부 마감 — 2024-11-01 시작이면 12/31→1/1 연말 이관이 게임 시작 2개월 만에
+    //  오지만, 2024 시즌은 게임 밖에서 이미 치러졌고 생성 로스터(이름 시드·나이·계약)는 '2025 시즌 기준'이다.
+    //  팬텀 시즌에 전환(성장·노쇠·나이 +1·은퇴 롤)을 한 번 더 적용하면 로스터가 1년 더 나이 들어 기준선이 무너진다
+    //  (verify 실측 OVR 85+ 18→12). 여기서는 연도 장부 마감만 하고 선수 전환·은퇴·풀 재생성은 건너뛴다.
+    if (context.firstPlayedSeason != null && Number(completedYear) < Number(context.firstPlayedSeason)) {
+      context.kboTeams.forEach((team) => {
+        team.record = { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
+      });
+      context.seasonPhase = "OFFSEASON_STOVE";
+      return {
+        ok: true,
+        phantom: true,
+        completedYear,
+        nextYear,
+        summary: `[부임 전 시즌 마감] ${completedYear}시즌은 게임 시작 전 기록으로 장부만 마감했습니다 (로스터 전환 생략).`
+      };
+    }
+
     const createEmptyRec =
       (KBO_GM && KBO_GM.createEmptySeasonRecord) ||
       function (type) {

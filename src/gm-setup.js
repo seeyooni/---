@@ -3518,13 +3518,38 @@
       }
 
       // 4-C2) 스토브리그 마감일 자동 처리 (유저가 버튼으로 먼저 처리한 단계는 건너뜀)
-      //   - 12월 1일: 연봉 재계약(FA 연차 +1 포함) → FA 자격 선수 공시
+      //   - 11월 5일: 시즌 정산(연봉 재계약·FA 연차) → FA 자격 선수 공시 [요청·규정 — 11/5 공시·11/6 협상 개시]
+      //   - 12월 1일: (하위 호환 폴백) 11/5 트리거를 놓친 구세이브의 잔여 재계약·공시 처리
       //   - 1월 15일: FA 시장 마감 — 미계약 FA는 AI 구단 입찰로 정리 (유저 구단은 자기 FA 잔류 입찰만 자동 진행)
       //   - 1월 31일: 외국인 선수 재계약/신규 계약 마감 (첫해처럼 연봉 재계약이 남아 있으면 함께 처리)
       if (gm && gm.Offseason && typeof gm.Offseason.isStoveStepDone === "function") {
         const off = gm.Offseason;
         // extra: 모먼트 연출 등 UI 소비용 부가 데이터(선택) — 세이브에는 남지 않는다(진행 1회성 이벤트)
         const stoveEvent = (type, message, extra) => dailyEvents.push({ date: context.currentDate, type, message, ...(extra || {}) });
+        // [요청·규정] 11월 5일 — 시즌 정산(연봉 재계약·FA 연차 반영) 후 FA 공시, 11/6부터 협상 개시
+        if (month === 11 && dayOfMonth === 5) {
+          if (gm.NonFA && typeof gm.NonFA.runAIExtensions === "function" && context._aiExtensionYear !== context.currentYear) {
+            context._aiExtensionYear = context.currentYear;
+            gm.NonFA.runAIExtensions(context).forEach((summary) => stoveEvent("AI_NONFA_EXTENSION", summary));
+          }
+          if (!off.isStoveStepDone(context, "salary")) {
+            off.processSalaryRenewals(context, { userPolicy: "FAIR" });
+            stoveEvent("STOVE_SALARY_AUTO", "[11월 5일 시즌 정산] 미처리 연봉 계약을 '적정 협상' 기준으로 일괄 체결했습니다. (FA 자격 연차 반영)");
+          }
+          if (!off.isStoveStepDone(context, "declared")) {
+            // [균형] 첫 스토브 공시 상한은 기존 생성 경로와 동일(구단당 2명) — 이후 스토브는 기본 3명
+            const isFirstStove = context.firstPlayedSeason === gm.Offseason.getStoveSeasonKey(context);
+            const declared = off.declareEligibleFAPlayers(context, isFirstStove ? { maxFAsPerTeam: 2 } : {}) || [];
+            // [요청] 협상 개시 11/6 고정 — 우선협상 종료일 = 개시일 + FA_PRIORITY_DAYS(7일)
+            context.faPriorityEndsDate = off.addDaysToDate
+              ? off.addDaysToDate(`${context.currentYear || 2024}-11-06`, off.FA_PRIORITY_DAYS || 7)
+              : context.faPriorityEndsDate;
+            stoveEvent(
+              "STOVE_FA_DECLARED",
+              `[FA 공시] ${context.currentYear + 1}시즌 FA 자격 선수 ${declared.length || (context.faPool || []).length}명이 시장에 나왔습니다. 11월 6일부터 원소속구단 우선협상(${context.faPriorityEndsDate}까지)이 시작됩니다.`
+            );
+          }
+        }
         if (month === 12 && dayOfMonth === 1) {
           // AI 구단 비FA 다년계약 (FA 공시 직전 핵심 예비 FA 선점)
           if (gm.NonFA && typeof gm.NonFA.runAIExtensions === "function" && context._aiExtensionYear !== context.currentYear) {
@@ -4588,7 +4613,8 @@
 
   /* ═══════════════════════════════════════════════════════════════════════
    * [시스템 1·2·8] 신규 게임 세션 생성 함수 (initNewGameSession)
-   * - 시작 날짜: 2025년 1월 1일 ("2025-01-01")
+   * - 시작 날짜: 2024년 11월 1일 ("2024-11-01") — 한국시리즈 종료 직후 스토브리그(FA 시즌) 개시
+   *   · 11/5 FA 공시 → 11/6 협상 개시(원소속 우선협상) → 1월 연봉 재계약·조정위 → 3/22 개막
    * - 단장 첫 계약: 3년 총액 8억 원 (계약금 2억 원 + 연봉 2억 원) 고정
    * - 2024년 KBO 최종 순위 기반 구단 전력(tierMean) 및 역순 예산(10위 키움 437.5억 ~ 1위 KIA 300억)
    * ═══════════════════════════════════════════════════════════════════════ */
@@ -4613,8 +4639,10 @@
     const slotId = String(opts.slotId || "slot_1");
     const userTeamId = resolveTeamId(opts.userTeamId || "KIA");
     const gmProfile = createGMProfile(opts.gmName || "김단장", opts.gmTrait || "DATA_ANALYST");
-    const startYear = Number(opts.startYear) || 2025;
-    const startDate = opts.startDate || `${startYear}-01-01`;
+    // [요청] 기본 시작 = 2024-11-01(스토브리그 개시). startYear를 명시하면 기존 관례(해당 연도 1/1) 유지 —
+    //  자가진단 등 내부 하네스가 2025-01-01 타임라인을 명시적으로 고정한다.
+    const startYear = Number(opts.startYear) || 2024;
+    const startDate = opts.startDate || (Number(opts.startYear) ? `${startYear}-01-01` : "2024-11-01");
     const rng = opts.rng || Math.random;
 
     const baseScoutLevel = clamp(Number(opts.baseScoutLevel) || 1, 1, 5);
@@ -4856,11 +4884,16 @@
       [...t.roster1G, ...t.roster2G, ...t.rosterDev, ...(t.militaryList || []), ...(t.foreignRehabList || [])].forEach((p) => t.assignNumber(p));
     });
 
+    // [요청] 첫 시즌(스토브 키) 기록 — FA 공시(11/5) 이전이라도 계약·페이즈 계산이 올바른 시즌 키를 쓰도록.
+    //  2024-11-01 시작 시 스토브 시즌 키 = 2025(다음 시즌).
+    const firstPlayedSeason = Number(startDate.slice(5, 7)) >= 10 ? startYear + 1 : startYear;
+
     const context = new gm.GMGameContext({
       slotId,
       economyScaleApplied: true, // [마이그레이션] 신세이브는 스케일 재변환 방지 마커
       userTeamId,
       startYear,
+      firstPlayedSeason,
       currentYear: startYear,
       currentWeek: 1,
       currentDate: startDate,
@@ -4885,6 +4918,8 @@
       draftPool,
       faPool: []
     });
+    // [요청] 첫 시즌 기록 — 생성자가 미지정 필드를 버리므로 생성 후 직접 할당(저장은 확장 필드 보존 경로로 유지)
+    context.firstPlayedSeason = firstPlayedSeason;
 
     // KBO registered seasons initial estimation (based on high school graduates entering at 19 · college graduates at 23, simple estimation without reflecting 18-month military service)
     kboTeams.forEach((team) => {
@@ -4914,10 +4949,8 @@
       gm.Retro.takeRosterSnapshot(context);
     }
 
-    // 2025년 1월 1일 개막 시점에 즉시 FA 잔여 협상이 가능하도록 초기 FA 시장 자격 선수 공시
-    if (gm.Offseason && typeof gm.Offseason.declareEligibleFAPlayers === "function") {
-      gm.Offseason.declareEligibleFAPlayers(context, { maxFAsPerTeam: 2 });
-    }
+    // [요청] FA 공시는 11월 5일 자동 트리거(advanceDays)로 이관 — 생성 시점(11/1)에는 공시하지 않는다.
+    //  (기존: 생성 즉시 공시 → 11/5 공시·11/6 협상 개시 타임라인과 불일치)
 
     // 2024년 KBO 최종 순위를 초기 히스토리로 보존 (9월 3주차 신인 드래프트 역순 지명권 등에 활용)
     context.seasonHistory = [
@@ -5333,7 +5366,28 @@
         }
         // 2) 웨이버 클레임 — 정규시즌 중 최하위 구단이 이적료 300+이사비 100으로 영유
         //   (releaseDomesticPlayer의 제거→클레임 순서를 재현: 로스터에서 먼저 제거 후 클레임)
+        //   [플레이크 방지] 클레임은 '2군 정원 여유' 구단만 가능 — 생성 로스터는 2군 30명 전원이라
+        //   랜덤 배치에 따라 클레임 실패가 났다. 엔진과 동일한 성적 역순 정렬(무전적 tie → 팀 순서)로
+        //   선두 클레임 구단 2군 1명을 육성군으로 임시 이동해 공간을 확정한다(클레임 선수와 무관한 팀).
         ctx.currentDate = "2025-06-10";
+        {
+          const winPct = (t) => {
+            const r = t.record || { w: 0, l: 0, d: 0 };
+            const total = (r.w || 0) + (r.l || 0) + (r.d || 0);
+            return total > 0 ? (r.w || 0) / total : 0.5;
+          };
+          const sortedClaimants = ctx.kboTeams
+            .filter((t) => t.id !== myT.id && t.id !== ctx.userTeamId)
+            .sort((a, b) => winPct(a) - winPct(b));
+          const firstClaimant = sortedClaimants[0];
+          if (firstClaimant && (firstClaimant.roster2G || []).length >= 30) {
+            const moved = firstClaimant.roster2G.pop();
+            if (moved) {
+              moved.status = "YUKSEONG";
+              firstClaimant.rosterDev.push(moved);
+            }
+          }
+        }
         const releasable = myT.roster2G.find((p) => p.type === "batter" && p.getTrueOvr() >= 60);
         if (releasable) {
           myT.roster2G = myT.roster2G.filter((p) => p.id !== releasable.id);

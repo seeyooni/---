@@ -59,9 +59,13 @@
       if (g.Extensions && g.Extensions.isBiennialDraftYear && g.Extensions.isBiennialDraftYear(yr)) {
         add(`${yr}-11-05`, "2차 드래프트", "35인 보호명단 외 지명 (11/14 마감)", "WINDOW", "offseason", "draft2");
       }
+      // [요청·규정] FA 시즌 캘린더 — 11/1 스토브리그 개시(한국시리즈 종료) · 11/5 공시 · 11/6 협상 개시
+      add(`${yr}-11-01`, "스토브리그 개시 · FA 시즌 오픈", "한국시리즈 종료 — FA 시장 준비 기간", "EVENT", "offseason", "fa");
+      add(`${yr}-11-05`, "FA 공시", "자격 취득 선수 전원 명단 공표 · 시즌 정산(연봉 재계약·FA 연차)", "DEADLINE", "offseason", "fa");
+      add(`${yr}-11-06`, "FA 협상 개시", "원소속구단 우선협상(공시 후 7일) — 이후 전 구단 자유협상", "WINDOW", "offseason", "fa");
       add(`${yr}-11-01`, "MLB 포스팅 기간 시작", "12/5까지 · OVR 90+ 또는 능력치 95+ · 7시즌+", "WINDOW", "offseason", "posting");
       if (!(off && off.isStoveStepDone && off.isStoveStepDone(context, "salary", yr + 1))) {
-        add(`${yr}-12-01`, "연봉 재계약 · FA 공시 마감", "직접 처리하지 않으면 '적정 협상'으로 자동 체결", "DEADLINE", "offseason", "salary");
+        add(`${yr}-12-01`, "연봉 재계약 마감 (폴백 자동 처리)", "직접 처리하지 않으면 '적정 협상'으로 자동 체결", "DEADLINE", "offseason", "salary");
       }
       add(`${yr}-12-10`, "예산 상한 심사 · 상무 정기 입대", "상한 초과 시 제재금 · 3회 연속 초과 시 1R 지명권 하락", "DEADLINE", "offseason", "nonfa"); // [복잡도 1차] 구용어 통일
       add(`${yr}-01-15`, "FA 시장 마감", "미계약 FA는 AI 구단 입찰로 정리", "DEADLINE", "offseason", "fa");
@@ -105,16 +109,18 @@
     const inSeason = (month > 3 && month < 10) || (month === 3 && String(today).slice(8) >= "22");
     const K = inSeason ? y + 1 : off && typeof off.getStoveSeasonKey === "function" ? off.getStoveSeasonKey(context) : month >= 10 ? y + 1 : y;
     const prevY = K - 1;
-    const firstYear = K === ((context && context.startYear) || 2025);
+    // [요청] 첫 스토브 여부 — firstPlayedSeason(2024-11-01 시작이면 2025)까지가 첫 스토브. 구세이브는 startYear 폴백.
+    const firstYear = K <= ((context && (context.firstPlayedSeason || context.startYear)) || 2025);
     const done = (step) => Boolean(off && typeof off.isStoveStepDone === "function" && off.isStoveStepDone(context, step, K));
     const declaredThisCycle = done("declared");
-    const priorityEnd = declaredThisCycle && context.faPriorityEndsDate ? context.faPriorityEndsDate : firstYear ? `${K}-01-08` : `${prevY}-12-08`;
+    const priorityEnd = declaredThisCycle && context.faPriorityEndsDate ? context.faPriorityEndsDate : firstYear ? `${prevY}-11-13` : `${prevY}-11-13`;
     const faOpenNow = declaredThisCycle && context.faMarketPhase && context.faMarketPhase !== "PRIORITY";
     const phases = [
-      { key: "salary", label: "연봉 재계약", start: firstYear ? `${K}-01-01` : `${prevY}-11-05`, end: firstYear ? `${K}-01-31` : `${prevY}-12-01`, isDone: done("salary"), target: { tab: "offseason", sub: "salary" } },
-      { key: "faPriority", label: "FA 원소속 우선협상", start: firstYear ? `${K}-01-01` : `${prevY}-12-01`, end: priorityEnd, isDone: faOpenNow, target: { tab: "offseason", sub: "fa" } },
+      // [요청·규정] FA 시즌 캘린더: 11/5 시즌 정산·공시 → 11/6 우선협상 개시(7일) → 이후 자유협상(1/15 마감)
+      { key: "salary", label: "시즌 정산 · 연봉 재계약", start: `${prevY}-11-05`, end: firstYear ? `${K}-01-31` : `${prevY}-12-01`, isDone: done("salary"), target: { tab: "offseason", sub: "salary" } },
+      { key: "faPriority", label: "FA 원소속 우선협상", start: `${prevY}-11-06`, end: priorityEnd, isDone: faOpenNow, target: { tab: "offseason", sub: "fa" } },
       { key: "faOpen", label: "FA 자유협상", start: priorityEnd, end: `${K}-01-15`, isDone: false, target: { tab: "offseason", sub: "fa" } },
-      { key: "foreign", label: "외국인 · 아시아쿼터 계약", start: firstYear ? `${K}-01-01` : `${prevY}-11-05`, end: `${K}-01-31`, isDone: done("foreign"), target: { tab: "offseason", sub: "foreign" } },
+      { key: "foreign", label: "외국인 · 아시아쿼터 계약", start: `${prevY}-11-05`, end: `${K}-01-31`, isDone: done("foreign"), target: { tab: "offseason", sub: "foreign" } },
       { key: "foreignIntent", label: "외국인 재계약 의사 통보(11/25 마감)", start: `${prevY}-11-20`, end: `${prevY}-11-25`, isDone: done("foreign"), target: { tab: "offseason", sub: "foreign" } },
       { key: "camp", label: "코치진 · 스프링캠프", start: `${K}-02-01`, end: `${K}-03-21`, isDone: false, target: { tab: "offseason", sub: "camp" } }
     ];

@@ -1045,8 +1045,15 @@
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
 
     if (!Array.isArray(team.militaryList)) team.militaryList = [];
-    if (team.militaryList.length >= SANGMU_MAX_PER_TEAM && !options.forced) {
-      return { ok: false, reason: `구단당 상무 피닉스 동시 복무 인원 한도(최대 ${SANGMU_MAX_PER_TEAM}명)가 가득 찼습니다.` };
+    // [위생·감사6] 상무 정원(4명)은 강제 입대(6/1 미필 27세+)에도 적용 — 신규 타임라인(2024-11 시작)에서
+    //  12/10 정기 + 6/1 강제가 누적돼 상한 초과 명단이 생겼다(무결성 실측 5명). 정원 초과분은 다음 기회에 입대.
+    if (team.militaryList.length >= SANGMU_MAX_PER_TEAM) {
+      return {
+        ok: false,
+        reason: `구단당 상무 피닉스 동시 복무 인원 한도(최대 ${SANGMU_MAX_PER_TEAM}명)가 가득 찼습니다.${
+          options.forced ? " 강제 입대 대상이었으나 정원이 차 다음 기회에 입대합니다." : ""
+        }`
+      };
     }
 
     const player = team.getAllPlayers().find((p) => p.id === playerId);

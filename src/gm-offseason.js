@@ -168,7 +168,9 @@
   function nextDecrementingRenewalKey(context) {
     const key = getStoveSeasonKey(context);
     const pending = isStoveStepDone(context, "salary", key) ? key + 1 : key;
-    const firstSeason = (context && context.startYear) || 2025;
+    // [요청] 첫 시즌(firstPlayedSeason — 2024-11-01 시작이면 2025) + 1부터 감차 재계약.
+    //  구세이브(firstPlayedSeason 없음)는 기존 startYear 폴백 유지.
+    const firstSeason = (context && (context.firstPlayedSeason || context.startYear)) || 2025;
     return Math.max(pending, firstSeason + 1);
   }
 
@@ -268,8 +270,9 @@
     const userPolicy = options.userPolicy || "FAIR";
     const advanceServiceTime = options.advanceServiceTime !== false;
     const stoveKey = getStoveSeasonKey(context);
-    // 첫해 1월 재계약은 게임 시작 전 시즌을 닫는 것 → 다년계약 연수는 그대로
-    const closesPlayedSeason = stoveKey - 1 >= ((context && context.startYear) || 2025);
+    // 첫 스토브(firstPlayedSeason 키) 재계약은 게임 시작 전 시즌을 닫는 것 → 다년계약 연수는 그대로
+    // (생성 로스터의 contractYears는 이미 '2024 시즌 소화 후' 값 — 감차하면 계약 사다리가 1년 당겨진다)
+    const closesPlayedSeason = stoveKey - 1 >= ((context && (context.firstPlayedSeason || context.startYear)) || 2025);
 
     const arbitrationCases = [];
     const holdoutEvents = [];
@@ -1361,6 +1364,8 @@
     markStoveStep(context, "declared");
     context.faMarketPhase = "PRIORITY";
     context.faPriorityEndsDate = addDaysToDate(context.currentDate, FA_PRIORITY_DAYS);
+    // [요청·규정] FA 공시 다음 날부터 협상 개시 — 공시일 당일 협상은 불가(11/5 공시 → 11/6 협상 개시)
+    context.faNegotiationOpenDate = addDaysToDate(context.currentDate, 1);
     const maxPerTeam = options.maxFAsPerTeam || 3;
     const newlyDeclared = [];
     const stoveKeyNow = getStoveSeasonKey(context);
@@ -1790,6 +1795,14 @@
     const faPlayer = context.faPool.find((p) => p.id === playerId);
     if (!faPlayer) {
       return { ok: false, message: "해당 선수는 이미 계약이 완료되었거나 FA 명단에 없습니다." };
+    }
+
+    // [요청·규정] 협상 개시일 가드 — 공시 다음 날부터 협상(11/5 공시 → 11/6 협상 개시)
+    if (context.faNegotiationOpenDate && String(context.currentDate || "") < String(context.faNegotiationOpenDate)) {
+      return {
+        ok: false,
+        message: `[FA 협상 개시 전] FA 공시 다음 날(${context.faNegotiationOpenDate})부터 협상할 수 있습니다.`
+      };
     }
 
     const prof = faPlayer.faProfile || evaluateFAPlayerMarketProfile(faPlayer, context);
@@ -3433,7 +3446,8 @@
     processForeignPlayerContracts,
     getForeignCapLimit,
     getNpbCandidateReport,
-    signNpbFreeAgent
+    signNpbFreeAgent,
+    addDaysToDate
   };
 });
 
