@@ -824,6 +824,10 @@
       margin-right: 3px;
       vertical-align: 1px;
     }
+    /* [감사] 다크 --good은 밝은 초록(#5BD08E) — 백색 글자는 1.93:1로 판독 불가, 배경색 글자로 반전 */
+    html[data-theme="dark"] .camp-chart-mvp-badge {
+      color: var(--bg);
+    }
 
     /* ── Modal & Toast ── */
     .modal-backdrop {
@@ -5729,7 +5733,7 @@
     const throws = type === "pitcher" ? (rng() < 0.30 ? "L" : "R") : (rng() < 0.12 ? "L" : "R");
     const bats = type === "batter" ? (rng() < 0.04 ? "S" : rng() < 0.36 ? "L" : "R") : throws;
 
-    return new Player({
+    const player = new Player({
       name: randomName(nationality, rng, age),
       nationality,
       origin,
@@ -5751,6 +5755,13 @@
       scoutLevel,
       isOwnTeam
     });
+    // [감사] 드래프트·NPB·외국인·대체외인 생성 경로도 포지션 유틸리티 세트를 배정 —
+    //  누락 시 시즌이 지날수록 리그가 '세트 없는' 야수로 대체되어 전원 미숙련 페널티가 된다.
+    if (type === "batter") {
+      const setup = typeof globalThis !== "undefined" && globalThis.KBO_GM ? globalThis.KBO_GM.Setup : null;
+      if (setup && typeof setup.reassignUtilitySet === "function") setup.reassignUtilitySet(player, rng);
+    }
+    return player;
   }
 
   // [R3] 부트스트랩 단일화 — 게임 생성 로직은 gm-setup.js 의 createGameContextSync 한 곳만 남긴다.
@@ -5902,7 +5913,8 @@
       candidates.sort(
         (a, b) => posFamOf(b, pos) - posFamOf(a, pos) || lineupRank(b) - lineupRank(a) || b.getTrueOvr() - a.getTrueOvr()
       );
-      const chosen = candidates[0] || batters[0];
+      // [감사] 가용 타자 9명 미만일 때 이미 배정된 선수를 재사용하면 타석·기록이 중복 계상된다 — 미사용 선수만 폴백
+      const chosen = candidates[0] || batters.find((p) => !usedIds.has(p.id));
       if (chosen) {
         usedIds.add(chosen.id);
         assigned.push({ player: chosen, fieldPos: pos });
@@ -6060,7 +6072,7 @@
     // 최후 방어선: 투수 풀이 완전히 빈 구단이라도 경기가 편성되게 한다(크래시로 세이브가 멈추는 것보다 낫다)
     const stamina = (player && player.st && player.st.stamina) || 50;
     if (!player) {
-      player = { id: "__emergency_pitcher__", name: "(긴급 등판)", pos: "RP", type: "pitcher", st: { stamina, stuff: 45, velo: 45, control: 45 } };
+      player = { id: "__emergency_pitcher__", name: "(긴급 등판)", pos: "RP", type: "pitcher", st: { stamina, stuff: 45, velo: 45, control: 45 }, rec: {} };
     }
     // 선발 한계 투구 수: 체력 70 -> 90구, 체력 90 -> 99구 수준 / 불펜: 25~35구
     const pitchLimit = isStarter ? Math.round(58 + stamina * 0.45) : Math.round(18 + stamina * 0.18);
@@ -7265,19 +7277,36 @@
       if (autoReplaceAI && (team.id !== context.userTeamId || options.autoReplaceUserTeam || userInjuryAuto)) {
         const injured1G = team.roster1G.filter((p) => p.injury && p.injury.active);
         injured1G.forEach((injP) => {
+          // [감사] IL·재활·미합류 선수는 대체 후보에서 배제 — 기존 필터는 injury.active만 봐서
+          //  IL 등재(복귀 잠금) 선수가 즉시 승격되고 ilActive가 잔존했다. 같은 구단 보충 경로와 기준을 맞춘다.
+          const eligible = (cand) =>
+            !(cand.injury && cand.injury.active) &&
+            !cand.ilActive &&
+            !cand.inRehab &&
+            (!cand.joinDate || String(cand.joinDate) <= String(context.currentDate)) &&
+            cand.type === injP.type;
           const replacement = team.roster2G
-            .filter((cand) => !(cand.injury && cand.injury.active) && cand.type === injP.type)
+            .filter(eligible)
             .sort((a, b) => {
               const samePosA = a.pos === injP.pos ? 10 : 0;
               const samePosB = b.pos === injP.pos ? 10 : 0;
               return (b.getTrueOvr() + samePosB) - (a.getTrueOvr() + samePosA);
             })[0];
+          const guardedMove = (pid, status) =>
+            gmRoot && gmRoot.Setup && typeof gmRoot.Setup.movePlayerEntryWithForeignRule === "function"
+              ? gmRoot.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
+              : team.movePlayerStatus(pid, status);
 
           if (replacement && team.roster2G.length < 30) {
             team.movePlayerStatus(injP.id, "2GUN");
-            team.movePlayerStatus(replacement.id, "1GUN");
+            // [감사] 대체자 승격도 정규 게이트(말소 10일·IL·미합류) 경유 — 잠금이면 말소를 원복
+            const mv = guardedMove(replacement.id, "1GUN");
+            if (!(mv && mv.ok)) {
+              team.movePlayerStatus(injP.id, "1GUN");
+              delete injP.registeredOutDate;
+            }
           } else if (replacement) {
-            // 2군 정원이 30명으로 꽉 찬 경우 직접 스왑
+            // 2군 정원이 30명으로 꽉 찬 경우 직접 스왑 — 후보 필터가 IL·재활·미합류를 이미 배제
             const idx1 = team.roster1G.findIndex((x) => x.id === injP.id);
             const idx2 = team.roster2G.findIndex((x) => x.id === replacement.id);
             if (idx1 !== -1 && idx2 !== -1) {
@@ -10357,7 +10386,7 @@
     const pending = isStoveStepDone(context, "salary", key) ? key + 1 : key;
     // [요청] 첫 시즌(firstPlayedSeason — 2024-11-01 시작이면 2025) + 1부터 감차 재계약.
     //  구세이브(firstPlayedSeason 없음)는 기존 startYear 폴백 유지.
-    const firstSeason = (context && (context.firstPlayedSeason || context.startYear)) || 2025;
+    const firstSeason = Number((context && (context.firstPlayedSeason || context.startYear)) || 2025) || 2025;
     return Math.max(pending, firstSeason + 1);
   }
 
@@ -10459,7 +10488,8 @@
     const stoveKey = getStoveSeasonKey(context);
     // 첫 스토브(firstPlayedSeason 키) 재계약은 게임 시작 전 시즌을 닫는 것 → 다년계약 연수는 그대로
     // (생성 로스터의 contractYears는 이미 '2024 시즌 소화 후' 값 — 감차하면 계약 사다리가 1년 당겨진다)
-    const closesPlayedSeason = stoveKey - 1 >= ((context && (context.firstPlayedSeason || context.startYear)) || 2025);
+    const firstSeason = Number((context && (context.firstPlayedSeason || context.startYear)) || 2025) || 2025;
+    const closesPlayedSeason = stoveKey - 1 >= firstSeason;
 
     const arbitrationCases = [];
     const holdoutEvents = [];
@@ -11985,6 +12015,15 @@
     }
 
     // [요청·규정] 협상 개시일 가드 — 공시 다음 날부터 협상(11/5 공시 → 11/6 협상 개시)
+    // [감사] 전년 스토브 날짜 잔존 가드 — 새 공시(11/5) 전에는 지난해 개시일이 남아 있어도 협상 불가
+    const staleOpenYear = Number(String(context.faNegotiationOpenDate || "").slice(0, 4));
+    const nowYear = Number(context.currentYear) || Number(String(context.currentDate || "").slice(0, 4));
+    if (context.faNegotiationOpenDate && staleOpenYear && nowYear && staleOpenYear < nowYear) {
+      return {
+        ok: false,
+        message: "[FA 협상 개시 전] 새 FA 공시(11월 5일) 후 11월 6일부터 협상할 수 있습니다."
+      };
+    }
     if (context.faNegotiationOpenDate && String(context.currentDate || "") < String(context.faNegotiationOpenDate)) {
       return {
         ok: false,
@@ -20407,7 +20446,11 @@
           });
         }
         if (!stoveDone("declared") && (!context.faPool || context.faPool.length === 0)) {
-          gm.Offseason.declareEligibleFAPlayers(context);
+          // [감사] 위임 공시도 첫 스토브 상한(2명/구단)을 자동 경로와 동일하게 적용
+          const isFirstStove =
+            typeof gm.Offseason.getStoveSeasonKey === "function" &&
+            Number(context.firstPlayedSeason) === gm.Offseason.getStoveSeasonKey(context);
+          gm.Offseason.declareEligibleFAPlayers(context, isFirstStove ? { maxFAsPerTeam: 2 } : {});
         }
         // [버그 수정] 위임 자동 처리(respectDeadlines)는 아직 오지 않은 마감을 앞당기지 않는다 —
         //   FA 시장(1/15)·외국인(1/31)은 마감일이 지난 뒤에만 정리하고, 평소엔 단장의 영업 창구를 남긴다.
@@ -22504,6 +22547,10 @@
         return { ok: false, reason: `부상이 완쾌된 후 IL에서 복귀할 수 있습니다 (잔여 ${target.injury.weeksLeft}주).` };
       }
     }
+    // [감사] 입국·검진 등 미합류(joinDate 미래) 선수는 1군 등록 불가 — 보충·스왑·수동 이동 전 경로 일괄 차단
+    if (target && targetStatus === "1GUN" && target.joinDate && String(target.joinDate) > String(context.currentDate)) {
+      return { ok: false, reason: `입국·검진 절차가 끝나야 1군 등록이 가능합니다 (합류 예정 ${target.joinDate}).` };
+    }
     // [규약] 치료·재활 명단 최소 10일 유지 — [복잡도·감사7] 게이트·문구는 공용 술어로
     if (target && targetStatus === "1GUN" && target.status !== "1GUN" && target.inRehab && target.rehabStartDate) {
       const gate = rehabLockReason(target, context);
@@ -22602,7 +22649,13 @@
       };
       if (Array.isArray(p.subPos) && p.subPos.includes(newRole)) {
         p.subPos = p.subPos.filter((x) => x !== newRole);
-        if (!p.subPos.includes(from)) p.subPos.push(from);
+        // [감사] 스왑 승계 가드 — ①포수·DH는 전용(다른 포지션 세트에 넣지 않는다)
+        //  ②이미 적응도 기록이 있는 포지션(세트 외에서 전환해 온 곳)은 출장으로만 성장, 무료 100% 금지
+        //  ③새 주포지션의 인접표에 있는 포지션만 승계(오염 확산 차단)
+        const compatible = !Array.isArray(POS_UTILITY[newRole]) || POS_UTILITY[newRole].length === 0 || POS_UTILITY[newRole].includes(from);
+        if (from !== "C" && from !== "DH" && compatible && !Number.isFinite(Number(p.posFam[from])) && !p.subPos.includes(from)) {
+          p.subPos.push(from);
+        }
         sealFam(from);
       } else {
         p.posFam[newRole] = Number(p.posFam[newRole]) || 0.15;
@@ -22635,6 +22688,15 @@
     const conv2 = convertPlayerRole(ctx, "T1", "b1", "SS");
     if (!conv2.ok || lf.pos !== "SS" || Number(lf.posFam && lf.posFam.SS) !== 0.15) errors.push("세트 외 전환이 미숙련(15%)으로 시작되지 않았습니다.");
     if (Number(lf.posFam && lf.posFam["1B"]) !== 1) errors.push("이전 주포지션의 숙련이 유지되지 않았습니다.");
+    // [감사] 세트 스왑 오염 가드 — 포수·DH는 전용(세트 주입 금지), 적응도 기록 포지션은 무료 100% 금지
+    const b2 = { id: "b2", name: "b2", type: "batter", pos: "2B", age: 27, st: {}, subPos: ["3B", "SS"], getTrueOvr: () => 70 };
+    const team2 = { id: "T2", getAllPlayers: () => [b2] };
+    const ctx2 = { currentDate: "2025-07-01", currentYear: 2025, userTeamId: "T2", getTeam: (id) => (id === "T2" ? team2 : null) };
+    convertPlayerRole(ctx2, "T2", "b2", "C");
+    if (Number(b2.posFam && b2.posFam.C) !== 0.15) errors.push("포수 전환이 미숙련(15%)으로 시작되지 않았습니다.");
+    convertPlayerRole(ctx2, "T2", "b2", "3B");
+    if (b2.subPos.indexOf("C") >= 0) errors.push("포수가 유틸리티 세트에 주입되었습니다(전용 포지션 위반).");
+    if (Number(b2.posFam && b2.posFam.C) !== 0.15) errors.push("미숙련 포수가 스왑으로 100% 숙련 처리됐습니다.");
     // 차단 규칙
     if (convertPlayerRole(ctx, "T1", "b1", "SP").ok) errors.push("야수→투수 교차 전환이 차단되지 않았습니다.");
     if (convertPlayerRole(ctx, "T1", "p1", "C").ok) errors.push("투수→야수 교차 전환이 차단되지 않았습니다.");
@@ -24840,7 +24902,7 @@
           }
           if (!off.isStoveStepDone(context, "declared")) {
             // [균형] 첫 스토브 공시 상한은 기존 생성 경로와 동일(구단당 2명) — 이후 스토브는 기본 3명
-            const isFirstStove = context.firstPlayedSeason === gm.Offseason.getStoveSeasonKey(context);
+            const isFirstStove = Number(context.firstPlayedSeason) === gm.Offseason.getStoveSeasonKey(context);
             const declared = off.declareEligibleFAPlayers(context, isFirstStove ? { maxFAsPerTeam: 2 } : {}) || [];
             // [요청] 협상 개시 11/6 고정 — 우선협상 종료일 = 개시일 + FA_PRIORITY_DAYS(7일)
             context.faPriorityEndsDate = off.addDaysToDate
@@ -24863,7 +24925,11 @@
             stoveEvent("STOVE_SALARY_AUTO", "[12월 1일 연봉 재계약 마감] 미처리 연봉 계약을 '적정 협상' 기준으로 일괄 체결했습니다.");
           }
           if (!off.isStoveStepDone(context, "declared")) {
-            const declared = off.declareEligibleFAPlayers(context) || [];
+            // [감사] 폴백 경로도 첫 스토브 상한(2명/구단)을 지킨다 — 11/5를 놓친 구세이브에서 3명 공시 방지
+            const declared = off.declareEligibleFAPlayers(
+              context,
+              Number(context.firstPlayedSeason) === off.getStoveSeasonKey(context) ? { maxFAsPerTeam: 2 } : {}
+            ) || [];
             stoveEvent("STOVE_FA_DECLARED", `[FA 공시] ${context.currentYear + 1}시즌 FA 자격 선수 ${declared.length || (context.faPool || []).length}명이 시장에 나왔습니다. 1월 15일까지 협상하세요.`);
           }
         }
@@ -27559,21 +27625,10 @@
       autoSave: false
     });
     const gm = KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || null;
-    if (gm) {
-      gm.context = ctx;
-      if (gm.Offseason && typeof gm.Offseason.declareEligibleFAPlayers === "function" && (!Array.isArray(ctx.faPool) || ctx.faPool.length === 0)) {
-        gm.Offseason.declareEligibleFAPlayers(ctx);
-      }
-      ctx.faMarket = (ctx.faPool || []).map((p) => {
-        const prof = gm.Offseason && typeof gm.Offseason.evaluateFAPlayerMarketProfile === "function"
-          ? gm.Offseason.evaluateFAPlayerMarketProfile(p, ctx)
-          : null;
-        const grade = (prof && prof.faGrade) || (gm.FA && gm.FA.determineGrade ? gm.FA.determineGrade(p) : "C");
-        const val = gm.FA && gm.FA.calculateTargetValuation ? gm.FA.calculateTargetValuation(p, grade) : { grade, years: 2, totalValuation: 40000, annualAverage: 20000 };
-        const bd = gm.FA && gm.FA.breakdownContract ? gm.FA.breakdownContract(val, grade) : { years: val.years, total: val.totalValuation, downPayment: 10000, annualBaseSalary: 15000 };
-        return { player: p, grade, val, bd };
-      });
-    }
+    if (gm) gm.context = ctx;
+    // [감사] 생성 즉시 FA 공시를 하지 않는다 — initNewGameSession과 동일하게 11/5 자동 트리거가
+    //  공시(첫 스토브 2명/구단)·11/6 협상 개시·11/13 우선협상 종료를 맡는다.
+    //  (구 경로 잔존 시 11/1 생성 직후 3명/구단 공시 + 11/2 개시로 신 타임라인이 무력화됐다.)
     return ctx;
   }
 
@@ -27615,6 +27670,7 @@
     inspectProspectReport,
     movePlayerEntryWithForeignRule,
     convertPlayerRole,
+    reassignUtilitySet,
     selfCheckConvertPlayerRole,
     PITCHER_ROLE_LABELS,
     registerInjuredList,
@@ -35221,9 +35277,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
       p.type === "batter" && Array.isArray(p.subPos) && p.subPos.length
         ? ` <span class="tiny muted" title="유틸리티 포지션 세트 — 이 보직들은 숙련(페널티 없음)">(${esc(p.subPos.join("·"))})</span>`
         : "";
-    const famVal = p.type === "batter" ? Number(p.posFam && p.posFam[p.pos]) : NaN;
+    const famVal = p.type === "batter" && p.posFam && typeof p.posFam === "object" ? Number(p.posFam[p.pos]) : NaN;
     const famTag =
-      p.type === "batter" && Number.isFinite(famVal) && famVal < 1
+      p.type === "batter" && p.pos !== "DH" && Number.isFinite(famVal) && famVal < 1
         ? ` <span class="inline-tag" style="background:var(--opinion-soft);color:var(--opinion)" title="세트 외 포지션 — 출장(훈련)으로 숙련됩니다: 1군 선발 출전 경기당 +1.5%p">${esc(p.pos)} 적응 ${Math.round(famVal * 100)}%</span>`
         : "";
 
@@ -36979,7 +37035,7 @@ if (logEl) {
                   )
                   .join("")}
               </select>
-              <select id="faSortSelect" class="gm-select" style="padding:3px 8px;font-size:13px">
+              <select id="faSortSelect" class="gm-select" style="padding:3px 8px;font-size:13px" aria-label="FA 명단 정렬">
                 <option value="DEMAND" ${STATE.faSortBy === "DEMAND" ? "selected" : ""}>정렬: 요구총액 높은순</option>
                 <option value="OVR" ${STATE.faSortBy === "OVR" ? "selected" : ""}>정렬: OVR 능력치순</option>
                 <option value="WAR" ${STATE.faSortBy === "WAR" ? "selected" : ""}>정렬: 3년 가중 WAR순</option>
@@ -37824,7 +37880,7 @@ if (logEl) {
         <!-- [단순화] 상대 구단 & 국가 트랙 — 드롭다운 단일화(구단 버튼 벽 제거) + 규정 한 줄 -->
         <div class="weekly-summary-banner" style="margin-bottom:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
           <strong style="font-size:14px">상대 구단</strong>
-          <select id="tradePartnerSelect" class="gm-select">
+          <select id="tradePartnerSelect" class="gm-select" aria-label="트레이드 상대 구단 선택">
             ${otherTeams
               .map(
                 (t) =>
@@ -38282,7 +38338,11 @@ if (logEl) {
           </div>
         `;
       } else {
-        const rep = (activeCamp && activeCamp.report) || ctx.lastCampReport || STATE.lastCampReport;
+        // [감사] 작년 보고서가 새해 캠프 탭에 "최종 결과"로 남지 않게 연도 검사(알림함 1462행과 동일 기준)
+        const rep =
+          (activeCamp && activeCamp.report) ||
+          (ctx.lastCampReport && Number(ctx.lastCampReport.year) === Number(ctx.currentYear) ? ctx.lastCampReport : null) ||
+          (STATE.lastCampReport && Number(STATE.lastCampReport.year) === Number(ctx.currentYear) ? STATE.lastCampReport : null);
         if (!rep || !rep.userCampReport) {
           campRepEl.innerHTML = `<div class="empty-box">코치진 인선과 캠프지를 선택한 뒤 <strong>'스프링캠프 출발 (14일 전지훈련 시작)'</strong> 버튼을 누르세요. 출발 후 <strong>14일간의 캠프 일정</strong>이 진행된 뒤 최종 훈련 성과를 확인합니다.</div>`;
         } else {
@@ -38309,7 +38369,7 @@ if (logEl) {
         const pct = Math.max(4, Math.round(((g.totalStatGain || 0) / maxGain) * 100));
         return `
         <div class="camp-chart-row">
-          <div class="camp-chart-label" title="${esc(g.name)} (${esc(g.pos)}, ${g.age}세) · 현 OVR ${g.newTrueOvr}${g.pitchMasteryGain ? ` · 구종숙련 +${g.pitchMasteryGain}` : ""}">${i === 0 ? `<span class="camp-chart-mvp-badge">MVP</span>` : ""}${esc(g.name)} <span class="tiny muted">${esc(g.pos)}</span></div>
+          <div class="camp-chart-label" title="${esc(g.name)} (${esc(g.pos)}, ${g.age ?? "-"}세) · 현 OVR ${g.newTrueOvr ?? "-"}${g.pitchMasteryGain ? ` · 구종숙련 +${g.pitchMasteryGain}` : ""}">${i === 0 ? `<span class="camp-chart-mvp-badge">MVP</span>` : ""}${esc(g.name)} <span class="tiny muted">${esc(g.pos)}</span></div>
           <div class="camp-chart-track"><div class="camp-chart-bar${i === 0 ? " mvp" : ""}" style="width:${pct}%"></div></div>
           <div class="camp-chart-val tnum">▲ +${g.totalStatGain || 0}</div>
         </div>`;
@@ -38321,8 +38381,8 @@ if (logEl) {
         <div class="tiny muted" style="margin-top:2px">${esc(u.locationName)} · 집행 비용 ${fmtMoney(u.cost)}${activeCamp ? ` · 기간 ${esc(activeCamp.startDate)} ~ ${esc(activeCamp.endDate)}` : ""}</div>
         <div class="tiny" style="margin-top:10px;font-weight:700;color:var(--text-main)">선수별 능력치 상승 TOP ${growers.length}</div>
         <div class="camp-chart">${rows || `<div class="tiny muted">이번 캠프에서 눈에 띄는 능력치 상승이 없었습니다.</div>`}</div>
-        ${u.newPitchUnlocked.length ? `<div style="margin-top:8px">· <strong>신구종 장착 투수:</strong> ${u.newPitchUnlocked.map((np) => `${esc(np.name)}(${np.pitchKey} 숙련 ${np.mastery})`).join(", ")}</div>` : ""}
-        ${u.campInjuries.length ? `<div class="text-bad" style="margin-top:4px">· <strong>캠프 부상자:</strong> ${u.campInjuries.map((ij) => `${esc(ij.name)}(${ij.label}, ${ij.weeksLeft}주)`).join(", ")}</div>` : `<div class="text-good" style="margin-top:4px">· 부상자 없이 전원 건강한 상태로 14일간의 캠프를 완주했습니다!</div>`}
+        ${(u.newPitchUnlocked || []).length ? `<div style="margin-top:8px">· <strong>신구종 장착 투수:</strong> ${(u.newPitchUnlocked || []).map((np) => `${esc(np.name)}(${np.pitchKey} 숙련 ${np.mastery})`).join(", ")}</div>` : ""}
+        ${(u.campInjuries || []).length ? `<div class="text-bad" style="margin-top:4px">· <strong>캠프 부상자:</strong> ${(u.campInjuries || []).map((ij) => `${esc(ij.name)}(${ij.label}, ${ij.weeksLeft}주)`).join(", ")}</div>` : `<div class="text-good" style="margin-top:4px">· 부상자 없이 전원 건강한 상태로 14일간의 캠프를 완주했습니다!</div>`}
       </div>`;
   }
   /**
@@ -40586,7 +40646,7 @@ if (logEl) {
         <div>
           <strong class="tiny">프랜차이즈 예외 (1명)</strong>
           <div class="tiny muted">한 구단에서 ${NF.FRANCHISE_MIN_SEASONS}시즌 이상 뛴 선수 1명은 예산 상한 산정 시 연봉의 50%만 반영됩니다.</div>
-          <select id="franchiseSelect" class="gm-select" style="margin-top:6px;max-width:100%">
+          <select id="franchiseSelect" class="gm-select" style="margin-top:6px;max-width:100%" aria-label="프랜차이즈 예외 선수 선택">
             <option value="">— 지정 안 함 —</option>
             ${franchiseList
               .map((f) => `<option value="${esc(f.playerId)}" ${userTeam.franchisePlayerId === f.playerId ? "selected" : ""}>${esc(f.name)} (${esc(f.pos)} · ${f.tenure}시즌 · 연봉 ${fmtMoney(f.salary)})</option>`)
@@ -42311,7 +42371,11 @@ if (logEl) {
         const ctx = STATE.ctx;
         // 공시는 한 번만 — 이미 이번 겨울에 공시했으면 재생성하지 않는다(누를 때마다 명단이 바뀌던 문제)
         const already = typeof GM.Offseason.isStoveStepDone === "function" && GM.Offseason.isStoveStepDone(ctx, "declared");
-        const added = already ? [] : GM.Offseason.declareEligibleFAPlayers(ctx) || [];
+        // [감사] 첫 스토브는 자동 경로와 같은 2명/구단 상한 — 수동 공시도 동일 규칙
+        const firstStove =
+          typeof GM.Offseason.getStoveSeasonKey === "function" &&
+          Number(ctx.firstPlayedSeason) === GM.Offseason.getStoveSeasonKey(ctx);
+        const added = already ? [] : GM.Offseason.declareEligibleFAPlayers(ctx, firstStove ? { maxFAsPerTeam: 2 } : {}) || [];
         const total = (ctx.faPool || []).length;
         showToast(
           added.length
@@ -44802,11 +44866,14 @@ if (logEl) {
       // [요청·권한] 전력 운영 권한 셀렉트 — 승강/부상 처리/라인업 모드 변경 (즉시 ctx 반영, 저장 시 함께 저장)
       const rcSel = e.target.closest("[data-roster-control]");
       if (rcSel) {
+        // [감사] dataset 키 화이트리스트 — 오타·마크업 추가 시 ctx.rosterControl 오염 차단
+        const rcKey = rcSel.dataset.rosterControl;
+        if (!["moves", "injury", "lineup"].includes(rcKey)) return;
         const rc = STATE.ctx.rosterControl || (STATE.ctx.rosterControl = { moves: "FRONT", injury: "FRONT", lineup: "FRONT" });
-        rc[rcSel.dataset.rosterControl] = rcSel.value === "COACH" ? "COACH" : "FRONT";
+        rc[rcKey] = rcSel.value === "COACH" ? "COACH" : "FRONT";
         const rcLabels = { moves: "1군·2군 승강", injury: "부상자 처리", lineup: "주전-백업 선발" };
         showToast(
-          `[${rcLabels[rcSel.dataset.rosterControl] || "운영 권한"}] ${rcSel.value === "COACH" ? "감독·코치진 위임" : "프런트 직접"}으로 변경했습니다.`,
+          `[${rcLabels[rcKey] || "운영 권한"}] ${rcSel.value === "COACH" ? "감독·코치진 위임" : "프런트 직접"}으로 변경했습니다.`,
           "good"
         );
         renderAll();

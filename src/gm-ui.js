@@ -2415,9 +2415,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
       p.type === "batter" && Array.isArray(p.subPos) && p.subPos.length
         ? ` <span class="tiny muted" title="유틸리티 포지션 세트 — 이 보직들은 숙련(페널티 없음)">(${esc(p.subPos.join("·"))})</span>`
         : "";
-    const famVal = p.type === "batter" ? Number(p.posFam && p.posFam[p.pos]) : NaN;
+    const famVal = p.type === "batter" && p.posFam && typeof p.posFam === "object" ? Number(p.posFam[p.pos]) : NaN;
     const famTag =
-      p.type === "batter" && Number.isFinite(famVal) && famVal < 1
+      p.type === "batter" && p.pos !== "DH" && Number.isFinite(famVal) && famVal < 1
         ? ` <span class="inline-tag" style="background:var(--opinion-soft);color:var(--opinion)" title="세트 외 포지션 — 출장(훈련)으로 숙련됩니다: 1군 선발 출전 경기당 +1.5%p">${esc(p.pos)} 적응 ${Math.round(famVal * 100)}%</span>`
         : "";
 
@@ -4173,7 +4173,7 @@ if (logEl) {
                   )
                   .join("")}
               </select>
-              <select id="faSortSelect" class="gm-select" style="padding:3px 8px;font-size:13px">
+              <select id="faSortSelect" class="gm-select" style="padding:3px 8px;font-size:13px" aria-label="FA 명단 정렬">
                 <option value="DEMAND" ${STATE.faSortBy === "DEMAND" ? "selected" : ""}>정렬: 요구총액 높은순</option>
                 <option value="OVR" ${STATE.faSortBy === "OVR" ? "selected" : ""}>정렬: OVR 능력치순</option>
                 <option value="WAR" ${STATE.faSortBy === "WAR" ? "selected" : ""}>정렬: 3년 가중 WAR순</option>
@@ -5018,7 +5018,7 @@ if (logEl) {
         <!-- [단순화] 상대 구단 & 국가 트랙 — 드롭다운 단일화(구단 버튼 벽 제거) + 규정 한 줄 -->
         <div class="weekly-summary-banner" style="margin-bottom:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
           <strong style="font-size:14px">상대 구단</strong>
-          <select id="tradePartnerSelect" class="gm-select">
+          <select id="tradePartnerSelect" class="gm-select" aria-label="트레이드 상대 구단 선택">
             ${otherTeams
               .map(
                 (t) =>
@@ -5476,7 +5476,11 @@ if (logEl) {
           </div>
         `;
       } else {
-        const rep = (activeCamp && activeCamp.report) || ctx.lastCampReport || STATE.lastCampReport;
+        // [감사] 작년 보고서가 새해 캠프 탭에 "최종 결과"로 남지 않게 연도 검사(알림함 1462행과 동일 기준)
+        const rep =
+          (activeCamp && activeCamp.report) ||
+          (ctx.lastCampReport && Number(ctx.lastCampReport.year) === Number(ctx.currentYear) ? ctx.lastCampReport : null) ||
+          (STATE.lastCampReport && Number(STATE.lastCampReport.year) === Number(ctx.currentYear) ? STATE.lastCampReport : null);
         if (!rep || !rep.userCampReport) {
           campRepEl.innerHTML = `<div class="empty-box">코치진 인선과 캠프지를 선택한 뒤 <strong>'스프링캠프 출발 (14일 전지훈련 시작)'</strong> 버튼을 누르세요. 출발 후 <strong>14일간의 캠프 일정</strong>이 진행된 뒤 최종 훈련 성과를 확인합니다.</div>`;
         } else {
@@ -5503,7 +5507,7 @@ if (logEl) {
         const pct = Math.max(4, Math.round(((g.totalStatGain || 0) / maxGain) * 100));
         return `
         <div class="camp-chart-row">
-          <div class="camp-chart-label" title="${esc(g.name)} (${esc(g.pos)}, ${g.age}세) · 현 OVR ${g.newTrueOvr}${g.pitchMasteryGain ? ` · 구종숙련 +${g.pitchMasteryGain}` : ""}">${i === 0 ? `<span class="camp-chart-mvp-badge">MVP</span>` : ""}${esc(g.name)} <span class="tiny muted">${esc(g.pos)}</span></div>
+          <div class="camp-chart-label" title="${esc(g.name)} (${esc(g.pos)}, ${g.age ?? "-"}세) · 현 OVR ${g.newTrueOvr ?? "-"}${g.pitchMasteryGain ? ` · 구종숙련 +${g.pitchMasteryGain}` : ""}">${i === 0 ? `<span class="camp-chart-mvp-badge">MVP</span>` : ""}${esc(g.name)} <span class="tiny muted">${esc(g.pos)}</span></div>
           <div class="camp-chart-track"><div class="camp-chart-bar${i === 0 ? " mvp" : ""}" style="width:${pct}%"></div></div>
           <div class="camp-chart-val tnum">▲ +${g.totalStatGain || 0}</div>
         </div>`;
@@ -5515,8 +5519,8 @@ if (logEl) {
         <div class="tiny muted" style="margin-top:2px">${esc(u.locationName)} · 집행 비용 ${fmtMoney(u.cost)}${activeCamp ? ` · 기간 ${esc(activeCamp.startDate)} ~ ${esc(activeCamp.endDate)}` : ""}</div>
         <div class="tiny" style="margin-top:10px;font-weight:700;color:var(--text-main)">선수별 능력치 상승 TOP ${growers.length}</div>
         <div class="camp-chart">${rows || `<div class="tiny muted">이번 캠프에서 눈에 띄는 능력치 상승이 없었습니다.</div>`}</div>
-        ${u.newPitchUnlocked.length ? `<div style="margin-top:8px">· <strong>신구종 장착 투수:</strong> ${u.newPitchUnlocked.map((np) => `${esc(np.name)}(${np.pitchKey} 숙련 ${np.mastery})`).join(", ")}</div>` : ""}
-        ${u.campInjuries.length ? `<div class="text-bad" style="margin-top:4px">· <strong>캠프 부상자:</strong> ${u.campInjuries.map((ij) => `${esc(ij.name)}(${ij.label}, ${ij.weeksLeft}주)`).join(", ")}</div>` : `<div class="text-good" style="margin-top:4px">· 부상자 없이 전원 건강한 상태로 14일간의 캠프를 완주했습니다!</div>`}
+        ${(u.newPitchUnlocked || []).length ? `<div style="margin-top:8px">· <strong>신구종 장착 투수:</strong> ${(u.newPitchUnlocked || []).map((np) => `${esc(np.name)}(${np.pitchKey} 숙련 ${np.mastery})`).join(", ")}</div>` : ""}
+        ${(u.campInjuries || []).length ? `<div class="text-bad" style="margin-top:4px">· <strong>캠프 부상자:</strong> ${(u.campInjuries || []).map((ij) => `${esc(ij.name)}(${ij.label}, ${ij.weeksLeft}주)`).join(", ")}</div>` : `<div class="text-good" style="margin-top:4px">· 부상자 없이 전원 건강한 상태로 14일간의 캠프를 완주했습니다!</div>`}
       </div>`;
   }
   /**
@@ -7780,7 +7784,7 @@ if (logEl) {
         <div>
           <strong class="tiny">프랜차이즈 예외 (1명)</strong>
           <div class="tiny muted">한 구단에서 ${NF.FRANCHISE_MIN_SEASONS}시즌 이상 뛴 선수 1명은 예산 상한 산정 시 연봉의 50%만 반영됩니다.</div>
-          <select id="franchiseSelect" class="gm-select" style="margin-top:6px;max-width:100%">
+          <select id="franchiseSelect" class="gm-select" style="margin-top:6px;max-width:100%" aria-label="프랜차이즈 예외 선수 선택">
             <option value="">— 지정 안 함 —</option>
             ${franchiseList
               .map((f) => `<option value="${esc(f.playerId)}" ${userTeam.franchisePlayerId === f.playerId ? "selected" : ""}>${esc(f.name)} (${esc(f.pos)} · ${f.tenure}시즌 · 연봉 ${fmtMoney(f.salary)})</option>`)
@@ -9505,7 +9509,11 @@ if (logEl) {
         const ctx = STATE.ctx;
         // 공시는 한 번만 — 이미 이번 겨울에 공시했으면 재생성하지 않는다(누를 때마다 명단이 바뀌던 문제)
         const already = typeof GM.Offseason.isStoveStepDone === "function" && GM.Offseason.isStoveStepDone(ctx, "declared");
-        const added = already ? [] : GM.Offseason.declareEligibleFAPlayers(ctx) || [];
+        // [감사] 첫 스토브는 자동 경로와 같은 2명/구단 상한 — 수동 공시도 동일 규칙
+        const firstStove =
+          typeof GM.Offseason.getStoveSeasonKey === "function" &&
+          Number(ctx.firstPlayedSeason) === GM.Offseason.getStoveSeasonKey(ctx);
+        const added = already ? [] : GM.Offseason.declareEligibleFAPlayers(ctx, firstStove ? { maxFAsPerTeam: 2 } : {}) || [];
         const total = (ctx.faPool || []).length;
         showToast(
           added.length
@@ -11996,11 +12004,14 @@ if (logEl) {
       // [요청·권한] 전력 운영 권한 셀렉트 — 승강/부상 처리/라인업 모드 변경 (즉시 ctx 반영, 저장 시 함께 저장)
       const rcSel = e.target.closest("[data-roster-control]");
       if (rcSel) {
+        // [감사] dataset 키 화이트리스트 — 오타·마크업 추가 시 ctx.rosterControl 오염 차단
+        const rcKey = rcSel.dataset.rosterControl;
+        if (!["moves", "injury", "lineup"].includes(rcKey)) return;
         const rc = STATE.ctx.rosterControl || (STATE.ctx.rosterControl = { moves: "FRONT", injury: "FRONT", lineup: "FRONT" });
-        rc[rcSel.dataset.rosterControl] = rcSel.value === "COACH" ? "COACH" : "FRONT";
+        rc[rcKey] = rcSel.value === "COACH" ? "COACH" : "FRONT";
         const rcLabels = { moves: "1군·2군 승강", injury: "부상자 처리", lineup: "주전-백업 선발" };
         showToast(
-          `[${rcLabels[rcSel.dataset.rosterControl] || "운영 권한"}] ${rcSel.value === "COACH" ? "감독·코치진 위임" : "프런트 직접"}으로 변경했습니다.`,
+          `[${rcLabels[rcKey] || "운영 권한"}] ${rcSel.value === "COACH" ? "감독·코치진 위임" : "프런트 직접"}으로 변경했습니다.`,
           "good"
         );
         renderAll();

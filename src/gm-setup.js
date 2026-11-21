@@ -1244,6 +1244,10 @@
         return { ok: false, reason: `부상이 완쾌된 후 IL에서 복귀할 수 있습니다 (잔여 ${target.injury.weeksLeft}주).` };
       }
     }
+    // [감사] 입국·검진 등 미합류(joinDate 미래) 선수는 1군 등록 불가 — 보충·스왑·수동 이동 전 경로 일괄 차단
+    if (target && targetStatus === "1GUN" && target.joinDate && String(target.joinDate) > String(context.currentDate)) {
+      return { ok: false, reason: `입국·검진 절차가 끝나야 1군 등록이 가능합니다 (합류 예정 ${target.joinDate}).` };
+    }
     // [규약] 치료·재활 명단 최소 10일 유지 — [복잡도·감사7] 게이트·문구는 공용 술어로
     if (target && targetStatus === "1GUN" && target.status !== "1GUN" && target.inRehab && target.rehabStartDate) {
       const gate = rehabLockReason(target, context);
@@ -1342,7 +1346,13 @@
       };
       if (Array.isArray(p.subPos) && p.subPos.includes(newRole)) {
         p.subPos = p.subPos.filter((x) => x !== newRole);
-        if (!p.subPos.includes(from)) p.subPos.push(from);
+        // [감사] 스왑 승계 가드 — ①포수·DH는 전용(다른 포지션 세트에 넣지 않는다)
+        //  ②이미 적응도 기록이 있는 포지션(세트 외에서 전환해 온 곳)은 출장으로만 성장, 무료 100% 금지
+        //  ③새 주포지션의 인접표에 있는 포지션만 승계(오염 확산 차단)
+        const compatible = !Array.isArray(POS_UTILITY[newRole]) || POS_UTILITY[newRole].length === 0 || POS_UTILITY[newRole].includes(from);
+        if (from !== "C" && from !== "DH" && compatible && !Number.isFinite(Number(p.posFam[from])) && !p.subPos.includes(from)) {
+          p.subPos.push(from);
+        }
         sealFam(from);
       } else {
         p.posFam[newRole] = Number(p.posFam[newRole]) || 0.15;
@@ -1375,6 +1385,15 @@
     const conv2 = convertPlayerRole(ctx, "T1", "b1", "SS");
     if (!conv2.ok || lf.pos !== "SS" || Number(lf.posFam && lf.posFam.SS) !== 0.15) errors.push("세트 외 전환이 미숙련(15%)으로 시작되지 않았습니다.");
     if (Number(lf.posFam && lf.posFam["1B"]) !== 1) errors.push("이전 주포지션의 숙련이 유지되지 않았습니다.");
+    // [감사] 세트 스왑 오염 가드 — 포수·DH는 전용(세트 주입 금지), 적응도 기록 포지션은 무료 100% 금지
+    const b2 = { id: "b2", name: "b2", type: "batter", pos: "2B", age: 27, st: {}, subPos: ["3B", "SS"], getTrueOvr: () => 70 };
+    const team2 = { id: "T2", getAllPlayers: () => [b2] };
+    const ctx2 = { currentDate: "2025-07-01", currentYear: 2025, userTeamId: "T2", getTeam: (id) => (id === "T2" ? team2 : null) };
+    convertPlayerRole(ctx2, "T2", "b2", "C");
+    if (Number(b2.posFam && b2.posFam.C) !== 0.15) errors.push("포수 전환이 미숙련(15%)으로 시작되지 않았습니다.");
+    convertPlayerRole(ctx2, "T2", "b2", "3B");
+    if (b2.subPos.indexOf("C") >= 0) errors.push("포수가 유틸리티 세트에 주입되었습니다(전용 포지션 위반).");
+    if (Number(b2.posFam && b2.posFam.C) !== 0.15) errors.push("미숙련 포수가 스왑으로 100% 숙련 처리됐습니다.");
     // 차단 규칙
     if (convertPlayerRole(ctx, "T1", "b1", "SP").ok) errors.push("야수→투수 교차 전환이 차단되지 않았습니다.");
     if (convertPlayerRole(ctx, "T1", "p1", "C").ok) errors.push("투수→야수 교차 전환이 차단되지 않았습니다.");
@@ -3580,7 +3599,7 @@
           }
           if (!off.isStoveStepDone(context, "declared")) {
             // [균형] 첫 스토브 공시 상한은 기존 생성 경로와 동일(구단당 2명) — 이후 스토브는 기본 3명
-            const isFirstStove = context.firstPlayedSeason === gm.Offseason.getStoveSeasonKey(context);
+            const isFirstStove = Number(context.firstPlayedSeason) === gm.Offseason.getStoveSeasonKey(context);
             const declared = off.declareEligibleFAPlayers(context, isFirstStove ? { maxFAsPerTeam: 2 } : {}) || [];
             // [요청] 협상 개시 11/6 고정 — 우선협상 종료일 = 개시일 + FA_PRIORITY_DAYS(7일)
             context.faPriorityEndsDate = off.addDaysToDate
@@ -3603,7 +3622,11 @@
             stoveEvent("STOVE_SALARY_AUTO", "[12월 1일 연봉 재계약 마감] 미처리 연봉 계약을 '적정 협상' 기준으로 일괄 체결했습니다.");
           }
           if (!off.isStoveStepDone(context, "declared")) {
-            const declared = off.declareEligibleFAPlayers(context) || [];
+            // [감사] 폴백 경로도 첫 스토브 상한(2명/구단)을 지킨다 — 11/5를 놓친 구세이브에서 3명 공시 방지
+            const declared = off.declareEligibleFAPlayers(
+              context,
+              Number(context.firstPlayedSeason) === off.getStoveSeasonKey(context) ? { maxFAsPerTeam: 2 } : {}
+            ) || [];
             stoveEvent("STOVE_FA_DECLARED", `[FA 공시] ${context.currentYear + 1}시즌 FA 자격 선수 ${declared.length || (context.faPool || []).length}명이 시장에 나왔습니다. 1월 15일까지 협상하세요.`);
           }
         }
@@ -6299,21 +6322,10 @@
       autoSave: false
     });
     const gm = KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || null;
-    if (gm) {
-      gm.context = ctx;
-      if (gm.Offseason && typeof gm.Offseason.declareEligibleFAPlayers === "function" && (!Array.isArray(ctx.faPool) || ctx.faPool.length === 0)) {
-        gm.Offseason.declareEligibleFAPlayers(ctx);
-      }
-      ctx.faMarket = (ctx.faPool || []).map((p) => {
-        const prof = gm.Offseason && typeof gm.Offseason.evaluateFAPlayerMarketProfile === "function"
-          ? gm.Offseason.evaluateFAPlayerMarketProfile(p, ctx)
-          : null;
-        const grade = (prof && prof.faGrade) || (gm.FA && gm.FA.determineGrade ? gm.FA.determineGrade(p) : "C");
-        const val = gm.FA && gm.FA.calculateTargetValuation ? gm.FA.calculateTargetValuation(p, grade) : { grade, years: 2, totalValuation: 40000, annualAverage: 20000 };
-        const bd = gm.FA && gm.FA.breakdownContract ? gm.FA.breakdownContract(val, grade) : { years: val.years, total: val.totalValuation, downPayment: 10000, annualBaseSalary: 15000 };
-        return { player: p, grade, val, bd };
-      });
-    }
+    if (gm) gm.context = ctx;
+    // [감사] 생성 즉시 FA 공시를 하지 않는다 — initNewGameSession과 동일하게 11/5 자동 트리거가
+    //  공시(첫 스토브 2명/구단)·11/6 협상 개시·11/13 우선협상 종료를 맡는다.
+    //  (구 경로 잔존 시 11/1 생성 직후 3명/구단 공시 + 11/2 개시로 신 타임라인이 무력화됐다.)
     return ctx;
   }
 
@@ -6355,6 +6367,7 @@
     inspectProspectReport,
     movePlayerEntryWithForeignRule,
     convertPlayerRole,
+    reassignUtilitySet,
     selfCheckConvertPlayerRole,
     PITCHER_ROLE_LABELS,
     registerInjuredList,

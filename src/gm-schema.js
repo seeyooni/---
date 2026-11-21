@@ -1355,7 +1355,7 @@
     const throws = type === "pitcher" ? (rng() < 0.30 ? "L" : "R") : (rng() < 0.12 ? "L" : "R");
     const bats = type === "batter" ? (rng() < 0.04 ? "S" : rng() < 0.36 ? "L" : "R") : throws;
 
-    return new Player({
+    const player = new Player({
       name: randomName(nationality, rng, age),
       nationality,
       origin,
@@ -1377,6 +1377,13 @@
       scoutLevel,
       isOwnTeam
     });
+    // [감사] 드래프트·NPB·외국인·대체외인 생성 경로도 포지션 유틸리티 세트를 배정 —
+    //  누락 시 시즌이 지날수록 리그가 '세트 없는' 야수로 대체되어 전원 미숙련 페널티가 된다.
+    if (type === "batter") {
+      const setup = typeof globalThis !== "undefined" && globalThis.KBO_GM ? globalThis.KBO_GM.Setup : null;
+      if (setup && typeof setup.reassignUtilitySet === "function") setup.reassignUtilitySet(player, rng);
+    }
+    return player;
   }
 
   // [R3] 부트스트랩 단일화 — 게임 생성 로직은 gm-setup.js 의 createGameContextSync 한 곳만 남긴다.

@@ -5420,7 +5420,11 @@
           });
         }
         if (!stoveDone("declared") && (!context.faPool || context.faPool.length === 0)) {
-          gm.Offseason.declareEligibleFAPlayers(context);
+          // [감사] 위임 공시도 첫 스토브 상한(2명/구단)을 자동 경로와 동일하게 적용
+          const isFirstStove =
+            typeof gm.Offseason.getStoveSeasonKey === "function" &&
+            Number(context.firstPlayedSeason) === gm.Offseason.getStoveSeasonKey(context);
+          gm.Offseason.declareEligibleFAPlayers(context, isFirstStove ? { maxFAsPerTeam: 2 } : {});
         }
         // [버그 수정] 위임 자동 처리(respectDeadlines)는 아직 오지 않은 마감을 앞당기지 않는다 —
         //   FA 시장(1/15)·외국인(1/31)은 마감일이 지난 뒤에만 정리하고, 평소엔 단장의 영업 창구를 남긴다.

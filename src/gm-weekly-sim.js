@@ -466,19 +466,36 @@
       if (autoReplaceAI && (team.id !== context.userTeamId || options.autoReplaceUserTeam || userInjuryAuto)) {
         const injured1G = team.roster1G.filter((p) => p.injury && p.injury.active);
         injured1G.forEach((injP) => {
+          // [감사] IL·재활·미합류 선수는 대체 후보에서 배제 — 기존 필터는 injury.active만 봐서
+          //  IL 등재(복귀 잠금) 선수가 즉시 승격되고 ilActive가 잔존했다. 같은 구단 보충 경로와 기준을 맞춘다.
+          const eligible = (cand) =>
+            !(cand.injury && cand.injury.active) &&
+            !cand.ilActive &&
+            !cand.inRehab &&
+            (!cand.joinDate || String(cand.joinDate) <= String(context.currentDate)) &&
+            cand.type === injP.type;
           const replacement = team.roster2G
-            .filter((cand) => !(cand.injury && cand.injury.active) && cand.type === injP.type)
+            .filter(eligible)
             .sort((a, b) => {
               const samePosA = a.pos === injP.pos ? 10 : 0;
               const samePosB = b.pos === injP.pos ? 10 : 0;
               return (b.getTrueOvr() + samePosB) - (a.getTrueOvr() + samePosA);
             })[0];
+          const guardedMove = (pid, status) =>
+            gmRoot && gmRoot.Setup && typeof gmRoot.Setup.movePlayerEntryWithForeignRule === "function"
+              ? gmRoot.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
+              : team.movePlayerStatus(pid, status);
 
           if (replacement && team.roster2G.length < 30) {
             team.movePlayerStatus(injP.id, "2GUN");
-            team.movePlayerStatus(replacement.id, "1GUN");
+            // [감사] 대체자 승격도 정규 게이트(말소 10일·IL·미합류) 경유 — 잠금이면 말소를 원복
+            const mv = guardedMove(replacement.id, "1GUN");
+            if (!(mv && mv.ok)) {
+              team.movePlayerStatus(injP.id, "1GUN");
+              delete injP.registeredOutDate;
+            }
           } else if (replacement) {
-            // 2군 정원이 30명으로 꽉 찬 경우 직접 스왑
+            // 2군 정원이 30명으로 꽉 찬 경우 직접 스왑 — 후보 필터가 IL·재활·미합류를 이미 배제
             const idx1 = team.roster1G.findIndex((x) => x.id === injP.id);
             const idx2 = team.roster2G.findIndex((x) => x.id === replacement.id);
             if (idx1 !== -1 && idx2 !== -1) {

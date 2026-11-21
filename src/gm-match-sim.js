@@ -78,7 +78,8 @@
       candidates.sort(
         (a, b) => posFamOf(b, pos) - posFamOf(a, pos) || lineupRank(b) - lineupRank(a) || b.getTrueOvr() - a.getTrueOvr()
       );
-      const chosen = candidates[0] || batters[0];
+      // [감사] 가용 타자 9명 미만일 때 이미 배정된 선수를 재사용하면 타석·기록이 중복 계상된다 — 미사용 선수만 폴백
+      const chosen = candidates[0] || batters.find((p) => !usedIds.has(p.id));
       if (chosen) {
         usedIds.add(chosen.id);
         assigned.push({ player: chosen, fieldPos: pos });
@@ -236,7 +237,7 @@
     // 최후 방어선: 투수 풀이 완전히 빈 구단이라도 경기가 편성되게 한다(크래시로 세이브가 멈추는 것보다 낫다)
     const stamina = (player && player.st && player.st.stamina) || 50;
     if (!player) {
-      player = { id: "__emergency_pitcher__", name: "(긴급 등판)", pos: "RP", type: "pitcher", st: { stamina, stuff: 45, velo: 45, control: 45 } };
+      player = { id: "__emergency_pitcher__", name: "(긴급 등판)", pos: "RP", type: "pitcher", st: { stamina, stuff: 45, velo: 45, control: 45 }, rec: {} };
     }
     // 선발 한계 투구 수: 체력 70 -> 90구, 체력 90 -> 99구 수준 / 불펜: 25~35구
     const pitchLimit = isStarter ? Math.round(58 + stamina * 0.45) : Math.round(18 + stamina * 0.18);

@@ -170,7 +170,7 @@
     const pending = isStoveStepDone(context, "salary", key) ? key + 1 : key;
     // [요청] 첫 시즌(firstPlayedSeason — 2024-11-01 시작이면 2025) + 1부터 감차 재계약.
     //  구세이브(firstPlayedSeason 없음)는 기존 startYear 폴백 유지.
-    const firstSeason = (context && (context.firstPlayedSeason || context.startYear)) || 2025;
+    const firstSeason = Number((context && (context.firstPlayedSeason || context.startYear)) || 2025) || 2025;
     return Math.max(pending, firstSeason + 1);
   }
 
@@ -272,7 +272,8 @@
     const stoveKey = getStoveSeasonKey(context);
     // 첫 스토브(firstPlayedSeason 키) 재계약은 게임 시작 전 시즌을 닫는 것 → 다년계약 연수는 그대로
     // (생성 로스터의 contractYears는 이미 '2024 시즌 소화 후' 값 — 감차하면 계약 사다리가 1년 당겨진다)
-    const closesPlayedSeason = stoveKey - 1 >= ((context && (context.firstPlayedSeason || context.startYear)) || 2025);
+    const firstSeason = Number((context && (context.firstPlayedSeason || context.startYear)) || 2025) || 2025;
+    const closesPlayedSeason = stoveKey - 1 >= firstSeason;
 
     const arbitrationCases = [];
     const holdoutEvents = [];
@@ -1798,6 +1799,15 @@
     }
 
     // [요청·규정] 협상 개시일 가드 — 공시 다음 날부터 협상(11/5 공시 → 11/6 협상 개시)
+    // [감사] 전년 스토브 날짜 잔존 가드 — 새 공시(11/5) 전에는 지난해 개시일이 남아 있어도 협상 불가
+    const staleOpenYear = Number(String(context.faNegotiationOpenDate || "").slice(0, 4));
+    const nowYear = Number(context.currentYear) || Number(String(context.currentDate || "").slice(0, 4));
+    if (context.faNegotiationOpenDate && staleOpenYear && nowYear && staleOpenYear < nowYear) {
+      return {
+        ok: false,
+        message: "[FA 협상 개시 전] 새 FA 공시(11월 5일) 후 11월 6일부터 협상할 수 있습니다."
+      };
+    }
     if (context.faNegotiationOpenDate && String(context.currentDate || "") < String(context.faNegotiationOpenDate)) {
       return {
         ok: false,
