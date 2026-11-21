@@ -291,6 +291,125 @@
   }
 
   /**
+   * [수정·감사10-A5 F1] 주간 포지션 커버리지 콜업 — 경기 라인업 편성(buildMatchLineup)과 동일한 그리디
+   *  배정을 시뮬레이션해 숙련(fam 1.0) 폴백이 발생하는 포지션을 찾아 2군에서 해당 포지션 숙련 선수를
+   *  콜업한다. 트레이드·FA·말소 누적의 구조적 공백(RF 0명)뿐 아니라 유틸리티가 앞 포지션에 배정되어
+   *  뒤 포지션이 폴백되는 배정 충돌(보유자가 있어도 발생 — 3B가 RF 폴백, fam 0.15 고착)까지 잡는다.
+   *  정원이 꽉 찼으면 말소 후 그리디가 악화되지 않는 잉여 타자를 말소하고, 콜업 게이트 실패 시 원복한다
+   *  (부상 스왑과 같은 정규 게이트·공시일 규칙).
+   */
+  const COVERAGE_POSITIONS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
+
+  function fixPositionCoverage(context, team, gmRoot) {
+    // 가용 판정은 buildMatchLineup과 동일 술어(부상·징계·미합류) — 실제 출전 가능 인원 기준
+    const isAvailableBatter = (p) =>
+      p.type === "batter" &&
+      !(p.injury && p.injury.active) &&
+      !(p.discipline && p.discipline.active) &&
+      !(p.joinDate && String(p.joinDate) > String(context.currentDate));
+    const isSkilledAt = (p, pos) =>
+      p.pos === pos ||
+      (Array.isArray(p.subPos) && p.subPos.includes(pos)) ||
+      Number(p.posFam && p.posFam[pos]) >= 1;
+    const guardedMove = (pid, status) =>
+      gmRoot && gmRoot.Setup && typeof gmRoot.Setup.movePlayerEntryWithForeignRule === "function"
+        ? gmRoot.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
+        : team.movePlayerStatus(pid, status);
+    // 그리디 배정 시뮬 — 숙련 폴백 포지션 목록 반환(DH는 누구나 서므로 제외)
+    const greedyShortfalls = (batters) => {
+      const used = new Set();
+      const shortfalls = [];
+      COVERAGE_POSITIONS.forEach((pos) => {
+        const cand =
+          batters.find((p) => !used.has(p.id) && p.pos === pos) ||
+          batters.find((p) => !used.has(p.id) && Array.isArray(p.subPos) && p.subPos.includes(pos)) ||
+          batters.find((p) => !used.has(p.id) && isSkilledAt(p, pos)) ||
+          batters.find((p) => !used.has(p.id));
+        if (cand) used.add(cand.id);
+        if (!cand || !isSkilledAt(cand, pos)) shortfalls.push(pos);
+      });
+      return shortfalls;
+    };
+
+    const moves = [];
+    const regLimit = (team.entryLimits && team.entryLimits.register) || 29;
+
+    for (const pos of COVERAGE_POSITIONS) {
+      const avail1G = team.roster1G.filter(isAvailableBatter);
+      const pre = greedyShortfalls(avail1G);
+      if (!pre.includes(pos)) continue; // 그리디상 숙련 배정 가능 — 정상
+
+      // 콜업×말소 조합 탐색 — 콜업이 실제 그리디에서 해당 포지션을 채우는지까지 확인한다.
+      //  최고 OVR 숙련 후보라도 주포지션이 앞선 포지션(예: LF)이면 그리디에서 먼저 소진돼 무용수물이 된다.
+      const callUps = team.roster2G
+        .filter((p) => isAvailableBatter(p) && !p.ilActive && !p.inRehab && isSkilledAt(p, pos))
+        .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+      if (!callUps.length) continue; // 구단에 숙련자가 없으면 포기(현상 유지)
+      const isFull = team.roster1G.length >= regLimit;
+      const demoteCands = isFull
+        ? avail1G.slice().sort((a, b) => a.getTrueOvr() - b.getTrueOvr())
+        : [null]; // 정원 여유 — 말소 없이 콜업만
+      let plan = null; // { callUp, demoted }
+      for (const cu of callUps) {
+        for (const p of demoteCands) {
+          const post = greedyShortfalls(
+            [...avail1G.filter((o) => o.id !== (p && p.id)), cu].filter((x) => isAvailableBatter(x))
+          );
+          if (!post.includes(pos) && post.every((q) => pre.includes(q))) {
+            plan = { callUp: cu, demoted: p };
+            break;
+          }
+        }
+        if (plan) break;
+      }
+      if (!plan) continue; // 그리디를 악화시키지 않는 조합이 없으면 포기(현상 유지)
+      const callUp = plan.callUp;
+      const demoted = plan.demoted;
+
+      let stampedOut = false;
+      let directSwap = null; // 2군 정원 가드로 순차 이동이 막힐 때의 1:1 직접 스왑 원복 정보
+      if (demoted) {
+        const dm = team.movePlayerStatus(demoted.id, "2GUN");
+        if (dm && dm.ok) {
+          stampedOut = !demoted.registeredOutDate;
+          if (stampedOut) demoted.registeredOutDate = context.currentDate;
+        } else {
+          // 2군 만원(부상 스왑의 직접 스왑 경로와 동일 상태) — 말소를 먼저 배열로 옮기고
+          //  콜업은 정규 게이트로 통과시킨다(성공 시 2군 30명 복귀, 실패 시 아래에서 원복).
+          const i1 = team.roster1G.findIndex((x) => x.id === demoted.id);
+          const i2 = team.roster2G.findIndex((x) => x.id === callUp.id);
+          if (i1 === -1 || i2 === -1) continue;
+          demoted.status = "2GUN";
+          team.roster1G.splice(i1, 1);
+          team.roster2G.splice(i2, 0, demoted);
+          directSwap = { i1 };
+          stampedOut = !demoted.registeredOutDate;
+          if (stampedOut) demoted.registeredOutDate = context.currentDate;
+        }
+      }
+      const mv = guardedMove(callUp.id, "1GUN");
+      if (!(mv && mv.ok)) {
+        if (demoted) {
+          if (directSwap) {
+            team.roster2G = team.roster2G.filter((x) => x.id !== demoted.id);
+            team.roster1G.splice(directSwap.i1, 0, demoted);
+            demoted.status = "1GUN";
+          } else {
+            team.movePlayerStatus(demoted.id, "1GUN");
+          }
+          if (stampedOut) delete demoted.registeredOutDate; // 원복 — 게이트 실패 시 현상 유지
+        }
+        continue;
+      }
+      moves.push(
+        `[커버리지 콜업] ${callUp.name}(${callUp.pos}) 2군 → 1군(${pos} 공백 보강)` +
+          (demoted ? ` · ${demoted.name}(${demoted.pos}) 말소` : " · 정원 여유")
+      );
+    }
+    return moves;
+  }
+
+  /**
    * 주간 부상 발생 및 기존 부상자 회복 & AI 로스터 자동 보충 처리
    * - [PART 1-2 강제 연결] 외국인 선수 6주 이상 장기 부상 발생 시 context.pendingEvents에 '6주 대체 외인 영입 권한' 생성 및 트리거
    * - [PART 1-4 강제 연결] R&D 재활센터(rehabCenter) 시설 레벨이 부상 확률 및 조기 회복 확률 공식에 직접 반영
@@ -508,6 +627,18 @@
           // [수정·3b] 말소 공시일 기록 — AI 대체 경로만 공시일이 없어 10일 재등록 잠금 자체가 빠져 있었다.
           if (injP.status === "2GUN" && !injP.registeredOutDate) injP.registeredOutDate = context.currentDate;
         });
+      }
+
+      // [수정·감사10-A5 F1] 주간 포지션 커버리지 콜업 — AI 구단은 상시, 유저 구단은 승강 위임(moves=COACH)
+      //  또는 자동 시뮬 모드에서만. 프런트 직접 운영 시엔 유저 의도를 존중해 개입하지 않는다.
+      const coverageAuto =
+        team.id !== context.userTeamId
+          ? autoReplaceAI
+          : Boolean(options.autoReplaceUserTeam) ||
+            (context.rosterControl && context.rosterControl.moves === "COACH");
+      if (coverageAuto) {
+        const coverMoves = fixPositionCoverage(context, team, gmRoot);
+        if (team.id === context.userTeamId) coverMoves.forEach((m) => coachMoves.push(m));
       }
 
       // [요청·권한] 1군·2군 승강을 '감독·코치진 위임'으로 설정한 유저 구단 — 주간 말미에 1군 정원 미달분을
