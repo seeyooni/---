@@ -10418,6 +10418,34 @@
   }
 
   /**
+   * [수정·감사8] 이적 후 배번 중복 방지 — assignNumber는 기존 번호를 존중(멱등)하므로,
+   *  새 구단에 같은 번호가 있으면 지우고 재배정한다.
+   */
+  function claimUniqueNumber(team, player) {
+    if (!team || !player || typeof team.assignNumber !== "function") return;
+    const roster = [
+      ...(team.roster1G || []), ...(team.roster2G || []), ...(team.rosterDev || []),
+      ...(team.militaryList || []), ...(team.foreignRehabList || [])
+    ];
+    if (roster.some((p) => p && p !== player && Number.isInteger(player.number) && p.number === player.number)) {
+      delete player.number;
+    }
+    team.assignNumber(player);
+  }
+
+  /**
+   * [규약] FA 연차 1시즌 적립 — 1군 등록일수 145일 이상(IL 최대 30일 소급, NT 포인트는 부족분만 소진)
+   *  [수정·감사10] 적립 로직을 헬퍼로 분리 — 상무(militaryList)도 입대 전 누적일수로 적립한다.
+   */
+  function accrueFAYearCredit(p) {
+    if (!p) return;
+    const serviceCredit = computeFAServiceCredit(p);
+    const baseDays = (p.serviceDaysThisYear || 0) + Math.min(30, p.ilDaysThisSeason || 0);
+    p.ntPoints = Math.max(0, (p.ntPoints || 0) - Math.min(p.ntPoints || 0, Math.max(0, 145 - baseDays)));
+    if (serviceCredit >= 145) p.faYears = (p.faYears || 0) + 1;
+  }
+
+  /**
    * [규약 제62조 ②] 보류수당 — 직전 연봉의 300분의 1 × 25% × 보류일수(기본 62일 = 12/1 갱신 마감~1/31 보류기간 종료)
    */
   function calculateHoldoutAllowance(prevSalary, days = 62) {
@@ -10515,16 +10543,8 @@
         }
 
         // 1) FA 연차(faYears) 누적 — [규약] 1시즌 인정 = 1군 등록일수 145일 이상(IL 등재 최대 30일 소급 합산)
-        if (advanceServiceTime) {
-          const serviceCredit = computeFAServiceCredit(p);
-          // [수정·감사6] NT 포인트 사용분 차감 — "145일 부족분만 소진, 잔여 이월" 주석 의도가 구현되지 않아
-          //  포인트가 매년 재사용돼 FA 연차가 과다 적립됐다(실측 0→5). 연차 적립 소비처는 이 곳이 유일.
-          const baseDays = (p.serviceDaysThisYear || 0) + Math.min(30, p.ilDaysThisSeason || 0);
-          p.ntPoints = Math.max(0, (p.ntPoints || 0) - Math.min(p.ntPoints || 0, Math.max(0, 145 - baseDays)));
-          if (serviceCredit >= 145) {
-            p.faYears = (p.faYears || 0) + 1;
-          }
-        }
+        // [수정·감사6] NT 포인트는 145일 부족분만 소진, 잔여 이월 — 적립 규칙은 accrueFAYearCredit 한 곳에.
+        if (advanceServiceTime) accrueFAYearCredit(p);
 
         // 2) 다년 계약(FA 잔여 계약 등) 중인 선수는 계약 연수만 1년 차감하고 연봉 동결
         //    (차감 후 1 이상 = 다음 시즌도 계약 중 → 이번 겨울 FA 공시 대상이 아님)
@@ -10650,6 +10670,17 @@
           statusNote
         });
       });
+
+      // [수정·감사10] 상무(militaryList) FA 연차 적립 — getAllPlayers()에 없어 입대 당해 시즌 연차가 누락됐다.
+      //  복무 연도(등록일수 0)만 제외 — 12월 입대자도 당해 등록일수·NT 포인트로 정상 적립한다.
+      if (advanceServiceTime) {
+        const processedIds = new Set(allPlayers.map((p) => p.id));
+        (team.militaryList || []).forEach((p) => {
+          if (!p || processedIds.has(p.id)) return;
+          const baseDays = (p.serviceDaysThisYear || 0) + Math.min(30, p.ilDaysThisSeason || 0);
+          if (baseDays > 0) accrueFAYearCredit(p);
+        });
+      }
 
       // 과도한 연봉 삭감으로 분쟁이 많으면 팬 민심 소폭 하락 및 선수단 집단 항명(SQUAD_REBELLION) 판정
       if (isUserTeam && holdoutEvents.filter((h) => h.teamId === team.id).length >= 3) {
@@ -12206,6 +12237,7 @@
 
       const formerTeam = context.getTeam ? context.getTeam(faPlayer.formerTeamId) : null;
       faPlayer.teamId = userTeam.id;
+      claimUniqueNumber(userTeam, faPlayer); // [수정·감사8] 이적 후 배번 중복 방지
       faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
       // [수정·감사] 잔류(원소속 재계약)는 연속 시즌 유지 — 타 구단 영입만 리셋(프랜차이즈 예외 자격 보존)
       if (faPlayer.formerTeamId !== userTeam.id) faPlayer.teamSinceYear = context.currentYear || 2025;
@@ -12800,6 +12832,7 @@
         winTeam.budget = clamp((winTeam.budget || 3000000) - winningBid.signingBonus, -7500000, 10000000);
 
         faPlayer.teamId = winTeam.id;
+        claimUniqueNumber(winTeam, faPlayer); // [수정·감사8] 이적 후 배번 중복 방지
         faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
         // [수정·감사] 원소속 잔류(낙찰 포함)는 연속 시즌 유지 — 타 구단 이적만 리셋
         if (faPlayer.formerTeamId !== winTeam.id) faPlayer.teamSinceYear = context.currentYear || 2025;
@@ -12889,6 +12922,7 @@
         const acceptsCutDeal = rng() < gradeAcceptP;
         if (fallbackTeam && options.autoSignLeftoverFAs !== false && acceptsCutDeal) {
           faPlayer.teamId = fallbackTeam.id;
+          claimUniqueNumber(fallbackTeam, faPlayer); // [수정·감사8] 잔류 계약도 배번 중복 방지
           faPlayer.acquiredVia = { type: "FA", date: context.currentDate || null, fromTeamId: faPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
           // [수정·감사] 원소속 단년 잔류 — 연속 시즌 유지(프랜차이즈 예외 자격 보존)
           faPlayer.wantsMarketTest = false; // 새 계약 체결로 시장 평가 욕구 해소
