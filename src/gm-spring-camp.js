@@ -1067,12 +1067,25 @@
 
       // [검증 PDF 반영] 연령별 은퇴 확률: 구단당 연 8~12명 목표. 24세↓ 미정착 방출, 35세↑ 자연 은퇴 (외국인 제외)
       //   은퇴 분포 목표: 24세↓35% / 25~29세25% / 30~34세20% / 35세↑20%
-      const retireProb = (age) => (age <= 24 ? 0.03 : age <= 29 ? 0.02 : age <= 33 ? 0.02 : age <= 35 ? 0.05 : age <= 38 ? 0.10 : 0.25);
+      //   [수정·I-01] 40세 이상은 은퇴 확률을 대폭 상향해 노장 선수 장기 잔류 방지 (51~53세 잔존 문제 해결)
+      const retireProb = (age) => (age <= 24 ? 0.03 : age <= 29 ? 0.02 : age <= 33 ? 0.02 : age <= 35 ? 0.05 : age <= 38 ? 0.10 : age <= 44 ? 0.40 : 1.00);
       let retiredCount = 0;
       ["rosterDev", "roster2G", "roster1G"].forEach((key) => {
         team[key] = team[key].filter((p) => {
           if (retiredCount >= 11) return true; // 구단당 상한(로스터 순환 안전장치)
-          if ((p.nationality && p.nationality !== "KOR") || p.isAsianQuarter) return true; // 외국인은 교체 로직 담당
+          // [수정·I-01] 외국인도 40세 이상이면 은퇴 로직 적용 — 40~50대 외국인 장기 잔류 방지
+          if ((p.nationality && p.nationality !== "KOR") && !p.isAsianQuarter) {
+            if ((p.age || 25) >= 40) {
+              p.teamId = null;
+              p.status = "RELEASED";
+              p.retiredYear = context.currentYear;
+              retiredCount += 1;
+              departures.push({ player: p, teamId: team.id, reason: "RETIRE" });
+              return false;
+            }
+            return true;
+          }
+          if (p.isAsianQuarter) return true;
           if (rng() < retireProb(Number(p.age) || 25)) {
             p.teamId = null;
             p.status = "RELEASED";
@@ -1087,7 +1100,9 @@
       });
 
       // 구단 전체 인원이 68명을 초과하면 육성군/2군 하위 전력 노장부터 방출 정리 (메모리 누수 방지 및 세대교체)
-      while (team.getAllPlayers().length > 68 && team.rosterDev.length > 6) {
+      // [수정·I-01] 육성 정원 8명을 시즌 전환 때 엄격하게 적용 (총원 무관) — 기존 68명 초과 조건만 있으면
+      //  총원 68명 이하 구단은 육성 8명 초과분이 정리되지 않아 정원 초과가 지속됐다.
+      while (team.rosterDev.length > 8) {
         team.rosterDev.sort((a, b) => {
           const scoreA = a.getTrueOvr() * 0.6 + (a.potential || 65) * 0.4 - Math.max(0, a.age - 26) * 2.0;
           const scoreB = b.getTrueOvr() * 0.6 + (b.potential || 65) * 0.4 - Math.max(0, b.age - 26) * 2.0;
@@ -1102,7 +1117,8 @@
       }
 
       // 육성군 상위 유망주 -> 2군 승격 및 2군 상위 전력 -> 1군 승격 (시기별 1군 정원 29/30/34 · 2군 30명 준수)
-      while (team.roster2G.length < 28 && team.rosterDev.length > 6) {
+      // [수정·I-01] 육성 정원 8명을 하한으로 적용 — 기존 6명은 정원 8명에 미달해 육성 초과가 지속됐다.
+      while (team.roster2G.length < 28 && team.rosterDev.length > 8) {
         team.rosterDev.sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
         const promoted = team.rosterDev.shift();
         if (promoted) {
