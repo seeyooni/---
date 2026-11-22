@@ -2139,16 +2139,20 @@
 
     const status = getRosterReleaseStatus(context, team.id);
     const forceCount = Number(options.forceCount) || 0;
-    const needed =
-      forceCount > 0
-        ? forceCount
-        : status.recommendedMoreReleases > 0
+    // [수정] 육성 정원(8명) 초과분은 드래프트 주간에 반드시 정리 — 기존 상한 3명이라
+    //  매년 유입 10명 대비 정리가 부족해 시즌 중 육성 24명까지 증가했다(엔진 자체 '육성과다' 경고).
+    const devOverCap = Math.max(0, (team.rosterDev.length || 0) - 8);
+    const baseNeeded =
+      status.recommendedMoreReleases > 0
         ? status.recommendedMoreReleases
         : Math.max(1, Math.min(3, (team.rosterDev.length || 0) + Math.max(0, (team.roster2G.length || 0) - 18)));
+    const needed = forceCount > 0 ? forceCount : devOverCap > 0 ? devOverCap : baseNeeded;
 
     const curYear = context.currentYear || 2025;
     const candidates = [...team.rosterDev, ...team.roster2G]
       .filter((p) => (!p.nationality || p.nationality === "KOR") && (!p.draftInfo || Number(p.draftInfo.year) !== curYear))
+      // 육성 정원 초과 정리 주간에는 육성군만 방출해 2군 전력이 함께 깎이지 않게 한다.
+      .filter((p) => devOverCap <= 0 || (team.rosterDev || []).some((d) => d.id === p.id))
       .sort((a, b) => {
         const devPriorityA = a.status === "YUKSEONG" ? -5 : 0;
         const devPriorityB = b.status === "YUKSEONG" ? -5 : 0;
@@ -3254,6 +3258,17 @@
         });
 
         // 일시 재활 명단(foreignRehabList)에 있는 장기 부상 외국인 선수 재활 카운트 차감
+        // [수정] AI 구단은 재활 종료 시 자동 결정 — 기존엔 이벤트만 생성하고 소비자가 없어
+        //  40~50대 선수가 재활 명단에 영구 잔류했다(2044년 106명·연봉 676억 실측).
+        const isAIRehabTeam = team.id !== context.userTeamId;
+        const finishAIRehab = (rp) => {
+          const temp = [...team.roster1G, ...team.roster2G].find(
+            (p) => p.isTempForeignReplacement && (p.replacesPlayerId === rp.id || !p.replacesPlayerId)
+          );
+          const decision =
+            temp && temp.age <= 34 && temp.getTrueOvr() >= rp.getTrueOvr() + 2 ? "CONVERT_REPLACEMENT" : "RETURN_ORIGINAL";
+          resolveReturnedForeignPlayer(context, team.id, rp.id, decision);
+        };
         (team.foreignRehabList || []).forEach((rp) => {
           if (rp.injury && rp.injury.active) {
             if (rp.injury.daysLeft == null) {
@@ -3263,14 +3278,21 @@
             rp.injury.weeksLeft = Math.ceil(rp.injury.daysLeft / 7);
             if (rp.injury.daysLeft <= 0) {
               rp.injury.active = false;
-              dailyEvents.push({
-                date: context.currentDate,
-                type: "FOREIGN_REHAB_READY",
-                teamId: team.id,
-                playerId: rp.id,
-                message: `[외국인 재활 완료] ${team.name} ${rp.name}(${rp.pos}) 6주 재활 완료! 복귀 또는 대체 외국인 정식 전환을 선택하세요.`
-              });
+              if (isAIRehabTeam) {
+                finishAIRehab(rp);
+              } else {
+                dailyEvents.push({
+                  date: context.currentDate,
+                  type: "FOREIGN_REHAB_READY",
+                  teamId: team.id,
+                  playerId: rp.id,
+                  message: `[외국인 재활 완료] ${team.name} ${rp.name}(${rp.pos}) 6주 재활 완료! 복귀 또는 대체 외국인 정식 전환을 선택하세요.`
+                });
+              }
             }
+          } else if (isAIRehabTeam) {
+            // 구세이브·기존 런의 재활 종료 잔존분 정리(멱등 — 해소되면 명단에서 제거된다)
+            finishAIRehab(rp);
           }
         });
       });

@@ -1228,6 +1228,10 @@
           rng
         });
         if (p.gradeYear == null) p.gradeYear = gradeYear; // KBO_GM.generatePlayer 는 gradeYear 파라미터를 받지 않는다 — 명시 부여
+        // [수정] 최초 풀(gm-setup 1R 88~92 / 2~3R 80~84 / 4~6R 76~80 / 7R+ 70~76)과 동일한 잠재력 밴드.
+        //  밴드가 없으면 매년 풀 최고 잠재력이 ~87에 갇혀 20시즌 뒤 리그에서 85+ 선수가 소멸한다(실측).
+        const potBand = idx < 10 ? [88, 92] : idx < 30 ? [80, 84] : idx < 60 ? [76, 80] : [70, 76];
+        p.potential = clamp(randInt(potBand[0], potBand[1], rng), Math.round(p.getTrueOvr()), 108);
         if (isInd) {
           p.indClubName = pick(indClubs, rng);
         }

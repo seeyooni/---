@@ -66,18 +66,29 @@
     (context.standings || []).forEach((s) => {
       if (s && s.teamId) rankOf[s.teamId] = s.rank;
     });
+    // [수정] 절대 OVR 컷(74.5/72.5)은 리그 인재 수준이 변하면 매수자·매도자가 동시에 0이 된다
+    //  (2035년 이후 WIN_NOW 0팀 → 트레이드 10년 정지 실측). 리그 분포의 상·하위 40%를 쓴다.
+    const avgById = {};
+    context.kboTeams.forEach((team) => {
+      const oneG = team.roster1G || [];
+      avgById[team.id] = oneG.length ? oneG.reduce((s, p) => s + p.getTrueOvr(), 0) / oneG.length : 0;
+    });
+    const ovrSorted = context.kboTeams.map((t) => avgById[t.id]).filter((v) => v > 0).sort((a, b) => a - b);
+    const quantile = (q) => (ovrSorted.length ? ovrSorted[Math.min(ovrSorted.length - 1, Math.floor(ovrSorted.length * q))] : 0);
+    const strongCut = quantile(0.6);
+    const weakCut = quantile(0.4);
     context.kboTeams.forEach((team) => {
       const oneG = team.roster1G || [];
       if (!oneG.length) {
         team.aiGmObjective = "STEADY";
         return;
       }
-      const avgOvr = oneG.reduce((s, p) => s + p.getTrueOvr(), 0) / oneG.length;
+      const avgOvr = avgById[team.id];
       const avgAge = oneG.reduce((s, p) => s + (p.age || 25), 0) / oneG.length;
       const rank = rankOf[team.id];
-      const strong = avgOvr >= 74.5;
+      const strong = avgOvr >= strongCut;
       const old = avgAge >= 29.3;
-      const weak = avgOvr < 72.5;
+      const weak = avgOvr <= weakCut;
       let objective = "STEADY";
       if (rank != null) {
         if (rank <= 5 && strong) objective = "WIN_NOW";
@@ -482,6 +493,13 @@
     //  수락하면 "마감 이후"로 거절되는 클릭 유도(피드백 루프)가 있었다
     if (!options.fastSimMode && phase && phase.canTrade) {
       maybeGenerateUserOffer(context, rng);
+    }
+
+    // [수정] 해소된 이벤트 무한 누적 방지 — 같은 정리가 감사 경로(gm-extensions)에만 있어
+    //  20시즌 뒤 pendingEvents 517건(해소 454건 포함)까지 증가했다. 미해소는 전부 보존한다.
+    if (Array.isArray(context.pendingEvents) && context.pendingEvents.length > 80) {
+      const keepResolved = new Set(context.pendingEvents.filter((e) => e.resolved).slice(-20));
+      context.pendingEvents = context.pendingEvents.filter((e) => !e.resolved || keepResolved.has(e));
     }
     return true;
   }
