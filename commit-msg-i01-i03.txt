@@ -1,0 +1,10 @@
+fix: I-01 육성 정원 8명 엄격 적용 + I-03 1군 정원 미달 AI 콜업 강화
+
+- I-01: gm-setup.js autoTrimRosterForDraftees에서 드래프트 주간 육성 정원 8명을
+  초과분(devOverCap)만큼 강제 정리. forceCount보다 devOverCap을 우선해 연 1회 호출로
+  매년 유입 10명 대비 정리 부족 문제를 해소. 육성군만 방출 대상에 한정(2군 전력 보존).
+- I-03: gm-weekly-sim.js processWeeklyInjuriesAndFatigue에서 rosterControl과 관계없이
+  1군 등록 인원이 정원(29명)에 미달할 때 2군 최고 OVR 정상 선수를 자동 콜업.
+  IL·재활·미합류 선수는 후보에서 배제, 정규 게이트(movePlayerEntryWithForeignRule) 경유.
+
+게이팅: verify:fast PASS (종료 코드 0, 기준선 대조 회귀 없음)

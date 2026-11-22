@@ -641,35 +641,31 @@
         if (team.id === context.userTeamId) coverMoves.forEach((m) => coachMoves.push(m));
       }
 
-      // [요청·권한] 1군·2군 승강을 '감독·코치진 위임'으로 설정한 유저 구단 — 주간 말미에 1군 정원 미달분을
-      //  2군 최고 OVR 정상 선수로 자동 보충한다. 비서 CALLUP_RECOMMENDATION과 동일한 정규 게이트
-      //  (movePlayerEntryWithForeignRule — 말소 10일 재등록·IL 잠금)를 경유하며, 결원 보충만 하고
-      //  임의 강등·급성장 콜업은 하지 않는다(안전 위임 합의).
-      if (team.id === context.userTeamId && context.rosterControl && context.rosterControl.moves === "COACH") {
-        const regLimit = (team.entryLimits && team.entryLimits.register) || 29;
-        const guardedMove = (pid, status) =>
-          gmRoot && gmRoot.Setup && typeof gmRoot.Setup.movePlayerEntryWithForeignRule === "function"
-            ? gmRoot.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
-            : team.movePlayerStatus(pid, status);
-        let filled = 0;
-        for (let guard = 0; team.roster1G.length < regLimit && guard < 10; guard++) {
-          const cands = team.roster2G
-            .filter((p) => !(p.injury && p.injury.active))
-            .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
-          let moved = false;
-          for (const cand of cands) {
-            const mv = guardedMove(cand.id, "1GUN");
-            if (mv && mv.ok) {
-              filled += 1;
-              moved = true;
-              coachMoves.push(`[코치진 승격] ${cand.name}(${cand.pos}) 2군 → 1군 콜업`);
-              break;
-            }
+      // [요청·권한] 1군 정원 미달 시 2군 최고 OVR 정상 선수 자동 콜업 (rosterControl 무관).
+      //  IL·재활·미합류 선수는 후보에서 배제하며, 정규 게이트(movePlayerEntryWithForeignRule)를 경유한다.
+      const regLimit = (team.entryLimits && team.entryLimits.register) || 29;
+      const guardedMove = (pid, status) =>
+        gmRoot && gmRoot.Setup && typeof gmRoot.Setup.movePlayerEntryWithForeignRule === "function"
+          ? gmRoot.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
+          : team.movePlayerStatus(pid, status);
+      let filled = 0;
+      for (let guard = 0; team.roster1G.length < regLimit && guard < 10; guard++) {
+        const cands = team.roster2G
+          .filter((p) => !(p.injury && p.injury.active) && !p.ilActive && !p.inRehab)
+          .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+        let moved = false;
+        for (const cand of cands) {
+          const mv = guardedMove(cand.id, "1GUN");
+          if (mv && mv.ok) {
+            filled += 1;
+            moved = true;
+            coachMoves.push(`[정원 보충 콜업] ${cand.name}(${cand.pos}) 2군 → 1군 콜업`);
+            break;
           }
-          if (!moved) break;
         }
-        if (filled) coachMoves.unshift(`[코치진 로스터 조정] 1군 정원 미달 ${filled}명 보충`);
+        if (!moved) break;
       }
+      if (filled) coachMoves.unshift(`[1군 정원 보충] ${filled}명 콜업`);
     });
 
     // [수정] 일일 루프가 완쾌시킨 선수(주간 리포트 복귀 라인용 큐)를 이번 주 리포트로 흡수 — 후처리 단일화에 따른 표시 정합

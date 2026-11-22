@@ -2146,7 +2146,7 @@
       status.recommendedMoreReleases > 0
         ? status.recommendedMoreReleases
         : Math.max(1, Math.min(3, (team.rosterDev.length || 0) + Math.max(0, (team.roster2G.length || 0) - 18)));
-    const needed = forceCount > 0 ? forceCount : devOverCap > 0 ? devOverCap : baseNeeded;
+    const needed = devOverCap > 0 ? devOverCap : forceCount > 0 ? forceCount : baseNeeded;
 
     const curYear = context.currentYear || 2025;
     const candidates = [...team.rosterDev, ...team.roster2G]
