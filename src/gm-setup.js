@@ -3381,6 +3381,12 @@
         if (context._regSeasonDayCounter >= 7) {
           context._regSeasonDayCounter = 0;
           if (gm && typeof gm.advanceOneWeek === "function") {
+            // [수정·I-06] 자동 시뮬 유저 구단 최소 로스터 관리: context.autoSimUserAssist 가 true 면
+            //  유저 팀에도 AI 구단의 부상 대체·6주 대체 외인·포지션 커버리지를 자동 적용한다(기본 OFF).
+            if (context.autoSimUserAssist) {
+              options.autoReplaceUserTeam = true;
+              options.autoReplacePendingEvents = true;
+            }
             // 일간 진행에서는 신인 드래프트를 주간 시뮬이 자동 진행하지 않는다 (9/23 당일 단장 직접 지명 보장)
             // [수정] dailyTicked — 이 경로는 일일 루프가 7일을 각각 차감하므로 주간 시뮬은 부상 기본·상무 복무일을 건너뛴다(이중 시계 제거)
             latestWeeklyReport = gm.advanceOneWeek(context, { autoRunDraft: false, ...options, dailyTicked: true });
