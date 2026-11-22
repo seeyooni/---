@@ -1217,7 +1217,7 @@
           pos,
           status: "DRAFT_POOL",
           teamId: null,
-          tierMean: isInd ? 57 : isUniv ? 58 : 52,
+          tierMean: isInd ? 57 : isUniv ? 60 : 57,
           tierSpread: 9,
           ageRange: isInd ? [21, 26] : isEarly ? [20, 20] : isUniv ? [22, 23] : gradeYear === 3 ? [19, 19] : gradeYear === 2 ? [18, 18] : [17, 17],
           nationality: "KOR",

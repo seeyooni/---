@@ -229,7 +229,10 @@
     const serviceCredit = computeFAServiceCredit(p);
     const baseDays = (p.serviceDaysThisYear || 0) + Math.min(30, p.ilDaysThisSeason || 0);
     p.ntPoints = Math.max(0, (p.ntPoints || 0) - Math.min(p.ntPoints || 0, Math.max(0, 145 - baseDays)));
-    if (serviceCredit >= 145) p.faYears = (p.faYears || 0) + 1;
+    const reqFaYears = p.origin === "UNIV" ? 7 : 8;
+    // [수정·I-04] FA 자격 취득 후(고졸 8 / 대졸 7)는 faYears를 더 이상 누적하지 않음.
+    //  196일(28주×7일)로 매년 145일을 쉽게 초과해 faYears가 무제한 누적되던 버그 방지.
+    if (serviceCredit >= 145 && (p.faYears || 0) < reqFaYears) p.faYears = (p.faYears || 0) + 1;
   }
 
   /**
@@ -3478,6 +3481,7 @@
     calculateHoldoutAllowance,
     processMonthlyAllowances,
     computeFAServiceCredit,
+    accrueFAYearCredit,
     processArbitrationHearings,
     getStoveSeasonKey,
     contractYearsFor,
