@@ -94,9 +94,10 @@
       return Math.max(MIN_SALARY, round100(prevSalary * 0.78));
     }
 
-    // 부임 첫해처럼 아직 어떤 시즌도 치른 기록이 없는 선수는 근거가 없으므로 기존 연봉을 유지한다
+    // 출전 기록·커리어 모두 없는 선수 — 고령일수록 연봉 동결보다는 감액 (노장 고연봉 방치 방지)
     if (g === 0 && !lastSeason) {
-      return clamp(round100(prevSalary), MIN_SALARY, 720000);
+      const decay = player.age >= 33 ? 0.60 : player.age >= 29 ? 0.90 : 1.00;
+      return clamp(round100(prevSalary * decay), MIN_SALARY, 720000);
     }
 
     // 1군 활약 기반 시장 가치 (1 WAR 당 약 7,200만원 + 기본 1군 풀타임 5,000만원)
@@ -131,9 +132,11 @@
     } else {
       // 부진 시 에이징 커브 구간(33세 이상)은 삭감 폭이 더 큼
       const cutResistance = player.age >= 33 ? 0.45 : 0.60;
-      blended = Math.max(prevSalary * 0.68, prevSalary * cutResistance + rawTarget * (1 - cutResistance));
+      // 연봉 대비 실력치가 크게 낮으면(인버션) 삭감 하한을 완화해 고연봉 저성과 방치 방지
+      const cutFloor = rawTarget < prevSalary * 0.5 ? 0.50 : 0.68;
+      blended = Math.max(prevSalary * cutFloor, prevSalary * cutResistance + rawTarget * (1 - cutResistance));
       // [조사 반영] KBO 규약 제46조 감액 상한: 전년 연봉 2억 이상 -40% / 1억~2억 -30% / 1억 미만 제한 없음
-      const legalMaxCut = prevSalary >= 20000 ? 0.4 : prevSalary >= 10000 ? 0.3 : 1.0; // [규약 46조] 1억 미만은 감액 제한 없음
+      const legalMaxCut = rawTarget < prevSalary * 0.5 ? 0.55 : prevSalary >= 20000 ? 0.4 : prevSalary >= 10000 ? 0.3 : 1.0; // [규약 46조] 1억 미만은 감액 제한 없음
       blended = Math.max(blended, prevSalary * (1 - legalMaxCut));
     }
 
