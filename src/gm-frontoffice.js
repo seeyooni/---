@@ -113,7 +113,7 @@
     const firstYear = K <= ((context && (context.firstPlayedSeason || context.startYear)) || 2025);
     const done = (step) => Boolean(off && typeof off.isStoveStepDone === "function" && off.isStoveStepDone(context, step, K));
     const declaredThisCycle = done("declared");
-    const priorityEnd = declaredThisCycle && context.faPriorityEndsDate ? context.faPriorityEndsDate : firstYear ? `${prevY}-11-13` : `${prevY}-11-13`;
+    const priorityEnd = declaredThisCycle && context.faPriorityEndsDate ? context.faPriorityEndsDate : `${prevY}-11-13`;
     const faOpenNow = declaredThisCycle && context.faMarketPhase && context.faMarketPhase !== "PRIORITY";
     const phases = [
       // [요청·규정] FA 시즌 캘린더: 11/5 시즌 정산·공시 → 11/6 우선협상 개시(7일) → 이후 자유협상(1/15 마감)

@@ -1147,6 +1147,7 @@
       const targetSlot = STATE.ctx.slotId || "auto_save";
       await GM.Storage.saveGame(targetSlot, STATE.ctx);
     }
+    GM.context = null; // 대시보드 전역 컨텍스트 해제 — 매치 시뮬(rosterControl·currentDate 폴백)의 구세이브 잔존 참조 차단
     delete document.documentElement.dataset.team; // 로비로 나가면 전역 구단색 해제
     $("dashboardAppWrap").hidden = true;
     $("lobbyContainer").hidden = false;

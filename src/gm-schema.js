@@ -1207,17 +1207,6 @@
         return false;
       }
     }
-
-    static loadFromStorage(storageKey = "kbo_gm_context_v1") {
-      if (typeof localStorage === "undefined") return null;
-      try {
-        const raw = localStorage.getItem(storageKey);
-        if (!raw) return null;
-        return new GMGameContext(JSON.parse(raw));
-      } catch (e) {
-        return null;
-      }
-    }
   }
 
   /* ═══════════════════════════════════════════════════════════════════════

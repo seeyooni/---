@@ -1277,7 +1277,6 @@
       --fs-md: 15px;
       --fs-lg: 16px;
       --fs-xl: 20px;
-      --fs-2xl: 24px;
       /* 간격 */
       --sp-1: 4px;
       --sp-2: 8px;
@@ -5583,17 +5582,6 @@
         return true;
       } catch (e) {
         return false;
-      }
-    }
-
-    static loadFromStorage(storageKey = "kbo_gm_context_v1") {
-      if (typeof localStorage === "undefined") return null;
-      try {
-        const raw = localStorage.getItem(storageKey);
-        if (!raw) return null;
-        return new GMGameContext(JSON.parse(raw));
-      } catch (e) {
-        return null;
       }
     }
   }
@@ -30760,7 +30748,7 @@
     const firstYear = K <= ((context && (context.firstPlayedSeason || context.startYear)) || 2025);
     const done = (step) => Boolean(off && typeof off.isStoveStepDone === "function" && off.isStoveStepDone(context, step, K));
     const declaredThisCycle = done("declared");
-    const priorityEnd = declaredThisCycle && context.faPriorityEndsDate ? context.faPriorityEndsDate : firstYear ? `${prevY}-11-13` : `${prevY}-11-13`;
+    const priorityEnd = declaredThisCycle && context.faPriorityEndsDate ? context.faPriorityEndsDate : `${prevY}-11-13`;
     const faOpenNow = declaredThisCycle && context.faMarketPhase && context.faMarketPhase !== "PRIORITY";
     const phases = [
       // [요청·규정] FA 시즌 캘린더: 11/5 시즌 정산·공시 → 11/6 우선협상 개시(7일) → 이후 자유협상(1/15 마감)
@@ -34174,6 +34162,7 @@
       const targetSlot = STATE.ctx.slotId || "auto_save";
       await GM.Storage.saveGame(targetSlot, STATE.ctx);
     }
+    GM.context = null; // 대시보드 전역 컨텍스트 해제 — 매치 시뮬(rosterControl·currentDate 폴백)의 구세이브 잔존 참조 차단
     delete document.documentElement.dataset.team; // 로비로 나가면 전역 구단색 해제
     $("dashboardAppWrap").hidden = true;
     $("lobbyContainer").hidden = false;
