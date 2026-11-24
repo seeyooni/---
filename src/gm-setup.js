@@ -2141,6 +2141,24 @@
     const forceCount = Number(options.forceCount) || 0;
     // [수정] 육성 정원(8명) 초과분은 드래프트 주간에 반드시 정리 — 기존 상한 3명이라
     //  매년 유입 10명 대비 정리가 부족해 시즌 중 육성 24명까지 증가했다(엔진 자체 '육성과다' 경고).
+    // [수정·I-01b] 초과분은 먼저 2군 정원(30명)까지 승격으로 흡수하고 남는 인원만 방출한다.
+    //  바로 방출하면 2군이 매년 순감해 20시즌 뒤 7~15명까지 붕괴한다(총원 49명).
+    let promotedCount = 0;
+    const initialDevOverCap = Math.max(0, (team.rosterDev.length || 0) - 8);
+    if (initialDevOverCap > 0) {
+      const room = Math.max(0, 30 - (team.roster2G.length || 0));
+      const move = Math.min(initialDevOverCap, room);
+      if (move > 0) {
+        team.rosterDev.sort((a, b) => (b.getTrueOvr() * 0.6 + (b.potential || 65) * 0.4) - (a.getTrueOvr() * 0.6 + (a.potential || 65) * 0.4));
+        for (let i = 0; i < move; i++) {
+          const p = team.rosterDev.shift();
+          if (!p) break;
+          p.status = "2GUN";
+          team.roster2G.push(p);
+          promotedCount += 1;
+        }
+      }
+    }
     const devOverCap = Math.max(0, (team.rosterDev.length || 0) - 8);
     const baseNeeded =
       status.recommendedMoreReleases > 0
@@ -2162,6 +2180,16 @@
       });
 
     if (candidates.length === 0) {
+      if (promotedCount > 0) {
+        return {
+          ok: true,
+          releasedCount: 0,
+          promotedCount,
+          releasedNames: [],
+          totalSavedManwon: 0,
+          summary: `[2군·육성선수 정리 완료] 육성 초과 ${promotedCount}명을 2군으로 승격했습니다.`
+        };
+      }
       return {
         ok: false,
         reason: "현재 2군 및 육성군에 방출 가능한 대상 선수가 없습니다."
@@ -2178,12 +2206,14 @@
       }
     }
 
+    const promotedNote = promotedCount > 0 ? `육성 초과 ${promotedCount}명을 2군으로 승격하고, ` : "";
     return {
       ok: true,
       releasedCount: releasedNames.length,
+      promotedCount,
       releasedNames,
       totalSavedManwon,
-      summary: `[2군·육성선수 정리 완료] 하위 전력 ${releasedNames.length}명(${releasedNames.join(", ")})을 방출하고 운영 예산 총 +${(totalSavedManwon / 10000).toFixed(2)}억 원(${totalSavedManwon.toLocaleString()}만 원)을 절감했습니다!`
+      summary: `[2군·육성선수 정리 완료] ${promotedNote}하위 전력 ${releasedNames.length}명(${releasedNames.join(", ")})을 방출하고 운영 예산 총 +${(totalSavedManwon / 10000).toFixed(2)}억 원(${totalSavedManwon.toLocaleString()}만 원)을 절감했습니다!`
     };
   }
 

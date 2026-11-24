@@ -9,8 +9,8 @@ const check = (name, fn) => {
   catch (e) { fails += 1; console.log(`FAIL ${name}: ${String(e && e.message || e).slice(0, 200)}`); }
 };
 
-// I-01: 드래프트 주간 육성 정원 8명 엄격 적용 (육성군만 방출, 2군 보존)
-check("I-01 육성 정원 8명 엄격", () => {
+// I-01: 드래프트 주간 육성 정원 8명 엄격 적용. 2군에 자리가 있으면 방출 대신 승격해 파이프라인을 유지한다.
+check("I-01 육성 초과분 2군 승격", () => {
   const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
   const t = c.getTeam("KIA");
 
@@ -19,9 +19,33 @@ check("I-01 육성 정원 8명 엄격", () => {
   t.roster2G = t.roster2G.filter((p) => !extras.includes(p));
   extras.forEach((p) => { p.status = "YUKSEONG"; t.rosterDev.push(p); });
 
-  const res = GM.Setup.autoTrimRosterForDraftees(c, "KIA", { forceCount: 6 });
+  const before2G = t.roster2G.length;
+  const res = GM.Setup.autoTrimRosterForDraftees(c, "KIA");
   assert(res.ok, `autoTrim 실패: ${res.reason}`);
   assert(t.rosterDev.length <= 8, `육성 ${t.rosterDev.length}명 — 8명 이하 필요`);
+  assert(res.promotedCount === 12, `승격 ${res.promotedCount}명 — 초과분 12명이 2군으로 가야 함`);
+  // 일상 정리(최대 3명)는 남지만, 초과분이 방출로 사라지면 2군이 순감한다.
+  assert(t.roster2G.length >= before2G + 9, `2군 ${before2G}→${t.roster2G.length}명 — 승격으로 유지돼야 함`);
+  assert(t.roster2G.length <= 30, `2군 ${t.roster2G.length}명 — 정원 30명 초과`);
+});
+
+// I-01b: 2군이 정원(30명)이면 초과분은 방출한다.
+check("I-01b 2군 정원 초과 시 방출", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const t = c.getTeam("KIA");
+  const extras = t.roster2G.filter((p) => p.nationality === "KOR").slice(0, 12);
+  t.roster2G = t.roster2G.filter((p) => !extras.includes(p));
+  extras.forEach((p) => { p.status = "YUKSEONG"; t.rosterDev.push(p); });
+  for (let i = 0; t.roster2G.length < 30; i++) {
+    const filler = { id: `FILL_${i}`, name: `채움${i}`, pos: "1B", nationality: "KOR", age: 27, status: "2GUN", st: {} };
+    filler.getTrueOvr = () => 45;
+    t.roster2G.push(filler);
+  }
+
+  const res = GM.Setup.autoTrimRosterForDraftees(c, "KIA");
+  assert(res.ok, `autoTrim 실패: ${res.reason}`);
+  assert(t.rosterDev.length <= 8, `육성 ${t.rosterDev.length}명 — 8명 이하 필요`);
+  assert(res.promotedCount === 0, `승격 ${res.promotedCount}명 — 2군이 가득이면 승격 불가`);
   assert(res.releasedCount === 12, `방출 ${res.releasedCount}명 — 초과분 12명 필요`);
 });
 

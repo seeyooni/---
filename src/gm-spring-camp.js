@@ -1102,6 +1102,14 @@
       // 구단 전체 인원이 68명을 초과하면 육성군/2군 하위 전력 노장부터 방출 정리 (메모리 누수 방지 및 세대교체)
       // [수정·I-01] 육성 정원 8명을 시즌 전환 때 엄격하게 적용 (총원 무관) — 기존 68명 초과 조건만 있으면
       //  총원 68명 이하 구단은 육성 8명 초과분이 정리되지 않아 정원 초과가 지속됐다.
+      // [수정·I-01b] 초과분은 2군 정원(30명)까지 승격으로 흡수하고 남는 인원만 방출한다.
+      while (team.rosterDev.length > 8 && team.roster2G.length < 30) {
+        team.rosterDev.sort((a, b) => (b.getTrueOvr() * 0.6 + (b.potential || 65) * 0.4) - (a.getTrueOvr() * 0.6 + (a.potential || 65) * 0.4));
+        const promoted = team.rosterDev.shift();
+        if (!promoted) break;
+        promoted.status = "2GUN";
+        team.roster2G.push(promoted);
+      }
       while (team.rosterDev.length > 8) {
         team.rosterDev.sort((a, b) => {
           const scoreA = a.getTrueOvr() * 0.6 + (a.potential || 65) * 0.4 - Math.max(0, a.age - 26) * 2.0;
