@@ -125,5 +125,48 @@ check("T5 FA 서명 시 조항·인센티브 기록", () => {
   assert.strictEqual(p.incentiveOptionKey, optVal >= 3000 ? "MAJOR_OPT" : "MODEST_OPT");
 });
 
+check("T6 FA 옵트아웃 1회성", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const t = c.getTeam("KIA");
+  const p = t.roster1G[0];
+  p.contractYears = 3;
+  p.faYears = 3;
+  p.underContractFor = 2024;
+  p.faContract = { years: 3, signingBonus: 0, startSeason: 2024, clauses: { optOutAfter: 1 } };
+  const r1 = GM.Offseason.processContractClauses(c, t, p, 2025);
+  assert.strictEqual(r1.type, "FA_OPT_OUT");
+  assert.strictEqual(p.contractYears, 1);
+  assert(p.faYears >= (p.origin === "UNIV" ? 7 : 8), `faYears=${p.faYears}`);
+  assert.strictEqual(p.underContractFor, null);
+  assert.strictEqual(GM.Offseason.processContractClauses(c, t, p, 2025), null);
+});
+
+check("T7 2+1 팀옵션 행사/포기", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const t = c.getTeam("KIA");
+  const p = t.roster1G.slice().sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
+  p.contractYears = 1;
+  p.salary = 3000;
+  p.career = [{ year: 2025, war: 4.5, rec: { g: 130, hr: 25, rbi: 90 } }];
+  p.faContract = { years: 2, signingBonus: 0, startSeason: 2024, clauses: { teamOption: { year: 3, salaryManwon: 10000 } } };
+  const r1 = GM.Offseason.processContractClauses(c, t, p, 2026);
+  assert.strictEqual(r1.type, "TEAM_OPTION_EXERCISED");
+  assert.strictEqual(p.underContractFor, 2026);
+  assert(p.salary <= Math.round(3000 * 1.1), `상한 초과: ${p.salary}`);
+
+  const q = t.roster1G.slice().sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
+  q.contractYears = 1;
+  q.salary = 100000;
+  q.faContract = { years: 2, signingBonus: 0, startSeason: 2024, clauses: { teamOption: { year: 3, salaryManwon: 100000 } } };
+  const r2 = GM.Offseason.processContractClauses(c, t, q, 2026);
+  assert.strictEqual(r2.type, "TEAM_OPTION_DECLINED");
+});
+
+check("T8 faContract 없으면 null", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const t = c.getTeam("KIA");
+  assert.strictEqual(GM.Offseason.processContractClauses(c, t, t.roster1G[0], 2026), null);
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);

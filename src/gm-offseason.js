@@ -272,6 +272,55 @@
     return { ok: true, militaryTotal, events };
   }
 
+  // [협상 v2] FA 옵트아웃·2+1 팀옵션 집행 — faContract.clauses가 있을 때만 분기한다.
+  function processContractClauses(context, team, player, stoveKey) {
+    const fc = player && player.faContract;
+    if (!fc || !fc.clauses) return null;
+    const startSeason = Number(fc.startSeason);
+    if (!startSeason) return null;
+    const elapsed = Number(stoveKey) - startSeason;
+    const log = (type, message) => {
+      if (!Array.isArray(context.contractClauseLog)) context.contractClauseLog = [];
+      context.contractClauseLog.unshift({
+        date: context.currentDate || null,
+        teamId: team ? team.id : null,
+        playerId: player.id,
+        playerName: player.name,
+        type,
+        message
+      });
+      if (context.contractClauseLog.length > 50) context.contractClauseLog.length = 50;
+      return { type, message };
+    };
+
+    if (fc.clauses.optOutAfter && elapsed >= fc.clauses.optOutAfter) {
+      player.contractYears = 1;
+      player.faYears = Math.max(player.faYears || 0, player.origin === "UNIV" ? 7 : 8);
+      player.underContractFor = null;
+      fc.clauses.optOutAfter = null;
+      return log("FA_OPT_OUT", `${player.name} FA 옵트아웃 행사 — 이번 겨울 FA 시장에 나옵니다.`);
+    }
+
+    if (fc.clauses.teamOption && elapsed >= 2 && (player.contractYears || 1) <= 1) {
+      const fair = calculateFairSalary(player);
+      const current = Number(player.salary) || 0;
+      const optionSalary = Math.min(Number(fc.clauses.teamOption.salaryManwon) || current, Math.round(current * 1.1));
+      fc.clauses.teamOption = null;
+      if (fair > optionSalary) {
+        player.salary = optionSalary;
+        player.contractYears = 1;
+        player.underContractFor = stoveKey;
+        player.faContract = null;
+        return log(
+          "TEAM_OPTION_EXERCISED",
+          `${player.name} 2+1 팀옵션 행사 — 연봉 ${(optionSalary / 10000).toFixed(1)}억으로 1년 더.`
+        );
+      }
+      return log("TEAM_OPTION_DECLINED", `${player.name} 2+1 팀옵션 포기 — FA/재계약 절차로 넘깁니다.`);
+    }
+    return null;
+  }
+
   function processSalaryRenewals(context, options = {}) {
     if (!context || !Array.isArray(context.kboTeams)) {
       throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
@@ -335,6 +384,13 @@
         // 1) FA 연차(faYears) 누적 — [규약] 1시즌 인정 = 1군 등록일수 145일 이상(IL 등재 최대 30일 소급 합산)
         // [수정·감사6] NT 포인트는 145일 부족분만 소진, 잔여 이월 — 적립 규칙은 accrueFAYearCredit 한 곳에.
         if (advanceServiceTime) accrueFAYearCredit(p);
+
+        // [협상 v2] FA 옵트아웃·2+1 팀옵션 판정 — 조항이 없으면 즉시 null 반환
+        const clauseResult = processContractClauses(context, team, p, stoveKey);
+        if (clauseResult && clauseResult.type === "TEAM_OPTION_EXERCISED") {
+          newTotalPayroll += p.salary || MIN_SALARY;
+          return;
+        }
 
         // 2) 다년 계약(FA 잔여 계약 등) 중인 선수는 계약 연수만 1년 차감하고 연봉 동결
         //    (차감 후 1 이상 = 다음 시즌도 계약 중 → 이번 겨울 FA 공시 대상이 아님)
@@ -3618,6 +3674,7 @@
     isMultiYearLocked,
     summarizeArbitrationCases,
     makeArbitrationCase,
+    processContractClauses,
     processSalaryRenewals,
     calculateHoldoutAllowance,
     processMonthlyAllowances,
