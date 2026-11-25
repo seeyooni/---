@@ -62,6 +62,7 @@ check("T4 부족 제안 → SHORT_TOTAL + 부족액", () => {
 
 check("T4b 성향별 maxRounds·인내심 차등", () => {
   const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.ownerConfidence = 95;
   c.currentDate = "2024-11-06";
   c.currentYear = 2024;
   c.faNegotiationOpenDate = "2024-11-01";
