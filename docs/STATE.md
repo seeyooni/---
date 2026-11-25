@@ -3,7 +3,7 @@
 > 이 파일은 **줄 번호를 쓰지 않습니다.** 근거는 `모듈 › 함수/심볼` 로 적습니다.
 > 줄 번호는 코드가 바뀌면 즉시 무효가 되기 때문입니다(과거 인수인계 문서의 실패 원인).
 
-최종 갱신: 2026-11-25
+최종 갱신: 2026-11-26
 
 ---
 
@@ -22,6 +22,7 @@
 | uicheck 기준선 | 구조 이슈 0 · console 0 · 대비 최저 5.63(AA 위반 0) · aria 0 | `tools/uicheck.mjs`(EGO 6케이스) → `docs/baseline-ui.json` |
 | 협상 v2 단위·소크 | 12/12 PASS · 3시즌 조항 소크 PASS (`FA_OPT_OUT`·`TEAM_OPTION_*`·불변식 0) | `tests/negotiation-v2-test.js` |
 | 스카우팅·드래프트 v2 | 단위 6/6 PASS · 브라우저 스모크 8/8 PASS · uicheck 6케이스 변화 없음 | `tests/scouting-v2-test.js` |
+| 육성 플랜 & 코칭스태프 v2 | 단위 9/9 PASS · 셀프체크 3종 PASS · 브라우저 스모크 9/9 PASS · uicheck 6케이스 변화 없음 | `tests/dev-staff-v2-test.js` |
 
 **검증 스위트가 흔들리는 이유:** 9개 항목의 목표 구간이 전부 경계값이라 각 항목이 사실상 동전던지기입니다.
 단일 실행의 통과 수로 판단하지 말고 분포로 판단하세요.
@@ -52,14 +53,15 @@
 
 | 모듈 | 책임 |
 |---|---|
-| `gm-schema.js` | 도메인 코어(Player·Team·성장/노쇠·이름), `SALARY_SCALE`/`BUDGET_SCALE` 전역 |
+| `gm-schema.js` | 도메인 코어(Player·Team·성장/노쇠·이름·`secondaryPositions`/`mentorId`/`positionConversion`), `SALARY_SCALE`/`BUDGET_SCALE` 전역 |
 | `gm-match-sim.js` | 1경기 시뮬레이터(타석 결과·라인업), 퓨처스→1군 적응 페널티 |
-| `gm-weekly-sim.js` | 주간 진행(일정·팬심·부상·군 복무·6주 대체 외인·각종 트리거) |
+| `gm-weekly-sim.js` | 주간 진행(일정·팬심·부상·군 복무·6주 대체 외인·유저 전용 육성 자율/전환/멘토링 주간 훅·각종 트리거) |
 | `gm-storage.js` | IndexedDB 저장/복원 + 구세이브 스케일 마이그레이션 |
 | `gm-draft.js` | 신인 드래프트(11R)·순위 역순 지명·계약금표 + 스카우팅 v2(3단계 정성 리포트 `getProspectScoutProfile`·연 5회 워크아웃 `runProspectWorkout`·내 드래프트 보드 20명/4R 위임 `preferBoard`·픽 가용성/가치 태그 `estimatePickAvailability`/`getDraftValueTag`) |
 | `gm-offseason.js` | FA 시장(등급·보상·잔류·성향·조항 효용·피드백·`processContractClauses`)·연봉 재계약·외국인 계약 |
-| `gm-spring-camp.js` | 스프링캠프 장소/훈련 방향 |
-| `gm-extensions.js` | 포스트시즌·CBT·상무·2차 드래프트·시설·보호명단 |
+| `gm-spring-camp.js` | 스프링캠프 장소/훈련 방향 + 코칭스태프 v2(유출·유입 4종·내부 승격/인사 이동·은퇴 선수 코치 연수/복귀·연간 훅) |
+| `gm-extensions.js` | 포스트시즌·CBT·상무·2차 드래프트·시설·보호명단 + 육성 플랜 v2(현장 자율/협의/주도 기조·신뢰도·포지션 전환·멘토링·현장 추천안·콜업 준비도·코치 시너지 진단) |
+| `gm-dept-heads.js` | 구단 부서장 인선·계약·연도 전환(11~12월 스토브리그 인선 부서장 새해 보존 포함) |
 | `gm-setup.js` | 게임 초기 생성 + **2026 실제 초기 로스터**(유일한 부트스트랩)·트레이드 평가/역제안(`buildTradeCounterOffers`)·노트레이드 가드(`hasNoTradeClause`) |
 | `gm-economy.js` | 구단 재정(수익·운영비·주간 정산·장부 마감) |
 | `gm-nonfa.js` | 비FA 다년계약·프랜차이즈 예외·CBT 산정액 |
@@ -619,6 +621,18 @@ gmReportBox 등의 가로 넘침은 `overflow-x:auto` 스크롤형(의도된 동
 - **`src/gm-ui.js`** — 유망주 모달 정성 리포트 섹션·워크아웃/보드 토글 버튼, 유망주 보드 면 `#myDraftBoardBox`(순위·↑/↓/×·가용성/가치 배지), 유망주 풀 표 보드 토글/배지, 드래프트 운영 면 `#draftPreferBoardCheck` 체크박스 배선.
 - **테스트 (`tests/scouting-v2-test.js`)** — T1~T6 6/6 PASS (정성 프로필·워크아웃 5회 한도/연도 리셋·보드 20명 상한/순서 이동·4R 위임 `preferBoard` 분기·가용성/가치 태그·구세이브 하위호환).
 - **검증:** `tests/scouting-v2-test.js` 6/6 PASS · `tests/negotiation-v2-test.js` 12/12 PASS · `tests/soak-i01-i03-test.js` 3/3 PASS · `npm run verify:fast` PASS(필수 3스위트 PASS·기준선 전 항목 OK) · `npm run build:check` PASS · `tools/uicheck.mjs` 6케이스 PASS(구조 0·console 0·AA 위반 0·aria 0·기준선 변화 없음) · 브라우저 스모크 8/8 PASS(모달 정성 리포트·워크아웃 5→4+`정밀 · 심층`·보드 추가/이동/제거·운영 면 `#draftPreferBoardCheck`·콘솔/페이지 에러 0).
+
+### 선수 육성 플랜 & 코칭스태프 v2 구현 기록 (2026-11-26)
+
+**스펙:** `docs/superpowers/specs/2026-11-25-dev-staff-v2-design.md` — 현장 자율 vs 프런트 개입 운영 기조, 포지션·보직 전환, 베테랑 멘토링, 코치 유출/유입·인사 이동·은퇴 코치 연수 통합(유저 구단 한정 · AI 무영향 · 구세이브 하위호환).
+
+- **`src/gm-extensions.js`** — ①현장 운영 기조 3단계(`AUTONOMOUS`/`COLLABORATIVE`/`INTERVENTION`)와 현장 신뢰도(0~100, 구간별 실효 육성 배율·전환 한도) ②포지션·보직 전환(`startPositionConversion`/`cancelPositionConversion`/주간 진행·완료) ③베테랑 멘토링(`assignMentorship`/`removeMentorship`/이탈 선수 자동 정리) ④현장 코치진 추천안(`getStaffRecommendations`/`acceptStaffRecommendation`, 수락 시 신뢰도 +2)·2군 콜업 준비도·코치 시너지 진단.
+- **`src/gm-spring-camp.js`** — ①코치 유출(`POACH`/`FRICTION`/`unretainable`) 및 잔류 대응·신뢰도 35 미만 선임 비용 저항 ②코치 시장 영입(4종 유입)·구단 내 승격/수평/강등 이동(파생 슬롯 동기화)·내부 감독 승격 ③은퇴 선수 코치 연수(국내/해외, 수료 복귀 시 해외연수 특성 +1.5%p) 및 `finalizeOffseasonAndStartSeason` 연간 훅.
+- **`src/gm-weekly-sim.js` · `src/gm-schema.js`** — 유저 구단 한정 주간 육성 훅(`stepWeeklyStaffAutonomy`·전환·멘토링 진행) 및 선수 보조 포지션/전환/멘토 필드 하위호환 정리.
+- **`src/gm-ui.js`** — 2군·육성 면(`#futuresTrainingBox`)에 운영 기조·신뢰도 바·현장 추천안·포지션 전환·멘토링·콜업 준비도 UI 통합, 코치 인선·스프링캠프 면(`#offPanel_camp`)에 코치 시너지 진단 배너·유출 대응·내부 인사 이동·시장 영입·은퇴 코치 연수 UI 통합.
+- **`src/gm-dept-heads.js` (버그픽스 `18038d0`)** — 11~12월 스토브리그에 선임한 부서장이 새해 1월 1일 연도 전환 시 즉시 해임되던 버그 수정(차기 시즌 계약 연도 보존).
+- **테스트 (`tests/dev-staff-v2-test.js`)** — T1~T9 9/9 PASS (운영 기조/신뢰도·주간 자율 진행·포지션 전환·멘토링·현장 추천/콜업 준비도/시너지·코치 유출/비용 저항·코치 유입/인사 이동/내부 감독 승격·은퇴 코치 연수·구세이브 하위호환 및 AI 무영향).
+- **검증:** `tests/dev-staff-v2-test.js` 9/9 PASS · `tests/scouting-v2-test.js` 6/6 PASS · `tests/negotiation-v2-test.js` 12/12 PASS · `tests/soak-i01-i03-test.js` 3/3 PASS · 셀프체크 3종(`DeptHeads.selfCheck`·`SpringCamp.selfCheckCoachAppoint`·`SpringCamp.selfCheckCoachTraits`) PASS · `npm run verify:fast` PASS(자가진단/배선감사 52,000주/밸런스 8시즌×3 PASS, 기준선 8/9 OK + 단일 런 ERA 3.00 이하 DRIFT 주의) · `npm run build:check` PASS(2,449,257 bytes, 18 modules) · `tools/uicheck.mjs` 6케이스 PASS(구조 0·console 0·AA 위반 0·aria 0·기준선 변화 없음) · dev-staff v2 브라우저 스모크 9/9 PASS(운영 기조 전환 65→62·추천 수락 +2·포지션 전환 시작/취소·멘토링 지정/해제·캠프 시너지/내부 인사 이동·콘솔/페이지 에러 0).
 
 ---
 
