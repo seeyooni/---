@@ -1,0 +1,245 @@
+// 스카우팅·드래프트 v2 — 정성 리포트 & 핵심 타겟 워크아웃 단위 테스트 (TDD)
+import assert from "node:assert";
+import { loadGM } from "./_lib.js";
+const GM = loadGM();
+
+let fails = 0;
+const check = (name, fn) => {
+  try { fn(); console.log(`PASS ${name}`); }
+  catch (e) { fails += 1; console.log(`FAIL ${name}: ${String((e && e.message) || e).slice(0, 240)}`); }
+};
+
+check("T1 getProspectScoutProfile 3단계 공개·성장형·특성·잠재력범위·이견", () => {
+  const ctx = { currentYear: 2025 };
+
+  // 1) BASIC (progress < 50): 성장형·강약점·이견 비공개, 특성 잠금
+  const pBasic = {
+    id: "PROS_BASIC_1",
+    type: "pitcher",
+    ovr: 60,
+    potential: 80,
+    scoutProgress: 30,
+    iron: true,
+    lateBloom: true,
+    st: { control: 45, stuff: 68, velo: 78, stamina: 60, movement: 62 },
+    getTrueOvr: () => 60
+  };
+  const profBasic = GM.Draft.getProspectScoutProfile(pBasic, ctx);
+  const profBasic2 = GM.Draft.getProspectScoutProfile(pBasic, ctx);
+  assert.strictEqual(profBasic.stage, "BASIC");
+  assert.strictEqual(profBasic.archetype, null);
+  assert.strictEqual(profBasic.strength, null);
+  assert.strictEqual(profBasic.weakness, null);
+  assert.strictEqual(profBasic.traits.length, 0);
+  assert.strictEqual(profBasic.traitsLocked, true);
+  assert.strictEqual(profBasic.opinion, null);
+  assert.strictEqual(profBasic.potentialRange.exact, false);
+  assert.strictEqual(profBasic.potentialRange.low, profBasic2.potentialRange.low);
+  assert.strictEqual(profBasic.potentialRange.high, profBasic2.potentialRange.high);
+  assert.strictEqual(profBasic.potentialRange.high - profBasic.potentialRange.low, 20);
+
+  // 2) MID (50 <= progress < 80): 성장형·강약점 공개, 특성 잠금, 이견 비공개
+  const pMidPitcher = {
+    id: "PROS_MID_P",
+    type: "pitcher",
+    ovr: 60,
+    potential: 78, // headroom 18 >= 16 -> RAW_UPSIDE
+    scoutProgress: 65,
+    iron: true,
+    st: { control: 48, stuff: 66, velo: 82, stamina: 58, movement: 61 },
+    getTrueOvr: () => 60
+  };
+  const profMidP = GM.Draft.getProspectScoutProfile(pMidPitcher, ctx);
+  assert.strictEqual(profMidP.stage, "MID");
+  assert.strictEqual(profMidP.archetype.code, "RAW_UPSIDE");
+  assert.strictEqual(profMidP.archetype.label, "원석 · 고천장");
+  assert.strictEqual(profMidP.strength.key, "velo");
+  assert.strictEqual(profMidP.strength.label, "구속");
+  assert(profMidP.strength.text.includes("구속"));
+  assert.strictEqual(profMidP.weakness.key, "control");
+  assert.strictEqual(profMidP.weakness.label, "제구");
+  assert(profMidP.weakness.text.includes("제구"));
+  assert.strictEqual(profMidP.traits.length, 0);
+  assert.strictEqual(profMidP.traitsLocked, true);
+  assert.strictEqual(profMidP.opinion, null);
+  assert.strictEqual(profMidP.potentialRange.exact, false);
+  assert.strictEqual(profMidP.potentialRange.high - profMidP.potentialRange.low, 12);
+
+  // 성장형 경계: PRO_READY (headroom <= 7), BALANCED (8..15) + 타자 강약점
+  const pReady = {
+    id: "PROS_READY",
+    type: "batter",
+    ovr: 68,
+    potential: 75, // headroom 7 -> PRO_READY
+    scoutProgress: 50,
+    st: { contact: 76, power: 55, speed: 64, defense: 62, eye: 70 },
+    getTrueOvr: () => 68
+  };
+  const profReady = GM.Draft.getProspectScoutProfile(pReady, ctx);
+  assert.strictEqual(profReady.stage, "MID");
+  assert.strictEqual(profReady.archetype.code, "PRO_READY");
+  assert.strictEqual(profReady.archetype.label, "즉시전력형");
+  assert.strictEqual(profReady.strength.key, "contact");
+  assert.strictEqual(profReady.weakness.key, "power");
+
+  const pBal = {
+    id: "PROS_BAL",
+    type: "batter",
+    ovr: 65,
+    potential: 75, // headroom 10 -> BALANCED
+    scoutProgress: 80,
+    st: { contact: 65, power: 74, speed: 60, defense: 58, eye: 68 },
+    getTrueOvr: () => 65
+  };
+  const profBal = GM.Draft.getProspectScoutProfile(pBal, ctx);
+  assert.strictEqual(profBal.stage, "DEEP");
+  assert.strictEqual(profBal.archetype.code, "BALANCED");
+  assert.strictEqual(profBal.archetype.label, "균형 성장형");
+  assert.strictEqual(profBal.traitsLocked, false);
+  assert.strictEqual(profBal.traits.length, 0);
+  assert.strictEqual(profBal.opinion.split, false);
+  assert.strictEqual(profBal.opinion.label, "스카우트팀 일치");
+  assert(typeof profBal.opinion.bull === "string" && profBal.opinion.bull.length > 0);
+  assert.strictEqual(profBal.opinion.bear, null);
+  assert.strictEqual(profBal.potentialRange.exact, false);
+  assert.strictEqual(profBal.potentialRange.high - profBal.potentialRange.low, 6);
+
+  // 3) DEEP (progress >= 90 & workoutDone): 숨은 특성 공개 + 이견 충돌 + 정밀폭
+  const pDeepSplit = {
+    id: "PROS_DEEP_SPLIT",
+    type: "pitcher",
+    ovr: 58,
+    potential: 80, // headroom 22 >= 18 -> split
+    scoutProgress: 90,
+    iron: true,
+    lateBloom: true,
+    st: { control: 49, stuff: 70, velo: 76, stamina: 65, movement: 60 },
+    getTrueOvr: () => 58
+  };
+  const profDeep = GM.Draft.getProspectScoutProfile(pDeepSplit, ctx);
+  assert.strictEqual(profDeep.stage, "DEEP");
+  assert.strictEqual(profDeep.traitsLocked, false);
+  assert.strictEqual(profDeep.traits.length, 2);
+  assert.strictEqual(profDeep.traits[0].code, "IRON");
+  assert.strictEqual(profDeep.traits[1].code, "LATE_BLOOM");
+  assert.strictEqual(profDeep.opinion.split, true);
+  assert.strictEqual(profDeep.opinion.label, "스카우트 의견 충돌");
+  assert(typeof profDeep.opinion.bull === "string" && profDeep.opinion.bull.length > 0);
+  assert(typeof profDeep.opinion.bear === "string" && profDeep.opinion.bear.length > 0);
+  assert.strictEqual(profDeep.potentialRange.exact, true);
+  assert.strictEqual(profDeep.potentialRange.low, 78);
+  assert.strictEqual(profDeep.potentialRange.high, 82);
+
+  // 워크아웃 완료 시 progress 낮아도 DEEP + half=1 + exact=true
+  const pWorkout = {
+    id: "PROS_WO",
+    type: "batter",
+    ovr: 62,
+    potential: 76,
+    scoutProgress: 20,
+    workoutDoneYear: 2025,
+    st: { contact: 65, power: 72, speed: 60, defense: 58, eye: 64 },
+    getTrueOvr: () => 62
+  };
+  const profWo = GM.Draft.getProspectScoutProfile(pWorkout, ctx);
+  assert.strictEqual(profWo.stage, "DEEP");
+  assert.strictEqual(profWo.potentialRange.exact, true);
+  assert.strictEqual(profWo.potentialRange.low, 75);
+  assert.strictEqual(profWo.potentialRange.high, 77);
+  // 연도가 다르면 올해 워크아웃으로 취급하지 않음
+  const profWoOldYear = GM.Draft.getProspectScoutProfile(pWorkout, { currentYear: 2026 });
+  assert.strictEqual(profWoOldYear.stage, "BASIC");
+});
+
+check("T2 runProspectWorkout 정밀화·연 5회 한도·중복 방지·연도 리셋", () => {
+  assert.strictEqual(GM.Draft.WORKOUT_LIMIT_PER_YEAR, 5);
+
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.currentYear = 2025;
+  c.currentDate = "2025-07-10";
+  delete c.draftWorkouts;
+
+  // 구세이브/미초기화 상태 읽기 — mutate 금지
+  const st0 = GM.Draft.getWorkoutStatus(c);
+  assert.strictEqual(st0.year, 2025);
+  assert.strictEqual(st0.used, 0);
+  assert.strictEqual(st0.limit, 5);
+  assert.strictEqual(st0.remaining, 5);
+  assert.strictEqual(st0.playerIds.length, 0);
+  assert.strictEqual(c.draftWorkouts, undefined);
+
+  // 존재하지 않는 선수 및 비자격 선수 차단
+  const resMissing = GM.Draft.runProspectWorkout(c, "NO_SUCH_ID");
+  assert.strictEqual(resMissing.ok, false);
+  const ineligible = c.draftPool.find((p) => !GM.Draft.isProspectDraftEligible(p));
+  if (ineligible) {
+    const resInel = GM.Draft.runProspectWorkout(c, ineligible.id);
+    assert.strictEqual(resInel.ok, false);
+  }
+  assert.strictEqual(GM.Draft.getWorkoutStatus(c).used, 0);
+
+  // 자격 유망주 6명 확보
+  const eligibles = c.draftPool.filter((p) => GM.Draft.isProspectDraftEligible(p));
+  assert(eligibles.length >= 6, `자격 유망주 부족: ${eligibles.length}`);
+
+  const p0 = eligibles[0];
+  p0.scoutProgress = 25;
+  p0.needsRecheck = true;
+  const beforeOvr = p0.getTrueOvr();
+  const beforePot = p0.potential;
+
+  const r1 = GM.Draft.runProspectWorkout(c, p0.id);
+  assert.strictEqual(r1.ok, true, r1.reason);
+  assert.strictEqual(r1.remaining, 4);
+  assert.strictEqual(p0.workoutDoneYear, 2025);
+  assert(p0.scoutProgress >= 92, `scoutProgress=${p0.scoutProgress}`);
+  assert.strictEqual(p0.needsRecheck, undefined);
+  assert.strictEqual(p0.scoutedAt, "2025-07-10");
+  assert.strictEqual(p0.scoutError.isExact, true);
+  assert.strictEqual(p0.scoutError.scoutProgress, p0.scoutProgress);
+  assert.strictEqual(r1.profile.stage, "DEEP");
+  assert.strictEqual(r1.profile.potentialRange.exact, true);
+  assert.strictEqual(r1.profile.traitsLocked, false);
+  // 능력치·잠재력 무변경 확인
+  assert.strictEqual(p0.getTrueOvr(), beforeOvr);
+  assert.strictEqual(p0.potential, beforePot);
+
+  // 같은 선수 중복 워크아웃 차단 (횟수 미차감)
+  const rDup = GM.Draft.runProspectWorkout(c, p0.id);
+  assert.strictEqual(rDup.ok, false);
+  assert(/이미 올해 워크아웃/.test(rDup.reason), rDup.reason);
+  assert.strictEqual(GM.Draft.getWorkoutStatus(c).remaining, 4);
+
+  // 나머지 4명 채워 한도(5명) 도달
+  for (let i = 1; i < 5; i++) {
+    const r = GM.Draft.runProspectWorkout(c, eligibles[i].id);
+    assert.strictEqual(r.ok, true, r.reason);
+    assert.strictEqual(r.remaining, 4 - i);
+  }
+  assert.strictEqual(GM.Draft.getWorkoutStatus(c).used, 5);
+  assert.strictEqual(GM.Draft.getWorkoutStatus(c).remaining, 0);
+
+  // 6번째 시도 차단
+  const rOver = GM.Draft.runProspectWorkout(c, eligibles[5].id);
+  assert.strictEqual(rOver.ok, false);
+  assert(/한도\(5명\)/.test(rOver.reason), rOver.reason);
+
+  // 연도 변경 시 자동 리셋
+  c.currentYear = 2026;
+  c.currentDate = "2026-04-01";
+  const stNext = GM.Draft.getWorkoutStatus(c);
+  assert.strictEqual(stNext.year, 2026);
+  assert.strictEqual(stNext.used, 0);
+  assert.strictEqual(stNext.remaining, 5);
+  // 읽기 함수는 기존 연도 데이터를 mutate 하지 않음
+  assert.strictEqual(c.draftWorkouts.year, 2025);
+
+  const rNext = GM.Draft.runProspectWorkout(c, eligibles[5].id);
+  assert.strictEqual(rNext.ok, true, rNext.reason);
+  assert.strictEqual(rNext.remaining, 4);
+  assert.strictEqual(c.draftWorkouts.year, 2026);
+  assert.strictEqual(eligibles[5].workoutDoneYear, 2026);
+});
+
+console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
+process.exit(fails === 0 ? 0 : 1);

@@ -1000,6 +1000,158 @@
     };
   }
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * 정성 스카우팅 리포트 & 핵심 타겟 워크아웃 (Scouting v2)
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const WORKOUT_LIMIT_PER_YEAR = 5;
+  const PITCHER_STAT_LABELS = { control: "제구", stuff: "구위", velo: "구속", stamina: "체력", movement: "무브먼트" };
+  const BATTER_STAT_LABELS = { contact: "컨택", power: "파워", speed: "주력", defense: "수비", eye: "선구안" };
+
+  function hashStringUint(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  /** 유망주 정성 스카우팅 프로필 (순수 함수 — 상태 변경·난수 호출 없음) */
+  function getProspectScoutProfile(prospect, context) {
+    if (!prospect) return null;
+    const trueOvr = typeof prospect.getTrueOvr === "function" ? prospect.getTrueOvr() : (Number(prospect.ovr) || 60);
+    const workoutDone = Boolean(prospect.workoutDoneYear && (!context || prospect.workoutDoneYear === context.currentYear));
+    const progress = clamp(Number(prospect.scoutProgress) || 0, 0, 100);
+    const stage = workoutDone || progress >= 80 ? "DEEP" : progress >= 50 ? "MID" : "BASIC";
+
+    const headroom = (prospect.potential || trueOvr) - trueOvr;
+    const archetype = stage === "BASIC"
+      ? null
+      : headroom >= 16
+        ? { code: "RAW_UPSIDE", label: "원석 · 고천장" }
+        : headroom <= 7
+          ? { code: "PRO_READY", label: "즉시전력형" }
+          : { code: "BALANCED", label: "균형 성장형" };
+
+    let strength = null;
+    let weakness = null;
+    if (stage !== "BASIC" && prospect.st) {
+      const labelMap = prospect.type === "pitcher" ? PITCHER_STAT_LABELS : BATTER_STAT_LABELS;
+      const entries = Object.keys(labelMap)
+        .filter((k) => prospect.st[k] != null && Number.isFinite(Number(prospect.st[k])))
+        .map((k) => ({ key: k, label: labelMap[k], val: Number(prospect.st[k]) }));
+      if (entries.length > 0) {
+        let best = entries[0];
+        let worst = entries[0];
+        for (let i = 1; i < entries.length; i++) {
+          if (entries[i].val > best.val) best = entries[i];
+          if (entries[i].val < worst.val) worst = entries[i];
+        }
+        strength = { key: best.key, label: best.label, text: `${best.label} 강점` };
+        weakness = { key: worst.key, label: worst.label, text: `${worst.label} 보완 필요` };
+      }
+    }
+
+    const traitsLocked = stage !== "DEEP";
+    const traits = [];
+    if (!traitsLocked) {
+      if (prospect.iron === true) {
+        traits.push({ code: "IRON", label: "철완 · 내구 우수", note: "35세 이후 노쇠가 크게 느립니다." });
+      }
+      if (prospect.lateBloom === true) {
+        traits.push({ code: "LATE_BLOOM", label: "대기만성형", note: "초반 성장 속도는 느리나 중반 이후 폭발력이 큽니다." });
+      }
+    }
+
+    const truePot = clamp(Math.round(prospect.potential || 75), 50, 108);
+    const half = workoutDone ? 1 : progress >= 90 ? 2 : progress >= 80 ? 3 : progress >= 50 ? 6 : 10;
+    const exact = workoutDone || progress >= 90;
+    const maxBias = Math.floor(half / 2);
+    const bias = exact || maxBias <= 0 ? 0 : (hashStringUint(String(prospect.id || "")) % (maxBias * 2 + 1)) - maxBias;
+    const center = clamp(truePot + bias, 50, 108);
+    const potentialRange = { low: clamp(center - half, 50, 108), high: clamp(center + half, 50, 108), exact };
+
+    let opinion = null;
+    if (stage === "DEEP") {
+      const lowControl = prospect.type === "pitcher" && (prospect.st && prospect.st.control != null ? prospect.st.control : 60) < 52;
+      const isSplit = headroom >= 18 || lowControl || Boolean(prospect.lateBloom);
+      if (isSplit) {
+        const bull = headroom >= 18
+          ? "천장이 높아 상위 라운드 승부수로 손색없다는 고평가 의견."
+          : lowControl
+            ? "구위와 잠재력이 뛰어나 제구만 잡히면 주축감이 된다는 의견."
+            : "후반 폭발력이 커 장기 육성 시 핵심 전력이 될 것이라는 의견.";
+        const bear = lowControl
+          ? "제구 기복이 커 1군 안착까지 시간이 오래 걸릴 수 있다는 신중론."
+          : prospect.lateBloom
+            ? "초반 성장 정체 구간이 길어 인내심이 필요하다는 신중론."
+            : "현재 완성도와 천장 사이 격차가 커 육성 리스크가 크다는 신중론.";
+        opinion = { split: true, label: "스카우트 의견 충돌", bull, bear };
+      } else {
+        const bull = archetype && archetype.code === "PRO_READY"
+          ? "완성도가 안정적이라 빠른 1군 전력화가 가능하다는 공통 평가."
+          : "기량과 성장 곡선이 균형 잡혀 무난한 전력 보강이라는 공통 평가.";
+        opinion = { split: false, label: "스카우트팀 일치", bull, bear: null };
+      }
+    }
+
+    return { stage, progress, workoutDone, archetype, strength, weakness, traits, traitsLocked, potentialRange, opinion };
+  }
+
+  /** 올해 핵심 타겟 워크아웃 사용 현황 조회 (컨텍스트를 변경하지 않는다) */
+  function getWorkoutStatus(context) {
+    const year = (context && context.currentYear) || 2025;
+    const raw =
+      context && context.draftWorkouts && context.draftWorkouts.year === year && Array.isArray(context.draftWorkouts.playerIds)
+        ? context.draftWorkouts.playerIds
+        : [];
+    const playerIds = raw.slice();
+    const used = playerIds.length;
+    return { year, used, limit: WORKOUT_LIMIT_PER_YEAR, remaining: Math.max(0, WORKOUT_LIMIT_PER_YEAR - used), playerIds };
+  }
+
+  /** 핵심 타겟 워크아웃 실행 (연 5회 한도, 정보 공개 정밀화 전용) */
+  function runProspectWorkout(context, playerId) {
+    if (!context || !Array.isArray(context.draftPool)) {
+      return { ok: false, reason: "드래프트 풀을 찾을 수 없습니다." };
+    }
+    const p = context.draftPool.find((x) => x && x.id === playerId);
+    if (!p) return { ok: false, reason: "해당 유망주가 드래프트 풀에 없습니다." };
+    if (!isProspectDraftEligible(p)) {
+      return { ok: false, reason: "올해 드래프트 대상 유망주만 워크아웃할 수 있습니다." };
+    }
+
+    const year = context.currentYear || 2025;
+    if (!context.draftWorkouts || context.draftWorkouts.year !== year || !Array.isArray(context.draftWorkouts.playerIds)) {
+      context.draftWorkouts = { year, playerIds: [] };
+    }
+    const playerIds = context.draftWorkouts.playerIds;
+    if (playerIds.includes(p.id)) {
+      return { ok: false, reason: "이미 올해 워크아웃을 완료한 유망주입니다." };
+    }
+    if (playerIds.length >= WORKOUT_LIMIT_PER_YEAR) {
+      return { ok: false, reason: "올해 워크아웃 한도(5명)를 모두 사용했습니다." };
+    }
+
+    playerIds.push(p.id);
+    p.workoutDoneYear = year;
+    p.scoutProgress = Math.max(Number(p.scoutProgress) || 0, 92);
+    delete p.needsRecheck;
+    p.scoutedAt = context.currentDate || null;
+    if (typeof p.updateScoutingReport === "function") p.updateScoutingReport(context.scoutLevel || 1, false);
+    if (p.scoutError) {
+      p.scoutError.isExact = true;
+      p.scoutError.scoutProgress = p.scoutProgress;
+    }
+
+    return {
+      ok: true,
+      player: p,
+      profile: getProspectScoutProfile(p, context),
+      remaining: WORKOUT_LIMIT_PER_YEAR - playerIds.length
+    };
+  }
+
   return {
     TOTAL_ROUNDS,
     DELEGATE_FROM_ROUND,
@@ -1010,6 +1162,10 @@
     YOUTH_VIEWING_WINDOW_DAYS,
     getYouthViewingEvents,
     attendYouthEvent,
+    WORKOUT_LIMIT_PER_YEAR,
+    getProspectScoutProfile,
+    getWorkoutStatus,
+    runProspectWorkout,
     ROUND_BONUS_TABLE,
     runDelegatedRounds,
     prepareUserDraftTurn,
