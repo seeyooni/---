@@ -2732,6 +2732,79 @@
     };
   }
 
+  // [협상 v2] 트레이드 거절 시 stateless 역제안 카드 3종 (현금·지명권·선수 추가)
+  function buildTradeCounterOffers(context, spec = {}) {
+    const base = evaluateTradePackage(context, spec);
+    if (!base.ok || !base.canTradeNow || base.nationalityMismatch || base.budgetShort || base.isAcceptable) {
+      return { ok: true, offers: [] };
+    }
+    const userTeam = context.getUserTeam();
+    const offers = [];
+    const push = (kind, label, patch) => {
+      const ev = evaluateTradePackage(context, { ...spec, ...patch });
+      if (ev.ok && ev.isAcceptable) {
+        offers.push({ kind, label, patch, projected: { diff: ev.diff, isAcceptable: ev.isAcceptable } });
+      }
+    };
+
+    // 1) 현금 보강
+    const need = Math.max(1000, Math.ceil((base.tolerance - base.diff + 500) / (base.pickCashPref || 1)));
+    const newCash = round100((Number(base.cashOfferManwon) || 0) + need);
+    const availBudget = userTeam.getAvailableBudget ? userTeam.getAvailableBudget() : 0;
+    if (need > 0 && newCash <= availBudget) {
+      push("CASH", `현금 ${(newCash / 10000).toFixed(1)}억까지 올리기`, {
+        cashToPartner: newCash,
+        cashFromPartner: 0,
+        cashOfferManwon: newCash
+      });
+    }
+
+    // 2) 지명권 보강 — 낮은 라운드(5R)부터 통과하는 첫 라운드 1장
+    const used = new Set((spec.myPickRounds || []).map(Number));
+    for (const round of [5, 4, 3, 2, 1]) {
+      if (used.has(round)) continue;
+      push("PICK", `${round}R 지명권 추가`, {
+        myPickRounds: [...(spec.myPickRounds || []), round],
+        myPickYears: { ...(spec.myPickYears || {}), [round]: context.currentYear || 2025 }
+      });
+      if (offers.some((o) => o.kind === "PICK")) break;
+    }
+
+    // 3) 선수 보강 — 노트레이드·외국인 혼합 피해서 가치 격차에 가장 가까운(위쪽 우선) 1명 추가
+    const selected = new Set((spec.myPlayerIds || []).map(String));
+    const partnerId = spec.targetTeamId || spec.partnerTeamId;
+    const partner = context.getTeam(partnerId);
+    const gap = Math.max(0, (base.targetTotalVal || 0) - (base.myTotalVal || 0) + (base.tolerance || 0));
+    const hasForeignSelected = (spec.myPlayerIds || []).some((id) => {
+      const p = userTeam.getAllPlayers().find((x) => x.id === id);
+      return p && p.nationality && p.nationality !== "KOR";
+    });
+    const cand = userTeam
+      .getAllPlayers()
+      .filter((p) => {
+        if (selected.has(String(p.id)) || hasNoTradeClause(p)) return false;
+        const isFor = Boolean(p.nationality && p.nationality !== "KOR");
+        return hasForeignSelected ? isFor : !isFor;
+      })
+      .map((p) => ({ p, v: calcSinglePlayerTradeValue(context, p) }))
+      .filter((x) => x.v > 0)
+      .sort((a, b) => {
+        const aCover = a.v >= gap ? 0 : 1;
+        const bCover = b.v >= gap ? 0 : 1;
+        if (aCover !== bCover) return aCover - bCover;
+        return Math.abs(a.v - gap) - Math.abs(b.v - gap);
+      })[0];
+    if (cand && partner) {
+      push("PLAYER", `${cand.p.name} 추가`, { myPlayerIds: [...(spec.myPlayerIds || []), cand.p.id] });
+    }
+
+    return {
+      ok: true,
+      offers: offers.slice(0, 3),
+      hint: offers.length ? undefined : "현금·지명권·선수 중 하나를 더 얹어야 합니다."
+    };
+  }
+
   // [협상 v2] 노트레이드 조항 보유 여부
   function hasNoTradeClause(player) {
     return Boolean(player && player.faContract && player.faContract.clauses && player.faContract.clauses.noTrade);
@@ -6486,6 +6559,7 @@
     startSpringCampSchedule,
     evaluateTradePackage,
     autoBalanceTradePackage,
+    buildTradeCounterOffers,
     hasNoTradeClause,
     executePackageTrade,
     getAsianQuarterCandidates,

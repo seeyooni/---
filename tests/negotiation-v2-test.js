@@ -98,6 +98,7 @@ check("T4b 성향별 maxRounds·인내심 차등", () => {
 
 check("T5 FA 서명 시 조항·인센티브 기록", () => {
   const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.ownerConfidence = 95;
   c.currentDate = "2024-11-06";
   c.currentYear = 2024;
   c.faNegotiationOpenDate = "2024-11-01";
@@ -181,6 +182,35 @@ check("T9 노트레이드 선수 트레이드 차단", () => {
   const res = GM.Setup.executePackageTrade(c, { targetTeamId: "LG", myPlayerIds: [mine.id], targetPlayerIds: [target.id] });
   assert.strictEqual(res.ok, false);
   assert(/노트레이드/.test(res.reason), res.reason);
+});
+
+check("T10 트레이드 역제안이 실제로 통과한다", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.currentDate = "2025-06-01";
+  const me = c.getUserTeam();
+  const partner = c.getTeam("LG");
+  const target = partner.roster1G
+    .filter((p) => (!p.nationality || p.nationality === "KOR") && !GM.Setup.hasNoTradeClause(p))
+    .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
+  const weak = me.roster1G
+    .filter((p) => (!p.nationality || p.nationality === "KOR") && !GM.Setup.hasNoTradeClause(p))
+    .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
+  const spec = { targetTeamId: "LG", myPlayerIds: [weak.id], targetPlayerIds: [target.id] };
+  assert.strictEqual(GM.Setup.evaluateTradePackage(c, spec).isAcceptable, false);
+  const res = GM.Setup.buildTradeCounterOffers(c, spec);
+  assert(res.ok);
+  assert(res.offers.length >= 1, "역제안 0건");
+  res.offers.forEach((o) => {
+    const ev = GM.Setup.evaluateTradePackage(c, { ...spec, ...o.patch });
+    assert(ev.isAcceptable, `${o.kind} 역제안이 여전히 거절: diff=${ev.diff}`);
+  });
+});
+
+check("T11 트레이드 불가 조건이면 역제안 없음", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.currentDate = "2025-09-01"; // 마감 후
+  const res = GM.Setup.buildTradeCounterOffers(c, { targetTeamId: "LG", myPlayerIds: [], targetPlayerIds: [] });
+  assert.strictEqual(Array.isArray(res.offers) && res.offers.length, 0);
 });
 
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
