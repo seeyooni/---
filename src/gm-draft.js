@@ -38,7 +38,8 @@
     return {
       focus: DRAFT_POLICY_OPTIONS.focus[p.focus] ? p.focus : "BALANCED",
       origin: DRAFT_POLICY_OPTIONS.origin[p.origin] ? p.origin : "ANY",
-      positions: Array.isArray(p.positions) ? p.positions.filter((x) => DRAFT_POLICY_OPTIONS.posGroups[x]).slice(0, 3) : []
+      positions: Array.isArray(p.positions) ? p.positions.filter((x) => DRAFT_POLICY_OPTIONS.posGroups[x]).slice(0, 3) : [],
+      preferBoard: p.preferBoard !== false
     };
   }
 
@@ -565,18 +566,24 @@
       let isPass = false;
 
       if (isUserTeam && round >= DELEGATE_FROM_ROUND) {
-        // 스카우트팀 위임 지명: 스카우트팀 추정치(스카우트 품질에 따른 Fog of War) + 단장 방침 가산점 기준 최고 평가 유망주
+        // 스카우트팀 위임 지명: 보드 우선 옵션이 켜져 있으면 보드 최상위 자격 유망주, 아니면 단장 방침 가산점 최고 평가 유망주
         const policy = getDraftPolicy(context);
-        const recs = getRecommendedPicks(context, team.id, 25, round)
-          .map((r) => {
-            const pr = context.draftPool.find((p) => p.id === r.playerId);
-            return { ...r, policyScore: r.totalScore + (pr ? policyBonus(policy, r, pr) : 0) };
-          })
-          .sort((a, b) => b.policyScore - a.policyScore);
-        const topRecId = recs[0] && recs[0].playerId;
-        // [3b] 폴백도 자격자 한정 — 비자격(고1·2/대1·3)만 남으면 지명 없이 PASS 로 흐른다
-        chosenProspect = context.draftPool.find((p) => p.id === topRecId) || context.draftPool.find((p) => isProspectDraftEligible(p)) || null;
-        selectionMethod = "SCOUT_DELEGATED";
+        const boardFirst = policy.preferBoard ? getDraftBoard(context)[0] || null : null;
+        if (boardFirst) {
+          chosenProspect = boardFirst;
+          selectionMethod = "USER_BOARD_DELEGATED";
+        } else {
+          const recs = getRecommendedPicks(context, team.id, 25, round)
+            .map((r) => {
+              const pr = context.draftPool.find((p) => p.id === r.playerId);
+              return { ...r, policyScore: r.totalScore + (pr ? policyBonus(policy, r, pr) : 0) };
+            })
+            .sort((a, b) => b.policyScore - a.policyScore);
+          const topRecId = recs[0] && recs[0].playerId;
+          // [3b] 폴백도 자격자 한정 — 비자격(고1·2/대1·3)만 남으면 지명 없이 PASS 로 흐른다
+          chosenProspect = context.draftPool.find((p) => p.id === topRecId) || context.draftPool.find((p) => isProspectDraftEligible(p)) || null;
+          selectionMethod = "SCOUT_DELEGATED";
+        }
       } else if (isUserTeam) {
         const recs = getRecommendedPicks(context, team.id, 5, round);
         let resolvedChoice = userChoice;
@@ -1152,6 +1159,78 @@
     };
   }
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * 나만의 드래프트 보드 (Scouting v2 — 유저 구단 전용, 최대 20명)
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const DRAFT_BOARD_MAX = 20;
+
+  /** 나만의 드래프트 보드 조회 (유효·자격 유망주만 순서대로 반환, 컨텍스트 미변경) */
+  function getDraftBoard(context) {
+    const ids = Array.isArray(context && context.draftBoard) ? context.draftBoard : [];
+    const pool = Array.isArray(context && context.draftPool) ? context.draftPool : [];
+    if (!ids.length || !pool.length) return [];
+    const byId = new Map();
+    for (let i = 0; i < pool.length; i++) {
+      const p = pool[i];
+      if (p && p.id) byId.set(p.id, p);
+    }
+    const seen = new Set();
+    const list = [];
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const p = byId.get(id);
+      if (p && isProspectDraftEligible(p)) list.push(p);
+    }
+    return list;
+  }
+
+  /** 드래프트 보드 추가/제거 토글 (최대 20명, 올해 자격자 한정) */
+  function toggleDraftBoard(context, playerId) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    if (!Array.isArray(context.draftBoard)) context.draftBoard = [];
+    if (context.draftBoard.includes(playerId)) {
+      context.draftBoard = context.draftBoard.filter((id) => id !== playerId);
+      return { ok: true, added: false, boardIds: context.draftBoard.slice() };
+    }
+    const pool = Array.isArray(context.draftPool) ? context.draftPool : [];
+    const alive = new Set();
+    context.draftBoard = context.draftBoard.filter((id) => {
+      if (alive.has(id)) return false;
+      const cand = pool.find((x) => x && x.id === id);
+      if (cand && isProspectDraftEligible(cand)) {
+        alive.add(id);
+        return true;
+      }
+      return false;
+    });
+    const p = pool.find((x) => x && x.id === playerId);
+    if (!p) return { ok: false, reason: "해당 유망주가 드래프트 풀에 없습니다." };
+    if (!isProspectDraftEligible(p)) {
+      return { ok: false, reason: "올해 드래프트 대상 유망주만 보드에 담을 수 있습니다." };
+    }
+    if (context.draftBoard.length >= DRAFT_BOARD_MAX) {
+      return { ok: false, reason: "드래프트 보드는 최대 20명까지 담을 수 있습니다." };
+    }
+    context.draftBoard.push(p.id);
+    return { ok: true, added: true, boardIds: context.draftBoard.slice() };
+  }
+
+  /** 드래프트 보드 내 순서 이동 (delta < 0: 위, delta >= 0: 아래) */
+  function moveDraftBoard(context, playerId, delta) {
+    if (!context || !Array.isArray(context.draftBoard)) return { ok: false, boardIds: [] };
+    const idx = context.draftBoard.indexOf(playerId);
+    if (idx === -1) return { ok: false, boardIds: context.draftBoard.slice() };
+    const nextIdx = clamp(idx + (delta < 0 ? -1 : 1), 0, context.draftBoard.length - 1);
+    if (idx !== nextIdx) {
+      const tmp = context.draftBoard[idx];
+      context.draftBoard[idx] = context.draftBoard[nextIdx];
+      context.draftBoard[nextIdx] = tmp;
+    }
+    return { ok: true, boardIds: context.draftBoard.slice() };
+  }
+
   return {
     TOTAL_ROUNDS,
     DELEGATE_FROM_ROUND,
@@ -1166,6 +1245,10 @@
     getProspectScoutProfile,
     getWorkoutStatus,
     runProspectWorkout,
+    DRAFT_BOARD_MAX,
+    getDraftBoard,
+    toggleDraftBoard,
+    moveDraftBoard,
     ROUND_BONUS_TABLE,
     runDelegatedRounds,
     prepareUserDraftTurn,

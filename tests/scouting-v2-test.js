@@ -241,5 +241,192 @@ check("T2 runProspectWorkout 정밀화·연 5회 한도·중복 방지·연도 �
   assert.strictEqual(eligibles[5].workoutDoneYear, 2026);
 });
 
+check("T3 드래프트 보드 추가/제거/비자격 차단/이동/20명 상한/풀 제거 자동 제외", () => {
+  assert.strictEqual(GM.Draft.DRAFT_BOARD_MAX, 20);
+
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  delete c.draftBoard;
+
+  // 구세이브/미초기화 상태 읽기 — mutate 금지
+  const initBoard = GM.Draft.getDraftBoard(c);
+  assert.strictEqual(initBoard.length, 0);
+  assert.strictEqual(c.draftBoard, undefined);
+
+  // 컨텍스트 누락·미존재·비자격 차단
+  assert.strictEqual(GM.Draft.toggleDraftBoard(null, "X").ok, false);
+  assert.strictEqual(GM.Draft.toggleDraftBoard(c, "NO_SUCH_ID").ok, false);
+  const ineligible = c.draftPool.find((p) => !GM.Draft.isProspectDraftEligible(p));
+  if (ineligible) {
+    const rInel = GM.Draft.toggleDraftBoard(c, ineligible.id);
+    assert.strictEqual(rInel.ok, false);
+  }
+  assert.strictEqual(GM.Draft.getDraftBoard(c).length, 0);
+
+  // 자격 유망주 21명 확보
+  const eligibles = c.draftPool.filter((p) => GM.Draft.isProspectDraftEligible(p));
+  assert(eligibles.length >= 21, `자격 유망주 부족: ${eligibles.length}`);
+
+  // 추가 3명
+  const rA = GM.Draft.toggleDraftBoard(c, eligibles[0].id);
+  const rB = GM.Draft.toggleDraftBoard(c, eligibles[1].id);
+  const rC = GM.Draft.toggleDraftBoard(c, eligibles[2].id);
+  assert.strictEqual(rA.ok, true);
+  assert.strictEqual(rA.added, true);
+  assert.strictEqual(rB.ok, true);
+  assert.strictEqual(rC.ok, true);
+  assert.strictEqual(rC.boardIds.length, 3);
+  assert.strictEqual(rC.boardIds[0], eligibles[0].id);
+  assert.strictEqual(rC.boardIds[1], eligibles[1].id);
+  assert.strictEqual(rC.boardIds[2], eligibles[2].id);
+
+  // 중복 ID가 원본에 있어도 getDraftBoard는 중복 제거 및 무변이
+  c.draftBoard.push(eligibles[0].id);
+  const deduped = GM.Draft.getDraftBoard(c);
+  assert.strictEqual(deduped.length, 3);
+  assert.strictEqual(c.draftBoard.length, 4);
+  c.draftBoard.pop();
+
+  // 순서 이동 (위로/아래로/경계/없는 ID)
+  assert.strictEqual(GM.Draft.moveDraftBoard(null, eligibles[0].id, -1).ok, false);
+  assert.strictEqual(GM.Draft.moveDraftBoard(c, "NO_SUCH_ID", -1).ok, false);
+  const mvUp = GM.Draft.moveDraftBoard(c, eligibles[2].id, -1);
+  assert.strictEqual(mvUp.ok, true);
+  assert.strictEqual(mvUp.boardIds[0], eligibles[0].id);
+  assert.strictEqual(mvUp.boardIds[1], eligibles[2].id);
+  assert.strictEqual(mvUp.boardIds[2], eligibles[1].id);
+  const mvTopClamp = GM.Draft.moveDraftBoard(c, eligibles[0].id, -1);
+  assert.strictEqual(mvTopClamp.ok, true);
+  assert.strictEqual(mvTopClamp.boardIds[0], eligibles[0].id);
+  const mvDown = GM.Draft.moveDraftBoard(c, eligibles[0].id, 1);
+  assert.strictEqual(mvDown.ok, true);
+  assert.strictEqual(mvDown.boardIds[0], eligibles[2].id);
+  assert.strictEqual(mvDown.boardIds[1], eligibles[0].id);
+
+  // 토글 제거
+  const rRem = GM.Draft.toggleDraftBoard(c, eligibles[2].id);
+  assert.strictEqual(rRem.ok, true);
+  assert.strictEqual(rRem.added, false);
+  assert.strictEqual(rRem.boardIds.length, 2);
+  assert.strictEqual(rRem.boardIds[0], eligibles[0].id);
+  assert.strictEqual(rRem.boardIds[1], eligibles[1].id);
+
+  // 풀에서 타구단이 지명해 제거된 선수는 getDraftBoard에서 자동 제외 + 다음 추가 시 죽은 ID 정리
+  const removedId = eligibles[0].id;
+  c.draftPool = c.draftPool.filter((p) => p.id !== removedId);
+  const afterPoolRem = GM.Draft.getDraftBoard(c);
+  assert.strictEqual(afterPoolRem.length, 1);
+  assert.strictEqual(afterPoolRem[0].id, eligibles[1].id);
+  assert.strictEqual(c.draftBoard.length, 2); // getDraftBoard는 mutate 금지
+
+  const rAfterDead = GM.Draft.toggleDraftBoard(c, eligibles[3].id);
+  assert.strictEqual(rAfterDead.ok, true);
+  assert.strictEqual(rAfterDead.added, true);
+  assert.strictEqual(rAfterDead.boardIds.length, 2); // 죽은 removedId 정리됨
+  assert.strictEqual(rAfterDead.boardIds[0], eligibles[1].id);
+  assert.strictEqual(rAfterDead.boardIds[1], eligibles[3].id);
+
+  // 20명 상한 검증 (현재 2명: eligibles[1], eligibles[3])
+  const remainingPool = c.draftPool.filter((p) => GM.Draft.isProspectDraftEligible(p) && p.id !== eligibles[1].id && p.id !== eligibles[3].id);
+  assert(remainingPool.length >= 19, `상한 테스트용 유망주 부족: ${remainingPool.length}`);
+  for (let i = 0; i < 18; i++) {
+    const rFill = GM.Draft.toggleDraftBoard(c, remainingPool[i].id);
+    assert.strictEqual(rFill.ok, true, rFill.reason);
+  }
+  assert.strictEqual(GM.Draft.getDraftBoard(c).length, 20);
+  const rCap = GM.Draft.toggleDraftBoard(c, remainingPool[18].id);
+  assert.strictEqual(rCap.ok, false);
+  assert(/최대 20명/.test(rCap.reason), rCap.reason);
+  assert.strictEqual(GM.Draft.getDraftBoard(c).length, 20);
+});
+
+check("T4 4R 위임 preferBoard true/false 분기 및 AI 구단 무영향", () => {
+  const makeRng = (seed) => {
+    let s = seed;
+    return () => {
+      s = (s * 1103515245 + 12345) % 2147483648;
+      return s / 2147483648;
+    };
+  };
+
+  // 구세이브 기본값 및 setDraftPolicy preferBoard 보존 확인
+  const cPol = { draftPolicy: undefined };
+  assert.strictEqual(GM.Draft.getDraftPolicy(cPol).preferBoard, true);
+  GM.Draft.setDraftPolicy(cPol, { focus: "UPSIDE", origin: "HS", positions: ["SP"], preferBoard: false });
+  assert.strictEqual(GM.Draft.getDraftPolicy(cPol).preferBoard, false);
+  assert.strictEqual(GM.Draft.getDraftPolicy(cPol).focus, "UPSIDE");
+  GM.Draft.setDraftPolicy(cPol, { focus: "READY" });
+  assert.strictEqual(GM.Draft.getDraftPolicy(cPol).preferBoard, true);
+
+  // 동일 초기 상태 복제 헬퍼 (유저 구단 KIA를 마지막 10순위로 배치해 앞선 9개 AI 픽 비교 가능)
+  const cloneObj = (obj) => Object.assign(Object.create(Object.getPrototypeOf(obj)), obj);
+  const baseSrc = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  baseSrc.draftPool.forEach((p) => { if (!Number.isFinite(p.potScoutBias)) p.potScoutBias = 0; });
+  const cloneCtx = () => {
+    const teams = baseSrc.kboTeams.map((t) => {
+      const nt = cloneObj(t);
+      nt.roster1G = t.roster1G.slice();
+      nt.roster2G = t.roster2G.slice();
+      nt.rosterDev = t.rosterDev.slice();
+      return nt;
+    });
+    const byId = new Map(teams.map((t) => [t.id, t]));
+    const nc = cloneObj(baseSrc);
+    nc.kboTeams = teams;
+    nc.getTeam = (id) => byId.get(id) || null;
+    nc.draftPool = baseSrc.draftPool.map((p) => {
+      const np = cloneObj(p);
+      if (p.scoutError) np.scoutError = { ...p.scoutError };
+      return np;
+    });
+    nc.draftBoard = [];
+    nc.draftPolicy = undefined;
+    nc.draftState = null;
+    const order = teams.map((t) => t.id).filter((id) => id !== "KIA");
+    order.push("KIA");
+    GM.Draft.initDraftSession(nc, { draftOrder: order });
+    nc.draftState.completedRounds = [1, 2, 3];
+    return nc;
+  };
+
+  // 1) 기준 라운드(보드 없음) 먼저 실행해 AI 9개 픽 및 스카우트 기본 추천 확정 → 잔여 풀에서 타겟 선정 (비결정성 제거)
+  const cBase = cloneCtx();
+  const resBase = GM.Draft.runDraftRound(cBase, 4, null, { rng: makeRng(1234) });
+  assert(resBase.userPick && !resBase.userPick.passed, "resBase.userPick missing");
+  const leftoverEligible = cBase.draftPool.find((p) => GM.Draft.isProspectDraftEligible(p));
+  assert(leftoverEligible, "4R 이후 잔여 자격 유망주 필요");
+  const targetId = leftoverEligible.id;
+
+  // 2) preferBoard: true + 보드에 targetId 등록 → USER_BOARD_DELEGATED + AI 픽 무영향
+  const cBoard = cloneCtx();
+  assert.strictEqual(GM.Draft.toggleDraftBoard(cBoard, targetId).ok, true);
+  GM.Draft.setDraftPolicy(cBoard, { focus: "BALANCED", origin: "ANY", positions: [], preferBoard: true });
+
+  const resBoard = GM.Draft.runDraftRound(cBoard, 4, null, { rng: makeRng(1234) });
+
+  assert(resBoard.userPick && !resBoard.userPick.passed, "resBoard.userPick missing");
+  assert.strictEqual(resBoard.userPick.playerId, targetId, "board #1 should be drafted");
+  assert.strictEqual(resBoard.userPick.selectionMethod, "USER_BOARD_DELEGATED", "method should be USER_BOARD_DELEGATED");
+
+  // AI 9개 구단의 픽은 유저 보드 유무와 완전히 동일해야 한다
+  const aiPicksBoard = resBoard.picks.filter((p) => p.teamId !== "KIA");
+  const aiPicksBase = resBase.picks.filter((p) => p.teamId !== "KIA");
+  assert.strictEqual(aiPicksBoard.length, 9, "aiPicksBoard length");
+  for (let i = 0; i < 9; i++) {
+    assert.strictEqual(aiPicksBoard[i].teamId, aiPicksBase[i].teamId, `ai team ${i}`);
+    assert.strictEqual(aiPicksBoard[i].playerId, aiPicksBase[i].playerId, `ai player ${i}`);
+    assert.strictEqual(aiPicksBoard[i].selectionMethod, "AI", `ai method ${i}`);
+  }
+
+  // 3) preferBoard: false → 보드에 등록되어 있어도 SCOUT_DELEGATED로 추천 지명
+  const cOff = cloneCtx();
+  assert.strictEqual(GM.Draft.toggleDraftBoard(cOff, targetId).ok, true);
+  GM.Draft.setDraftPolicy(cOff, { focus: "BALANCED", origin: "ANY", positions: [], preferBoard: false });
+  const resOff = GM.Draft.runDraftRound(cOff, 4, null, { rng: makeRng(1234) });
+  assert(resOff.userPick && !resOff.userPick.passed, "resOff.userPick missing");
+  assert.strictEqual(resOff.userPick.selectionMethod, "SCOUT_DELEGATED", "method should be SCOUT_DELEGATED");
+  assert.notStrictEqual(resOff.userPick.playerId, targetId, "should not pick board target when preferBoard=false");
+  assert.strictEqual(resOff.userPick.playerId, resBase.userPick.playerId, "preferBoard=false should match base scout pick");
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);
