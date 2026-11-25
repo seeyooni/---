@@ -1860,6 +1860,58 @@
     };
   }
 
+  // [협상 v2] FA 거절 피드백 — 부족 총액·조항·연수·경쟁 입찰·인내심 우선순위로 최대 2줄 힌트
+  function buildFAFeedback({ evalResult, offer, persona, competingBid, patience }) {
+    const hints = [];
+    let code = null;
+    const gapManwon = Math.max(0, Math.round((evalResult.target.V_req || 0) - (offer.totalManwon || 0)));
+    const gapUtility = Math.max(0, evalResult.U_target - evalResult.U_offer);
+    const wantsClause = persona && persona.wants;
+    const hasWantedClause =
+      wantsClause === "NO_TRADE"
+        ? Boolean(offer.clauses && offer.clauses.noTrade)
+        : wantsClause === "FA_OPT_OUT"
+        ? Boolean(offer.clauses && offer.clauses.optOutAfter)
+        : wantsClause === "INCENTIVE"
+        ? (offer.Opt || 0) > 0
+        : true;
+
+    if (gapManwon > 0) {
+      code = "SHORT_TOTAL";
+      hints.push(`총액 ${(gapManwon / 10000).toFixed(1)}억 부족 (충족률 ${Math.round(evalResult.ratio * 100)}%)`);
+    }
+    if (wantsClause && !hasWantedClause) {
+      code = code || "NEEDS_CLAUSE";
+      hints.push(
+        wantsClause === "NO_TRADE"
+          ? "노트레이드 조항을 요구합니다"
+          : wantsClause === "FA_OPT_OUT"
+          ? "FA 옵트아웃 조항을 요구합니다"
+          : "성과 인센티브를 요구합니다"
+      );
+    }
+    if (offer.Y < evalResult.target.Y && evalResult.ratio < 1) {
+      code = code || "NEEDS_YEARS";
+      hints.push(`${evalResult.target.Y}년 계약을 원합니다 (현재 ${offer.Y}년)`);
+    }
+    if (competingBid && evalResult.U_offer < competingBid.U_offer) {
+      code = code || "RIVAL_BID";
+      hints.push(`경쟁 구단이 ${((competingBid.U_offer - evalResult.U_offer) / 10000).toFixed(1)}억 더 제시했습니다`);
+    }
+    if (patience <= 30) {
+      code = code || "PATIENCE_LOW";
+      hints.push(`에이전트 인내심이 얼마 남지 않았습니다 (${patience}%)`);
+    }
+    return {
+      code,
+      gapManwon,
+      gapUtility,
+      requiredYears: evalResult.target.Y,
+      requiredClause: wantsClause && !hasWantedClause ? wantsClause : null,
+      hints: hints.slice(0, 2)
+    };
+  }
+
   /**
    * [요청 3] 실제 다회차(최대 3라운드) 양방향 FA 협상 및 즉시 계약 타결 엔진
    * - 우선협상 기간(PRIORITY)에는 원소속구단 선수와 독점 협상(타 구단 입찰 배제 + 충성도 보너스 +7%)
@@ -1918,45 +1970,45 @@
       };
     }
 
+    const persona = getNegotiationPersona(faPlayer);
+    const rng = options.rng || Math.random;
+    const makeCompetingBid = () => {
+      const candidateTeams = (context.kboTeams || []).filter(
+        (t) => t.id !== userTeam.id && t.getAvailableBudget() >= prof.demandTotal / Math.max(1, prof.demandYears || 1)
+      );
+      if (candidateTeams.length === 0) return null;
+      const seed = String(faPlayer.id || "FA")
+        .split("")
+        .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+      const rivalTeam = candidateTeams[seed % candidateTeams.length];
+      const rivalFactor = prof.faGrade === "A" ? 1.02 : prof.faGrade === "B" ? 0.98 : 0.94;
+      const rivalTotal = round100(prof.demandTotal * rivalFactor);
+      const rivalSplit = breakdownContract(rivalTotal, prof.faGrade, prof.demandYears);
+      const rivalEval = evaluateOfferAcceptance(
+        faPlayer,
+        { Y: rivalSplit.Y, DP: rivalSplit.DP, BS: rivalSplit.BS, Opt: rivalSplit.Opt },
+        prof.breakdown,
+        { isHomeTeam: rivalTeam.id === faPlayer.formerTeamId, context }
+      );
+      return {
+        teamId: rivalTeam.id,
+        teamName: rivalTeam.name,
+        Y: rivalSplit.Y,
+        DP: rivalSplit.DP,
+        BS: rivalSplit.BS,
+        Opt: rivalSplit.Opt,
+        annualBS: rivalSplit.annualBaseSalaryManwon,
+        totalManwon: rivalSplit.totalManwon,
+        U_offer: rivalEval.U_offer
+      };
+    };
+
     // 2. 선수별 다회차 협상 상태 초기화/조회
     if (!faPlayer.faNegotiationState) {
-      let competingBid = null;
-      if (phase === "OPEN") {
-        // 오픈 마켓일 경우 관심 있는 경쟁 AI 구단 오퍼 생성
-        const candidateTeams = (context.kboTeams || []).filter(
-          (t) => t.id !== userTeam.id && t.getAvailableBudget() >= prof.demandTotal / Math.max(1, prof.demandYears || 1)
-        );
-        if (candidateTeams.length > 0) {
-          const seed = String(faPlayer.id || "FA")
-            .split("")
-            .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-          const rivalTeam = candidateTeams[seed % candidateTeams.length];
-          const rivalFactor = prof.faGrade === "A" ? 1.02 : prof.faGrade === "B" ? 0.98 : 0.94;
-          const rivalTotal = round100(prof.demandTotal * rivalFactor);
-          const rivalSplit = breakdownContract(rivalTotal, prof.faGrade, prof.demandYears);
-          const rivalEval = evaluateOfferAcceptance(
-            faPlayer,
-            { Y: rivalSplit.Y, DP: rivalSplit.DP, BS: rivalSplit.BS, Opt: rivalSplit.Opt },
-            prof.breakdown,
-            { isHomeTeam: rivalTeam.id === faPlayer.formerTeamId, context }
-          );
-          competingBid = {
-            teamId: rivalTeam.id,
-            teamName: rivalTeam.name,
-            Y: rivalSplit.Y,
-            DP: rivalSplit.DP,
-            BS: rivalSplit.BS,
-            Opt: rivalSplit.Opt,
-            annualBS: rivalSplit.annualBaseSalaryManwon,
-            totalManwon: rivalSplit.totalManwon,
-            U_offer: rivalEval.U_offer
-          };
-        }
-      }
-
+      const competingBid = phase === "OPEN" ? makeCompetingBid() : null;
       faPlayer.faNegotiationState = {
         round: 0,
-        maxRounds: 3,
+        maxRounds: persona && persona.patience >= 0.6 ? 4 : 3,
         status: "ACTIVE", // ACTIVE | COUNTERED | SIGNED | WALKED_AWAY
         patience: 100,
         competingBid,
@@ -2046,21 +2098,36 @@
 
     const evalResult = evaluateOfferAcceptance(
       faPlayer,
-      { Y: offerY, DP: offerDP, BS: offerBS, Opt: offerOpt },
+      { Y: offerY, DP: offerDP, BS: offerBS, Opt: offerOpt, clauses: offerSpec.clauses || {} },
       prof.breakdown,
       {
         isHomeTeam,
         isPriorityPhase: phase === "PRIORITY",
         hasNegotiatorTrait: hasNegotiator,
-        rng: options.rng || Math.random,
-        context
+        rng,
+        context,
+        persona
       }
     );
+
+    // 오픈 마켓에서 경쟁 입찰이 없을 때 2라운드부터 leakRisk 확률로 경쟁 오퍼 등장
+    if (phase === "OPEN" && !negState.competingBid && negState.round >= 2 && persona && rng() < persona.leakRisk) {
+      negState.competingBid = makeCompetingBid();
+    }
 
     // 오픈 마켓에서 경쟁 구단 오퍼가 있을 경우 경쟁 오퍼 대비 경쟁력 체크
     const competingBid = phase === "OPEN" ? negState.competingBid : null;
     const beatsCompetingBid =
       !competingBid || evalResult.U_offer >= competingBid.U_offer * 0.97 || options.acceptCounterOffer;
+
+    const offerForFeedback = {
+      Y: offerY,
+      DP: offerDP,
+      BS: offerBS,
+      Opt: offerOpt,
+      totalManwon: totalOfferManwon,
+      clauses: offerSpec.clauses || {}
+    };
 
     const isAccepted =
       Boolean(options.acceptCounterOffer) || (evalResult.accepted && beatsCompetingBid);
@@ -2148,6 +2215,7 @@
         offer: { Y: offerY, DP: offerDP, BS: offerBS, Opt: offerOpt, totalManwon: totalOfferManwon },
         outcome: "SIGNED",
         ratio: evalResult.ratio,
+        feedback: null,
         comment: evalResult.playerComment
       });
 
@@ -2160,14 +2228,22 @@
         signedContract: signedRecord,
         compensation: compResult,
         evalResult,
+        feedback: null,
         negotiationState: negState,
         message: `🎉 [${faPlayer.name} FA 계약 타결!] ${offerY}년 총액 ${(totalOfferManwon / 10000).toFixed(2)}억 원 (계약금 ${(offerDP / 10000).toFixed(2)}억 · 연봉 ${(annualSalary / 10000).toFixed(2)}억 · 옵션 ${(offerOpt / 10000).toFixed(2)}억)${compResult ? ` | 보상: ${compResult.summary}` : " (원소속 잔류 · 보상 없음)"}`
       };
     }
 
-    // 4. 미타결 시: 헐값 오퍼(ratio < 0.76)이거나 3라운드 모두 소진 시 협상 결렬(WALKED_AWAY)
-    const patienceLoss = evalResult.ratio < 0.85 ? 45 : 25;
+    // 4. 미타결 시: 성향 기반 인내심 감소(20 + greed*20). 헐값 오퍼(ratio < 0.76)이거나 라운드/인내심 소진 시 결렬
+    const patienceLoss = persona ? Math.round(20 + Number(persona.greed || 0.5) * 20) : evalResult.ratio < 0.85 ? 45 : 25;
     negState.patience = Math.max(0, negState.patience - patienceLoss);
+    const feedback = buildFAFeedback({
+      evalResult,
+      offer: offerForFeedback,
+      persona,
+      competingBid,
+      patience: negState.patience
+    });
 
     if (evalResult.ratio < 0.76 || negState.round >= negState.maxRounds || negState.patience <= 0) {
       negState.status = "WALKED_AWAY";
@@ -2182,6 +2258,7 @@
         offer: { Y: offerY, DP: offerDP, BS: offerBS, Opt: offerOpt, totalManwon: totalOfferManwon },
         outcome: "WALKED_AWAY",
         ratio: evalResult.ratio,
+        feedback,
         comment: walkReason
       });
 
@@ -2192,6 +2269,7 @@
         round: negState.round,
         maxRounds: negState.maxRounds,
         evalResult,
+        feedback,
         negotiationState: negState,
         message: `❌ [${faPlayer.name} 협상 최종 결렬 (${negState.round}/${negState.maxRounds}차)] ${walkReason}`
       };
@@ -2240,6 +2318,7 @@
       counterOffer,
       outcome: "COUNTER_OFFER",
       ratio: evalResult.ratio,
+      feedback,
       comment: agentComment
     });
 
@@ -2252,6 +2331,7 @@
       counterOffer,
       competingBid,
       evalResult,
+      feedback,
       negotiationState: negState,
       message: `💬 [${faPlayer.name} ${negState.round}/${negState.maxRounds}차 협상 — 에이전트 역제안] ${agentComment}`
     };

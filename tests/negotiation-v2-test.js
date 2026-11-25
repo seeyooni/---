@@ -39,5 +39,62 @@ check("T3 노트레이드 가산·팀옵션 감산·옵트아웃 가산", () => 
   assert.strictEqual(noTrade.U_offer - baseEval.U_offer, noTrade.clauseUtilityManwon);
 });
 
+check("T4 부족 제안 → SHORT_TOTAL + 부족액", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.currentDate = "2024-11-06";
+  c.currentYear = 2024;
+  c.faNegotiationOpenDate = "2024-11-01";
+  c.faMarketPhase = "PRIORITY";
+  const p = c.getTeam("KIA").roster1G[0];
+  c.getTeam("KIA").roster1G = c.getTeam("KIA").roster1G.filter((x) => x !== p);
+  p.formerTeamId = "KIA";
+  p.teamId = null;
+  p.status = "FA";
+  p.faYears = 9;
+  p.faProfile = GM.Offseason.evaluateFAPlayerMarketProfile(p, c);
+  c.faPool = [p];
+  const res = GM.Offseason.negotiateFAPlayerDirect(c, p.id, { Y: 1, DP: 0, BS: 3000, Opt: 0 }, { rng: () => 0.5 });
+  assert(res.ok, res.message);
+  assert.strictEqual(res.feedback.code, "SHORT_TOTAL");
+  assert(res.feedback.gapManwon > 0, `gap=${res.feedback.gapManwon}`);
+  assert(Array.isArray(res.feedback.hints) && res.feedback.hints.length >= 1);
+});
+
+check("T4b 성향별 maxRounds·인내심 차등", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.currentDate = "2024-11-06";
+  c.currentYear = 2024;
+  c.faNegotiationOpenDate = "2024-11-01";
+  c.faMarketPhase = "PRIORITY";
+  const all = c.getTeam("KIA").getAllPlayers();
+  const hardball = all.find((x) => GM.Offseason.getNegotiationPersona(x).archetype === "HARDBALL");
+  const dealMaker = all.find((x) => GM.Offseason.getNegotiationPersona(x).archetype === "DEAL_MAKER");
+  assert(hardball && dealMaker, "성향 표본 부족");
+  const runRounds = (orig) => {
+    const p = Object.assign(Object.create(Object.getPrototypeOf(orig)), orig);
+    p.formerTeamId = "KIA";
+    p.teamId = null;
+    p.status = "FA";
+    p.faYears = 9;
+    p.faNegotiationState = null;
+    p.faProfile = GM.Offseason.evaluateFAPlayerMarketProfile(p, c);
+    c.faPool = [p];
+    const bd = p.faProfile.breakdown;
+    // ratio ~0.90 수준 제안(즉시 결렬 0.76 이상, 즉시 타결 1.05 미만)
+    const offer = { Y: bd.Y, DP: Math.round(bd.DP * 0.88), BS: Math.round(bd.BS * 0.88), Opt: bd.Opt };
+    let r;
+    for (let i = 0; i < 6; i++) {
+      r = GM.Offseason.negotiateFAPlayerDirect(c, p.id, offer, { rng: () => 0.99 });
+      if (r.outcome === "WALKED_AWAY" || r.outcome === "SIGNED") break;
+    }
+    return { rounds: r.round, maxRounds: r.maxRounds, outcome: r.outcome };
+  };
+  const h = runRounds(hardball);
+  const d = runRounds(dealMaker);
+  assert.strictEqual(h.maxRounds, 3, `HARDBALL maxRounds=${h.maxRounds}`);
+  assert.strictEqual(d.maxRounds, 4, `DEAL_MAKER maxRounds=${d.maxRounds}`);
+  assert(h.rounds < d.rounds, `HARDBALL(${h.rounds}) < DEAL_MAKER(${d.rounds})`);
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);
