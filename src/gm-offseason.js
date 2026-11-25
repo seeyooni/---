@@ -2147,7 +2147,21 @@
       faPlayer.salary = annualSalary;
       faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), offerY);
       faPlayer.faYears = 0;
-      faPlayer.faContract = { years: offerY, signingBonus: offerDP }; // [요청 12] 계약금 안분용
+      const offerClauses = offerSpec.clauses || {};
+      faPlayer.faContract = {
+        years: offerY,
+        signingBonus: offerDP,
+        startSeason: context.currentYear || 2025,
+        clauses: {
+          noTrade: Boolean(offerClauses.noTrade),
+          optOutAfter: offerClauses.optOutAfter === 1 || offerClauses.optOutAfter === 2 ? offerClauses.optOutAfter : null,
+          teamOption: offerClauses.teamOption ? { year: 3, salaryManwon: annualSalary } : null
+        }
+      }; // [요청 12 + 협상 v2] 계약금 안분 및 조항 기록
+      if (offerOpt > 0) {
+        faPlayer.incentiveOptionKey = offerOpt >= 3000 ? "MAJOR_OPT" : "MODEST_OPT";
+        faPlayer.incentiveClauseManwon = offerOpt;
+      }
 
       // FA 풀에서 제거하고 유저 구단 1군(정원 초과 시 백업 2군 강등)에 등록
       context.faPool = context.faPool.filter((p) => p.id !== faPlayer.id);
@@ -2200,6 +2214,7 @@
         baseSalaryTotal: offerBS,
         incentives: offerOpt,
         totalAmount: totalOfferManwon,
+        clauses: faPlayer.faContract.clauses,
         compensation: compResult,
         date: context.currentDate || null // [리그 뉴스] 정렬용
       };

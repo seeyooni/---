@@ -96,5 +96,34 @@ check("T4b 성향별 maxRounds·인내심 차등", () => {
   assert(h.rounds < d.rounds, `HARDBALL(${h.rounds}) < DEAL_MAKER(${d.rounds})`);
 });
 
+check("T5 FA 서명 시 조항·인센티브 기록", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.currentDate = "2024-11-06";
+  c.currentYear = 2024;
+  c.faNegotiationOpenDate = "2024-11-01";
+  c.faMarketPhase = "PRIORITY";
+  const p = c.getTeam("KIA").roster1G[0];
+  c.getTeam("KIA").roster1G = c.getTeam("KIA").roster1G.filter((x) => x !== p);
+  p.formerTeamId = "KIA";
+  p.teamId = null;
+  p.status = "FA";
+  p.faYears = 9;
+  p.faProfile = GM.Offseason.evaluateFAPlayerMarketProfile(p, c);
+  c.faPool = [p];
+  const bd = p.faProfile.breakdown;
+  const optVal = Math.max(5000, bd.Opt || 0);
+  const res = GM.Offseason.negotiateFAPlayerDirect(c, p.id, {
+    Y: p.faProfile.demandYears, DP: bd.DP, BS: bd.BS, Opt: optVal,
+    clauses: { noTrade: true, optOutAfter: 1, teamOption: true }
+  }, { rng: () => 0.5 });
+  assert.strictEqual(res.outcome, "SIGNED", res.message);
+  assert.strictEqual(p.faContract.clauses.noTrade, true);
+  assert.strictEqual(p.faContract.clauses.optOutAfter, 1);
+  assert.strictEqual(p.faContract.clauses.teamOption.year, 3);
+  assert.strictEqual(p.faContract.startSeason, 2024);
+  assert.strictEqual(p.incentiveClauseManwon, optVal);
+  assert.strictEqual(p.incentiveOptionKey, optVal >= 3000 ? "MAJOR_OPT" : "MODEST_OPT");
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);

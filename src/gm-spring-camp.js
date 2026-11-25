@@ -986,7 +986,8 @@
           }
           if (player.incentiveOptionKey === "MODEST_OPT" || player.incentiveOptionKey === "MAJOR_OPT") {
             const warThreshold = player.incentiveOptionKey === "MAJOR_OPT" ? 4.0 : 2.5;
-            const bonusAmt = player.incentiveOptionKey === "MAJOR_OPT" ? 8000 : 3000;
+            const bonusAmt =
+              Number(player.incentiveClauseManwon) || (player.incentiveOptionKey === "MAJOR_OPT" ? 8000 : 3000);
             const war = typeof player.getWar === "function" ? Number(player.getWar(rec)) || 0 : 0;
             if (war >= warThreshold) {
               contractTeam.budget = clamp((contractTeam.budget || 3000000) - bonusAmt, -7500000, 10000000);
