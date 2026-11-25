@@ -4910,6 +4910,22 @@ if (logEl) {
       Number(STATE.tradeCashToPartner) !== 0 ||
       Number(STATE.tradeCashFromPartner) !== 0;
 
+    const counterRes =
+      !evalRes.isAcceptable && hasAnyTradeCard && GM.Setup && typeof GM.Setup.buildTradeCounterOffers === "function"
+        ? GM.Setup.buildTradeCounterOffers(ctx, {
+            targetTeamId: partnerTeam.id,
+            myPlayerIds: STATE.tradeMyPlayerIds,
+            targetPlayerIds: STATE.tradeTargetPlayerIds,
+            myPickRounds: STATE.tradeMyPickRounds,
+            myPickYears: STATE.tradeMyPickYears,
+            targetPickRounds: STATE.tradeTargetPickRounds,
+            targetPickYears: STATE.tradeTargetPickYears,
+            cashToPartner: STATE.tradeCashToPartner,
+            cashFromPartner: STATE.tradeCashFromPartner
+          })
+        : { offers: [] };
+    STATE.tradeCounterOffers = Array.isArray(counterRes.offers) ? counterRes.offers : [];
+
     const isForeignTrack = STATE.tradeNationalityMode === "FOREIGN";
     const filterByNatTrack = (p) => {
       const isFor = Boolean(p && ((p.nationality && p.nationality !== "KOR") || p.isAsianQuarter));
@@ -4940,18 +4956,22 @@ if (logEl) {
       players
         .map((p) => {
           const checked = selectedIds.includes(p.id);
+          const lockedNTC = Boolean(GM.Setup && typeof GM.Setup.hasNoTradeClause === "function" && GM.Setup.hasNoTradeClause(p));
           // [복잡도 1차] 국적 태그는 '아시아쿼터'만 — 기본 트랙(내국인끼리)의 전 행 `내국인(KOR)` 반복(≤64개)을 제거.
           //  일반 외국인은 트랙 버튼·규정 줄이 담당(외국인 트랙 진입 자체가 국적 필터).
           const natTag = p.isAsianQuarter
             ? `<span class="inline-tag" style="background:var(--warn-soft);color:var(--warn)">아시아쿼터(${esc(p.nationality)})</span>`
             : "";
+          const ntcTag = lockedNTC
+            ? `<span class="inline-tag" style="background:var(--bad-soft,var(--warn-soft));color:var(--bad)">🔒 노트레이드</span>`
+            : "";
           return `
-            <label style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border-bottom:1px solid var(--surface-subtle);cursor:pointer;background:${checked ? "var(--accent-soft)" : "transparent"}">
+            <label style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border-bottom:1px solid var(--surface-subtle);cursor:${lockedNTC ? "not-allowed" : "pointer"};opacity:${lockedNTC ? "0.55" : "1"};background:${checked ? "var(--accent-soft)" : "transparent"}">
               <span>
-                <input type="checkbox" ${attrName}="${esc(p.id)}" ${checked ? "checked" : ""}>
+                <input type="checkbox" ${attrName}="${esc(p.id)}" ${checked ? "checked" : ""} ${lockedNTC ? "disabled" : ""}>
                 <span class="pos-code pos-${p.type}">${esc(p.pos)}</span>
                 <strong>${esc(p.name)}</strong>
-                ${natTag}
+                ${natTag}${ntcTag}
                 <span class="tiny muted">(${p.age}세 · ${esc(fmtHand(p))})</span>
               </span>
               <span class="tnum tiny">
@@ -5080,6 +5100,21 @@ if (logEl) {
                 <span class="muted" style="margin-left:4px" title="우리 제시 가치 ${fmtMoney(evalRes.myTotalValue || 0)} vs 상대 요구 가치 ${fmtMoney(evalRes.targetTotalValue || 0)}">가치 상세 ⓘ</span>
                 ${!evalRes.isAcceptable && evalRes.aiComment && hasAnyTradeCard ? `<br/><span class="muted">${esc(evalRes.aiComment)}</span>` : ""}
               </div>
+              ${
+                STATE.tradeCounterOffers.length
+                  ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+                      <span class="tiny" style="font-weight:700;color:var(--warn)">AI 역제안</span>
+                      ${STATE.tradeCounterOffers
+                        .map(
+                          (o, i) =>
+                            `<button type="button" class="btn-xs ghost" data-trade-counter="${i}" title="적용 시 예상 격차 ${fmtMoney((o.projected && o.projected.diff) || 0)}">${esc(o.label)} 적용</button>`
+                        )
+                        .join("")}
+                    </div>`
+                  : counterRes.hint
+                  ? `<div class="tiny muted" style="margin-top:6px">AI 역제안 불가: ${esc(counterRes.hint)}</div>`
+                  : ""
+              }
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button type="button" class="btn-sm ghost" data-action-auto-balance="1">AI 조건 자동 조율</button>
@@ -10960,6 +10995,22 @@ if (logEl) {
         return;
       }
 
+      const tradeCounterBtn = e.target.closest("[data-trade-counter]");
+      if (tradeCounterBtn) {
+        const idx = Number(tradeCounterBtn.dataset.tradeCounter || 0);
+        const co = (STATE.tradeCounterOffers || [])[idx];
+        if (co && co.patch) {
+          if (co.patch.cashToPartner != null) STATE.tradeCashToPartner = co.patch.cashToPartner;
+          if (co.patch.cashFromPartner != null) STATE.tradeCashFromPartner = co.patch.cashFromPartner;
+          if (Array.isArray(co.patch.myPickRounds)) STATE.tradeMyPickRounds = [...co.patch.myPickRounds];
+          if (co.patch.myPickYears && typeof co.patch.myPickYears === "object") STATE.tradeMyPickYears = { ...co.patch.myPickYears };
+          if (Array.isArray(co.patch.myPlayerIds)) STATE.tradeMyPlayerIds = [...co.patch.myPlayerIds];
+          showToast(`AI 역제안(${co.label})을 제안서에 반영했습니다. 확인 후 제안하세요.`, "info");
+          renderTradeSubPanel();
+        }
+        return;
+      }
+
       if (e.target.closest("[data-action-propose-trade]")) {
         runTradeExecute();
         return;
@@ -11833,7 +11884,14 @@ if (logEl) {
             offeredSalaryManwon: offeredRaw > 0 ? offeredRaw : undefined
           });
           if (res && res.ok) {
-            showToast(res.summary, res.agreed ? "good" : "bad");
+            const gap = !res.agreed
+              ? Math.max(0, (res.batnaReservationPrice || res.playerDemand || 0) - (res.effectiveOfferValue || 0))
+              : 0;
+            const msg =
+              !res.agreed && gap > 0
+                ? `${res.summary} · 선수 요구 대비 ${fmtMoney(gap)} 부족 — 보장 출전/인센티브/다년 전환으로 보완 가능`
+                : res.summary;
+            showToast(msg, res.agreed ? "good" : "bad");
             renderAll();
           }
         }
