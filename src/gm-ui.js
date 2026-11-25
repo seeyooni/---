@@ -3544,7 +3544,7 @@ if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function")
           <tr>
             <td class="tnum">${idx + 1}</td>
             <td><span class="pos-code pos-${esc(p.type)}">${esc(p.pos)}</span></td>
-            <td><button type="button" class="player-link" data-player-modal="${esc(p.id)}" data-pool="draft">${esc(p.name)}</button></td>
+            <td><button type="button" class="btn-xs ghost" data-player-modal="${esc(p.id)}" data-pool="draft">${esc(p.name)}</button></td>
             <td class="tnum ${GM.isScoutExactRecord(se) ? "" : "est-val"}">${esc(ovrText)}</td>
             ${metaCell}
             <td class="action-cell">
@@ -3816,7 +3816,7 @@ if (logEl) {
                 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
                   <span class="tnum tiny muted">#${idx + 1}</span>
                   <span class="pos-code pos-${esc(p.type)}">${esc(p.pos)}</span>
-                  <button type="button" class="player-link" data-player-modal="${esc(p.id)}" data-pool="draft">${esc(p.name)}</button>
+                  <button type="button" class="btn-xs ghost" data-player-modal="${esc(p.id)}" data-pool="draft">${esc(p.name)}</button>
                   ${formatDraftAvailBadge(av)}
                   ${formatDraftValueBadge(vt)}
                 </div>
