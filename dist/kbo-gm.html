@@ -7440,35 +7440,31 @@
         if (team.id === context.userTeamId) coverMoves.forEach((m) => coachMoves.push(m));
       }
 
-      // [요청·권한] 1군·2군 승강을 '감독·코치진 위임'으로 설정한 유저 구단 — 주간 말미에 1군 정원 미달분을
-      //  2군 최고 OVR 정상 선수로 자동 보충한다. 비서 CALLUP_RECOMMENDATION과 동일한 정규 게이트
-      //  (movePlayerEntryWithForeignRule — 말소 10일 재등록·IL 잠금)를 경유하며, 결원 보충만 하고
-      //  임의 강등·급성장 콜업은 하지 않는다(안전 위임 합의).
-      if (team.id === context.userTeamId && context.rosterControl && context.rosterControl.moves === "COACH") {
-        const regLimit = (team.entryLimits && team.entryLimits.register) || 29;
-        const guardedMove = (pid, status) =>
-          gmRoot && gmRoot.Setup && typeof gmRoot.Setup.movePlayerEntryWithForeignRule === "function"
-            ? gmRoot.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
-            : team.movePlayerStatus(pid, status);
-        let filled = 0;
-        for (let guard = 0; team.roster1G.length < regLimit && guard < 10; guard++) {
-          const cands = team.roster2G
-            .filter((p) => !(p.injury && p.injury.active))
-            .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
-          let moved = false;
-          for (const cand of cands) {
-            const mv = guardedMove(cand.id, "1GUN");
-            if (mv && mv.ok) {
-              filled += 1;
-              moved = true;
-              coachMoves.push(`[코치진 승격] ${cand.name}(${cand.pos}) 2군 → 1군 콜업`);
-              break;
-            }
+      // [요청·권한] 1군 정원 미달 시 2군 최고 OVR 정상 선수 자동 콜업 (rosterControl 무관).
+      //  IL·재활·미합류 선수는 후보에서 배제하며, 정규 게이트(movePlayerEntryWithForeignRule)를 경유한다.
+      const regLimit = (team.entryLimits && team.entryLimits.register) || 29;
+      const guardedMove = (pid, status) =>
+        gmRoot && gmRoot.Setup && typeof gmRoot.Setup.movePlayerEntryWithForeignRule === "function"
+          ? gmRoot.Setup.movePlayerEntryWithForeignRule(context, team.id, pid, status)
+          : team.movePlayerStatus(pid, status);
+      let filled = 0;
+      for (let guard = 0; team.roster1G.length < regLimit && guard < 10; guard++) {
+        const cands = team.roster2G
+          .filter((p) => !(p.injury && p.injury.active) && !p.ilActive && !p.inRehab)
+          .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+        let moved = false;
+        for (const cand of cands) {
+          const mv = guardedMove(cand.id, "1GUN");
+          if (mv && mv.ok) {
+            filled += 1;
+            moved = true;
+            coachMoves.push(`[정원 보충 콜업] ${cand.name}(${cand.pos}) 2군 → 1군 콜업`);
+            break;
           }
-          if (!moved) break;
         }
-        if (filled) coachMoves.unshift(`[코치진 로스터 조정] 1군 정원 미달 ${filled}명 보충`);
+        if (!moved) break;
       }
+      if (filled) coachMoves.unshift(`[1군 정원 보충] ${filled}명 콜업`);
     });
 
     // [수정] 일일 루프가 완쾌시킨 선수(주간 리포트 복귀 라인용 큐)를 이번 주 리포트로 흡수 — 후처리 단일화에 따른 표시 정합
@@ -10429,9 +10425,10 @@
       return Math.max(MIN_SALARY, round100(prevSalary * 0.78));
     }
 
-    // 부임 첫해처럼 아직 어떤 시즌도 치른 기록이 없는 선수는 근거가 없으므로 기존 연봉을 유지한다
+    // 출전 기록·커리어 모두 없는 선수 — 고령일수록 연봉 동결보다는 감액 (노장 고연봉 방치 방지)
     if (g === 0 && !lastSeason) {
-      return clamp(round100(prevSalary), MIN_SALARY, 720000);
+      const decay = player.age >= 33 ? 0.60 : player.age >= 29 ? 0.90 : 1.00;
+      return clamp(round100(prevSalary * decay), MIN_SALARY, 720000);
     }
 
     // 1군 활약 기반 시장 가치 (1 WAR 당 약 7,200만원 + 기본 1군 풀타임 5,000만원)
@@ -10466,9 +10463,11 @@
     } else {
       // 부진 시 에이징 커브 구간(33세 이상)은 삭감 폭이 더 큼
       const cutResistance = player.age >= 33 ? 0.45 : 0.60;
-      blended = Math.max(prevSalary * 0.68, prevSalary * cutResistance + rawTarget * (1 - cutResistance));
+      // 연봉 대비 실력치가 크게 낮으면(인버션) 삭감 하한을 완화해 고연봉 저성과 방치 방지
+      const cutFloor = rawTarget < prevSalary * 0.5 ? 0.50 : 0.68;
+      blended = Math.max(prevSalary * cutFloor, prevSalary * cutResistance + rawTarget * (1 - cutResistance));
       // [조사 반영] KBO 규약 제46조 감액 상한: 전년 연봉 2억 이상 -40% / 1억~2억 -30% / 1억 미만 제한 없음
-      const legalMaxCut = prevSalary >= 20000 ? 0.4 : prevSalary >= 10000 ? 0.3 : 1.0; // [규약 46조] 1억 미만은 감액 제한 없음
+      const legalMaxCut = rawTarget < prevSalary * 0.5 ? 0.55 : prevSalary >= 20000 ? 0.4 : prevSalary >= 10000 ? 0.3 : 1.0; // [규약 46조] 1억 미만은 감액 제한 없음
       blended = Math.max(blended, prevSalary * (1 - legalMaxCut));
     }
 
@@ -10561,7 +10560,10 @@
     const serviceCredit = computeFAServiceCredit(p);
     const baseDays = (p.serviceDaysThisYear || 0) + Math.min(30, p.ilDaysThisSeason || 0);
     p.ntPoints = Math.max(0, (p.ntPoints || 0) - Math.min(p.ntPoints || 0, Math.max(0, 145 - baseDays)));
-    if (serviceCredit >= 145) p.faYears = (p.faYears || 0) + 1;
+    const reqFaYears = p.origin === "UNIV" ? 7 : 8;
+    // [수정·I-04] FA 자격 취득 후(고졸 8 / 대졸 7)는 faYears를 더 이상 누적하지 않음.
+    //  196일(28주×7일)로 매년 145일을 쉽게 초과해 faYears가 무제한 누적되던 버그 방지.
+    if (serviceCredit >= 145 && (p.faYears || 0) < reqFaYears) p.faYears = (p.faYears || 0) + 1;
   }
 
   /**
@@ -13810,6 +13812,7 @@
     calculateHoldoutAllowance,
     processMonthlyAllowances,
     computeFAServiceCredit,
+    accrueFAYearCredit,
     processArbitrationHearings,
     getStoveSeasonKey,
     contractYearsFor,
@@ -14901,12 +14904,25 @@
 
       // [검증 PDF 반영] 연령별 은퇴 확률: 구단당 연 8~12명 목표. 24세↓ 미정착 방출, 35세↑ 자연 은퇴 (외국인 제외)
       //   은퇴 분포 목표: 24세↓35% / 25~29세25% / 30~34세20% / 35세↑20%
-      const retireProb = (age) => (age <= 24 ? 0.03 : age <= 29 ? 0.02 : age <= 33 ? 0.02 : age <= 35 ? 0.05 : age <= 38 ? 0.10 : 0.25);
+      //   [수정·I-01] 40세 이상은 은퇴 확률을 대폭 상향해 노장 선수 장기 잔류 방지 (51~53세 잔존 문제 해결)
+      const retireProb = (age) => (age <= 24 ? 0.03 : age <= 29 ? 0.02 : age <= 33 ? 0.02 : age <= 35 ? 0.05 : age <= 38 ? 0.10 : age <= 44 ? 0.40 : 1.00);
       let retiredCount = 0;
       ["rosterDev", "roster2G", "roster1G"].forEach((key) => {
         team[key] = team[key].filter((p) => {
           if (retiredCount >= 11) return true; // 구단당 상한(로스터 순환 안전장치)
-          if ((p.nationality && p.nationality !== "KOR") || p.isAsianQuarter) return true; // 외국인은 교체 로직 담당
+          // [수정·I-01] 외국인도 40세 이상이면 은퇴 로직 적용 — 40~50대 외국인 장기 잔류 방지
+          if ((p.nationality && p.nationality !== "KOR") && !p.isAsianQuarter) {
+            if ((p.age || 25) >= 40) {
+              p.teamId = null;
+              p.status = "RELEASED";
+              p.retiredYear = context.currentYear;
+              retiredCount += 1;
+              departures.push({ player: p, teamId: team.id, reason: "RETIRE" });
+              return false;
+            }
+            return true;
+          }
+          if (p.isAsianQuarter) return true;
           if (rng() < retireProb(Number(p.age) || 25)) {
             p.teamId = null;
             p.status = "RELEASED";
@@ -14921,7 +14937,17 @@
       });
 
       // 구단 전체 인원이 68명을 초과하면 육성군/2군 하위 전력 노장부터 방출 정리 (메모리 누수 방지 및 세대교체)
-      while (team.getAllPlayers().length > 68 && team.rosterDev.length > 6) {
+      // [수정·I-01] 육성 정원 8명을 시즌 전환 때 엄격하게 적용 (총원 무관) — 기존 68명 초과 조건만 있으면
+      //  총원 68명 이하 구단은 육성 8명 초과분이 정리되지 않아 정원 초과가 지속됐다.
+      // [수정·I-01b] 초과분은 2군 정원(30명)까지 승격으로 흡수하고 남는 인원만 방출한다.
+      while (team.rosterDev.length > 8 && team.roster2G.length < 30) {
+        team.rosterDev.sort((a, b) => (b.getTrueOvr() * 0.6 + (b.potential || 65) * 0.4) - (a.getTrueOvr() * 0.6 + (a.potential || 65) * 0.4));
+        const promoted = team.rosterDev.shift();
+        if (!promoted) break;
+        promoted.status = "2GUN";
+        team.roster2G.push(promoted);
+      }
+      while (team.rosterDev.length > 8) {
         team.rosterDev.sort((a, b) => {
           const scoreA = a.getTrueOvr() * 0.6 + (a.potential || 65) * 0.4 - Math.max(0, a.age - 26) * 2.0;
           const scoreB = b.getTrueOvr() * 0.6 + (b.potential || 65) * 0.4 - Math.max(0, b.age - 26) * 2.0;
@@ -14936,7 +14962,8 @@
       }
 
       // 육성군 상위 유망주 -> 2군 승격 및 2군 상위 전력 -> 1군 승격 (시기별 1군 정원 29/30/34 · 2군 30명 준수)
-      while (team.roster2G.length < 28 && team.rosterDev.length > 6) {
+      // [수정·I-01] 육성 정원 8명을 하한으로 적용 — 기존 6명은 정원 8명에 미달해 육성 초과가 지속됐다.
+      while (team.roster2G.length < 28 && team.rosterDev.length > 8) {
         team.rosterDev.sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
         const promoted = team.rosterDev.shift();
         if (promoted) {
@@ -15051,7 +15078,7 @@
           pos,
           status: "DRAFT_POOL",
           teamId: null,
-          tierMean: isInd ? 57 : isUniv ? 58 : 52,
+          tierMean: isInd ? 57 : isUniv ? 60 : 57,
           tierSpread: 9,
           ageRange: isInd ? [21, 26] : isEarly ? [20, 20] : isUniv ? [22, 23] : gradeYear === 3 ? [19, 19] : gradeYear === 2 ? [18, 18] : [17, 17],
           nationality: "KOR",
@@ -15062,6 +15089,10 @@
           rng
         });
         if (p.gradeYear == null) p.gradeYear = gradeYear; // KBO_GM.generatePlayer 는 gradeYear 파라미터를 받지 않는다 — 명시 부여
+        // [수정] 최초 풀(gm-setup 1R 88~92 / 2~3R 80~84 / 4~6R 76~80 / 7R+ 70~76)과 동일한 잠재력 밴드.
+        //  밴드가 없으면 매년 풀 최고 잠재력이 ~87에 갇혀 20시즌 뒤 리그에서 85+ 선수가 소멸한다(실측).
+        const potBand = idx < 10 ? [88, 92] : idx < 30 ? [80, 84] : idx < 60 ? [76, 80] : [70, 76];
+        p.potential = clamp(randInt(potBand[0], potBand[1], rng), Math.round(p.getTrueOvr()), 108);
         if (isInd) {
           p.indClubName = pick(indClubs, rng);
         }
@@ -23595,16 +23626,38 @@
 
     const status = getRosterReleaseStatus(context, team.id);
     const forceCount = Number(options.forceCount) || 0;
-    const needed =
-      forceCount > 0
-        ? forceCount
-        : status.recommendedMoreReleases > 0
+    // [수정] 육성 정원(8명) 초과분은 드래프트 주간에 반드시 정리 — 기존 상한 3명이라
+    //  매년 유입 10명 대비 정리가 부족해 시즌 중 육성 24명까지 증가했다(엔진 자체 '육성과다' 경고).
+    // [수정·I-01b] 초과분은 먼저 2군 정원(30명)까지 승격으로 흡수하고 남는 인원만 방출한다.
+    //  바로 방출하면 2군이 매년 순감해 20시즌 뒤 7~15명까지 붕괴한다(총원 49명).
+    let promotedCount = 0;
+    const initialDevOverCap = Math.max(0, (team.rosterDev.length || 0) - 8);
+    if (initialDevOverCap > 0) {
+      const room = Math.max(0, 30 - (team.roster2G.length || 0));
+      const move = Math.min(initialDevOverCap, room);
+      if (move > 0) {
+        team.rosterDev.sort((a, b) => (b.getTrueOvr() * 0.6 + (b.potential || 65) * 0.4) - (a.getTrueOvr() * 0.6 + (a.potential || 65) * 0.4));
+        for (let i = 0; i < move; i++) {
+          const p = team.rosterDev.shift();
+          if (!p) break;
+          p.status = "2GUN";
+          team.roster2G.push(p);
+          promotedCount += 1;
+        }
+      }
+    }
+    const devOverCap = Math.max(0, (team.rosterDev.length || 0) - 8);
+    const baseNeeded =
+      status.recommendedMoreReleases > 0
         ? status.recommendedMoreReleases
         : Math.max(1, Math.min(3, (team.rosterDev.length || 0) + Math.max(0, (team.roster2G.length || 0) - 18)));
+    const needed = devOverCap > 0 ? devOverCap : forceCount > 0 ? forceCount : baseNeeded;
 
     const curYear = context.currentYear || 2025;
     const candidates = [...team.rosterDev, ...team.roster2G]
       .filter((p) => (!p.nationality || p.nationality === "KOR") && (!p.draftInfo || Number(p.draftInfo.year) !== curYear))
+      // 육성 정원 초과 정리 주간에는 육성군만 방출해 2군 전력이 함께 깎이지 않게 한다.
+      .filter((p) => devOverCap <= 0 || (team.rosterDev || []).some((d) => d.id === p.id))
       .sort((a, b) => {
         const devPriorityA = a.status === "YUKSEONG" ? -5 : 0;
         const devPriorityB = b.status === "YUKSEONG" ? -5 : 0;
@@ -23614,6 +23667,16 @@
       });
 
     if (candidates.length === 0) {
+      if (promotedCount > 0) {
+        return {
+          ok: true,
+          releasedCount: 0,
+          promotedCount,
+          releasedNames: [],
+          totalSavedManwon: 0,
+          summary: `[2군·육성선수 정리 완료] 육성 초과 ${promotedCount}명을 2군으로 승격했습니다.`
+        };
+      }
       return {
         ok: false,
         reason: "현재 2군 및 육성군에 방출 가능한 대상 선수가 없습니다."
@@ -23630,12 +23693,14 @@
       }
     }
 
+    const promotedNote = promotedCount > 0 ? `육성 초과 ${promotedCount}명을 2군으로 승격하고, ` : "";
     return {
       ok: true,
       releasedCount: releasedNames.length,
+      promotedCount,
       releasedNames,
       totalSavedManwon,
-      summary: `[2군·육성선수 정리 완료] 하위 전력 ${releasedNames.length}명(${releasedNames.join(", ")})을 방출하고 운영 예산 총 +${(totalSavedManwon / 10000).toFixed(2)}억 원(${totalSavedManwon.toLocaleString()}만 원)을 절감했습니다!`
+      summary: `[2군·육성선수 정리 완료] ${promotedNote}하위 전력 ${releasedNames.length}명(${releasedNames.join(", ")})을 방출하고 운영 예산 총 +${(totalSavedManwon / 10000).toFixed(2)}억 원(${totalSavedManwon.toLocaleString()}만 원)을 절감했습니다!`
     };
   }
 
@@ -24710,6 +24775,17 @@
         });
 
         // 일시 재활 명단(foreignRehabList)에 있는 장기 부상 외국인 선수 재활 카운트 차감
+        // [수정] AI 구단은 재활 종료 시 자동 결정 — 기존엔 이벤트만 생성하고 소비자가 없어
+        //  40~50대 선수가 재활 명단에 영구 잔류했다(2044년 106명·연봉 676억 실측).
+        const isAIRehabTeam = team.id !== context.userTeamId;
+        const finishAIRehab = (rp) => {
+          const temp = [...team.roster1G, ...team.roster2G].find(
+            (p) => p.isTempForeignReplacement && (p.replacesPlayerId === rp.id || !p.replacesPlayerId)
+          );
+          const decision =
+            temp && temp.age <= 34 && temp.getTrueOvr() >= rp.getTrueOvr() + 2 ? "CONVERT_REPLACEMENT" : "RETURN_ORIGINAL";
+          resolveReturnedForeignPlayer(context, team.id, rp.id, decision);
+        };
         (team.foreignRehabList || []).forEach((rp) => {
           if (rp.injury && rp.injury.active) {
             if (rp.injury.daysLeft == null) {
@@ -24719,14 +24795,21 @@
             rp.injury.weeksLeft = Math.ceil(rp.injury.daysLeft / 7);
             if (rp.injury.daysLeft <= 0) {
               rp.injury.active = false;
-              dailyEvents.push({
-                date: context.currentDate,
-                type: "FOREIGN_REHAB_READY",
-                teamId: team.id,
-                playerId: rp.id,
-                message: `[외국인 재활 완료] ${team.name} ${rp.name}(${rp.pos}) 6주 재활 완료! 복귀 또는 대체 외국인 정식 전환을 선택하세요.`
-              });
+              if (isAIRehabTeam) {
+                finishAIRehab(rp);
+              } else {
+                dailyEvents.push({
+                  date: context.currentDate,
+                  type: "FOREIGN_REHAB_READY",
+                  teamId: team.id,
+                  playerId: rp.id,
+                  message: `[외국인 재활 완료] ${team.name} ${rp.name}(${rp.pos}) 6주 재활 완료! 복귀 또는 대체 외국인 정식 전환을 선택하세요.`
+                });
+              }
             }
+          } else if (isAIRehabTeam) {
+            // 구세이브·기존 런의 재활 종료 잔존분 정리(멱등 — 해소되면 명단에서 제거된다)
+            finishAIRehab(rp);
           }
         });
       });
@@ -24815,6 +24898,12 @@
         if (context._regSeasonDayCounter >= 7) {
           context._regSeasonDayCounter = 0;
           if (gm && typeof gm.advanceOneWeek === "function") {
+            // [수정·I-06] 자동 시뮬 유저 구단 최소 로스터 관리: context.autoSimUserAssist 가 true 면
+            //  유저 팀에도 AI 구단의 부상 대체·6주 대체 외인·포지션 커버리지를 자동 적용한다(기본 OFF).
+            if (context.autoSimUserAssist) {
+              options.autoReplaceUserTeam = true;
+              options.autoReplacePendingEvents = true;
+            }
             // 일간 진행에서는 신인 드래프트를 주간 시뮬이 자동 진행하지 않는다 (9/23 당일 단장 직접 지명 보장)
             // [수정] dailyTicked — 이 경로는 일일 루프가 7일을 각각 차감하므로 주간 시뮬은 부상 기본·상무 복무일을 건너뛴다(이중 시계 제거)
             latestWeeklyReport = gm.advanceOneWeek(context, { autoRunDraft: false, ...options, dailyTicked: true });
@@ -32440,18 +32529,29 @@
     (context.standings || []).forEach((s) => {
       if (s && s.teamId) rankOf[s.teamId] = s.rank;
     });
+    // [수정] 절대 OVR 컷(74.5/72.5)은 리그 인재 수준이 변하면 매수자·매도자가 동시에 0이 된다
+    //  (2035년 이후 WIN_NOW 0팀 → 트레이드 10년 정지 실측). 리그 분포의 상·하위 40%를 쓴다.
+    const avgById = {};
+    context.kboTeams.forEach((team) => {
+      const oneG = team.roster1G || [];
+      avgById[team.id] = oneG.length ? oneG.reduce((s, p) => s + p.getTrueOvr(), 0) / oneG.length : 0;
+    });
+    const ovrSorted = context.kboTeams.map((t) => avgById[t.id]).filter((v) => v > 0).sort((a, b) => a - b);
+    const quantile = (q) => (ovrSorted.length ? ovrSorted[Math.min(ovrSorted.length - 1, Math.floor(ovrSorted.length * q))] : 0);
+    const strongCut = quantile(0.6);
+    const weakCut = quantile(0.4);
     context.kboTeams.forEach((team) => {
       const oneG = team.roster1G || [];
       if (!oneG.length) {
         team.aiGmObjective = "STEADY";
         return;
       }
-      const avgOvr = oneG.reduce((s, p) => s + p.getTrueOvr(), 0) / oneG.length;
+      const avgOvr = avgById[team.id];
       const avgAge = oneG.reduce((s, p) => s + (p.age || 25), 0) / oneG.length;
       const rank = rankOf[team.id];
-      const strong = avgOvr >= 74.5;
+      const strong = avgOvr >= strongCut;
       const old = avgAge >= 29.3;
-      const weak = avgOvr < 72.5;
+      const weak = avgOvr <= weakCut;
       let objective = "STEADY";
       if (rank != null) {
         if (rank <= 5 && strong) objective = "WIN_NOW";
@@ -32856,6 +32956,13 @@
     //  수락하면 "마감 이후"로 거절되는 클릭 유도(피드백 루프)가 있었다
     if (!options.fastSimMode && phase && phase.canTrade) {
       maybeGenerateUserOffer(context, rng);
+    }
+
+    // [수정] 해소된 이벤트 무한 누적 방지 — 같은 정리가 감사 경로(gm-extensions)에만 있어
+    //  20시즌 뒤 pendingEvents 517건(해소 454건 포함)까지 증가했다. 미해소는 전부 보존한다.
+    if (Array.isArray(context.pendingEvents) && context.pendingEvents.length > 80) {
+      const keepResolved = new Set(context.pendingEvents.filter((e) => e.resolved).slice(-20));
+      context.pendingEvents = context.pendingEvents.filter((e) => !e.resolved || keepResolved.has(e));
     }
     return true;
   }
