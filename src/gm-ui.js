@@ -3460,12 +3460,140 @@ if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function")
 }
   }
 
+  function getUserEstOverallPick(ctx, roundNumber) {
+    const state = ctx && ctx.draftState;
+    const round = Number(roundNumber) || 1;
+    const stateOrder = state
+      ? round === 1 && Array.isArray(state.round1Order)
+        ? state.round1Order
+        : state.draftOrder
+      : null;
+    const baseOrder = Array.isArray(stateOrder)
+      ? stateOrder
+      : GM.Draft && typeof GM.Draft.getDraftOrder === "function"
+        ? GM.Draft.getDraftOrder(ctx, { round })
+        : [];
+    if (!baseOrder.length) return null;
+    const owners = baseOrder.map((origId) =>
+      GM.Draft && typeof GM.Draft.getPickOwnerTeamId === "function" ? GM.Draft.getPickOwnerTeamId(ctx, round, origId) : origId
+    );
+    const pending = state && state.pending && state.pending.round === round ? state.pending : null;
+    const startIdx = pending ? pending.index : 0;
+    const userIdx = owners.findIndex((tid, idx) => idx >= startIdx && tid === ctx.userTeamId);
+    return userIdx >= 0 ? (round - 1) * baseOrder.length + (userIdx + 1) : null;
+  }
+
+  function formatDraftAvailBadge(av) {
+    if (!av) return "";
+    const threatsText = av.threats && av.threats.length ? av.threats.join(", ") : "";
+    const threatSuffix = threatsText ? ` (${esc(threatsText)})` : "";
+    const titleAttr = threatsText ? ` title="경합 구단: ${esc(threatsText)}"` : "";
+    if (av.status === "ON_CLOCK") return `<span class="it it-fact">${esc(av.label)}</span>`;
+    if (av.status === "SAFE") return `<span class="tiny text-good">${esc(av.label)}</span>`;
+    if (av.status === "CONTESTED") return `<span class="tiny" style="color:var(--warn);font-weight:700"${titleAttr}>${esc(av.label)}${threatSuffix}</span>`;
+    if (av.status === "LIKELY_GONE") return `<span class="tiny text-bad" style="font-weight:700"${titleAttr}>${esc(av.label)}${threatSuffix}</span>`;
+    return `<span class="tiny muted">${esc(av.label)}</span>`;
+  }
+
+  function formatDraftValueBadge(vt) {
+    if (!vt || vt.code === "FAIR") return "";
+    if (vt.code === "STEAL") return `<span class="tiny text-good" style="font-weight:700" title="예상 순위 대비 유리한 지명">${esc(vt.label)}</span>`;
+    if (vt.code === "REACH") return `<span class="tiny text-bad" style="font-weight:700" title="예상 순위 대비 이른 지명">${esc(vt.label)}</span>`;
+    return "";
+  }
+
+  function renderMyDraftBoardHtml(ctx, { isDone, canPickNow, nextRound }) {
+    const boxEl = $("myDraftBoardBox");
+    if (!boxEl || !GM.Draft || typeof GM.Draft.getDraftBoard !== "function") return;
+    const board = GM.Draft.getDraftBoard(ctx);
+    const maxBoard = GM.Draft.DRAFT_BOARD_MAX || 20;
+    const ws = typeof GM.Draft.getWorkoutStatus === "function" ? GM.Draft.getWorkoutStatus(ctx) : { remaining: 0, limit: 5 };
+    const showDraftMeta = Boolean(canPickNow && !isDone);
+    const estOverallPick = showDraftMeta ? getUserEstOverallPick(ctx, nextRound) : null;
+
+    if (!board.length) {
+      boxEl.innerHTML = `
+        <div class="report-box" style="margin:10px 0 14px">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+            <strong>내 드래프트 보드</strong>
+            <span class="tiny muted tnum">${board.length} / ${maxBoard}명 · 잔여 워크아웃 ${ws.remaining}/${ws.limit}</span>
+          </div>
+          <div class="tiny muted" style="margin-top:6px">유망주 목록의 ☆ 버튼 또는 스카우트 리포트에서 최대 20명까지 찜해두면 4~11R 위임 지명 시 우선 지명됩니다.</div>
+        </div>
+      `;
+      return;
+    }
+
+    const rowsHtml = board
+      .map((p, idx) => {
+        const se = p.scoutError || { ovrMin: 50, ovrMax: 65 };
+        const progPct = Math.round(p.scoutProgress || 25);
+        const ovrText = GM.isScoutExactRecord(se) ? `${p.getTrueOvr()} (정밀)` : `${se.ovrMin}~${se.ovrMax} (${progPct}%)`;
+        const av =
+          showDraftMeta && typeof GM.Draft.estimatePickAvailability === "function"
+            ? GM.Draft.estimatePickAvailability(ctx, p.id, nextRound)
+            : null;
+        const vt =
+          showDraftMeta && estOverallPick && typeof GM.Draft.getDraftValueTag === "function"
+            ? GM.Draft.getDraftValueTag(p, estOverallPick)
+            : null;
+        const metaCell = showDraftMeta
+          ? `<td>${[formatDraftAvailBadge(av), formatDraftValueBadge(vt)].filter(Boolean).join(" ") || '<span class="tiny muted">—</span>'}</td>`
+          : "";
+        return `
+          <tr>
+            <td class="tnum">${idx + 1}</td>
+            <td><span class="pos-code pos-${esc(p.type)}">${esc(p.pos)}</span></td>
+            <td><button type="button" class="player-link" data-player-modal="${esc(p.id)}" data-pool="draft">${esc(p.name)}</button></td>
+            <td class="tnum ${GM.isScoutExactRecord(se) ? "" : "est-val"}">${esc(ovrText)}</td>
+            ${metaCell}
+            <td class="action-cell">
+              <button type="button" class="btn-xs" data-draft-board-move="${esc(p.id)}:-1" aria-label="위로 이동"${idx === 0 ? " disabled" : ""}>↑</button>
+              <button type="button" class="btn-xs" data-draft-board-move="${esc(p.id)}:1" aria-label="아래로 이동"${idx === board.length - 1 ? " disabled" : ""}>↓</button>
+              <button type="button" class="btn-xs" data-draft-board-toggle="${esc(p.id)}" aria-label="보드에서 제거">×</button>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    boxEl.innerHTML = `
+      <div class="report-box" style="margin:10px 0 14px">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+          <strong>내 드래프트 보드</strong>
+          <span class="tiny muted tnum">${board.length} / ${maxBoard}명 · 잔여 워크아웃 ${ws.remaining}/${ws.limit}</span>
+        </div>
+        <div class="table-wrap">
+          <table class="gm-table compact">
+            <thead>
+              <tr>
+                <th>순번</th>
+                <th>포지션</th>
+                <th>이름</th>
+                <th>추정 OVR</th>
+                ${showDraftMeta ? "<th>소진 예측 · 가치</th>" : ""}
+                <th class="num">동작</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
   function renderDraftPoolTableHtml(ctx, { isDone, canPickNow, nextRound }) {
 const poolBody = $("draftPoolTableBody");
 if (poolBody) {
   if (!ctx.draftPool || ctx.draftPool.length === 0) {
     poolBody.innerHTML = `<tr><td colspan="7" class="empty-cell">아직 스카우트한 유망주가 없습니다. 좌측 '파견 · 조사' 면에서 스카우트를 보내 유망주를 조사하세요.</td></tr>`;
   } else {
+    const boardIdSet = new Set(
+      GM.Draft && typeof GM.Draft.getDraftBoard === "function" ? GM.Draft.getDraftBoard(ctx).map((x) => x.id) : []
+    );
+    const workoutIdSet = new Set(
+      GM.Draft && typeof GM.Draft.getWorkoutStatus === "function" ? GM.Draft.getWorkoutStatus(ctx).playerIds : []
+    );
     poolBody.innerHTML = ctx.draftPool
       .slice(0, 45)
       .map((p, idx) => {
@@ -3483,25 +3611,37 @@ if (poolBody) {
       // [요청] 조사도 스테일화 — 주가 급변으로 낡은 리포트가 된 선수는 배지로 재조사를 안내한다
       const recheckBadge = p.needsRecheck ? ` <span class="text-bad" title="주가가 크게 변동했습니다 — 스카우트를 다시 파견해 조사하세요">재조사 필요</span>` : "";
       const ovrText = `${GM.isScoutExactRecord(se) ? `${p.getTrueOvr()} (정밀 조사 완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`}${recheckBadge}`; // [복잡도 1차] 정밀 어휘 통일 · [복잡도·감사7] 기록 판정 단일 출처
+      const profile =
+        GM.Draft && typeof GM.Draft.getProspectScoutProfile === "function" ? GM.Draft.getProspectScoutProfile(p, ctx) : null;
+      const workoutBadge = workoutIdSet.has(p.id) ? ` <span class="it it-fact">워크아웃</span>` : "";
+      const splitBadge =
+        profile && profile.stage === "DEEP" && profile.opinion && profile.opinion.split
+          ? ` <span class="tiny text-bad" style="font-weight:700">의견충돌</span>`
+          : "";
+      const inBoard = boardIdSet.has(p.id);
+      const boardToggleBtn =
+        dEligible && !isDone
+          ? `<button type="button" class="btn-xs" data-draft-board-toggle="${esc(p.id)}" aria-label="내 드래프트 보드 토글" title="${inBoard ? "내 보드에서 제거" : "내 보드에 추가"}">${inBoard ? "★" : "☆"}</button> `
+          : "";
       // 행을 누르면 스카우트 리포트, 버튼은 지금 할 수 있는 동작 하나만 (지명 기간 밖에는 버튼 없이 안내 글자)
       return `
-        <tr class="player-row" data-player-modal="${p.id}" data-pool="draft" title="눌러서 스카우트 리포트 보기">
+        <tr class="player-row" data-player-modal="${esc(p.id)}" data-pool="draft" title="눌러서 스카우트 리포트 보기">
           <td class="tnum">${idx + 1}</td>
-          <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
-          <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
+          <td><span class="pos-code pos-${esc(p.type)}">${esc(p.pos)}</span></td>
+          <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span>${workoutBadge}${splitBadge}</td>
           <td>${grpText}</td>
           <td class="tnum ${GM.isScoutExactRecord(se) ? "" : "est-val"}">${ovrText}</td>
           <td>${esc(proj)}</td>
           <td class="action-cell">
-            ${
+            ${boardToggleBtn}${
               !isDone
                 ? canPickNow
                   ? dEligible
-                    ? `<button type="button" class="btn-xs primary" data-draft-pick="${p.id}">${nextRound}R 지명</button>`
+                    ? `<button type="button" class="btn-xs primary" data-draft-pick="${esc(p.id)}">${nextRound}R 지명</button>`
                     : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 올해 지명 대상입니다">올해 지명 대상 아님</span>`
                   : `<span class="tiny muted">9/23부터</span>`
                 : dEligible
-                  ? `<button type="button" class="btn-xs" data-sign-undrafted="${p.id}">육성 영입</button>`
+                  ? `<button type="button" class="btn-xs" data-sign-undrafted="${esc(p.id)}">육성 영입</button>`
                   : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 계약 가능합니다">영입 대상 아님</span>`
             }
           </td>
@@ -3653,6 +3793,52 @@ if (logEl) {
       ${draftTurnBannerHtml}
     `;
 
+    // 드래프트 운영 면: 내 보드 빠른 지명 카드 (1~3R 직접 지명 중, 보드 잔여 상위 5명)
+    const quickEl = $("draftOpsBoardQuickBox");
+    if (quickEl) {
+      const delegateFrom = Number(GM.Draft && GM.Draft.DELEGATE_FROM_ROUND) || 4;
+      const board = GM.Draft && typeof GM.Draft.getDraftBoard === "function" ? GM.Draft.getDraftBoard(ctx) : [];
+      if (canPickNow && !isDone && nextRound < delegateFrom && board.length > 0) {
+        const estOverallPick = getUserEstOverallPick(ctx, nextRound);
+        const topList = board.slice(0, 5);
+        const itemsHtml = topList
+          .map((p, idx) => {
+            const av =
+              typeof GM.Draft.estimatePickAvailability === "function"
+                ? GM.Draft.estimatePickAvailability(ctx, p.id, nextRound)
+                : null;
+            const vt =
+              estOverallPick && typeof GM.Draft.getDraftValueTag === "function"
+                ? GM.Draft.getDraftValueTag(p, estOverallPick)
+                : null;
+            return `
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--border)">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+                  <span class="tnum tiny muted">#${idx + 1}</span>
+                  <span class="pos-code pos-${esc(p.type)}">${esc(p.pos)}</span>
+                  <button type="button" class="player-link" data-player-modal="${esc(p.id)}" data-pool="draft">${esc(p.name)}</button>
+                  ${formatDraftAvailBadge(av)}
+                  ${formatDraftValueBadge(vt)}
+                </div>
+                <button type="button" class="btn-xs primary" data-draft-pick="${esc(p.id)}">${nextRound}R 지명</button>
+              </div>
+            `;
+          })
+          .join("");
+        quickEl.innerHTML = `
+          <div class="report-box" style="margin:10px 0">
+            <div style="margin-bottom:4px">
+              <strong>내 보드 빠른 지명 (${nextRound}R)</strong>
+              <span class="tiny muted"> · 내 드래프트 보드 상위 ${topList.length}명</span>
+            </div>
+            ${itemsHtml}
+          </div>
+        `;
+      } else {
+        quickEl.innerHTML = "";
+      }
+    }
+
     // [시스템 4 & 요청 3] 고교 1~3학년 · 대학 리그 · 독립야구단 스카우트 파견 컨트롤 렌더링
     // 위임 지명(4~10R) 방침
     const policyEl = $("draftPolicyBox");
@@ -3671,6 +3857,7 @@ if (logEl) {
             <label class="tiny">육성 방향 ${sel("draftPolicyFocus", O.focus, pol.focus)}</label>
             <label class="tiny">출신 ${sel("draftPolicyOrigin", O.origin, pol.origin)}</label>
             <label class="tiny">포지션 우선순위 ${posSel(0)} ${posSel(1)} ${posSel(2)}</label>
+            <label class="tiny"><input type="checkbox" id="draftPreferBoardCheck" ${pol.preferBoard ? "checked" : ""}> 내 보드 우선 지명</label>
             <button type="button" class="btn-xs primary" data-save-draft-policy="1">방침 저장</button>
           </div>
         </div>`;
@@ -3796,6 +3983,7 @@ if (logEl) {
       }
     }
 
+    renderMyDraftBoardHtml(ctx, { isDone, canPickNow, nextRound });
     renderDraftPoolTableHtml(ctx, { isDone, canPickNow, nextRound });
 
     // [T3 조각 10] 유망주 보드 — 기록실에서 승격된 아마추어 랭킹·해외 풀 (공용 빌더 재사용 — 마크업 중복 0)
@@ -6807,6 +6995,101 @@ if (logEl) {
     const recordCaption = `이번 시즌 ${recordExtraCur.join(" · ")}${recordExtraTot.length ? ` / 통산 ${recordExtraTot.join(" · ")}` : ""}${showLegacy && legacyNote ? ` (${legacyNote})` : ""}`;
 
     const modalBody = $("gmModalBody");
+    modalBody.dataset.playerId = player.id;
+    modalBody.dataset.poolType = poolType || "";
+
+    // 스카우팅 v2 정성 리포트 & 워크아웃/보드 버튼 (드래프트 유망주 전용)
+    let draftActionsHtml = "";
+    let draftScoutProfileHtml = "";
+    if (poolType === "draft" && GM.Draft) {
+      const scoutProfile =
+        typeof GM.Draft.getProspectScoutProfile === "function" ? GM.Draft.getProspectScoutProfile(player, ctx) : null;
+      const workoutSt =
+        typeof GM.Draft.getWorkoutStatus === "function"
+          ? GM.Draft.getWorkoutStatus(ctx)
+          : { remaining: 0, limit: GM.Draft.WORKOUT_LIMIT_PER_YEAR || 5, playerIds: [] };
+      const boardList = typeof GM.Draft.getDraftBoard === "function" ? GM.Draft.getDraftBoard(ctx) : [];
+      const dEligible =
+        typeof GM.Draft.isProspectDraftEligible === "function" ? GM.Draft.isProspectDraftEligible(player) : true;
+      const workoutDone = workoutSt.playerIds.includes(player.id);
+      const inBoard = boardList.some((x) => x && x.id === player.id);
+
+      let workoutBtnHtml = "";
+      if (workoutDone) {
+        workoutBtnHtml = `<button type="button" class="btn-xs" data-prospect-workout="${esc(player.id)}" disabled>워크아웃 완료</button>`;
+      } else if (!dEligible) {
+        workoutBtnHtml = `<button type="button" class="btn-xs" data-prospect-workout="${esc(player.id)}" disabled>올해 지명 대상 아님</button>`;
+      } else if (workoutSt.remaining <= 0) {
+        workoutBtnHtml = `<button type="button" class="btn-xs" data-prospect-workout="${esc(player.id)}" disabled>워크아웃 한도 소진 (0/${workoutSt.limit})</button>`;
+      } else {
+        workoutBtnHtml = `<button type="button" class="btn-xs primary" data-prospect-workout="${esc(player.id)}">워크아웃 실시 (잔여 ${workoutSt.remaining}/${workoutSt.limit})</button>`;
+      }
+
+      const boardBtnHtml = inBoard
+        ? `<button type="button" class="btn-xs" data-draft-board-toggle="${esc(player.id)}">★ 보드에서 제거</button>`
+        : `<button type="button" class="btn-xs" data-draft-board-toggle="${esc(player.id)}"${dEligible ? "" : " disabled"}>★ 내 보드 추가</button>`;
+
+      draftActionsHtml = `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">${workoutBtnHtml}${boardBtnHtml}</div>`;
+
+      if (scoutProfile) {
+        const stageBadge =
+          scoutProfile.stage === "DEEP"
+            ? `<span class="it it-fact">정밀 · 심층</span>`
+            : scoutProfile.stage === "MID"
+              ? `<span class="it it-est">중간 조사</span>`
+              : `<span class="it it-est">초동 조사</span>`;
+        const archetypeText = scoutProfile.archetype
+          ? esc(scoutProfile.archetype.label)
+          : `<span class="muted">조사 50% 이상 공개</span>`;
+        const potRangeText = scoutProfile.potentialRange
+          ? `${scoutProfile.potentialRange.low}~${scoutProfile.potentialRange.high}${scoutProfile.potentialRange.exact ? " (정밀)" : ""}`
+          : "-";
+        const swText =
+          scoutProfile.strength && scoutProfile.weakness
+            ? esc(`${scoutProfile.strength.text} · ${scoutProfile.weakness.text}`)
+            : `<span class="muted">조사 50% 이상 공개</span>`;
+        const traitsHtml = scoutProfile.traitsLocked
+          ? `<span class="muted">조사 80% 또는 워크아웃 후 공개</span>`
+          : !scoutProfile.traits || scoutProfile.traits.length === 0
+            ? `<span class="muted">특이사항 없음</span>`
+            : scoutProfile.traits
+                .map((tr) => `<strong>${esc(tr.label)}</strong> <span class="tiny muted">${esc(tr.note)}</span>`)
+                .join("<br/>");
+        let opinionHtml = "";
+        if (!scoutProfile.opinion) {
+          opinionHtml = `<div class="tiny muted" style="margin-top:8px">스카우트 의견: 조사 80% 또는 워크아웃 후 공개</div>`;
+        } else if (scoutProfile.opinion.split) {
+          opinionHtml = `
+            <div class="report-box" style="margin-top:8px">
+              <div><strong class="text-bad">${esc(scoutProfile.opinion.label || "스카우트 의견 충돌")}</strong></div>
+              <div class="tiny" style="margin-top:4px"><span class="text-good">고평가파:</span> ${esc(scoutProfile.opinion.bull || "")}</div>
+              <div class="tiny" style="margin-top:2px"><span class="text-bad">신중파:</span> ${esc(scoutProfile.opinion.bear || "")}</div>
+            </div>
+          `;
+        } else {
+          opinionHtml = `
+            <div class="report-box" style="margin-top:8px">
+              <div><strong class="text-good">${esc(scoutProfile.opinion.label || "스카우트팀 일치")}</strong></div>
+              <div class="tiny" style="margin-top:4px">${esc(scoutProfile.opinion.bull || "")}</div>
+            </div>
+          `;
+        }
+
+        draftScoutProfileHtml = `
+          <section class="modal-section">
+            <h4>스카우팅 정성 리포트 ${stageBadge}</h4>
+            <dl class="kv-grid">
+              <div><dt>성장형</dt><dd>${archetypeText}</dd></div>
+              <div><dt>잠재력 추정 범위</dt><dd class="tnum${scoutProfile.potentialRange && scoutProfile.potentialRange.exact ? "" : " est-val"}">${esc(potRangeText)}</dd></div>
+              <div><dt>강점 · 약점</dt><dd>${swText}</dd></div>
+              <div><dt>숨은 특성</dt><dd>${traitsHtml}</dd></div>
+            </dl>
+            ${opinionHtml}
+          </section>
+        `;
+      }
+    }
+
     $("gmModalTitle").textContent = `${player.name} · ${report ? report.positionDetail : player.pos} · ${player.age}세 · ${fmtHand(player)}`;
     modalBody.innerHTML = `
       <section class="modal-section" style="margin-top:0">
@@ -6819,7 +7102,9 @@ if (logEl) {
         </dl>
         ${known ? "" : `<div class="tiny muted" style="margin-top:6px">범위로 표시된 값은 스카우트 추정치입니다. 조사도가 오르거나 단장이 직접 보면 범위가 좁아집니다.</div>`}
         ${player.renamedFrom ? `<div class="tiny muted" style="margin-top:6px">개명 전 이름: ${esc(player.renamedFrom)}</div>` : ""}
+        ${draftActionsHtml}
       </section>
+      ${draftScoutProfileHtml}
       ${
         // [복잡도 2차-19·승인] KBO 구단 소속은 '기록' 통합 섹션(아래)이 담당 — 풀(드래프트·NPB) 선수만 이번 시즌 그리드 유지
         poolType
@@ -10390,14 +10675,67 @@ if (logEl) {
         const pol = GM.Draft.setDraftPolicy(STATE.ctx, {
           focus: $("draftPolicyFocus").value,
           origin: $("draftPolicyOrigin").value,
-          positions: [0, 1, 2].map((i) => $(`draftPolicyPos${i}`).value).filter(Boolean)
+          positions: [0, 1, 2].map((i) => $(`draftPolicyPos${i}`).value).filter(Boolean),
+          preferBoard: $("draftPreferBoardCheck") ? $("draftPreferBoardCheck").checked : true
         });
         const O = GM.Draft.DRAFT_POLICY_OPTIONS;
         showToast(
-          `위임 지명 방침 저장: ${O.focus[pol.focus]} · ${O.origin[pol.origin]}${pol.positions.length ? ` · 우선 ${pol.positions.map((x) => O.posGroups[x]).join(" > ")}` : ""}`,
+          `위임 지명 방침 저장: ${O.focus[pol.focus]} · ${O.origin[pol.origin]}${pol.positions.length ? ` · 우선 ${pol.positions.map((x) => O.posGroups[x]).join(" > ")}` : ""}${pol.preferBoard ? " · 내 보드 우선" : ""}`,
           "good"
         );
         renderAll();
+        return;
+      }
+
+      const workoutBtn = e.target.closest("[data-prospect-workout]");
+      if (workoutBtn && GM.Draft && typeof GM.Draft.runProspectWorkout === "function") {
+        e.stopPropagation();
+        const pid = workoutBtn.dataset.prospectWorkout;
+        const res = GM.Draft.runProspectWorkout(STATE.ctx, pid);
+        if (res.ok) {
+          showToast(
+            `${res.player ? res.player.name : "유망주"} 워크아웃 완료 (잔여 ${res.remaining}/${GM.Draft.WORKOUT_LIMIT_PER_YEAR || 5})`,
+            "good"
+          );
+        } else {
+          showToast(res.reason || "워크아웃을 실행할 수 없습니다.", "bad");
+        }
+        renderAll();
+        const modalBd = $("gmModalBackdrop");
+        if (modalBd && !modalBd.hidden) openPlayerModal(pid, null, "draft");
+        return;
+      }
+
+      const boardToggleBtn = e.target.closest("[data-draft-board-toggle]");
+      if (boardToggleBtn && GM.Draft && typeof GM.Draft.toggleDraftBoard === "function") {
+        e.stopPropagation();
+        const pid = boardToggleBtn.dataset.draftBoardToggle;
+        const res = GM.Draft.toggleDraftBoard(STATE.ctx, pid);
+        if (res.ok) {
+          showToast(res.added ? "내 드래프트 보드에 추가했습니다." : "내 드래프트 보드에서 제거했습니다.", "good");
+        } else {
+          showToast(res.reason || "드래프트 보드를 변경할 수 없습니다.", "bad");
+        }
+        renderAll();
+        const modalBd = $("gmModalBackdrop");
+        const modalBody = $("gmModalBody");
+        if (modalBd && !modalBd.hidden && modalBody && modalBody.dataset.playerId === pid && modalBody.dataset.poolType === "draft") {
+          openPlayerModal(pid, null, "draft");
+        }
+        return;
+      }
+
+      const boardMoveBtn = e.target.closest("[data-draft-board-move]");
+      if (boardMoveBtn && GM.Draft && typeof GM.Draft.moveDraftBoard === "function") {
+        e.stopPropagation();
+        const raw = boardMoveBtn.dataset.draftBoardMove || "";
+        const sepIdx = raw.lastIndexOf(":");
+        if (sepIdx > 0) {
+          const pid = raw.slice(0, sepIdx);
+          const delta = Number(raw.slice(sepIdx + 1));
+          GM.Draft.moveDraftBoard(STATE.ctx, pid, delta);
+          renderAll();
+        }
         return;
       }
 
