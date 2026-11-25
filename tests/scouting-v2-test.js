@@ -428,5 +428,163 @@ check("T4 4R 위임 preferBoard true/false 분기 및 AI 구단 무영향", () =
   assert.strictEqual(resOff.userPick.playerId, resBase.userPick.playerId, "preferBoard=false should match base scout pick");
 });
 
+check("T5 estimatePickAvailability 5가지 상태 + getDraftValueTag STEAL/FAIR/REACH/null", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.currentYear = 2025;
+  c.tradedPicks = [];
+  const otherIds = c.kboTeams.map((t) => t.id).filter((id) => id !== "KIA");
+  const teamA = otherIds[0];
+  const teamB = otherIds[1];
+  const eligibles = c.draftPool.filter((p) => GM.Draft.isProspectDraftEligible(p));
+  assert(eligibles.length >= 20, `자격 유망주 부족: ${eligibles.length}`);
+
+  // 1) ON_CLOCK: 1순위 배치 및 pending.index 일치
+  const orderFirst = ["KIA", ...otherIds];
+  GM.Draft.initDraftSession(c, { draftOrder: orderFirst });
+  const rOn1 = GM.Draft.estimatePickAvailability(c, eligibles[0].id, 1);
+  assert.strictEqual(rOn1.status, "ON_CLOCK");
+  assert.strictEqual(rOn1.label, "지금 지명 가능");
+  assert.strictEqual(rOn1.picksBeforeUser, 0);
+  assert.strictEqual(rOn1.threats.length, 0);
+
+  const orderThird = [teamA, teamB, "KIA", ...otherIds.slice(2)];
+  GM.Draft.initDraftSession(c, { draftOrder: orderThird });
+  c.draftState.pending = { round: 1, index: 2, picks: [] };
+  const rOn2 = GM.Draft.estimatePickAvailability(c, eligibles[0].id, 1);
+  assert.strictEqual(rOn2.status, "ON_CLOCK");
+  assert.strictEqual(rOn2.picksBeforeUser, 0);
+
+  // 2) NO_PICK: pending.index가 유저 순번을 이미 지난 경우 + 지명권 트레이드로 상실한 경우
+  c.draftState.pending = { round: 1, index: 3, picks: [] };
+  const rNo1 = GM.Draft.estimatePickAvailability(c, eligibles[0].id, 1);
+  assert.strictEqual(rNo1.status, "NO_PICK");
+  assert.strictEqual(rNo1.label, "이번 라운드 지명권 없음");
+  assert.strictEqual(rNo1.picksBeforeUser, 0);
+  assert.strictEqual(rNo1.threats.length, 0);
+
+  c.draftState.pending = null;
+  c.tradedPicks = [{ year: 2025, round: 1, originalTeamId: "KIA", currentOwnerTeamId: teamA }];
+  const rNo2 = GM.Draft.estimatePickAvailability(c, eligibles[0].id, 1);
+  assert.strictEqual(rNo2.status, "NO_PICK");
+
+  // 트레이드 양수로 1순위 확보 시 ON_CLOCK 반영 확인
+  c.tradedPicks = [{ year: 2025, round: 1, originalTeamId: teamA, currentOwnerTeamId: "KIA" }];
+  const rTradedOn = GM.Draft.estimatePickAvailability(c, eligibles[0].id, 1);
+  assert.strictEqual(rTradedOn.status, "ON_CLOCK");
+  c.tradedPicks = [];
+
+  // 3) LIKELY_GONE / CONTESTED / SAFE (앞 순번 1팀: teamA, 유저: index 1)
+  const orderSecond = [teamA, "KIA", ...otherIds.slice(1)];
+  GM.Draft.initDraftSession(c, { draftOrder: orderSecond });
+  const recsA = GM.Draft.getRecommendedPicks(c, teamA, 5, 1);
+  assert(recsA.length >= 3, "teamA 추천 유망주 부족");
+  const shortA = GM.Draft.getTeamShortName(c, teamA);
+
+  // LIKELY_GONE (rank 0)
+  const rGone = GM.Draft.estimatePickAvailability(c, recsA[0].playerId, 1);
+  assert.strictEqual(rGone.status, "LIKELY_GONE");
+  assert.strictEqual(rGone.label, "소진 유력");
+  assert.strictEqual(rGone.picksBeforeUser, 1);
+  assert.strictEqual(rGone.threats.length, 1);
+  assert.strictEqual(rGone.threats[0], shortA);
+
+  // CONTESTED (rank 2)
+  const rCont = GM.Draft.estimatePickAvailability(c, recsA[2].playerId, 1);
+  assert.strictEqual(rCont.status, "CONTESTED");
+  assert.strictEqual(rCont.label, "경합 주의");
+  assert.strictEqual(rCont.picksBeforeUser, 1);
+  assert.strictEqual(rCont.threats.length, 1);
+  assert.strictEqual(rCont.threats[0], shortA);
+
+  // SAFE (rank > 2)
+  const top3Ids = new Set(recsA.slice(0, 3).map((r) => r.playerId));
+  const safeCand = eligibles.find((p) => !top3Ids.has(p.id));
+  assert(safeCand, "SAFE 후보 유망주 필요");
+  const rSafe = GM.Draft.estimatePickAvailability(c, safeCand.id, 1);
+  assert.strictEqual(rSafe.status, "SAFE");
+  assert.strictEqual(rSafe.label, "잔류 유력");
+  assert.strictEqual(rSafe.picksBeforeUser, 1);
+  assert.strictEqual(rSafe.threats.length, 0);
+
+  // round1Order(CBT 페널티) 반영 확인: round1Order에서만 KIA가 1순위, draftOrder에서는 3순위
+  c.draftState.round1Order = ["KIA", ...otherIds];
+  c.draftState.draftOrder = [teamA, teamB, "KIA", ...otherIds.slice(2)];
+  assert.strictEqual(GM.Draft.estimatePickAvailability(c, safeCand.id, 1).status, "ON_CLOCK");
+  assert.strictEqual(GM.Draft.estimatePickAvailability(c, safeCand.id, 2).picksBeforeUser, 2);
+
+  // 4) getDraftValueTag: STEAL / FAIR / REACH / null
+  const steal = GM.Draft.getDraftValueTag({ draftProjection: { rank: 4 } }, 10);
+  assert.strictEqual(steal.code, "STEAL");
+  assert.strictEqual(steal.label, "스틸");
+  assert.strictEqual(steal.diff, 6);
+
+  const fairHi = GM.Draft.getDraftValueTag({ draftProjection: { rank: 5 } }, 10);
+  assert.strictEqual(fairHi.code, "FAIR");
+  assert.strictEqual(fairHi.label, "적정");
+  assert.strictEqual(fairHi.diff, 5);
+
+  const fairLo = GM.Draft.getDraftValueTag({ draftProjection: { rank: 17 } }, 10);
+  assert.strictEqual(fairLo.code, "FAIR");
+  assert.strictEqual(fairLo.diff, -7);
+
+  const reach = GM.Draft.getDraftValueTag({ draftProjection: { rank: 18 } }, 10);
+  assert.strictEqual(reach.code, "REACH");
+  assert.strictEqual(reach.label, "리치");
+  assert.strictEqual(reach.diff, -8);
+
+  assert.strictEqual(GM.Draft.getDraftValueTag(null, 10), null);
+  assert.strictEqual(GM.Draft.getDraftValueTag({}, 10), null);
+  assert.strictEqual(GM.Draft.getDraftValueTag({ draftProjection: { rank: 5 } }, 0), null);
+  assert.strictEqual(GM.Draft.getDraftValueTag({ draftProjection: { rank: 5 } }, null), null);
+});
+
+check("T6 구세이브 하위호환: 신규 필드 전부 누락 시 모든 v2 API 예외 없이 기본값 반환", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  delete c.draftBoard;
+  delete c.draftWorkouts;
+  delete c.draftPolicy;
+  delete c.draftState;
+
+  const p = c.draftPool.find((x) => GM.Draft.isProspectDraftEligible(x));
+  assert(p, "자격 유망주 필요");
+  delete p.workoutDoneYear;
+  delete p.draftProjection;
+
+  const prof = GM.Draft.getProspectScoutProfile(p, c);
+  assert(prof && typeof prof.stage === "string", "profile stage");
+  assert.strictEqual(prof.workoutDone, false);
+
+  const wo = GM.Draft.getWorkoutStatus(c);
+  assert.strictEqual(wo.used, 0);
+  assert.strictEqual(wo.remaining, 5);
+  assert.strictEqual(wo.playerIds.length, 0);
+
+  const board = GM.Draft.getDraftBoard(c);
+  assert.strictEqual(board.length, 0);
+
+  const mv = GM.Draft.moveDraftBoard(c, p.id, -1);
+  assert.strictEqual(mv.ok, false);
+  assert.strictEqual(mv.boardIds.length, 0);
+
+  const pol = GM.Draft.getDraftPolicy(c);
+  assert.strictEqual(pol.focus, "BALANCED");
+  assert.strictEqual(pol.origin, "ANY");
+  assert.strictEqual(pol.positions.length, 0);
+  assert.strictEqual(pol.preferBoard, true);
+
+  const avail = GM.Draft.estimatePickAvailability(c, p.id, 1);
+  assert(["NO_PICK", "ON_CLOCK", "LIKELY_GONE", "CONTESTED", "SAFE"].includes(avail.status), `avail.status=${avail.status}`);
+  assert(typeof avail.label === "string" && avail.label.length > 0);
+  assert(Array.isArray(Array.from(avail.threats)));
+
+  assert.strictEqual(GM.Draft.getDraftValueTag(p, 1), null);
+
+  // 읽기 전용 API들이 구세이브 context를 변이하지 않았는지 확인
+  assert.strictEqual(c.draftBoard, undefined);
+  assert.strictEqual(c.draftWorkouts, undefined);
+  assert.strictEqual(c.draftPolicy, undefined);
+  assert.strictEqual(c.draftState, undefined);
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);

@@ -1231,6 +1231,74 @@
     return { ok: true, boardIds: context.draftBoard.slice() };
   }
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * 당일 소진 예측 & 스틸/리치 가치 태그 (Scouting v2 — 순수 읽기/계산)
+   * ═══════════════════════════════════════════════════════════════════════ */
+  /** 내 픽 차례 전 해당 유망주 소진 위험도 예측 (컨텍스트·AI 로직 불변) */
+  function estimatePickAvailability(context, playerId, roundNumber = 1) {
+    if (!context) {
+      return { status: "NO_PICK", label: "이번 라운드 지명권 없음", picksBeforeUser: 0, threats: [] };
+    }
+    const round = clamp(Number(roundNumber) || 1, 1, TOTAL_ROUNDS);
+    const stateOrder = context.draftState
+      ? (round === 1 && Array.isArray(context.draftState.round1Order)
+          ? context.draftState.round1Order
+          : context.draftState.draftOrder)
+      : null;
+    const baseOrder = Array.isArray(stateOrder) ? stateOrder : getDraftOrder(context, { round });
+    const owners = baseOrder.map((origId) => getPickOwnerTeamId(context, round, origId));
+    const pending =
+      context.draftState && context.draftState.pending && context.draftState.pending.round === round
+        ? context.draftState.pending
+        : null;
+    const startIdx = pending ? pending.index : 0;
+    const userIdx = owners.findIndex((tid, idx) => idx >= startIdx && tid === context.userTeamId);
+
+    if (userIdx === -1) {
+      return { status: "NO_PICK", label: "이번 라운드 지명권 없음", picksBeforeUser: 0, threats: [] };
+    }
+    if (userIdx === startIdx) {
+      return { status: "ON_CLOCK", label: "지금 지명 가능", picksBeforeUser: 0, threats: [] };
+    }
+
+    const picksBeforeUser = userIdx - startIdx;
+    const recsCache = new Map();
+    const top2Threats = [];
+    const top3Threats = [];
+    for (let i = startIdx; i < userIdx; i++) {
+      const ownerId = owners[i];
+      let recs = recsCache.get(ownerId);
+      if (!recs) {
+        recs = getRecommendedPicks(context, ownerId, 5, round);
+        recsCache.set(ownerId, recs);
+      }
+      const rank = recs.findIndex((r) => r.playerId === playerId);
+      if (rank < 0 || rank > 2) continue;
+      const teamName = getTeamShortName(context, ownerId);
+      if (rank <= 1 && !top2Threats.includes(teamName)) top2Threats.push(teamName);
+      if (!top3Threats.includes(teamName)) top3Threats.push(teamName);
+    }
+
+    if (top2Threats.length >= 1) {
+      return { status: "LIKELY_GONE", label: "소진 유력", picksBeforeUser, threats: top2Threats.slice(0, 2) };
+    }
+    if (top3Threats.length >= 1) {
+      return { status: "CONTESTED", label: "경합 주의", picksBeforeUser, threats: top3Threats.slice(0, 2) };
+    }
+    return { status: "SAFE", label: "잔류 유력", picksBeforeUser, threats: [] };
+  }
+
+  /** 예상 순위(draftProjection.rank) 대비 지명 순번 스틸/적정/리치 판정 */
+  function getDraftValueTag(prospect, overallPick) {
+    const projRank = Number(prospect && prospect.draftProjection && prospect.draftProjection.rank) || null;
+    const pick = Number(overallPick) || null;
+    if (!projRank || !pick) return null;
+    const diff = pick - projRank;
+    if (diff >= 6) return { code: "STEAL", label: "스틸", diff };
+    if (diff <= -8) return { code: "REACH", label: "리치", diff };
+    return { code: "FAIR", label: "적정", diff };
+  }
+
   return {
     TOTAL_ROUNDS,
     DELEGATE_FROM_ROUND,
@@ -1249,6 +1317,8 @@
     getDraftBoard,
     toggleDraftBoard,
     moveDraftBoard,
+    estimatePickAvailability,
+    getDraftValueTag,
     ROUND_BONUS_TABLE,
     runDelegatedRounds,
     prepareUserDraftTurn,
