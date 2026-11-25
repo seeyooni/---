@@ -168,5 +168,20 @@ check("T8 faContract 없으면 null", () => {
   assert.strictEqual(GM.Offseason.processContractClauses(c, t, t.roster1G[0], 2026), null);
 });
 
+check("T9 노트레이드 선수 트레이드 차단", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.currentDate = "2025-06-01";
+  const me = c.getUserTeam();
+  const partner = c.getTeam("LG");
+  const mine = me.roster1G.find((p) => (!p.nationality || p.nationality === "KOR") && p.pos === "1B") || me.roster1G[0];
+  mine.faContract = { years: 2, signingBonus: 0, startSeason: 2024, clauses: { noTrade: true } };
+  assert.strictEqual(GM.Setup.hasNoTradeClause(mine), true);
+  assert.strictEqual(GM.Setup.hasNoTradeClause(me.roster1G.find((p) => p !== mine)), false);
+  const target = partner.roster1G.find((p) => !p.nationality || p.nationality === "KOR");
+  const res = GM.Setup.executePackageTrade(c, { targetTeamId: "LG", myPlayerIds: [mine.id], targetPlayerIds: [target.id] });
+  assert.strictEqual(res.ok, false);
+  assert(/노트레이드/.test(res.reason), res.reason);
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);

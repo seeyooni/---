@@ -196,6 +196,9 @@
       if (!found) return { ok: false, reason: "매도 선수를 로스터에서 찾을 수 없습니다." };
       sellerPlayer = found;
     }
+    if (Setup && typeof Setup.hasNoTradeClause === "function" && (Setup.hasNoTradeClause(sellerPlayer) || Setup.hasNoTradeClause(buyerPlayer))) {
+      return { ok: false, reason: "노트레이드 조항이 있는 선수는 트레이드할 수 없습니다." };
+    }
 
     movePlayerOut(seller, sellerPlayer);
     if (buyerPlayer) {

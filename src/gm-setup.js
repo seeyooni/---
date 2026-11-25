@@ -2732,11 +2732,34 @@
     };
   }
 
+  // [협상 v2] 노트레이드 조항 보유 여부
+  function hasNoTradeClause(player) {
+    return Boolean(player && player.faContract && player.faContract.clauses && player.faContract.clauses.noTrade);
+  }
+
   /**
    * 단장 간 패키지 트레이드(선수 다수 + 지명권 양도 + 현금) 최종 실행
    */
   function executePackageTrade(context, spec = {}) {
     const resolvedPartnerId = spec.targetTeamId || spec.partnerTeamId;
+    const myTeamForGuard = context && context.getUserTeam ? context.getUserTeam() : null;
+    const partnerForGuard = context && context.getTeam && resolvedPartnerId ? context.getTeam(resolvedPartnerId) : null;
+    const blockedMy = myTeamForGuard
+      ? (Array.isArray(spec.myPlayerIds) ? spec.myPlayerIds : [])
+          .map((id) => myTeamForGuard.getAllPlayers().find((p) => p.id === id))
+          .find(hasNoTradeClause)
+      : null;
+    if (blockedMy) {
+      return { ok: false, reason: `${blockedMy.name} 선수는 노트레이드 조항으로 트레이드할 수 없습니다.` };
+    }
+    const blockedTarget = partnerForGuard
+      ? (Array.isArray(spec.targetPlayerIds) ? spec.targetPlayerIds : [])
+          .map((id) => partnerForGuard.getAllPlayers().find((p) => p.id === id))
+          .find(hasNoTradeClause)
+      : null;
+    if (blockedTarget) {
+      return { ok: false, reason: `${blockedTarget.name} 선수는 노트레이드 조항으로 트레이드할 수 없습니다.` };
+    }
     const ev = evaluateTradePackage(context, { ...spec, targetTeamId: resolvedPartnerId });
     if (!ev.ok) return { ok: false, reason: ev.reason };
     if (!ev.canTradeNow) {
@@ -6463,6 +6486,7 @@
     startSpringCampSchedule,
     evaluateTradePackage,
     autoBalanceTradePackage,
+    hasNoTradeClause,
     executePackageTrade,
     getAsianQuarterCandidates,
     signAsianQuarterPlayer,
