@@ -2641,7 +2641,8 @@
     kept.forEach((pair) => {
       const mentor = byId.get(pair.mentorId);
       const mentee = byId.get(pair.menteeId);
-      mentee.morale = Math.min(85, (Number(mentee.morale) || 70) + 1);
+      const curMorale = Number.isFinite(Number(mentee.morale)) ? Number(mentee.morale) : 70;
+      if (curMorale < 85) mentee.morale = Math.min(85, curMorale + 1);
       bonusMap[mentee.id] = {
         bonusProb,
         focusStat: pair.focusStat,

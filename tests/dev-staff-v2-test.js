@@ -751,6 +751,30 @@ check("T9 구세이브 하위호환·selfCheck 불변·finalizeOffseason 연간 
   assert.strictEqual(c.coachTrainees[0].status, "GRADUATED", "finalizeOffseason에서 연수 수료 훅 미호출");
   assert(c.coachMarket && c.coachMarket.pendingOutflows.length >= 1, "finalizeOffseason에서 유출 오퍼 훅 미호출");
   assert.strictEqual(c.coachMarket.year, 2026);
+
+  // 회귀 가드 1: 사기 85 초과 멘티가 주간 멘토링으로 85로 하락하지 않음
+  const t = c.getUserTeam();
+  const mentor = t.getAllPlayers().find((p) => p.type === "batter" && p.age >= 29 && p.getTrueOvr() >= 68);
+  const mentee = t.getAllPlayers().find((p) => p.type === "batter" && p.age <= 24 && (!mentor || p.id !== mentor.id));
+  if (mentor && mentee) {
+    mentee.morale = 95;
+    c.mentorshipPairs = [{ mentorId: mentor.id, menteeId: mentee.id, focusStat: "contact", createdDate: c.currentDate }];
+    GM.Extensions.stepWeeklyMentorship(c);
+    assert.strictEqual(mentee.morale, 95, "사기 95 멘티가 85로 하락했습니다");
+  }
+
+  // 회귀 가드 2: transferCoachInternal NaN 인덱스 예외 없이 차단
+  const badTr = SC.transferCoachInternal(c, t.id, NaN, 1);
+  assert.strictEqual(badTr.ok, false, "NaN 인덱스가 차단되지 않았습니다");
+
+  // 회귀 가드 3: 영입한 FA 코치는 이적시장에서 중복 노출되지 않음
+  const faFirst = SC.getCoachMarketPool(c).find((x) => x.source === "FA");
+  const generalIdx = t.coachingStaff.coaches.findIndex((s) => s && !((s.role === "pitching" && t.coachingStaff.pitchingCoach) || (s.role === "hitting" && t.coachingStaff.hittingCoach)));
+  if (faFirst && generalIdx >= 0) {
+    const rec = SC.recruitCoachFromMarket(c, faFirst.id, generalIdx);
+    assert.strictEqual(rec.ok, true, "FA 코치 영입 실패");
+    assert(!SC.getCoachMarketPool(c).some((x) => x.id === faFirst.id), "영입 완료 FA 코치가 풀에 중복 잔존");
+  }
 });
 
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);

@@ -53,7 +53,7 @@
 
 | 모듈 | 책임 |
 |---|---|
-| `gm-schema.js` | 도메인 코어(Player·Team·성장/노쇠·이름·`secondaryPositions`/`mentorId`/`positionConversion`), `SALARY_SCALE`/`BUDGET_SCALE` 전역 |
+| `gm-schema.js` | 도메인 코어(Player·Team·성장/노쇠·이름·코치 특성 `coachTraitsOf` 해외연수 `+1.5%p`), `SALARY_SCALE`/`BUDGET_SCALE` 전역 |
 | `gm-match-sim.js` | 1경기 시뮬레이터(타석 결과·라인업), 퓨처스→1군 적응 페널티 |
 | `gm-weekly-sim.js` | 주간 진행(일정·팬심·부상·군 복무·6주 대체 외인·유저 전용 육성 자율/전환/멘토링 주간 훅·각종 트리거) |
 | `gm-storage.js` | IndexedDB 저장/복원 + 구세이브 스케일 마이그레이션 |

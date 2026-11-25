@@ -691,6 +691,12 @@
     const trust = getStaffTrustSafe(context);
     const frictionMul = context.staffAutonomy && trust < 35 ? 1.15 : 1.0;
     const pool = [];
+    const userTeam = findStaffTeam(context, context.userTeamId);
+    const existingNames = new Set(
+      ((userTeam && userTeam.coachingStaff && userTeam.coachingStaff.coaches) || [])
+        .map((c) => c && c.name)
+        .filter(Boolean)
+    );
 
     // 1) 구단 연수 복귀 (TRAINEE_RETURN)
     const trainees = Array.isArray(context.coachTrainees) ? context.coachTrainees : [];
@@ -724,6 +730,7 @@
         name = surname + COACH_CAND_GIVENS[(givenIdx + k) % COACH_CAND_GIVENS.length];
       }
       usedFa.add(name);
+      if (existingNames.has(name)) return;
       pool.push({
         id: `FA:${curYear}:${i}`,
         source: "FA",
@@ -770,12 +777,6 @@
       });
 
     // 4) 은퇴 레전드 코치 (RETIRED_LEGEND, 상위 3명)
-    const userTeam = findStaffTeam(context, context.userTeamId);
-    const existingNames = new Set(
-      ((userTeam && userTeam.coachingStaff && userTeam.coachingStaff.coaches) || [])
-        .map((c) => c && c.name)
-        .filter(Boolean)
-    );
     const traineeIds = new Set(trainees.map((t) => t && t.playerId).filter(Boolean));
     const traineeNames = new Set(trainees.map((t) => t && t.name).filter(Boolean));
     const archive = Array.isArray(context.retiredArchive) ? context.retiredArchive : [];
@@ -867,6 +868,8 @@
     const cs = team.coachingStaff || {};
     const coaches = Array.isArray(cs.coaches) ? cs.coaches : [];
     if (
+      !Number.isInteger(fromIndex) ||
+      !Number.isInteger(toIndex) ||
       fromIndex === toIndex ||
       fromIndex < 0 ||
       toIndex < 0 ||
