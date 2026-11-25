@@ -2326,6 +2326,20 @@
     };
   }
 
+  function pickOptimalTrainingProgram(p) {
+    const st = (p && p.st) || {};
+    if (p.type === "pitcher") {
+      if ((st.control || 50) <= (st.velo || 50) - 5) return "CONTROL";
+      if ((st.velo || 50) < 72) return "VELO";
+      if (p.pos === "SP" && (st.stamina || 50) < 68) return "STAMINA";
+      return "NEW_PITCH";
+    }
+    if ((st.eye || 50) < 58) return "EYE";
+    if (["1B", "3B", "LF", "RF", "DH"].includes(p.pos)) return "POWER";
+    if (["C", "SS", "2B", "CF"].includes(p.pos) && (st.defense || 50) < 68) return "DEFENSE";
+    return "CONTACT";
+  }
+
   function autoAssignFuturesTraining(context, teamId = null, options = {}) {
     if (!context) return { ok: false, assignedCount: 0 };
     const team = context.getTeam(teamId || context.userTeamId);
@@ -2337,18 +2351,7 @@
 
     fPlayers.forEach((p) => {
       if (p.trainingFocus && !overwrite) return;
-      const st = p.st || {};
-      if (p.type === "pitcher") {
-        if ((st.control || 50) <= (st.velo || 50) - 5) p.trainingFocus = "CONTROL";
-        else if ((st.velo || 50) < 72) p.trainingFocus = "VELO";
-        else if (p.pos === "SP" && (st.stamina || 50) < 68) p.trainingFocus = "STAMINA";
-        else p.trainingFocus = "NEW_PITCH";
-      } else {
-        if ((st.eye || 50) < 58) p.trainingFocus = "EYE";
-        else if (["1B", "3B", "LF", "RF", "DH"].includes(p.pos)) p.trainingFocus = "POWER";
-        else if (["C", "SS", "2B", "CF"].includes(p.pos) && (st.defense || 50) < 68) p.trainingFocus = "DEFENSE";
-        else p.trainingFocus = "CONTACT";
-      }
+      p.trainingFocus = pickOptimalTrainingProgram(p);
       assignedCount += 1;
     });
 
@@ -2357,6 +2360,448 @@
       assignedCount,
       totalFuturesPlayers: fPlayers.length,
       summary: `[2군 맞춤형 육성 일괄 배정] 2군·육성군 미지정 유망주 ${assignedCount}명에게 취약 능력치 기반 집중 과제를 설정했습니다!`
+    };
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════
+   * 8-2. [DEV_STAFF_V2] 포지션·보직 전환, 베테랑 멘토링, 현장 추천 & 진단
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const BATTER_CONVERSION_TARGETS = {
+    C:  ["1B", "DH"],
+    "1B": ["3B", "LF", "RF", "DH"],
+    "2B": ["SS", "3B", "1B", "LF", "CF", "RF"],
+    SS: ["2B", "3B", "1B", "LF", "CF", "RF"],
+    "3B": ["1B", "2B", "SS", "LF", "RF", "DH"],
+    LF: ["CF", "RF", "1B", "DH"],
+    RF: ["CF", "LF", "1B", "DH"],
+    CF: ["LF", "RF", "2B", "DH"],
+    DH: ["1B", "LF", "RF"]
+  };
+
+  const MENTORSHIP_MAX_PAIRS = 3;
+  const MENTOR_MIN_AGE = 29;
+  const MENTOR_MIN_OVR = 68;
+  const MENTEE_MAX_AGE = 24;
+
+  const MENTOR_STAT_LABELS_PITCHER = {
+    control: "제구",
+    stuff: "구위",
+    velo: "구속",
+    stamina: "체력",
+    movement: "무브먼트"
+  };
+
+  const MENTOR_STAT_LABELS_BATTER = {
+    contact: "컨택",
+    power: "파워",
+    speed: "주력",
+    defense: "수비",
+    eye: "선구안"
+  };
+
+  function isPlayerInjured(p) {
+    if (!p) return false;
+    if (p.isInjured) return true;
+    if (Number(p.injuryWeeks) > 0) return true;
+    if (p.injury && (p.injury.active || Number(p.injury.weeksLeft) > 0)) return true;
+    return false;
+  }
+
+  function getPlayerOvrValue(p) {
+    if (!p) return 0;
+    if (typeof p.getTrueOvr === "function") return p.getTrueOvr();
+    return Number(p.ovr) || 0;
+  }
+
+  function getAllowedConversionTargets(player) {
+    if (!player) return [];
+    if (player.type === "pitcher") {
+      return player.pos === "SP" ? ["RP"] : ["SP"];
+    }
+    const list = BATTER_CONVERSION_TARGETS[player.pos];
+    return list ? list.slice() : [];
+  }
+
+  function startPositionConversion(context, teamId, playerId, targetPos, kind = "SUB", options = {}) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const allPlayers = team.getAllPlayers();
+    const player = allPlayers.find((p) => p.id === playerId);
+    if (!player) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+    if (isPlayerInjured(player)) return { ok: false, reason: "부상 중인 선수는 포지션 전환을 시작할 수 없습니다." };
+    if (player.militaryStatus === "SERVING") return { ok: false, reason: "군복무 중인 선수는 포지션 전환을 시작할 수 없습니다." };
+
+    const target = String(targetPos || "").toUpperCase();
+    if (!getAllowedConversionTargets(player).includes(target)) {
+      return { ok: false, reason: `${player.name}(${player.pos})은 '${target}' 포지션으로 전환할 수 없습니다.` };
+    }
+
+    const convKind = String(kind || "SUB").toUpperCase() === "PRIMARY" ? "PRIMARY" : "SUB";
+    if (convKind === "SUB" && Array.isArray(player.subPos) && player.subPos.includes(target)) {
+      return { ok: false, reason: `${player.name} 선수는 이미 '${target}' 부포지션을 보유하고 있습니다.` };
+    }
+
+    const aut = getStaffAutonomy(context);
+    const maxConv = aut.modeSpec.maxConversions;
+    const activeCount = allPlayers.filter((p) => p.id !== player.id && p.posConversion).length;
+    if (activeCount >= maxConv) {
+      return { ok: false, reason: `동시 포지션 전환 한도(${maxConv}명)를 초과했습니다.` };
+    }
+
+    player.posConversion = {
+      targetPos: target,
+      kind: convKind,
+      progress: 0,
+      startedDate: context.currentDate || null
+    };
+
+    const opts = options && typeof options === "object" ? options : {};
+    if (team.id === context.userTeamId && !opts.silent) {
+      adjustStaffTrust(context, aut.modeSpec.directOrderPenalty, `포지션 전환 지시 (${player.name}→${target})`);
+    }
+
+    return {
+      ok: true,
+      conversion: player.posConversion,
+      summary: `[포지션 전환 시작] ${player.name}(${player.pos}) → ${target} (${convKind === "PRIMARY" ? "주포지션" : "부포지션"})`
+    };
+  }
+
+  function cancelPositionConversion(context, teamId, playerId) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const player = team.getAllPlayers().find((p) => p.id === playerId);
+    if (!player) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+    if (!player.posConversion) return { ok: false, reason: "진행 중인 포지션 전환이 없습니다." };
+    delete player.posConversion;
+    return { ok: true, summary: `[포지션 전환 취소] ${player.name} 선수의 포지션 전환을 취소했습니다.` };
+  }
+
+  function stepWeeklyPositionConversions(context, team) {
+    if (!context || !team) return [];
+    const aut = getStaffAutonomy(context);
+    const defMul = team.getCoachEffect ? team.getCoachEffect("defGrowthMul") : 1.0;
+    const completed = [];
+
+    team.getAllPlayers().forEach((p) => {
+      const conv = p && p.posConversion;
+      if (!conv) return;
+      if (isPlayerInjured(p) || p.militaryStatus === "SERVING") return;
+
+      const baseStep = conv.kind === "PRIMARY" ? 9 : 14;
+      const ageMul = (Number(p.age) || 25) <= 25 ? 1.15 : 1.0;
+      conv.progress = Math.min(100, Math.round((Number(conv.progress) || 0) + baseStep * aut.modeSpec.convSpeedMul * ageMul * defMul));
+
+      if (conv.progress >= 100) {
+        if (!Array.isArray(p.subPos)) p.subPos = [];
+        if (conv.kind === "SUB") {
+          if (!p.subPos.includes(conv.targetPos)) p.subPos.push(conv.targetPos);
+        } else {
+          if (p.pos && p.pos !== conv.targetPos && p.type === "batter" && !p.subPos.includes(p.pos)) {
+            p.subPos.push(p.pos);
+          }
+          p.pos = conv.targetPos;
+          if (p.type === "pitcher") {
+            p.role = conv.targetPos === "SP" ? "SP" : "RP";
+          }
+        }
+        delete p.posConversion;
+        completed.push({
+          playerId: p.id,
+          playerName: p.name,
+          targetPos: conv.targetPos,
+          kind: conv.kind
+        });
+      }
+    });
+
+    return completed;
+  }
+
+  function pickMentorFocusStat(mentor) {
+    const labels = mentor && mentor.type === "pitcher" ? MENTOR_STAT_LABELS_PITCHER : MENTOR_STAT_LABELS_BATTER;
+    const keys = Object.keys(labels);
+    const st = (mentor && mentor.st) || {};
+    let bestKey = keys[0];
+    let bestVal = -Infinity;
+    keys.forEach((k) => {
+      const v = Number(st[k]) || 0;
+      if (v > bestVal) {
+        bestVal = v;
+        bestKey = k;
+      }
+    });
+    return { focusStat: bestKey, focusStatLabel: labels[bestKey] || bestKey };
+  }
+
+  function getMentorshipPairs(context) {
+    if (!context || !Array.isArray(context.mentorshipPairs) || context.mentorshipPairs.length === 0) return [];
+    const team = context.getTeam ? context.getTeam(context.userTeamId) : null;
+    if (!team) return [];
+    const byId = new Map(team.getAllPlayers().map((p) => [p.id, p]));
+    const result = [];
+    context.mentorshipPairs.forEach((pair) => {
+      if (!pair) return;
+      const mentor = byId.get(pair.mentorId);
+      const mentee = byId.get(pair.menteeId);
+      if (!mentor || !mentee) return;
+      const labels = mentor.type === "pitcher" ? MENTOR_STAT_LABELS_PITCHER : MENTOR_STAT_LABELS_BATTER;
+      result.push({
+        mentorId: pair.mentorId,
+        menteeId: pair.menteeId,
+        mentorName: mentor.name,
+        menteeName: mentee.name,
+        focusStat: pair.focusStat,
+        focusStatLabel: pair.focusStatLabel || labels[pair.focusStat] || pair.focusStat,
+        startedDate: pair.startedDate || null
+      });
+    });
+    return result;
+  }
+
+  function assignMentorship(context, mentorId, menteeId, options = {}) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam ? context.getTeam(context.userTeamId) : null;
+    if (!team) return { ok: false, reason: "유저 구단을 찾을 수 없습니다." };
+    if (!mentorId || !menteeId || mentorId === menteeId) {
+      return { ok: false, reason: "멘토와 멘티는 서로 다른 선수여야 합니다." };
+    }
+
+    const byId = new Map(team.getAllPlayers().map((p) => [p.id, p]));
+    const mentor = byId.get(mentorId);
+    const mentee = byId.get(menteeId);
+    if (!mentor || !mentee) return { ok: false, reason: "유저 구단 소속 선수만 멘토링에 배정할 수 있습니다." };
+    if (mentor.type !== mentee.type) return { ok: false, reason: "투수와 타자는 서로 멘토링할 수 없습니다." };
+    if ((Number(mentor.age) || 0) < MENTOR_MIN_AGE || getPlayerOvrValue(mentor) < MENTOR_MIN_OVR) {
+      return { ok: false, reason: `멘토는 ${MENTOR_MIN_AGE}세 이상·OVR ${MENTOR_MIN_OVR} 이상이어야 합니다.` };
+    }
+    if ((Number(mentee.age) || 99) > MENTEE_MAX_AGE) {
+      return { ok: false, reason: `멘티는 ${MENTEE_MAX_AGE}세 이하 유망주만 배정할 수 있습니다.` };
+    }
+
+    const existingRaw = Array.isArray(context.mentorshipPairs) ? context.mentorshipPairs : [];
+    const validRaw = existingRaw.filter((p) => p && byId.has(p.mentorId) && byId.has(p.menteeId));
+    if (validRaw.length >= MENTORSHIP_MAX_PAIRS) {
+      return { ok: false, reason: `멘토링은 최대 ${MENTORSHIP_MAX_PAIRS}쌍까지 운영할 수 있습니다.` };
+    }
+    const busy = validRaw.some(
+      (p) => p.mentorId === mentorId || p.menteeId === mentorId || p.mentorId === menteeId || p.menteeId === menteeId
+    );
+    if (busy) return { ok: false, reason: "이미 멘토링에 참여 중인 선수가 포함되어 있습니다." };
+
+    const { focusStat, focusStatLabel } = pickMentorFocusStat(mentor);
+    const pair = {
+      mentorId,
+      menteeId,
+      focusStat,
+      focusStatLabel,
+      startedDate: context.currentDate || null
+    };
+    validRaw.push(pair);
+    context.mentorshipPairs = validRaw;
+
+    const opts = options && typeof options === "object" ? options : {};
+    if (opts.fromStaffRecommendation === true) {
+      adjustStaffTrust(context, 2, `현장 멘토링 추천 수락 (${mentor.name}→${mentee.name})`);
+    } else if (!opts.silent) {
+      adjustStaffTrust(context, getStaffAutonomy(context).modeSpec.directOrderPenalty, `멘토링 직접 배정 (${mentor.name}→${mentee.name})`);
+    }
+
+    return {
+      ok: true,
+      pair,
+      summary: `[멘토링 배정] ${mentor.name} → ${mentee.name} (${focusStatLabel} 전수)`
+    };
+  }
+
+  function removeMentorship(context, mentorId, menteeId) {
+    if (!context || !Array.isArray(context.mentorshipPairs)) {
+      return { ok: false, reason: "등록된 멘토링이 없습니다." };
+    }
+    const idx = context.mentorshipPairs.findIndex((p) => p && p.mentorId === mentorId && p.menteeId === menteeId);
+    if (idx < 0) return { ok: false, reason: "해당 멘토링 페어를 찾을 수 없습니다." };
+    context.mentorshipPairs.splice(idx, 1);
+    return { ok: true, summary: "멘토링 페어를 해제했습니다." };
+  }
+
+  function stepWeeklyMentorship(context, team) {
+    if (!context || !team || !Array.isArray(context.mentorshipPairs) || context.mentorshipPairs.length === 0) {
+      return { bonusMap: {}, cleanedCount: 0 };
+    }
+    const byId = new Map(team.getAllPlayers().map((p) => [p.id, p]));
+    const beforeLen = context.mentorshipPairs.length;
+    const kept = context.mentorshipPairs.filter((p) => p && byId.has(p.mentorId) && byId.has(p.menteeId));
+    const cleanedCount = beforeLen - kept.length;
+    context.mentorshipPairs = kept;
+
+    const bonusProb = getStaffAutonomy(context).modeSpec.mentorBonusProb;
+    const bonusMap = {};
+    kept.forEach((pair) => {
+      const mentor = byId.get(pair.mentorId);
+      const mentee = byId.get(pair.menteeId);
+      mentee.morale = Math.min(85, (Number(mentee.morale) || 70) + 1);
+      bonusMap[mentee.id] = {
+        bonusProb,
+        focusStat: pair.focusStat,
+        mentorName: mentor.name
+      };
+    });
+
+    return { bonusMap, cleanedCount };
+  }
+
+  function getStaffRecommendations(context) {
+    if (!context) return [];
+    const team = context.getTeam ? context.getTeam(context.userTeamId) : null;
+    if (!team) return [];
+
+    const recs = [];
+    const futures = [...(team.roster2G || []), ...(team.rosterDev || [])];
+    const unassigned = futures
+      .filter((p) => p && !p.trainingFocus)
+      .sort((a, b) => (Number(b.potential) || 75) - (Number(a.potential) || 75))
+      .slice(0, 2);
+
+    unassigned.forEach((p) => {
+      const programKey = pickOptimalTrainingProgram(p);
+      const prog = FUTURES_TRAINING_PROGRAMS[programKey];
+      recs.push({
+        type: "TRAINING",
+        id: "TR:" + p.id,
+        playerId: p.id,
+        playerName: p.name,
+        programKey,
+        label: `${p.name}(${p.pos}) → ${prog ? prog.label : programKey}`,
+        reason: `미지정 상위 유망주(잠재 ${p.potential || 75}) 취약 능력치 집중 육성`
+      });
+    });
+
+    const activePairs = getMentorshipPairs(context);
+    if (activePairs.length < MENTORSHIP_MAX_PAIRS) {
+      const used = new Set();
+      activePairs.forEach((pair) => {
+        used.add(pair.mentorId);
+        used.add(pair.menteeId);
+      });
+      const all = team.getAllPlayers().filter((p) => p && !used.has(p.id));
+      const mentors = all
+        .filter((p) => (Number(p.age) || 0) >= MENTOR_MIN_AGE && getPlayerOvrValue(p) >= MENTOR_MIN_OVR)
+        .sort((a, b) => getPlayerOvrValue(b) - getPlayerOvrValue(a));
+      const mentees = all
+        .filter((p) => (Number(p.age) || 99) <= MENTEE_MAX_AGE)
+        .sort((a, b) => (Number(b.potential) || 75) - (Number(a.potential) || 75));
+
+      let picked = null;
+      for (let i = 0; i < mentors.length && !picked; i++) {
+        const mentor = mentors[i];
+        const mentee = mentees.find((m) => m.id !== mentor.id && m.type === mentor.type);
+        if (mentee) picked = { mentor, mentee };
+      }
+      if (picked) {
+        const { mentor, mentee } = picked;
+        recs.push({
+          type: "MENTORSHIP",
+          id: "MT:" + mentor.id + ":" + mentee.id,
+          mentorId: mentor.id,
+          menteeId: mentee.id,
+          label: `${mentor.name} → ${mentee.name} 베테랑 멘토링`,
+          reason: `베테랑(${mentor.age}세·OVR ${getPlayerOvrValue(mentor)})과 유망주(${mentee.age}세·잠재 ${mentee.potential || 75}) 매칭`
+        });
+      }
+    }
+
+    return recs;
+  }
+
+  function applyStaffRecommendation(context, rec) {
+    if (!context || !rec) return { ok: false, reason: "추천안이 유효하지 않습니다." };
+    if (rec.type === "TRAINING") {
+      return setPlayerFuturesTraining(context, context.userTeamId, rec.playerId, rec.programKey, { fromStaffRecommendation: true });
+    }
+    if (rec.type === "MENTORSHIP") {
+      return assignMentorship(context, rec.mentorId, rec.menteeId, { fromStaffRecommendation: true });
+    }
+    return { ok: false, reason: "지원하지 않는 추천 유형입니다." };
+  }
+
+  function getCallupReadinessList(context, teamId) {
+    if (!context) return [];
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : null;
+    if (!team) return [];
+
+    const posBaseline = {};
+    (team.roster1G || []).forEach((p) => {
+      if (!p) return;
+      const ovr = getPlayerOvrValue(p);
+      if (posBaseline[p.pos] === undefined || ovr < posBaseline[p.pos]) {
+        posBaseline[p.pos] = ovr;
+      }
+    });
+
+    const futures = [...(team.roster2G || []), ...(team.rosterDev || [])];
+    return futures.map((p) => {
+      const ovr = getPlayerOvrValue(p);
+      const baseline = posBaseline[p.pos] !== undefined ? posBaseline[p.pos] : 66;
+      const gap = ovr - baseline;
+      const injured = isPlayerInjured(p);
+      // Player.cond는 배율(0.72~1.15)과 0~100 스케일 모두 대응
+      const rawCond = p.cond == null ? 100 : Number(p.cond);
+      const cond = rawCond <= 2 ? rawCond * 100 : rawCond;
+
+      let readiness = "DEVELOPING";
+      let label = "육성 필요";
+      if (!injured && cond >= 60 && gap >= -2) {
+        readiness = "READY";
+        label = "즉시 콜업 가능";
+      } else if (!injured && gap >= -7) {
+        readiness = "CLOSE";
+        label = "근접";
+      }
+      return {
+        playerId: p.id,
+        name: p.name,
+        pos: p.pos,
+        ovr,
+        readiness,
+        label,
+        gap
+      };
+    });
+  }
+
+  function getCoachingSynergyReport(context, teamId) {
+    if (!context) return null;
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : null;
+    if (!team) return null;
+
+    const aut = getStaffAutonomy(context);
+    const pitBase = team.getCoachEffect ? team.getCoachEffect("pitTrainMul") : 1.0;
+    const hitBase = team.getCoachEffect ? team.getCoachEffect("hitTrainMul") : 1.0;
+    const defBase = team.getCoachEffect ? team.getCoachEffect("defGrowthMul") : 1.0;
+    const round3 = (v) => Math.round(v * 1000) / 1000;
+
+    let weakestPart = "DEFENSE";
+    let recommendedRoleLabel = "수비·육성 코치";
+    if (pitBase <= hitBase && pitBase <= defBase) {
+      weakestPart = "PITCH";
+      recommendedRoleLabel = "투수·불펜 코치";
+    } else if (hitBase <= pitBase && hitBase <= defBase) {
+      weakestPart = "HIT";
+      recommendedRoleLabel = "타격 코치";
+    }
+
+    return {
+      pitBase,
+      hitBase,
+      defBase,
+      effectiveDevMul: aut.effectiveDevMul,
+      effectivePitchMul: round3(pitBase * aut.effectiveDevMul),
+      effectiveHitMul: round3(hitBase * aut.effectiveDevMul),
+      effectiveDefMul: round3(defBase * aut.effectiveDevMul),
+      weakestPart,
+      recommendedRoleLabel
     };
   }
 
@@ -6361,6 +6806,19 @@
     stepWeeklyStaffAutonomy,
     setPlayerFuturesTraining,
     autoAssignFuturesTraining,
+    getAllowedConversionTargets,
+    startPositionConversion,
+    cancelPositionConversion,
+    stepWeeklyPositionConversions,
+    MENTORSHIP_MAX_PAIRS,
+    getMentorshipPairs,
+    assignMentorship,
+    removeMentorship,
+    stepWeeklyMentorship,
+    getStaffRecommendations,
+    applyStaffRecommendation,
+    getCallupReadinessList,
+    getCoachingSynergyReport,
     ensurePlayerMorale,
     updateWeeklyTeamMorale,
     getMoraleIssuePlayers,

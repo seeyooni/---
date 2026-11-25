@@ -1366,7 +1366,24 @@
     const teamDeltas = {};
     const growthEvents = [];
 
+    const gmRoot =
+      KBO_GM ||
+      (typeof globalThis !== "undefined" && globalThis.KBO_GM) ||
+      (typeof window !== "undefined" && window.KBO_GM);
+    if (gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.stepWeeklyStaffAutonomy === "function") {
+      gmRoot.Extensions.stepWeeklyStaffAutonomy(context);
+    }
+
     context.kboTeams.forEach((team) => {
+      const isUserTeam = team.id === context.userTeamId;
+      const userAutonomy =
+        isUserTeam && gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.getStaffAutonomy === "function"
+          ? gmRoot.Extensions.getStaffAutonomy(context)
+          : null;
+      const mentorStep =
+        isUserTeam && gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.stepWeeklyMentorship === "function"
+          ? gmRoot.Extensions.stepWeeklyMentorship(context, team)
+          : null;
       if (!team.futuresRecord) {
         team.futuresRecord = { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
       }
@@ -1463,11 +1480,7 @@
           : p.type === "pitcher"
             ? pitMul
             : hitMul;
-        const coachBonus = trainMul;
-        const gmRoot =
-          KBO_GM ||
-          (typeof globalThis !== "undefined" && globalThis.KBO_GM) ||
-          (typeof window !== "undefined" && window.KBO_GM);
+        const coachBonus = trainMul * (userAutonomy ? userAutonomy.effectiveDevMul : 1.0);
         const facEffects =
           gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.getTeamFacilityEffects === "function"
             ? gmRoot.Extensions.getTeamFacilityEffects(team)
@@ -1484,7 +1497,9 @@
           audit.facilityEffectAppliedCount = (audit.facilityEffectAppliedCount || 0) + 1;
         }
         const focusMul = p.trainingFocus ? 1.25 : 1.0;
-        const growthChance = clamp(0.085 * ageBonus * youthMul * coachBonus * biomechTpMul * focusMul * (1 + headroom / 30), 0.02, 0.52);
+        const mentorBonus = mentorStep && mentorStep.bonusMap ? mentorStep.bonusMap[p.id] : null;
+        const baseGrowthChance = clamp(0.085 * ageBonus * youthMul * coachBonus * biomechTpMul * focusMul * (1 + headroom / 30), 0.02, 0.52);
+        const growthChance = mentorBonus ? clamp(baseGrowthChance + mentorBonus.bonusProb, 0.02, 0.85) : baseGrowthChance;
 
         if (rng() < growthChance) {
           const FOCUS_STAT_MAP = {
@@ -1504,6 +1519,9 @@
             : ["contact", "power", "speed", "defense", "eye"];
           const mappedFocusKey = p.trainingFocus && FOCUS_STAT_MAP[p.trainingFocus];
           let statKey = mappedFocusKey && keys.includes(mappedFocusKey) && rng() < 0.75 ? mappedFocusKey : pick(keys, rng);
+          if (mentorBonus && mentorBonus.focusStat && keys.includes(mentorBonus.focusStat) && statKey !== mentorBonus.focusStat && rng() < 0.5) {
+            statKey = mentorBonus.focusStat;
+          }
           // [요청] 수비 훈련 특성 — 비지정 훈련 주간에 수비/주루 보강으로 기울 확률(특성 %p × 5)
           const defTrainMul = p.type !== "pitcher" && team.getCoachEffect ? team.getCoachEffect("defGrowthMul") : 1;
           if (defTrainMul > 1 && !mappedFocusKey && rng() < (defTrainMul - 1) * 5) statKey = rng() < 0.6 ? "defense" : "speed";
@@ -1547,6 +1565,10 @@
           }
         }
       });
+
+      if (isUserTeam && gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.stepWeeklyPositionConversions === "function") {
+        gmRoot.Extensions.stepWeeklyPositionConversions(context, team);
+      }
 
       // [요청] 2군 급성장 보고 — 팀별 최근 성장을 세이브에 남긴다 (단장실 일일 보고·선수단 배너 공용)
       const teamGrowths = growthEvents.filter((g) => g.teamId === team.id);
