@@ -3,7 +3,7 @@
 > 이 파일은 **줄 번호를 쓰지 않습니다.** 근거는 `모듈 › 함수/심볼` 로 적습니다.
 > 줄 번호는 코드가 바뀌면 즉시 무효가 되기 때문입니다(과거 인수인계 문서의 실패 원인).
 
-최종 갱신: 2026-11-02
+최종 갱신: 2026-11-25
 
 ---
 
@@ -20,6 +20,7 @@
 | 분리 무결성 | `dist` 가 `src` 와 동기 | `npm run build:check` |
 | 테스트 페이지 동기 | `tests/verify.html` = index.html + suites.js 생성물 | `npm run sync-tests:check` |
 | uicheck 기준선 | 구조 이슈 0 · console 0 · 대비 최저 5.63(AA 위반 0) · aria 0 | `tools/uicheck.mjs`(EGO 1280/라이트) → `docs/baseline-ui.json` |
+| 협상 v2 단위·소크 | 12/12 PASS · 3시즌 조항 소크 PASS (`FA_OPT_OUT`·`TEAM_OPTION_*`·불변식 0) | `tests/negotiation-v2-test.js` |
 
 **검증 스위트가 흔들리는 이유:** 9개 항목의 목표 구간이 전부 경계값이라 각 항목이 사실상 동전던지기입니다.
 단일 실행의 통과 수로 판단하지 말고 분포로 판단하세요.
@@ -55,10 +56,10 @@
 | `gm-weekly-sim.js` | 주간 진행(일정·팬심·부상·군 복무·6주 대체 외인·각종 트리거) |
 | `gm-storage.js` | IndexedDB 저장/복원 + 구세이브 스케일 마이그레이션 |
 | `gm-draft.js` | 신인 드래프트(11R)·순위 역순 지명·계약금표 |
-| `gm-offseason.js` | FA 시장(등급·보상·잔류)·연봉 재계약·외국인 계약 |
+| `gm-offseason.js` | FA 시장(등급·보상·잔류·성향·조항 효용·피드백·`processContractClauses`)·연봉 재계약·외국인 계약 |
 | `gm-spring-camp.js` | 스프링캠프 장소/훈련 방향 |
 | `gm-extensions.js` | 포스트시즌·CBT·상무·2차 드래프트·시설·보호명단 |
-| `gm-setup.js` | 게임 초기 생성 + **2026 실제 초기 로스터**(유일한 부트스트랩) |
+| `gm-setup.js` | 게임 초기 생성 + **2026 실제 초기 로스터**(유일한 부트스트랩)·트레이드 평가/역제안(`buildTradeCounterOffers`)·노트레이드 가드(`hasNoTradeClause`) |
 | `gm-economy.js` | 구단 재정(수익·운영비·주간 정산·장부 마감) |
 | `gm-nonfa.js` | 비FA 다년계약·프랜차이즈 예외·CBT 산정액 |
 | `gm-retro.js` | 트레이드 장부·시즌 회고·트레이드 시즌 상한 |
