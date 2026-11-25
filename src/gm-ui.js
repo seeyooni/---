@@ -3938,16 +3938,32 @@ if (logEl) {
     const DP = fromEokInput($("faModDP") && $("faModDP").value, 0);
     const BS = fromEokInput($("faModBS") && $("faModBS").value, 3000 * Y);
     const Opt = fromEokInput($("faModOpt") && $("faModOpt").value, 0);
-    const r = GM.FA.evaluateOfferAcceptance(p, { Y, DP, BS, Opt }, bd, {
+    const clauses = {
+      noTrade: Boolean($("faClauseNoTrade") && $("faClauseNoTrade").checked),
+      optOutAfter: Number($("faClauseOptOut") && $("faClauseOptOut").value) || null,
+      teamOption: Boolean($("faClauseTeamOption") && $("faClauseTeamOption").checked)
+    };
+    const persona =
+      GM.Offseason && typeof GM.Offseason.getNegotiationPersona === "function"
+        ? GM.Offseason.getNegotiationPersona(p)
+        : null;
+    const r = GM.FA.evaluateOfferAcceptance(p, { Y, DP, BS, Opt, clauses }, bd, {
       isHomeTeam: p.formerTeamId === ctx.userTeamId,
       isPriorityPhase: (ctx.faMarketPhase || "PRIORITY") === "PRIORITY",
-      context: ctx
+      context: ctx,
+      persona
     });
     const propTotal = $("faPropTotal");
     if (propTotal) propTotal.textContent = toEokNum(r.offer.totalOfferManwon).toLocaleString("ko-KR");
     const grade = r.probabilityPct >= 80 ? "text-good" : r.probabilityPct <= 20 ? "text-bad" : "";
     const neg = p.faNegotiationState || null;
     const counter = neg && neg.lastCounterOffer;
+    const lastHist = neg && Array.isArray(neg.history) && neg.history.length ? neg.history[neg.history.length - 1] : null;
+    const feedbackHints = lastHist && lastHist.feedback && Array.isArray(lastHist.feedback.hints) ? lastHist.feedback.hints : [];
+    const clauseNote =
+      r.clauseUtilityManwon
+        ? `<div class="tiny" style="margin-top:4px">조항 효용 반영: <strong class="tnum ${r.clauseUtilityManwon > 0 ? "text-good" : "text-bad"}">${r.clauseUtilityManwon > 0 ? "+" : ""}${fmtMoney(r.clauseUtilityManwon)}</strong></div>`
+        : "";
     // 결렬된 협상은 확률을 보여주지 않는다 — "95% 수용" 처럼 보이면 이미 끝난 협상에 미련을 갖게 된다
     if (neg && neg.status === "WALKED_AWAY") {
       box.innerHTML = `
@@ -3963,7 +3979,15 @@ if (logEl) {
         <div><span class="tiny muted">요구 대비</span> <strong class="tnum">${(r.ratio * 100).toFixed(1)}%</strong></div>
         <div><span class="tiny muted">예상 수용 확률</span> <strong class="tnum ${grade}">${r.probabilityPct}%</strong> <span class="tiny muted">${esc(r.status)}</span></div>
       </div>
+      ${clauseNote}
       <div class="tiny" style="margin-top:6px">에이전트 소견: ${esc(r.playerComment)}</div>
+      ${
+        feedbackHints.length
+          ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${feedbackHints
+              .map((h) => `<span class="tiny" style="padding:2px 8px;border-radius:999px;background:var(--warn-soft);color:var(--warn);font-weight:600">${esc(h)}</span>`)
+              .join("")}</div>`
+          : ""
+      }
       ${
         counter
           ? `<div class="tiny" style="margin-top:8px;padding:6px 8px;background:var(--warn-soft);border-radius:6px;color:var(--warn)">
@@ -10545,7 +10569,20 @@ if (logEl) {
           const isHomeFA = p.formerTeamId === STATE.ctx.userTeamId;
           const phase = STATE.ctx.faMarketPhase || "PRIORITY";
           const isPriorityRestricted = phase === "PRIORITY" && !isHomeFA;
-          const negState = p.faNegotiationState || { round: 0, maxRounds: 3, status: "ACTIVE", patience: 100, history: [] };
+          const persona =
+            GM.Offseason && typeof GM.Offseason.getNegotiationPersona === "function"
+              ? GM.Offseason.getNegotiationPersona(p)
+              : null;
+          const negState = p.faNegotiationState || {
+            round: 0,
+            maxRounds: persona && persona.patience >= 0.6 ? 4 : 3,
+            status: "ACTIVE",
+            patience: 100,
+            history: []
+          };
+          const negHistory = Array.isArray(negState.history) ? negState.history.slice(-4) : [];
+          const patiencePct = clamp(Number(negState.patience != null ? negState.patience : 100), 0, 100);
+          const patienceColor = patiencePct <= 20 ? "var(--bad)" : patiencePct <= 50 ? "var(--warn)" : "var(--good)";
           const curBid =
             (negState.lastCounterOffer && {
               Y: negState.lastCounterOffer.Y,
@@ -10562,7 +10599,8 @@ if (logEl) {
           const evalRes = GM.FA.evaluateOfferAcceptance(p, curBid, bd, {
             isHomeTeam: isHomeFA,
             isPriorityPhase: phase === "PRIORITY",
-            context: STATE.ctx
+            context: STATE.ctx,
+            persona
           });
 
           const docNo = `FA-${STATE.ctx.currentYear}-${String((STATE.ctx.faPool || []).indexOf(p) + 1).padStart(3, "0")}`;
@@ -10605,7 +10643,61 @@ if (logEl) {
                     : `외부 영입 보상 — ${fmtMoney(prof.Penalty_comp || 0)} (${esc(prof.gradeReason || prof.rule.desc)})`
                 }
               </div>
+              ${
+                persona
+                  ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+                      <div class="tiny">
+                        <strong style="padding:2px 6px;border-radius:4px;background:var(--surface-2);margin-right:6px">${esc(persona.label)}</strong>
+                        <span class="muted">${esc(persona.line)}</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:8px;min-width:140px">
+                        <span class="tiny muted">인내심</span>
+                        <div style="flex:1;min-width:72px;height:6px;background:var(--surface-2);border-radius:999px;overflow:hidden" aria-label="에이전트 인내심 ${patiencePct}%">
+                          <div style="width:${patiencePct}%;height:100%;background:${patienceColor}"></div>
+                        </div>
+                        <span class="tiny tnum" style="font-weight:700;color:${patienceColor}">${patiencePct}%</span>
+                      </div>
+                    </div>`
+                  : ""
+              }
+              ${
+                negState.competingBid && phase === "OPEN"
+                  ? `<div class="tiny" style="margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--warn-soft);color:var(--warn)">
+                      <strong>경쟁 입찰:</strong> ${esc(negState.competingBid.teamName)} · ${negState.competingBid.Y}년 총액 <strong class="tnum">${fmtMoney(negState.competingBid.totalManwon)}</strong>
+                     </div>`
+                  : ""
+              }
             </div>
+
+            ${
+              negHistory.length
+                ? `<div class="scout-card" style="margin-bottom:12px">
+                    <div class="scout-card-head">
+                      <strong>협상 라운드 기록</strong>
+                      <span class="tiny muted">최근 ${negHistory.length}회차</span>
+                    </div>
+                    <div role="list" style="margin-top:6px;display:flex;flex-direction:column;gap:4px">
+                      ${negHistory
+                        .map((h) => {
+                          const resp =
+                            h.outcome === "SIGNED"
+                              ? "수락"
+                              : h.outcome === "WALKED_AWAY"
+                              ? "결렬"
+                              : h.counterOffer
+                              ? `역제안 ${h.counterOffer.Y}년 ${fmtMoney(h.counterOffer.totalManwon)}`
+                              : "거절";
+                          const hHint = h.feedback && h.feedback.hints && h.feedback.hints[0] ? ` · ${h.feedback.hints[0]}` : "";
+                          return `<div role="listitem" class="tiny" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:4px 6px;border-radius:4px;background:var(--surface-2)">
+                            <span class="tnum"><strong>${h.round}차</strong> 우리 제안 ${h.offer ? `${h.offer.Y}년 ${fmtMoney(h.offer.totalManwon)}` : "-"}</span>
+                            <span class="tnum muted">→ <strong>${esc(resp)}</strong> (충족 ${Math.round((h.ratio || 0) * 100)}%${esc(hHint)})</span>
+                          </div>`;
+                        })
+                        .join("")}
+                    </div>
+                  </div>`
+                : ""
+            }
 
             <!-- 제안 조건 (요구 ↔ 제안) — 값을 고치면 아래 평가가 즉시 갱신된다 -->
             <div class="scout-card" style="margin-bottom:12px">
@@ -10648,6 +10740,27 @@ if (logEl) {
                 </table>
               </div>
 
+              <!-- 계약 조항 카드 (KBO 실사용 3종 + 인센티브는 위 옵션란) -->
+              <div style="margin-top:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+                <span class="tiny" style="font-weight:700">계약 조항</span>
+                <label class="tiny" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+                  <input type="checkbox" id="faClauseNoTrade" aria-label="노트레이드 조항">
+                  <span>노트레이드 <span class="muted">(효용 +1.5% · 트레이드 불가)</span></span>
+                </label>
+                <label class="tiny" style="display:inline-flex;align-items:center;gap:5px">
+                  <span>FA 옵트아웃</span>
+                  <select id="faClauseOptOut" class="num-input" aria-label="FA 옵트아웃 시점" style="padding:2px 6px">
+                    <option value="0">없음</option>
+                    <option value="1">1년 후 (효용 +15%)</option>
+                    <option value="2">2년 후 (효용 +8%)</option>
+                  </select>
+                </label>
+                <label class="tiny" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+                  <input type="checkbox" id="faClauseTeamOption" aria-label="2+1 팀옵션 조항">
+                  <span>2+1 팀옵션 <span class="muted">(효용 −10% · 3년차 구단 선택)</span></span>
+                </label>
+              </div>
+
               <div id="faModEvalBox" class="report-box" style="margin-top:10px"></div>
 
               <div class="scout-actions" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px">
@@ -10682,6 +10795,10 @@ if (logEl) {
           ["faModY", "faModDP", "faModBS", "faModOpt"].forEach((id) => {
             const el = $(id);
             if (el) el.addEventListener("input", () => renderFAProposalEval(p.id)); // 협상: 값을 고치면 즉시 재평가
+          });
+          ["faClauseNoTrade", "faClauseOptOut", "faClauseTeamOption"].forEach((id) => {
+            const el = $(id);
+            if (el) el.addEventListener("change", () => renderFAProposalEval(p.id));
           });
         }
         return;
@@ -10718,6 +10835,11 @@ if (logEl) {
         const DP = fromEokInput($("faModDP") && $("faModDP").value, 0);
         const BS = fromEokInput($("faModBS") && $("faModBS").value, 3000 * Y);
         const Opt = fromEokInput($("faModOpt") && $("faModOpt").value, 0);
+        const clauses = {
+          noTrade: Boolean($("faClauseNoTrade") && $("faClauseNoTrade").checked),
+          optOutAfter: Number($("faClauseOptOut") && $("faClauseOptOut").value) || null,
+          teamOption: Boolean($("faClauseTeamOption") && $("faClauseTeamOption").checked)
+        };
 
         // [보강 3안] 대형 계약은 사장·구단주 승인 게이트를 먼저 통과해야 한다(성향·신임으로 판정)
         if (GM.DeptHeads && typeof GM.DeptHeads.ownerApproval === "function") {
@@ -10727,7 +10849,7 @@ if (logEl) {
             return;
           }
         }
-        const res = GM.Offseason.negotiateFAPlayerDirect(STATE.ctx, pid, { Y, DP, BS, Opt });
+        const res = GM.Offseason.negotiateFAPlayerDirect(STATE.ctx, pid, { Y, DP, BS, Opt, clauses });
         if (!res.ok) {
           showToast(res.message || "협상 진행 불가", "bad");
           return;
