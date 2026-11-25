@@ -1125,6 +1125,36 @@
    *    - ratio >= 1.05 이면 수용 확률 95% 이상 (즉시 계약 성사)
    *    - ratio < 0.85 이면 수용 확률 5% 이하 (즉시 거절)
    */
+  // [협상 v2] 상대 성향 — 저장하지 않고 player.id 해시로 결정론 계산한다(세이브 스키마 무변경).
+  const NEGOTIATION_ARCHETYPES = {
+    HARDBALL: { label: "강경파 에이전트", line: "한 번 물러서면 끝이라고 봅니다", greed: [0.7, 0.9], patience: [0.2, 0.4], leakRisk: 0.5, wants: "NO_TRADE" },
+    DEAL_MAKER: { label: "실리파 에이전트", line: "숫자보다 구조를 봅니다", greed: [0.4, 0.6], patience: [0.7, 0.9], leakRisk: 0.2, wants: "FA_OPT_OUT" },
+    PROFESSIONAL: { label: "원칙파 에이전트", line: "시장가만 봅니다", greed: [0.5, 0.5], patience: [0.6, 0.6], leakRisk: 0.1, wants: null },
+    GLORY_HUNTER: { label: "명예형 에이전트", line: "기록과 타이틀을 원합니다", greed: [0.6, 0.8], patience: [0.4, 0.6], leakRisk: 0.4, wants: "INCENTIVE" }
+  };
+
+  function getNegotiationPersona(player) {
+    if (!player) return null;
+    const roll =
+      (KBO_GM && KBO_GM.FrontOffice && KBO_GM.FrontOffice.seededRoll) ||
+      (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.FrontOffice && globalThis.KBO_GM.FrontOffice.seededRoll) ||
+      (() => 0.5);
+    const keys = Object.keys(NEGOTIATION_ARCHETYPES);
+    const key = keys[Math.floor(roll(`${player.id}:persona`) * keys.length) % keys.length];
+    const spec = NEGOTIATION_ARCHETYPES[key];
+    const t = roll(`${player.id}:persona2`);
+    const mix = ([lo, hi]) => +(lo + (hi - lo) * t).toFixed(3);
+    return {
+      archetype: key,
+      label: spec.label,
+      line: spec.line,
+      greed: mix(spec.greed),
+      patience: mix(spec.patience),
+      leakRisk: spec.leakRisk,
+      wants: spec.wants
+    };
+  }
+
   function evaluateOfferAcceptance(player, offer = {}, targetRef = null, options = {}) {
     if (!player) {
       throw new Error("오퍼 수용 확률 계산을 위해 유효한 player 객체가 필요합니다.");
@@ -1193,9 +1223,11 @@
       targetBreakdown.Opt != null ? targetBreakdown.Opt : targetBreakdown.incentivesManwon || 0
     );
 
-    const U_target = Math.max(
-      10000,
-      Math.round(targetDP * 1.15 + targetBS + targetOpt * alpha_player + targetY * Year_Bonus)
+    const U_target = Math.round(
+      Math.max(
+        10000,
+        Math.round(targetDP * 1.15 + targetBS + targetOpt * alpha_player + targetY * Year_Bonus)
+      ) * (options.persona ? 0.97 + Number(options.persona.greed || 0.5) * 0.06 : 1)
     );
 
     // 4. 구단 제안 조건 (Y, DP, BS, Opt) 파싱 및 제안 효용 (U_offer) 계산
@@ -1242,7 +1274,18 @@
     const negotiatorBonus = options.hasNegotiatorTrait ? 1.05 : 1.0;
 
     const rawUOffer = offerDP * 1.15 + offerBS + offerOpt * alpha_player + offerY * Year_Bonus;
-    const U_offer = Math.round(rawUOffer * homeTeamBonus * negotiatorBonus);
+    // 조항 효용 — 없으면 0, 기존 계산 불변
+    const clauses = offer.clauses || {};
+    const annualSalary = offerY > 0 ? offerBS / offerY : 0;
+    let clauseUtilityManwon = 0;
+    if (clauses.noTrade) {
+      clauseUtilityManwon += Math.round((offerDP + offerBS + offerOpt) * 0.015 * (gradeInfo.grade === "A" ? 1.6 : 1));
+    }
+    if (clauses.optOutAfter === 1) clauseUtilityManwon += Math.round(annualSalary * 0.15);
+    else if (clauses.optOutAfter === 2) clauseUtilityManwon += Math.round(annualSalary * 0.08);
+    if (clauses.teamOption) clauseUtilityManwon -= Math.round(annualSalary * 0.1);
+
+    const U_offer = Math.round(rawUOffer * homeTeamBonus * negotiatorBonus) + clauseUtilityManwon;
 
     // 5. 충족률(ratio) 및 로지스틱 수용 확률 P(Accept) 산출
     const ratio = +(U_offer / U_target).toFixed(4);
@@ -1296,6 +1339,8 @@
       },
       U_offer,
       U_target,
+      clauseUtilityManwon,
+      personaLabel: options.persona ? options.persona.label : null,
       ratio,
       probability,
       probabilityPct: +(probability * 100).toFixed(1),
@@ -3466,6 +3511,7 @@
     calculateTargetValuation,
     breakdownContract,
     evaluateOfferAcceptance,
+    getNegotiationPersona,
     getFAMarketPhaseStatus,
     advanceToOpenFAMarket,
     autoOpenFAMarketIfDue,
