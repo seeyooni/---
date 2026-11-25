@@ -459,5 +459,299 @@ check("T5 현장 추천안·2군 콜업 준비도·코치 시너지 진단 & 주
   assert.strictEqual(aiBatter.posConversion.progress, 10, "AI 구단 포지션 전환이 변경됨(유저 한정 위반)");
 });
 
+check("T6 코치 유출(POACH/FRICTION/unretainable)·대응·신뢰도 <35 선임 비용 저항", () => {
+  const SC = GM.SpringCamp;
+  const Ext = GM.Extensions;
+  assert.strictEqual(typeof SC.generateCoachOutflowOffers, "function", "generateCoachOutflowOffers 미노출");
+  assert.strictEqual(typeof SC.resolveCoachOutflow, "function", "resolveCoachOutflow 미노출");
+
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.currentYear = 2025;
+  c.currentDate = "2025-11-20";
+  const myTeam = c.getTeam("KIA");
+  myTeam.budget = 5000000;
+
+  // 1) 기본 신뢰도(65) -> POACH 1건만 생성 + 연 1회 멱등
+  const offers1 = SC.generateCoachOutflowOffers(c);
+  assert.strictEqual(offers1.length, 1, `기본 신뢰도 유출 오퍼 수 오류: ${offers1.length}`);
+  assert.strictEqual(offers1[0].reasonType, "POACH");
+  assert.strictEqual(offers1[0].unretainable, false);
+  const offersAgain = SC.generateCoachOutflowOffers(c);
+  assert.strictEqual(offersAgain.length, 1);
+  assert.strictEqual(offersAgain[0].id, offers1[0].id, "연 1회 멱등 위반");
+
+  // 2) 신뢰도 15 (< 20) + force -> POACH + FRICTION(unretainable: true)
+  c.staffAutonomy = { mode: "INTERVENTION", trust: 15, lastModeChangeDate: null, recentLog: [] };
+  const offersLow = SC.generateCoachOutflowOffers(c, { force: true });
+  assert.strictEqual(offersLow.length, 2, `마찰 구간 유출 오퍼 수 오류: ${offersLow.length}`);
+  const poach = offersLow.find((o) => o.reasonType === "POACH");
+  const friction = offersLow.find((o) => o.reasonType === "FRICTION");
+  assert(poach && friction, "POACH/FRICTION 누락");
+  assert.strictEqual(friction.unretainable, true, "trust < 20 FRICTION이 unretainable이 아님");
+
+  // Review Focus #4: unretainable FRICTION은 RETAIN 차단
+  const retainBlocked = SC.resolveCoachOutflow(c, friction.id, "RETAIN");
+  assert.strictEqual(retainBlocked.ok, false, "unretainable FRICTION 잔류가 차단되지 않음");
+
+  // POACH 잔류 성공 -> 연봉 인상 + 신뢰도 +2
+  const trustPreRetain = Ext.getStaffAutonomy(c).trust;
+  const resRetain = SC.resolveCoachOutflow(c, poach.id, "RETAIN");
+  assert.strictEqual(resRetain.ok, true, `POACH 잔류 실패: ${resRetain.reason}`);
+  assert.strictEqual(myTeam.coachingStaff.coaches[poach.coachIndex].salary, poach.retainSalary);
+  assert.strictEqual(Ext.getStaffAutonomy(c).trust, trustPreRetain + 2);
+  assert.strictEqual(poach.resolved, true);
+  assert.strictEqual(poach.resolution, "RETAINED");
+
+  // FRICTION 이적 허용 -> 타 구단 이동 + 우리 슬롯 대행(vacant: true) + leagueNews 추가
+  const targetTeam = c.getTeam(friction.targetTeamId);
+  const origSlotSalary = myTeam.coachingStaff.coaches[friction.coachIndex].salary;
+  const newsBefore = Array.isArray(c.leagueNews) ? c.leagueNews.length : 0;
+  const resAllow = SC.resolveCoachOutflow(c, friction.id, "ALLOW");
+  assert.strictEqual(resAllow.ok, true, `FRICTION 이적 허용 실패: ${resAllow.reason}`);
+  const mySlotAfter = myTeam.coachingStaff.coaches[friction.coachIndex];
+  assert.strictEqual(mySlotAfter.vacant, true);
+  assert(mySlotAfter.name.includes("대행"), `대행 표기 누락: ${mySlotAfter.name}`);
+  assert.strictEqual(mySlotAfter.salary, Math.round((origSlotSalary * 0.7) / 100) * 100);
+  const movedFound = (targetTeam.coachingStaff.coaches || []).some((co) => co.name === friction.coachName);
+  assert.strictEqual(movedFound, true, "타 구단 코치 이동 반영 누락");
+  assert((c.leagueNews || []).length > newsBefore, "이적 허용 leagueNews 미추가");
+
+  // 3) 신뢰도 < 35 appointCoachToSlot 비용 +15% 저항
+  c.staffAutonomy.trust = 30;
+  const normalIdx = myTeam.coachingStaff.coaches.findIndex(
+    (s) => !((s.role === "pitching" && myTeam.coachingStaff.pitchingCoach) || (s.role === "hitting" && myTeam.coachingStaff.hittingCoach))
+  );
+  assert(normalIdx >= 0, "일반 코치 슬롯 없음");
+  const cands = SC.getCoachSlotCandidates(c, "KIA", normalIdx);
+  const expectedSal = Math.round((cands[0].salary * 1.15) / 100) * 100;
+  const appRes = SC.appointCoachToSlot(c, "KIA", normalIdx, 0);
+  assert.strictEqual(appRes.ok, true);
+  assert.strictEqual(myTeam.coachingStaff.coaches[normalIdx].salary, expectedSal, "신뢰도 <35 비용 +15% 미적용");
+});
+
+check("T7 코치 유입(4종)·구단 내 승격/수평/강등(파생 동기화)·내부 감독 승격", () => {
+  const SC = GM.SpringCamp;
+  const Ext = GM.Extensions;
+  assert.strictEqual(typeof SC.getCoachMarketPool, "function", "getCoachMarketPool 미노출");
+  assert.strictEqual(typeof SC.recruitCoachFromMarket, "function", "recruitCoachFromMarket 미노출");
+  assert.strictEqual(typeof SC.transferCoachInternal, "function", "transferCoachInternal 미노출");
+
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.currentYear = 2026;
+  c.currentDate = "2026-02-01";
+  const myTeam = c.getTeam("KIA");
+  myTeam.budget = 5000000;
+  delete c.coachMarket;
+
+  // 레전드·수료 연수생 주입
+  c.retiredArchive = [
+    { id: "LEG1", name: "전설타자", pos: "1B", type: "batter", teamId: "KIA", reason: "RETIRE", retiredYear: 2025, war: 45, legend: true }
+  ];
+  c.coachTrainees = [
+    { playerId: "TR1", name: "연수복귀투수", pos: "SP", type: "pitcher", retiredYear: 2024, careerWAR: 15, legend: false, track: "OVERSEAS", cost: 8000, startedYear: 2025, returnYear: 2026, status: "GRADUATED" }
+  ];
+
+  // 1) getCoachMarketPool 순수 읽기 + 4종 포함
+  const pool = SC.getCoachMarketPool(c);
+  assert.strictEqual(c.coachMarket, undefined, "getCoachMarketPool이 context.coachMarket을 변경함");
+  const trCand = pool.find((x) => x.source === "TRAINEE_RETURN");
+  const faCands = pool.filter((x) => x.source === "FA");
+  const poachCands = pool.filter((x) => x.source === "POACH_TARGET");
+  const legCand = pool.find((x) => x.source === "RETIRED_LEGEND");
+  assert(trCand && trCand.overseasTrained === true, "TRAINEE_RETURN 후보 누락/속성 오류");
+  assert.strictEqual(faCands.length, 4, `FA 후보 수 오류: ${faCands.length}`);
+  assert(poachCands.length >= 1 && poachCands.length <= 3, `POACH_TARGET 후보 수 오류: ${poachCands.length}`);
+  assert(legCand && legCand.id === "LEG:LEG1", "RETIRED_LEGEND 후보 누락");
+
+  // 2) recruitCoachFromMarket: 파생 슬롯 차단 + POACH_TARGET + RETIRED_LEGEND + TRAINEE_RETURN
+  const cs = myTeam.coachingStaff;
+  const derivedIdx = cs.coaches.findIndex((s) => (s.role === "pitching" && cs.pitchingCoach) || (s.role === "hitting" && cs.hittingCoach));
+  const normalIndices = cs.coaches
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => !((s.role === "pitching" && cs.pitchingCoach) || (s.role === "hitting" && cs.hittingCoach)))
+    .map(({ i }) => i);
+  assert(derivedIdx >= 0 && normalIndices.length >= 3, "테스트용 코치 슬롯 부족");
+  assert.strictEqual(SC.recruitCoachFromMarket(c, faCands[0].id, derivedIdx).ok, false, "파생 슬롯 영입 미차단");
+
+  // POACH_TARGET 영입 -> buyout 차감 + 상대 구단 대행 전환
+  const poachTarget = poachCands[0];
+  const budgetBefore = myTeam.budget;
+  const otherTeam = c.getTeam(poachTarget.fromTeamId);
+  const rPoach = SC.recruitCoachFromMarket(c, poachTarget.id, normalIndices[0]);
+  assert.strictEqual(rPoach.ok, true, `POACH_TARGET 영입 실패: ${rPoach.reason}`);
+  assert.strictEqual(myTeam.budget, budgetBefore - 2000, "buyout 2000 미차감");
+  assert.strictEqual(otherTeam.coachingStaff.coaches[poachTarget.fromSlotIndex].vacant, true, "상대 구단 슬롯 대행 전환 누락");
+
+  // RETIRED_LEGEND 영입 -> 신뢰도 +3
+  const tBeforeLeg = Ext.getStaffAutonomy(c).trust;
+  const rLeg = SC.recruitCoachFromMarket(c, legCand.id, normalIndices[1]);
+  assert.strictEqual(rLeg.ok, true);
+  assert.strictEqual(Ext.getStaffAutonomy(c).trust, tBeforeLeg + 3);
+
+  // TRAINEE_RETURN 영입 -> status HIRED + overseasTrained 복사 + 신뢰도 +2
+  const tBeforeTr = Ext.getStaffAutonomy(c).trust;
+  const rTr = SC.recruitCoachFromMarket(c, trCand.id, normalIndices[2]);
+  assert.strictEqual(rTr.ok, true);
+  assert.strictEqual(c.coachTrainees[0].status, "HIRED");
+  assert.strictEqual(cs.coaches[normalIndices[2]].overseasTrained, true);
+  assert.strictEqual(Ext.getStaffAutonomy(c).trust, tBeforeTr + 2);
+
+  // 3) transferCoachInternal: 승격(+2, +10%), 수평(0), 강등(-3), 파생 슬롯 동기화 (Review Focus #3)
+  const idx1G = cs.coaches.findIndex((s) => s.group === "1군" && s.role !== "pitching" && s.role !== "hitting");
+  const idx1G2 = cs.coaches.findIndex((s, i) => i !== idx1G && s.group === "1군" && s.role !== "pitching" && s.role !== "hitting");
+  const idx2G = cs.coaches.findIndex((s) => s.group === "2군");
+  assert(idx1G >= 0 && idx1G2 >= 0 && idx2G >= 0, "1군/2군 슬롯 부족");
+
+  // 승격 (2군 -> 1군)
+  const sal2G = cs.coaches[idx2G].salary;
+  const name2G = cs.coaches[idx2G].name;
+  const tBeforeProm = Ext.getStaffAutonomy(c).trust;
+  const rProm = SC.transferCoachInternal(c, "KIA", idx2G, idx1G);
+  assert.strictEqual(rProm.ok, true);
+  assert.strictEqual(rProm.direction, "PROMOTE");
+  assert.strictEqual(rProm.trustDelta, 2);
+  assert.strictEqual(cs.coaches[idx1G].name, name2G);
+  assert.strictEqual(cs.coaches[idx1G].salary, Math.round((sal2G * 1.1) / 100) * 100);
+  assert.strictEqual(Ext.getStaffAutonomy(c).trust, tBeforeProm + 2);
+
+  // 수평 (1군 -> 1군)
+  const tBeforeLat = Ext.getStaffAutonomy(c).trust;
+  const rLat = SC.transferCoachInternal(c, "KIA", idx1G, idx1G2);
+  assert.strictEqual(rLat.ok, true);
+  assert.strictEqual(rLat.direction, "LATERAL");
+  assert.strictEqual(Ext.getStaffAutonomy(c).trust, tBeforeLat);
+
+  // 강등 (1군 -> 2군)
+  const tBeforeDem = Ext.getStaffAutonomy(c).trust;
+  const rDem = SC.transferCoachInternal(c, "KIA", idx1G, idx2G);
+  assert.strictEqual(rDem.ok, true);
+  assert.strictEqual(rDem.direction, "DEMOTE");
+  assert.strictEqual(rDem.trustDelta, -3);
+  assert.strictEqual(Ext.getStaffAutonomy(c).trust, tBeforeDem - 3);
+
+  // Review Focus #3: 파생 슬롯 포함 이동 시 pitchingCoach/hittingCoach 동기화
+  const pitIdx = cs.coaches.findIndex((s) => s.role === "pitching");
+  if (pitIdx >= 0 && cs.pitchingCoach) {
+    const otherName = cs.coaches[idx1G].name;
+    const rSync = SC.transferCoachInternal(c, "KIA", idx1G, pitIdx);
+    assert.strictEqual(rSync.ok, true);
+    assert.strictEqual(cs.pitchingCoach.name, otherName, "파생 pitchingCoach.name 미동기화");
+    assert.strictEqual(cs.pitchingCoach.salary, cs.coaches[pitIdx].salary, "파생 pitchingCoach.salary 미동기화");
+  }
+
+  // 4) 내부 감독 승격 (getCoachingCandidates + manageCoachingStaff +4)
+  const mgrCands = SC.getCoachingCandidates(c).managers;
+  const internalMgr = mgrCands.find((m) => m.internalPromotion === true);
+  assert(internalMgr, "내부 승격 감독 후보 미포함");
+  assert.strictEqual(internalMgr.salary, 45000);
+  const tBeforeMgr = Ext.getStaffAutonomy(c).trust;
+  SC.manageCoachingStaff(c, { manager: internalMgr.name });
+  assert.strictEqual(myTeam.coachingStaff.manager.name, internalMgr.name);
+  assert.strictEqual(Ext.getStaffAutonomy(c).trust, tBeforeMgr + 4, "내부 감독 승격 신뢰도 +4 미반영");
+});
+
+check("T8 은퇴 선수 코치 연수(국내/해외)·중복/예산 차단·수료 복귀·해외연수 특성 +1.5%p", () => {
+  const SC = GM.SpringCamp;
+  const Ext = GM.Extensions;
+  assert.strictEqual(typeof SC.getRetirementTraineeCandidates, "function", "getRetirementTraineeCandidates 미노출");
+  assert.strictEqual(typeof SC.offerCoachTraining, "function", "offerCoachTraining 미노출");
+  assert.strictEqual(typeof SC.advanceCoachTraineesForYear, "function", "advanceCoachTraineesForYear 미노출");
+
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.currentYear = 2026;
+  c.currentDate = "2026-11-15";
+  const myTeam = c.getTeam("KIA");
+  myTeam.budget = 5000000;
+  delete c.coachTrainees;
+
+  c.retiredArchive = [
+    { id: "R1", name: "은퇴에이스", pos: "SP", type: "pitcher", teamId: "KIA", reason: "RETIRE", retiredYear: 2026, war: 35, legend: true },
+    { id: "R2", name: "은퇴베테랑", pos: "SS", type: "batter", teamId: "KIA", reason: "RETIRE", retiredYear: 2025, war: 12, legend: false },
+    { id: "R3", name: "타구단은퇴", pos: "1B", type: "batter", teamId: "LG", reason: "RETIRE", retiredYear: 2026, war: 40, legend: true },
+    { id: "R4", name: "오래된은퇴", pos: "CF", type: "batter", teamId: "KIA", reason: "RETIRE", retiredYear: 2022, war: 25, legend: false }
+  ];
+
+  // 순수 읽기 + 필터링(유저 구단 RETIRE, 2년 이내)
+  const cands = SC.getRetirementTraineeCandidates(c);
+  assert.strictEqual(c.coachTrainees, undefined, "getRetirementTraineeCandidates가 context를 변경함");
+  assert.strictEqual(cands.length, 2, `은퇴 연수 후보 수 오류: ${cands.length}`);
+  assert.strictEqual(cands[0].id, "R1");
+  assert.strictEqual(cands[1].id, "R2");
+
+  // 해외 연수 제안 (8000만원, 신뢰도 +4)
+  const b0 = myTeam.budget;
+  const t0 = Ext.getStaffAutonomy(c).trust;
+  const rOver = SC.offerCoachTraining(c, "R1", "OVERSEAS");
+  assert.strictEqual(rOver.ok, true);
+  assert.strictEqual(myTeam.budget, b0 - 8000);
+  assert.strictEqual(Ext.getStaffAutonomy(c).trust, t0 + 4);
+  assert.strictEqual(rOver.trainee.status, "TRAINING");
+  assert.strictEqual(rOver.trainee.returnYear, 2027);
+
+  // Review Focus #5: 중복 제안 차단
+  assert.strictEqual(SC.offerCoachTraining(c, "R1", "DOMESTIC").ok, false, "중복 연수 제안이 차단되지 않음");
+
+  // Review Focus #5: 예산 부족 차단
+  const origGetAvail = myTeam.getAvailableBudget;
+  myTeam.getAvailableBudget = () => 1000;
+  assert.strictEqual(SC.offerCoachTraining(c, "R2", "DOMESTIC").ok, false, "예산 부족 연수 제안이 차단되지 않음");
+  myTeam.getAvailableBudget = origGetAvail;
+
+  // 국내 연수 제안 (3000만원, 신뢰도 +2)
+  const rDom = SC.offerCoachTraining(c, "R2", "DOMESTIC");
+  assert.strictEqual(rDom.ok, true);
+  assert.strictEqual(Ext.getStaffAutonomy(c).trust, t0 + 6);
+
+  // 1년 경과 후 수료 복귀
+  c.currentYear = 2027;
+  const grads = SC.advanceCoachTraineesForYear(c);
+  assert.strictEqual(grads.length, 2);
+  assert.strictEqual(c.coachTrainees[0].status, "GRADUATED");
+  assert.strictEqual(c.coachTrainees[1].status, "GRADUATED");
+
+  // coachTraitsOf 해외 연수 +1.5%p 검증
+  const baseTr = GM.coachTraitsOf({ name: "은퇴에이스", role: "bullpen", title: "불펜코치" });
+  const falseTr = GM.coachTraitsOf({ name: "은퇴에이스", role: "bullpen", title: "불펜코치", overseasTrained: false });
+  const overTr = GM.coachTraitsOf({ name: "은퇴에이스", role: "bullpen", title: "불펜코치", overseasTrained: true });
+  assert.strictEqual(baseTr.primary.pct, falseTr.primary.pct);
+  assert.strictEqual(Math.round((overTr.primary.pct - baseTr.primary.pct) * 10) / 10, 1.5, "overseasTrained +1.5%p 미반영");
+});
+
+check("T9 구세이브 하위호환·selfCheck 불변·finalizeOffseason 연간 훅 & AI 무영향", () => {
+  const SC = GM.SpringCamp;
+  const chkAppoint = SC.selfCheckCoachAppoint();
+  assert.strictEqual(chkAppoint.ok, true, `selfCheckCoachAppoint 실패: ${(chkAppoint.errors || []).join(", ")}`);
+  const chkTraits = SC.selfCheckCoachTraits();
+  assert.strictEqual(chkTraits.ok, true, `selfCheckCoachTraits 실패: ${(chkTraits.errors || []).join(", ")}`);
+
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  delete c.staffAutonomy;
+  delete c.coachMarket;
+  delete c.coachTrainees;
+  delete c.retiredArchive;
+
+  // 구세이브 순수 읽기 안전성
+  assert(Array.isArray(SC.getCoachMarketPool(c)));
+  assert.strictEqual(SC.getRetirementTraineeCandidates(c).length, 0);
+  assert(SC.getCoachingCandidates(c).managers.length > 0);
+  assert.strictEqual(c.staffAutonomy, undefined);
+  assert.strictEqual(c.coachMarket, undefined);
+  assert.strictEqual(c.coachTrainees, undefined);
+
+  // finalizeOffseasonAndStartSeason 연간 훅: 연수 수료 + 유출 오퍼 생성 (유저 구단 한정)
+  c.currentYear = 2025;
+  c.firstPlayedSeason = 2025;
+  c.coachTrainees = [
+    { playerId: "FIN1", name: "연수졸업생", pos: "RP", type: "pitcher", retiredYear: 2024, careerWAR: 10, legend: false, track: "DOMESTIC", cost: 3000, startedYear: 2025, returnYear: 2026, status: "TRAINING" }
+  ];
+  let seed = 42;
+  const detRng = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  SC.finalizeOffseasonAndStartSeason(c, { rng: detRng });
+  assert.strictEqual(c.currentYear, 2026);
+  assert.strictEqual(c.coachTrainees[0].status, "GRADUATED", "finalizeOffseason에서 연수 수료 훅 미호출");
+  assert(c.coachMarket && c.coachMarket.pendingOutflows.length >= 1, "finalizeOffseason에서 유출 오퍼 훅 미호출");
+  assert.strictEqual(c.coachMarket.year, 2026);
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);

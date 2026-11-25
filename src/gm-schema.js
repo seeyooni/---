@@ -195,7 +195,7 @@
     const seedBase = `${coach.name}|${coach.role || ""}|${coach.title || ""}`;
     const primaryKey = coachTraitFamily(coach.title, coach.role);
     const pDef = COACH_TRAITS[primaryKey] || COACH_TRAITS.DEV;
-    const primaryPct = Math.round((pDef.pct[0] + coachTraitRoll(`${seedBase}|p`) * (pDef.pct[1] - pDef.pct[0])) * 10) / 10;
+    const primaryPct = Math.round((pDef.pct[0] + coachTraitRoll(`${seedBase}|p`) * (pDef.pct[1] - pDef.pct[0]) + (coach.overseasTrained ? 1.5 : 0)) * 10) / 10;
     const others = Object.keys(COACH_TRAITS).filter((k) => k !== primaryKey);
     const secondaryKey = others[Math.floor(coachTraitRoll(`${seedBase}|s`) * others.length)] || others[0];
     const sDef = COACH_TRAITS[secondaryKey];
