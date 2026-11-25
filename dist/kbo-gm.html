@@ -4574,7 +4574,7 @@
     const seedBase = `${coach.name}|${coach.role || ""}|${coach.title || ""}`;
     const primaryKey = coachTraitFamily(coach.title, coach.role);
     const pDef = COACH_TRAITS[primaryKey] || COACH_TRAITS.DEV;
-    const primaryPct = Math.round((pDef.pct[0] + coachTraitRoll(`${seedBase}|p`) * (pDef.pct[1] - pDef.pct[0])) * 10) / 10;
+    const primaryPct = Math.round((pDef.pct[0] + coachTraitRoll(`${seedBase}|p`) * (pDef.pct[1] - pDef.pct[0]) + (coach.overseasTrained ? 1.5 : 0)) * 10) / 10;
     const others = Object.keys(COACH_TRAITS).filter((k) => k !== primaryKey);
     const secondaryKey = others[Math.floor(coachTraitRoll(`${seedBase}|s`) * others.length)] || others[0];
     const sDef = COACH_TRAITS[secondaryKey];
@@ -8167,7 +8167,24 @@
     const teamDeltas = {};
     const growthEvents = [];
 
+    const gmRoot =
+      KBO_GM ||
+      (typeof globalThis !== "undefined" && globalThis.KBO_GM) ||
+      (typeof window !== "undefined" && window.KBO_GM);
+    if (gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.stepWeeklyStaffAutonomy === "function") {
+      gmRoot.Extensions.stepWeeklyStaffAutonomy(context);
+    }
+
     context.kboTeams.forEach((team) => {
+      const isUserTeam = team.id === context.userTeamId;
+      const userAutonomy =
+        isUserTeam && gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.getStaffAutonomy === "function"
+          ? gmRoot.Extensions.getStaffAutonomy(context)
+          : null;
+      const mentorStep =
+        isUserTeam && gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.stepWeeklyMentorship === "function"
+          ? gmRoot.Extensions.stepWeeklyMentorship(context, team)
+          : null;
       if (!team.futuresRecord) {
         team.futuresRecord = { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
       }
@@ -8264,11 +8281,7 @@
           : p.type === "pitcher"
             ? pitMul
             : hitMul;
-        const coachBonus = trainMul;
-        const gmRoot =
-          KBO_GM ||
-          (typeof globalThis !== "undefined" && globalThis.KBO_GM) ||
-          (typeof window !== "undefined" && window.KBO_GM);
+        const coachBonus = trainMul * (userAutonomy ? userAutonomy.effectiveDevMul : 1.0);
         const facEffects =
           gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.getTeamFacilityEffects === "function"
             ? gmRoot.Extensions.getTeamFacilityEffects(team)
@@ -8285,7 +8298,9 @@
           audit.facilityEffectAppliedCount = (audit.facilityEffectAppliedCount || 0) + 1;
         }
         const focusMul = p.trainingFocus ? 1.25 : 1.0;
-        const growthChance = clamp(0.085 * ageBonus * youthMul * coachBonus * biomechTpMul * focusMul * (1 + headroom / 30), 0.02, 0.52);
+        const mentorBonus = mentorStep && mentorStep.bonusMap ? mentorStep.bonusMap[p.id] : null;
+        const baseGrowthChance = clamp(0.085 * ageBonus * youthMul * coachBonus * biomechTpMul * focusMul * (1 + headroom / 30), 0.02, 0.52);
+        const growthChance = mentorBonus ? clamp(baseGrowthChance + mentorBonus.bonusProb, 0.02, 0.85) : baseGrowthChance;
 
         if (rng() < growthChance) {
           const FOCUS_STAT_MAP = {
@@ -8305,6 +8320,9 @@
             : ["contact", "power", "speed", "defense", "eye"];
           const mappedFocusKey = p.trainingFocus && FOCUS_STAT_MAP[p.trainingFocus];
           let statKey = mappedFocusKey && keys.includes(mappedFocusKey) && rng() < 0.75 ? mappedFocusKey : pick(keys, rng);
+          if (mentorBonus && mentorBonus.focusStat && keys.includes(mentorBonus.focusStat) && statKey !== mentorBonus.focusStat && rng() < 0.5) {
+            statKey = mentorBonus.focusStat;
+          }
           // [요청] 수비 훈련 특성 — 비지정 훈련 주간에 수비/주루 보강으로 기울 확률(특성 %p × 5)
           const defTrainMul = p.type !== "pitcher" && team.getCoachEffect ? team.getCoachEffect("defGrowthMul") : 1;
           if (defTrainMul > 1 && !mappedFocusKey && rng() < (defTrainMul - 1) * 5) statKey = rng() < 0.6 ? "defense" : "speed";
@@ -8348,6 +8366,10 @@
           }
         }
       });
+
+      if (isUserTeam && gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.stepWeeklyPositionConversions === "function") {
+        gmRoot.Extensions.stepWeeklyPositionConversions(context, team);
+      }
 
       // [요청] 2군 급성장 보고 — 팀별 최근 성장을 세이브에 남긴다 (단장실 일일 보고·선수단 배너 공용)
       const teamGrowths = growthEvents.filter((g) => g.teamId === team.id);
@@ -14738,8 +14760,36 @@
     const base = MANAGER_CANDIDATES.map((m) => ({ ...m, ...(MANAGER_STYLES[m.style] || MANAGER_STYLES.균형) }));
     // 은퇴 선수 → 감독 후보(있을 때만). context 미전달(구 호출)이면 기존과 동일.
     const retired = retiredLeaderCandidates(context).map((m) => ({ ...m, ...(MANAGER_STYLES[m.style] || MANAGER_STYLES.균형) }));
+    const internal = [];
+    const usedNames = new Set();
+    const userTeam = findStaffTeam(context, context && context.userTeamId);
+    const coaches = userTeam && userTeam.coachingStaff && Array.isArray(userTeam.coachingStaff.coaches)
+      ? userTeam.coachingStaff.coaches
+      : [];
+    coaches.forEach((c) => {
+      if (!c || c.vacant || !c.name) return;
+      if (c.role !== "bench" && c.role !== "futuresMgr") return;
+      if (usedNames.has(c.name)) return;
+      usedNames.add(c.name);
+      const styleKey = c.role === "futuresMgr" ? "육성" : "균형";
+      internal.push({
+        name: c.name,
+        style: styleKey,
+        ...(MANAGER_STYLES[styleKey] || MANAGER_STYLES.균형),
+        salary: 45000,
+        internalPromotion: true,
+        fromTitle: `${c.group || ""} ${c.title || ""}`.trim()
+      });
+    });
+    const merged = internal.slice();
+    base.concat(retired).forEach((m) => {
+      if (!usedNames.has(m.name)) {
+        usedNames.add(m.name);
+        merged.push(m);
+      }
+    });
     return {
-      managers: base.concat(retired),
+      managers: merged,
       pitchingCoaches: PITCHING_COACH_CANDIDATES.slice(),
       hittingCoaches: HITTING_COACH_CANDIDATES.slice()
     };
@@ -14808,6 +14858,47 @@
     }
     return out;
   }
+  function getStaffTrustSafe(context) {
+    if (KBO_GM && KBO_GM.Extensions && typeof KBO_GM.Extensions.getStaffAutonomy === "function") {
+      return KBO_GM.Extensions.getStaffAutonomy(context).trust;
+    }
+    return context && context.staffAutonomy && Number.isFinite(Number(context.staffAutonomy.trust))
+      ? Number(context.staffAutonomy.trust)
+      : 65;
+  }
+  function adjustStaffTrustSafe(context, delta, reason) {
+    if (KBO_GM && KBO_GM.Extensions && typeof KBO_GM.Extensions.adjustStaffTrust === "function") {
+      return KBO_GM.Extensions.adjustStaffTrust(context, delta, reason);
+    }
+    return null;
+  }
+  function isDerivedCoachSlot(cs, slot) {
+    return Boolean(slot && cs && ((slot.role === "pitching" && cs.pitchingCoach) || (slot.role === "hitting" && cs.hittingCoach)));
+  }
+  function coachPrimaryPctSafe(slot) {
+    if (!slot || !KBO_GM || typeof KBO_GM.coachTraitsOf !== "function") return 0;
+    const tr = KBO_GM.coachTraitsOf(slot);
+    return tr && tr.primary ? Number(tr.primary.pct) || 0 : 0;
+  }
+  function ensureCoachMarket(context) {
+    if (!context.coachMarket || typeof context.coachMarket !== "object") {
+      context.coachMarket = { year: context.currentYear || 2025, pendingOutflows: [], history: [] };
+    }
+    if (!Array.isArray(context.coachMarket.pendingOutflows)) context.coachMarket.pendingOutflows = [];
+    if (!Array.isArray(context.coachMarket.history)) context.coachMarket.history = [];
+    return context.coachMarket;
+  }
+  function pushCoachHistory(context, type, summary) {
+    if (!context) return;
+    const market = ensureCoachMarket(context);
+    market.history.unshift({
+      year: context.currentYear || 2025,
+      date: context.currentDate || null,
+      type,
+      summary
+    });
+    if (market.history.length > 12) market.history.length = 12;
+  }
   /** 전 직책 임명 적용 — 슬롯 이름·연봉을 후보로 교체(증액분은 여유 예산 검사). 감독/파생 투수·타격 슬롯은 각 선임 폼 담당. */
   function appointCoachToSlot(context, teamId, coachIndex, candidateIndex) {
     const team = findStaffTeam(context, teamId);
@@ -14817,21 +14908,474 @@
     const slot = coaches[coachIndex];
     if (!slot) return { ok: false, reason: "코치 슬롯을 찾을 수 없습니다." };
     // 파생 슬롯(투수/타격코치)은 위 선임 폼이 대변하고 연봉 계산에서도 제외된다 — 여기서 교체하면 장부가 어긋난다.
-    if ((slot.role === "pitching" && cs.pitchingCoach) || (slot.role === "hitting" && cs.hittingCoach)) {
+    if (isDerivedCoachSlot(cs, slot)) {
       return { ok: false, reason: "이 직책은 '감독 및 투수·타격 코치 선임' 폼에서 처리합니다." };
     }
     const cand = getCoachSlotCandidates(context, teamId, coachIndex)[candidateIndex];
     if (!cand) return { ok: false, reason: "후보를 찾을 수 없습니다." };
-    const delta = cand.salary - (Number(slot.salary) || 0);
+    const trustLow = Boolean(context && team.id === context.userTeamId && context.staffAutonomy && getStaffTrustSafe(context) < 35);
+    const effectiveSalary = trustLow ? round100(cand.salary * 1.15) : cand.salary;
+    const delta = effectiveSalary - (Number(slot.salary) || 0);
     if (delta > 0 && typeof team.getAvailableBudget === "function" && team.getAvailableBudget() < delta) {
       return { ok: false, reason: `여유 예산 부족 — 증액분 ${round100(delta)}만원 필요` };
     }
     const prevName = slot.name;
     slot.name = cand.name;
-    slot.salary = cand.salary;
+    slot.salary = effectiveSalary;
+    slot.vacant = false;
+    slot.overseasTrained = false;
     slot.appointedBy = "GM";
     slot.appointedDate = (context && context.currentDate) || null;
-    return { ok: true, slot, prevName, candidate: cand, delta, summary: `${slot.group} ${slot.title} — ${prevName} → ${cand.name} (연봉 ${cand.salary}만원)` };
+    return { ok: true, slot, prevName, candidate: cand, delta, summary: `${slot.group} ${slot.title} — ${prevName} → ${cand.name} (연봉 ${effectiveSalary}만원)` };
+  }
+
+  /* ── 코치 유출 · 유입 · 구단 내 인사 이동 · 은퇴 선수 코치 연수 (v2) ── */
+  function generateCoachOutflowOffers(context, options = {}) {
+    const team = findStaffTeam(context, context && context.userTeamId);
+    if (!team) return [];
+    const market = ensureCoachMarket(context);
+    const curYear = context.currentYear || 2025;
+    if (!options.force && market.year === curYear && market.generatedYear === curYear) {
+      return market.pendingOutflows;
+    }
+    const cs = team.coachingStaff || {};
+    const coaches = Array.isArray(cs.coaches) ? cs.coaches : [];
+    const others = (context.kboTeams || []).filter((t) => t && t.id !== team.id);
+    const candidates = coaches
+      .map((slot, index) => ({ slot, index, pct: coachPrimaryPctSafe(slot) }))
+      .filter(({ slot }) => slot && !slot.vacant && slot.name && !isDerivedCoachSlot(cs, slot))
+      .sort((a, b) => b.pct - a.pct);
+
+    const trust = getStaffTrustSafe(context);
+    const offers = [];
+    if (candidates.length >= 1 && others.length > 0) {
+      const c0 = candidates[0];
+      const t1 = others[Math.floor(coachRoll(`outflow|${curYear}|poach|${c0.slot.name}`) * others.length)];
+      const curSalary = Number(c0.slot.salary) || 10000;
+      const offeredSalary = round100(curSalary * 1.20);
+      const retainSalary = trust >= 75 ? round100(curSalary * 1.10) : offeredSalary;
+      offers.push({
+        id: `OUT:${curYear}:POACH:${c0.index}`,
+        coachIndex: c0.index,
+        coachName: c0.slot.name,
+        role: c0.slot.role,
+        title: c0.slot.title,
+        group: c0.slot.group,
+        currentSalary: curSalary,
+        offeredSalary,
+        retainSalary,
+        targetTeamId: t1.id,
+        targetTeamName: t1.name,
+        reasonType: "POACH",
+        unretainable: false,
+        resolved: false
+      });
+    }
+    if (trust < 35 && candidates.length >= 2 && others.length > 0) {
+      const c1 = candidates[1];
+      const t2 = others[Math.floor(coachRoll(`outflow|${curYear}|friction|${c1.slot.name}`) * others.length)];
+      const curSalary = Number(c1.slot.salary) || 10000;
+      const offeredSalary = round100(curSalary * 1.15);
+      const retainSalary = round100(curSalary * 1.25);
+      offers.push({
+        id: `OUT:${curYear}:FRICTION:${c1.index}`,
+        coachIndex: c1.index,
+        coachName: c1.slot.name,
+        role: c1.slot.role,
+        title: c1.slot.title,
+        group: c1.slot.group,
+        currentSalary: curSalary,
+        offeredSalary,
+        retainSalary,
+        targetTeamId: t2.id,
+        targetTeamName: t2.name,
+        reasonType: "FRICTION",
+        unretainable: trust < 20,
+        resolved: false
+      });
+    }
+    market.year = curYear;
+    market.generatedYear = curYear;
+    market.pendingOutflows = offers;
+    return offers;
+  }
+
+  function resolveCoachOutflow(context, offerId, decision) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const market = ensureCoachMarket(context);
+    const offer = market.pendingOutflows.find((o) => o && o.id === offerId && !o.resolved);
+    if (!offer) return { ok: false, reason: "처리할 코치 유출 오퍼를 찾을 수 없습니다." };
+    const team = findStaffTeam(context, context.userTeamId);
+    const cs = team && team.coachingStaff ? team.coachingStaff : null;
+    const slot = cs && Array.isArray(cs.coaches) ? cs.coaches[offer.coachIndex] : null;
+    if (!team || !slot) return { ok: false, reason: "대상 코치 슬롯을 찾을 수 없습니다." };
+
+    const dec = String(decision || "").toUpperCase();
+    if (dec === "RETAIN") {
+      if (offer.unretainable) {
+        return { ok: false, reason: "현장 신뢰도가 바닥(20 미만)이라 잔류 설득이 불가능합니다." };
+      }
+      const delta = Math.max(0, offer.retainSalary - (Number(slot.salary) || 0));
+      if (delta > 0 && typeof team.getAvailableBudget === "function" && team.getAvailableBudget() < delta) {
+        return { ok: false, reason: `여유 예산 부족 — 잔류 증액분 ${round100(delta)}만원 필요` };
+      }
+      slot.salary = offer.retainSalary;
+      offer.resolved = true;
+      offer.resolution = "RETAINED";
+      adjustStaffTrustSafe(context, 2, `${offer.coachName} 코치 잔류 설득`);
+      const summary = `${offer.coachName} (${offer.title}) 연봉 ${offer.retainSalary}만원으로 잔류 확정`;
+      pushCoachHistory(context, "OUTFLOW", summary);
+      return { ok: true, offer, slot, summary };
+    }
+
+    if (dec === "ALLOW") {
+      const targetTeam = findStaffTeam(context, offer.targetTeamId);
+      const tCs = targetTeam && targetTeam.coachingStaff ? targetTeam.coachingStaff : null;
+      if (tCs && Array.isArray(tCs.coaches)) {
+        const tSlot =
+          tCs.coaches.find((c) => c && c.role === offer.role && !isDerivedCoachSlot(tCs, c)) ||
+          tCs.coaches.find((c) => c && !isDerivedCoachSlot(tCs, c));
+        if (tSlot) {
+          tSlot.name = offer.coachName;
+          tSlot.salary = offer.offeredSalary;
+          tSlot.vacant = false;
+        }
+      }
+      slot.name = `${slot.title} 대행`;
+      slot.salary = round100((Number(slot.salary) || 10000) * 0.7);
+      slot.vacant = true;
+      slot.overseasTrained = false;
+      offer.resolved = true;
+      offer.resolution = "ALLOWED";
+      const summary = `${offer.coachName} (${offer.title}) → ${offer.targetTeamName} 이적 허용 (대행 체제)`;
+      pushCoachHistory(context, "OUTFLOW", summary);
+      if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+      context.leagueNews.unshift({
+        date: context.currentDate || null,
+        category: "COACH",
+        headline: `[코치 이동] ${team.name} ${offer.coachName} ${offer.title}, ${offer.targetTeamName} 합류`
+      });
+      return { ok: true, offer, slot, summary };
+    }
+
+    return { ok: false, reason: "유효하지 않은 결정입니다." };
+  }
+
+  function getCoachMarketPool(context) {
+    if (!context) return [];
+    const curYear = context.currentYear || 2025;
+    const trust = getStaffTrustSafe(context);
+    const frictionMul = context.staffAutonomy && trust < 35 ? 1.15 : 1.0;
+    const pool = [];
+
+    // 1) 구단 연수 복귀 (TRAINEE_RETURN)
+    const trainees = Array.isArray(context.coachTrainees) ? context.coachTrainees : [];
+    trainees.forEach((t) => {
+      if (!t || t.status !== "GRADUATED") return;
+      pool.push({
+        id: `TR:${t.playerId}`,
+        source: "TRAINEE_RETURN",
+        sourceLabel: "구단 연수 복귀",
+        name: t.name,
+        roleHint: t.type === "pitcher" ? "pitching" : "hitting",
+        salary: 12000,
+        buyout: 0,
+        overseasTrained: t.track === "OVERSEAS",
+        playerId: t.playerId,
+        flavor: t.track === "OVERSEAS" ? "해외 코치 연수 수료 (특성 강화)" : "국내 구단 코치 연수 수료"
+      });
+    });
+
+    // 2) 자유계약·외부 코치 (FA, 연도 시드 4명)
+    const faRoles = ["bullpen", "hitting", "staff", "futures"];
+    const faBases = [11000, 12000, 10000, 10000];
+    const usedFa = new Set();
+    faRoles.forEach((role, i) => {
+      const r1 = coachRoll(`fa|${curYear}|n|${i}`);
+      const r2 = coachRoll(`fa|${curYear}|g|${i}`);
+      const surname = COACH_CAND_SURNAMES[Math.floor(r1 * COACH_CAND_SURNAMES.length)];
+      const givenIdx = Math.floor(r2 * COACH_CAND_GIVENS.length);
+      let name = surname + COACH_CAND_GIVENS[givenIdx];
+      for (let k = 1; usedFa.has(name) && k <= COACH_CAND_GIVENS.length; k++) {
+        name = surname + COACH_CAND_GIVENS[(givenIdx + k) % COACH_CAND_GIVENS.length];
+      }
+      usedFa.add(name);
+      pool.push({
+        id: `FA:${curYear}:${i}`,
+        source: "FA",
+        sourceLabel: "자유계약 코치",
+        name,
+        roleHint: role,
+        salary: round100(faBases[i] * frictionMul),
+        buyout: 0,
+        overseasTrained: false,
+        flavor: COACH_ROLE_FLAVOR[role] || "외부 코치"
+      });
+    });
+
+    // 3) 타 구단 현직 코치 스카우트 (POACH_TARGET, 주 특성 상위 3명)
+    const poachCandidates = [];
+    (context.kboTeams || []).forEach((other) => {
+      if (!other || other.id === context.userTeamId) return;
+      const oCs = other.coachingStaff || {};
+      const oCoaches = Array.isArray(oCs.coaches) ? oCs.coaches : [];
+      oCoaches.forEach((slot, idx) => {
+        if (!slot || slot.vacant || !slot.name || isDerivedCoachSlot(oCs, slot)) return;
+        poachCandidates.push({ other, slot, idx, pct: coachPrimaryPctSafe(slot) });
+      });
+    });
+    poachCandidates
+      .sort((a, b) => b.pct - a.pct)
+      .slice(0, 3)
+      .forEach(({ other, slot, idx }) => {
+        const cur = Number(slot.salary) || 10000;
+        pool.push({
+          id: `POACH:${other.id}:${idx}`,
+          source: "POACH_TARGET",
+          sourceLabel: `${other.name} 스카우트`,
+          name: slot.name,
+          roleHint: slot.role,
+          fromTeamId: other.id,
+          fromTeamName: other.name,
+          fromSlotIndex: idx,
+          salary: round100(cur * 1.20 * frictionMul),
+          buyout: 2000,
+          overseasTrained: Boolean(slot.overseasTrained),
+          flavor: `${other.name} ${slot.group || ""} ${slot.title || ""}`.trim()
+        });
+      });
+
+    // 4) 은퇴 레전드 코치 (RETIRED_LEGEND, 상위 3명)
+    const userTeam = findStaffTeam(context, context.userTeamId);
+    const existingNames = new Set(
+      ((userTeam && userTeam.coachingStaff && userTeam.coachingStaff.coaches) || [])
+        .map((c) => c && c.name)
+        .filter(Boolean)
+    );
+    const traineeIds = new Set(trainees.map((t) => t && t.playerId).filter(Boolean));
+    const traineeNames = new Set(trainees.map((t) => t && t.name).filter(Boolean));
+    const archive = Array.isArray(context.retiredArchive) ? context.retiredArchive : [];
+    archive
+      .filter(
+        (e) =>
+          e &&
+          e.id &&
+          e.name &&
+          (e.legend || (Number(e.war) || 0) >= 18) &&
+          !existingNames.has(e.name) &&
+          !traineeIds.has(e.id) &&
+          !traineeNames.has(e.name)
+      )
+      .sort((a, b) => (Number(b.war) || 0) - (Number(a.war) || 0))
+      .slice(0, 3)
+      .forEach((e) => {
+        pool.push({
+          id: `LEG:${e.id}`,
+          source: "RETIRED_LEGEND",
+          sourceLabel: "은퇴 레전드",
+          name: e.name,
+          roleHint: e.type === "pitcher" ? "pitching" : "hitting",
+          salary: 14000,
+          buyout: 0,
+          overseasTrained: false,
+          careerWAR: Number(e.war) || 0,
+          flavor: `통산 WAR ${(Number(e.war) || 0).toFixed(1)} 출신`
+        });
+      });
+
+    return pool;
+  }
+
+  function recruitCoachFromMarket(context, candidateId, targetSlotIndex) {
+    const team = findStaffTeam(context, context && context.userTeamId);
+    if (!team) return { ok: false, reason: "유저 구단을 찾을 수 없습니다." };
+    const cand = getCoachMarketPool(context).find((c) => c && c.id === candidateId);
+    if (!cand) return { ok: false, reason: "영입 후보를 찾을 수 없습니다." };
+    const cs = team.coachingStaff || {};
+    const coaches = Array.isArray(cs.coaches) ? cs.coaches : [];
+    const slot = coaches[targetSlotIndex];
+    if (!slot) return { ok: false, reason: "배치할 코치 슬롯을 찾을 수 없습니다." };
+    if (isDerivedCoachSlot(cs, slot)) {
+      return { ok: false, reason: "파생 투수/타격 코치 슬롯은 감독·코치 선임 폼에서 교체합니다." };
+    }
+    const salaryDelta = Math.max(0, cand.salary - (Number(slot.salary) || 0));
+    const totalNeed = salaryDelta + (cand.buyout || 0);
+    if (totalNeed > 0 && typeof team.getAvailableBudget === "function" && team.getAvailableBudget() < totalNeed) {
+      return { ok: false, reason: `여유 예산 부족 — 총 ${round100(totalNeed)}만원 필요` };
+    }
+    if (cand.buyout > 0) {
+      team.budget = clamp((team.budget || 0) - cand.buyout, -7500000, 10000000);
+    }
+    if (cand.source === "POACH_TARGET") {
+      const other = findStaffTeam(context, cand.fromTeamId);
+      const oSlot = other && other.coachingStaff && Array.isArray(other.coachingStaff.coaches)
+        ? other.coachingStaff.coaches[cand.fromSlotIndex]
+        : null;
+      if (oSlot) {
+        oSlot.name = `${oSlot.title} 대행`;
+        oSlot.salary = round100((Number(oSlot.salary) || 10000) * 0.7);
+        oSlot.vacant = true;
+        oSlot.overseasTrained = false;
+      }
+    } else if (cand.source === "TRAINEE_RETURN") {
+      const tItem = (context.coachTrainees || []).find((t) => t && t.playerId === cand.playerId);
+      if (tItem) tItem.status = "HIRED";
+      adjustStaffTrustSafe(context, 2, `${cand.name} 연수 코치 복귀 임명`);
+    } else if (cand.source === "RETIRED_LEGEND") {
+      adjustStaffTrustSafe(context, 3, `${cand.name} 레전드 코치 영입`);
+    }
+
+    slot.name = cand.name;
+    slot.salary = cand.salary;
+    slot.vacant = false;
+    slot.overseasTrained = Boolean(cand.overseasTrained);
+    slot.appointedBy = "GM";
+    slot.appointedDate = (context && context.currentDate) || null;
+
+    const summary = `${slot.group} ${slot.title}에 ${cand.name} (${cand.sourceLabel}) 영입 (연봉 ${cand.salary}만원)`;
+    pushCoachHistory(context, "INFLOW", summary);
+    return { ok: true, slot, candidate: cand, summary };
+  }
+
+  function transferCoachInternal(context, teamId, fromIndex, toIndex) {
+    const team = findStaffTeam(context, teamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const cs = team.coachingStaff || {};
+    const coaches = Array.isArray(cs.coaches) ? cs.coaches : [];
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= coaches.length ||
+      toIndex >= coaches.length
+    ) {
+      return { ok: false, reason: "유효하지 않은 코치 슬롯 인덱스입니다." };
+    }
+    const fromSlot = coaches[fromIndex];
+    const toSlot = coaches[toIndex];
+    const groupLevel = (g) => (g === "1군" ? 2 : g === "2군" ? 1 : 0);
+    const fromLevel = groupLevel(fromSlot.group);
+    const toLevel = groupLevel(toSlot.group);
+    const direction = toLevel > fromLevel ? "PROMOTE" : toLevel < fromLevel ? "DEMOTE" : "LATERAL";
+
+    let promotedSalary = Number(fromSlot.salary) || 10000;
+    if (direction === "PROMOTE") {
+      promotedSalary = round100(promotedSalary * 1.10);
+      const delta = Math.max(0, promotedSalary - (Number(fromSlot.salary) || 0));
+      if (delta > 0 && typeof team.getAvailableBudget === "function" && team.getAvailableBudget() < delta) {
+        return { ok: false, reason: `여유 예산 부족 — 승격 연봉 인상분 ${round100(delta)}만원 필요` };
+      }
+    }
+
+    const keys = ["name", "salary", "vacant", "overseasTrained", "appointedBy", "appointedDate"];
+    keys.forEach((k) => {
+      const tmp = fromSlot[k];
+      fromSlot[k] = toSlot[k];
+      toSlot[k] = tmp;
+    });
+    if (direction === "PROMOTE") {
+      toSlot.salary = promotedSalary;
+    }
+
+    // 파생 투수/타격 슬롯 동기화 — 장부 및 UI 정합성 유지
+    [fromSlot, toSlot].forEach((s) => {
+      if (s.role === "pitching" && cs.pitchingCoach) {
+        cs.pitchingCoach.name = s.name;
+        cs.pitchingCoach.salary = s.salary;
+      }
+      if (s.role === "hitting" && cs.hittingCoach) {
+        cs.hittingCoach.name = s.name;
+        cs.hittingCoach.salary = s.salary;
+      }
+    });
+
+    const trustDelta = direction === "PROMOTE" ? 2 : direction === "DEMOTE" ? -3 : 0;
+    const dirLabel = direction === "PROMOTE" ? "승격" : direction === "DEMOTE" ? "강등" : "보직 이동";
+    const summary = `${toSlot.name} (${fromSlot.group} ${fromSlot.title} → ${toSlot.group} ${toSlot.title}, ${dirLabel})`;
+    if (context && team.id === context.userTeamId) {
+      if (trustDelta !== 0) adjustStaffTrustSafe(context, trustDelta, summary);
+      pushCoachHistory(context, "INTERNAL", summary);
+    }
+    return { ok: true, direction, trustDelta, summary };
+  }
+
+  function getRetirementTraineeCandidates(context) {
+    if (!context || !Array.isArray(context.retiredArchive)) return [];
+    const curYear = context.currentYear || 2025;
+    const trainees = Array.isArray(context.coachTrainees) ? context.coachTrainees : [];
+    const traineeIds = new Set(trainees.map((t) => t && t.playerId).filter(Boolean));
+    return context.retiredArchive
+      .filter(
+        (e) =>
+          e &&
+          e.id &&
+          e.name &&
+          e.teamId === context.userTeamId &&
+          e.reason === "RETIRE" &&
+          curYear - (Number(e.retiredYear) || curYear) <= 2 &&
+          !traineeIds.has(e.id)
+      )
+      .sort((a, b) => (b.legend ? 1 : 0) - (a.legend ? 1 : 0) || (Number(b.war) || 0) - (Number(a.war) || 0))
+      .slice(0, 5);
+  }
+
+  function offerCoachTraining(context, playerId, track = "DOMESTIC") {
+    const team = findStaffTeam(context, context && context.userTeamId);
+    if (!team) return { ok: false, reason: "유저 구단을 찾을 수 없습니다." };
+    const trackKey = String(track || "DOMESTIC").toUpperCase() === "OVERSEAS" ? "OVERSEAS" : "DOMESTIC";
+    const cost = trackKey === "OVERSEAS" ? 8000 : 3000;
+    const trustDelta = trackKey === "OVERSEAS" ? 4 : 2;
+    const existing = Array.isArray(context.coachTrainees) ? context.coachTrainees : [];
+    if (existing.some((t) => t && t.playerId === playerId)) {
+      return { ok: false, reason: "이미 코치 연수에 등록된 선수입니다." };
+    }
+    const arc = Array.isArray(context.retiredArchive) ? context.retiredArchive : [];
+    const target = arc.find((e) => e && e.id === playerId && e.teamId === context.userTeamId && e.reason === "RETIRE");
+    if (!target) return { ok: false, reason: "연수 대상 은퇴 선수를 찾을 수 없습니다." };
+    if (typeof team.getAvailableBudget === "function" && team.getAvailableBudget() < cost) {
+      return { ok: false, reason: `여유 예산 부족 — 연수 비용 ${cost}만원 필요` };
+    }
+
+    team.budget = clamp((team.budget || 0) - cost, -7500000, 10000000);
+    if (!Array.isArray(context.coachTrainees)) context.coachTrainees = [];
+    const curYear = context.currentYear || 2025;
+    const trainee = {
+      playerId: target.id,
+      name: target.name,
+      pos: target.pos,
+      type: target.type || "batter",
+      retiredYear: target.retiredYear || curYear,
+      careerWAR: Number(target.war) || 0,
+      legend: Boolean(target.legend),
+      track: trackKey,
+      cost,
+      startedYear: curYear,
+      returnYear: curYear + 1,
+      status: "TRAINING"
+    };
+    context.coachTrainees.push(trainee);
+    const summary = `${target.name} ${trackKey === "OVERSEAS" ? "해외" : "국내"} 코치 연수 파견 (비용 ${cost}만원)`;
+    adjustStaffTrustSafe(context, trustDelta, summary);
+    pushCoachHistory(context, "TRAINEE", summary);
+    return { ok: true, trainee, summary };
+  }
+
+  function advanceCoachTraineesForYear(context) {
+    if (!context || !Array.isArray(context.coachTrainees)) return [];
+    const curYear = context.currentYear || 2025;
+    const graduated = [];
+    context.coachTrainees.forEach((t) => {
+      if (t && t.status === "TRAINING" && (Number(t.returnYear) || 0) <= curYear) {
+        t.status = "GRADUATED";
+        graduated.push(t);
+        pushCoachHistory(
+          context,
+          "TRAINEE",
+          `${t.name} ${t.track === "OVERSEAS" ? "해외" : "국내"} 코치 연수 수료 — 코치 시장 복귀`
+        );
+      }
+    });
+    return graduated;
   }
   /** 전 직책 임명 자가점검 (assert 기반) */
   function selfCheckCoachAppoint() {
@@ -15006,6 +15550,10 @@
       //   팬 화제성만 +2 (교체 의식이 팬을 만족시킨다).
       if (curStaff.manager && nextManager && curStaff.manager.name !== nextManager.name) {
         team.fanRatio = clamp((team.fanRatio || 55) + 2, 0, 100);
+        if (isUserTeam && nextManager.internalPromotion === true) {
+          adjustStaffTrustSafe(context, 4, `${nextManager.name} 내부 감독 승격`);
+          pushCoachHistory(context, "INTERNAL", `${nextManager.name} 감독 내부 승격 (${nextManager.fromTitle || "내부 코치"})`);
+        }
         // [수정·감사] 감독 갈등 상태 동기화 — 기존엔 managerConflictState 의 연봉·잔여계약·청문회가 옛 감독 기준으로
         //  남아 타워 표시·경질 위약금(11억)이 신임 감독과 어긋났다. 새 감독 기준으로 재무·파국 상태를 리셋한다.
         const mgrMod = KBO_GM && (KBO_GM.ManagerConflict || KBO_GM.RealisticGM || KBO_GM.Extensions);
@@ -15684,6 +16232,12 @@
     } catch (e) {
       /* 코칭스태프 자동 심사 실패는 시즌 전환을 막지 않는다 */
     }
+    try {
+      advanceCoachTraineesForYear(context);
+      generateCoachOutflowOffers(context);
+    } catch (e) {
+      /* 코치 연수 수료·유출 오퍼 생성 실패는 시즌 전환을 막지 않는다 */
+    }
 
     if (KBO_GM && typeof KBO_GM.calculateKBOStandings === "function") {
       KBO_GM.calculateKBOStandings(context);
@@ -15719,6 +16273,14 @@
     getCoachingCandidates,
     getCoachSlotCandidates,
     appointCoachToSlot,
+    generateCoachOutflowOffers,
+    resolveCoachOutflow,
+    getCoachMarketPool,
+    recruitCoachFromMarket,
+    transferCoachInternal,
+    getRetirementTraineeCandidates,
+    offerCoachTraining,
+    advanceCoachTraineesForYear,
     selfCheckCoachAppoint,
     selfCheckCoachTraits,
     runSpringCamp,
@@ -17892,7 +18454,122 @@
     DEFENSE:   { key: "DEFENSE",   role: "batter",  statKey: "defense",  label: "수비 범위 & 베이스러닝 (수비·주루 집중)" }
   };
 
-  function setPlayerFuturesTraining(context, teamId, playerId, programKey) {
+  const STAFF_AUTONOMY_MODES = {
+    AUTONOMOUS: {
+      key: "AUTONOMOUS",
+      label: "현장 자율",
+      weeklyTrustDelta: 2,
+      directOrderPenalty: -6,
+      coachEffMul: 1.08,
+      convSpeedMul: 1.0,
+      maxConversions: 2,
+      mentorBonusProb: 0.15
+    },
+    COLLABORATIVE: {
+      key: "COLLABORATIVE",
+      label: "협의 운영",
+      weeklyTrustDelta: 0,
+      directOrderPenalty: -2,
+      coachEffMul: 1.0,
+      convSpeedMul: 1.0,
+      maxConversions: 2,
+      mentorBonusProb: 0.15
+    },
+    INTERVENTION: {
+      key: "INTERVENTION",
+      label: "프런트 주도",
+      weeklyTrustDelta: -2,
+      directOrderPenalty: -2,
+      coachEffMul: 0.95,
+      convSpeedMul: 1.25,
+      maxConversions: 3,
+      mentorBonusProb: 0.20
+    }
+  };
+
+  function getStaffAutonomy(context) {
+    const raw = context && context.staffAutonomy && typeof context.staffAutonomy === "object" ? context.staffAutonomy : null;
+    const mode = raw && STAFF_AUTONOMY_MODES[raw.mode] ? raw.mode : "COLLABORATIVE";
+    const modeSpec = STAFF_AUTONOMY_MODES[mode];
+    const trust = raw && raw.trust != null && Number.isFinite(Number(raw.trust)) ? clamp(Math.round(Number(raw.trust)), 0, 100) : 65;
+    let tier = "STABLE";
+    let tierLabel = "안정";
+    let trustEffMul = 1.0;
+    let coachHireCostMul = 1.0;
+    if (trust >= 75) {
+      tier = "HIGH";
+      tierLabel = "강한 신뢰";
+      trustEffMul = 1.08;
+    } else if (trust < 35) {
+      tier = "FRICTION";
+      tierLabel = "현장 마찰";
+      trustEffMul = 0.90;
+      coachHireCostMul = 1.15;
+    }
+    const effectiveDevMul = Math.round(modeSpec.coachEffMul * trustEffMul * 1000) / 1000;
+    const recentLog = raw && Array.isArray(raw.recentLog) ? raw.recentLog.slice(0, 6) : [];
+    return { mode, trust, tier, tierLabel, trustEffMul, effectiveDevMul, coachHireCostMul, modeSpec, recentLog };
+  }
+
+  function ensureStaffAutonomyState(context) {
+    if (!context.staffAutonomy || typeof context.staffAutonomy !== "object") {
+      context.staffAutonomy = { mode: "COLLABORATIVE", trust: 65, lastModeChangeDate: null, recentLog: [] };
+    }
+    if (!Array.isArray(context.staffAutonomy.recentLog)) {
+      context.staffAutonomy.recentLog = [];
+    }
+    return context.staffAutonomy;
+  }
+
+  function adjustStaffTrust(context, delta, reason) {
+    if (!context) return getStaffAutonomy(null);
+    const sa = ensureStaffAutonomyState(context);
+    const d = Math.round(Number(delta) || 0);
+    const cur = sa.trust != null && Number.isFinite(Number(sa.trust)) ? Number(sa.trust) : 65;
+    sa.trust = clamp(cur + d, 0, 100);
+    if (d !== 0 && reason) {
+      sa.recentLog.unshift({ date: context.currentDate || null, delta: d, reason: String(reason) });
+      if (sa.recentLog.length > 6) sa.recentLog.length = 6;
+    }
+    return getStaffAutonomy(context);
+  }
+
+  function setStaffAutonomyMode(context, modeKey) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const key = String(modeKey || "").toUpperCase();
+    if (!STAFF_AUTONOMY_MODES[key]) return { ok: false, reason: "지원하지 않는 현장 운영 기조입니다." };
+    const sa = ensureStaffAutonomyState(context);
+    if (sa.mode === key) return { ok: true, already: true, state: getStaffAutonomy(context) };
+    const today = context.currentDate || null;
+    const sameDay = Boolean(today && sa.lastModeChangeDate === today);
+    sa.mode = key;
+    if (!sameDay) {
+      if (key === "INTERVENTION") adjustStaffTrust(context, -3, "프런트 주도 기조 전환");
+      else if (key === "AUTONOMOUS") adjustStaffTrust(context, 3, "현장 자율 기조 전환");
+    }
+    sa.lastModeChangeDate = today;
+    return { ok: true, already: false, state: getStaffAutonomy(context) };
+  }
+
+  function stepWeeklyStaffAutonomy(context) {
+    if (!context) return { mode: "COLLABORATIVE", trust: 65, autoAssignedCount: 0 };
+    const st = getStaffAutonomy(context);
+    let autoAssignedCount = 0;
+    if (st.mode === "AUTONOMOUS") {
+      adjustStaffTrust(context, 2, "현장 자율 운영");
+      const res = autoAssignFuturesTraining(context, context.userTeamId, { overwrite: false });
+      autoAssignedCount = (res && res.assignedCount) || 0;
+    } else if (st.mode === "COLLABORATIVE") {
+      if (st.trust > 65) adjustStaffTrust(context, -1, "");
+      else if (st.trust < 65) adjustStaffTrust(context, 1, "");
+    } else if (st.mode === "INTERVENTION") {
+      adjustStaffTrust(context, -2, "프런트 주도 누적 마찰");
+    }
+    const after = getStaffAutonomy(context);
+    return { mode: after.mode, trust: after.trust, autoAssignedCount };
+  }
+
+  function setPlayerFuturesTraining(context, teamId, playerId, programKey, options = {}) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
@@ -17923,6 +18600,16 @@
     player.trainingFocus = prog.key;
     player.morale = clamp((player.morale ?? 78) + 3, 0, 100);
 
+    const opts = options && typeof options === "object" ? options : {};
+    if (team.id === context.userTeamId && !opts.silent && !opts.autoAssign) {
+      if (opts.fromStaffRecommendation === true) {
+        adjustStaffTrust(context, 2, `현장 육성 추천 수락 (${player.name})`);
+      } else {
+        const pen = getStaffAutonomy(context).modeSpec.directOrderPenalty;
+        adjustStaffTrust(context, pen, `2군 과제 직접 지시 (${player.name})`);
+      }
+    }
+
     return {
       ok: true,
       playerId: player.id,
@@ -17933,28 +18620,32 @@
     };
   }
 
-  function autoAssignFuturesTraining(context, teamId = null) {
+  function pickOptimalTrainingProgram(p) {
+    const st = (p && p.st) || {};
+    if (p.type === "pitcher") {
+      if ((st.control || 50) <= (st.velo || 50) - 5) return "CONTROL";
+      if ((st.velo || 50) < 72) return "VELO";
+      if (p.pos === "SP" && (st.stamina || 50) < 68) return "STAMINA";
+      return "NEW_PITCH";
+    }
+    if ((st.eye || 50) < 58) return "EYE";
+    if (["1B", "3B", "LF", "RF", "DH"].includes(p.pos)) return "POWER";
+    if (["C", "SS", "2B", "CF"].includes(p.pos) && (st.defense || 50) < 68) return "DEFENSE";
+    return "CONTACT";
+  }
+
+  function autoAssignFuturesTraining(context, teamId = null, options = {}) {
     if (!context) return { ok: false, assignedCount: 0 };
     const team = context.getTeam(teamId || context.userTeamId);
     if (!team) return { ok: false, assignedCount: 0 };
+    const overwrite = Boolean(options && options.overwrite);
 
     const fPlayers = [...(team.roster2G || []), ...(team.rosterDev || [])];
     let assignedCount = 0;
 
     fPlayers.forEach((p) => {
-      if (p.trainingFocus) return;
-      const st = p.st || {};
-      if (p.type === "pitcher") {
-        if ((st.control || 50) <= (st.velo || 50) - 5) p.trainingFocus = "CONTROL";
-        else if ((st.velo || 50) < 72) p.trainingFocus = "VELO";
-        else if (p.pos === "SP" && (st.stamina || 50) < 68) p.trainingFocus = "STAMINA";
-        else p.trainingFocus = "NEW_PITCH";
-      } else {
-        if ((st.eye || 50) < 58) p.trainingFocus = "EYE";
-        else if (["1B", "3B", "LF", "RF", "DH"].includes(p.pos)) p.trainingFocus = "POWER";
-        else if (["C", "SS", "2B", "CF"].includes(p.pos) && (st.defense || 50) < 68) p.trainingFocus = "DEFENSE";
-        else p.trainingFocus = "CONTACT";
-      }
+      if (p.trainingFocus && !overwrite) return;
+      p.trainingFocus = pickOptimalTrainingProgram(p);
       assignedCount += 1;
     });
 
@@ -17963,6 +18654,448 @@
       assignedCount,
       totalFuturesPlayers: fPlayers.length,
       summary: `[2군 맞춤형 육성 일괄 배정] 2군·육성군 미지정 유망주 ${assignedCount}명에게 취약 능력치 기반 집중 과제를 설정했습니다!`
+    };
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════
+   * 8-2. [DEV_STAFF_V2] 포지션·보직 전환, 베테랑 멘토링, 현장 추천 & 진단
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const BATTER_CONVERSION_TARGETS = {
+    C:  ["1B", "DH"],
+    "1B": ["3B", "LF", "RF", "DH"],
+    "2B": ["SS", "3B", "1B", "LF", "CF", "RF"],
+    SS: ["2B", "3B", "1B", "LF", "CF", "RF"],
+    "3B": ["1B", "2B", "SS", "LF", "RF", "DH"],
+    LF: ["CF", "RF", "1B", "DH"],
+    RF: ["CF", "LF", "1B", "DH"],
+    CF: ["LF", "RF", "2B", "DH"],
+    DH: ["1B", "LF", "RF"]
+  };
+
+  const MENTORSHIP_MAX_PAIRS = 3;
+  const MENTOR_MIN_AGE = 29;
+  const MENTOR_MIN_OVR = 68;
+  const MENTEE_MAX_AGE = 24;
+
+  const MENTOR_STAT_LABELS_PITCHER = {
+    control: "제구",
+    stuff: "구위",
+    velo: "구속",
+    stamina: "체력",
+    movement: "무브먼트"
+  };
+
+  const MENTOR_STAT_LABELS_BATTER = {
+    contact: "컨택",
+    power: "파워",
+    speed: "주력",
+    defense: "수비",
+    eye: "선구안"
+  };
+
+  function isPlayerInjured(p) {
+    if (!p) return false;
+    if (p.isInjured) return true;
+    if (Number(p.injuryWeeks) > 0) return true;
+    if (p.injury && (p.injury.active || Number(p.injury.weeksLeft) > 0)) return true;
+    return false;
+  }
+
+  function getPlayerOvrValue(p) {
+    if (!p) return 0;
+    if (typeof p.getTrueOvr === "function") return p.getTrueOvr();
+    return Number(p.ovr) || 0;
+  }
+
+  function getAllowedConversionTargets(player) {
+    if (!player) return [];
+    if (player.type === "pitcher") {
+      return player.pos === "SP" ? ["RP"] : ["SP"];
+    }
+    const list = BATTER_CONVERSION_TARGETS[player.pos];
+    return list ? list.slice() : [];
+  }
+
+  function startPositionConversion(context, teamId, playerId, targetPos, kind = "SUB", options = {}) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const allPlayers = team.getAllPlayers();
+    const player = allPlayers.find((p) => p.id === playerId);
+    if (!player) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+    if (isPlayerInjured(player)) return { ok: false, reason: "부상 중인 선수는 포지션 전환을 시작할 수 없습니다." };
+    if (player.militaryStatus === "SERVING") return { ok: false, reason: "군복무 중인 선수는 포지션 전환을 시작할 수 없습니다." };
+
+    const target = String(targetPos || "").toUpperCase();
+    if (!getAllowedConversionTargets(player).includes(target)) {
+      return { ok: false, reason: `${player.name}(${player.pos})은 '${target}' 포지션으로 전환할 수 없습니다.` };
+    }
+
+    const convKind = String(kind || "SUB").toUpperCase() === "PRIMARY" ? "PRIMARY" : "SUB";
+    if (convKind === "SUB" && Array.isArray(player.subPos) && player.subPos.includes(target)) {
+      return { ok: false, reason: `${player.name} 선수는 이미 '${target}' 부포지션을 보유하고 있습니다.` };
+    }
+
+    const aut = getStaffAutonomy(context);
+    const maxConv = aut.modeSpec.maxConversions;
+    const activeCount = allPlayers.filter((p) => p.id !== player.id && p.posConversion).length;
+    if (activeCount >= maxConv) {
+      return { ok: false, reason: `동시 포지션 전환 한도(${maxConv}명)를 초과했습니다.` };
+    }
+
+    player.posConversion = {
+      targetPos: target,
+      kind: convKind,
+      progress: 0,
+      startedDate: context.currentDate || null
+    };
+
+    const opts = options && typeof options === "object" ? options : {};
+    if (team.id === context.userTeamId && !opts.silent) {
+      adjustStaffTrust(context, aut.modeSpec.directOrderPenalty, `포지션 전환 지시 (${player.name}→${target})`);
+    }
+
+    return {
+      ok: true,
+      conversion: player.posConversion,
+      summary: `[포지션 전환 시작] ${player.name}(${player.pos}) → ${target} (${convKind === "PRIMARY" ? "주포지션" : "부포지션"})`
+    };
+  }
+
+  function cancelPositionConversion(context, teamId, playerId) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const player = team.getAllPlayers().find((p) => p.id === playerId);
+    if (!player) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+    if (!player.posConversion) return { ok: false, reason: "진행 중인 포지션 전환이 없습니다." };
+    delete player.posConversion;
+    return { ok: true, summary: `[포지션 전환 취소] ${player.name} 선수의 포지션 전환을 취소했습니다.` };
+  }
+
+  function stepWeeklyPositionConversions(context, team) {
+    if (!context || !team) return [];
+    const aut = getStaffAutonomy(context);
+    const defMul = team.getCoachEffect ? team.getCoachEffect("defGrowthMul") : 1.0;
+    const completed = [];
+
+    team.getAllPlayers().forEach((p) => {
+      const conv = p && p.posConversion;
+      if (!conv) return;
+      if (isPlayerInjured(p) || p.militaryStatus === "SERVING") return;
+
+      const baseStep = conv.kind === "PRIMARY" ? 9 : 14;
+      const ageMul = (Number(p.age) || 25) <= 25 ? 1.15 : 1.0;
+      conv.progress = Math.min(100, Math.round((Number(conv.progress) || 0) + baseStep * aut.modeSpec.convSpeedMul * ageMul * defMul));
+
+      if (conv.progress >= 100) {
+        if (!Array.isArray(p.subPos)) p.subPos = [];
+        if (conv.kind === "SUB") {
+          if (!p.subPos.includes(conv.targetPos)) p.subPos.push(conv.targetPos);
+        } else {
+          if (p.pos && p.pos !== conv.targetPos && p.type === "batter" && !p.subPos.includes(p.pos)) {
+            p.subPos.push(p.pos);
+          }
+          p.pos = conv.targetPos;
+          if (p.type === "pitcher") {
+            p.role = conv.targetPos === "SP" ? "SP" : "RP";
+          }
+        }
+        delete p.posConversion;
+        completed.push({
+          playerId: p.id,
+          playerName: p.name,
+          targetPos: conv.targetPos,
+          kind: conv.kind
+        });
+      }
+    });
+
+    return completed;
+  }
+
+  function pickMentorFocusStat(mentor) {
+    const labels = mentor && mentor.type === "pitcher" ? MENTOR_STAT_LABELS_PITCHER : MENTOR_STAT_LABELS_BATTER;
+    const keys = Object.keys(labels);
+    const st = (mentor && mentor.st) || {};
+    let bestKey = keys[0];
+    let bestVal = -Infinity;
+    keys.forEach((k) => {
+      const v = Number(st[k]) || 0;
+      if (v > bestVal) {
+        bestVal = v;
+        bestKey = k;
+      }
+    });
+    return { focusStat: bestKey, focusStatLabel: labels[bestKey] || bestKey };
+  }
+
+  function getMentorshipPairs(context) {
+    if (!context || !Array.isArray(context.mentorshipPairs) || context.mentorshipPairs.length === 0) return [];
+    const team = context.getTeam ? context.getTeam(context.userTeamId) : null;
+    if (!team) return [];
+    const byId = new Map(team.getAllPlayers().map((p) => [p.id, p]));
+    const result = [];
+    context.mentorshipPairs.forEach((pair) => {
+      if (!pair) return;
+      const mentor = byId.get(pair.mentorId);
+      const mentee = byId.get(pair.menteeId);
+      if (!mentor || !mentee) return;
+      const labels = mentor.type === "pitcher" ? MENTOR_STAT_LABELS_PITCHER : MENTOR_STAT_LABELS_BATTER;
+      result.push({
+        mentorId: pair.mentorId,
+        menteeId: pair.menteeId,
+        mentorName: mentor.name,
+        menteeName: mentee.name,
+        focusStat: pair.focusStat,
+        focusStatLabel: pair.focusStatLabel || labels[pair.focusStat] || pair.focusStat,
+        startedDate: pair.startedDate || null
+      });
+    });
+    return result;
+  }
+
+  function assignMentorship(context, mentorId, menteeId, options = {}) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam ? context.getTeam(context.userTeamId) : null;
+    if (!team) return { ok: false, reason: "유저 구단을 찾을 수 없습니다." };
+    if (!mentorId || !menteeId || mentorId === menteeId) {
+      return { ok: false, reason: "멘토와 멘티는 서로 다른 선수여야 합니다." };
+    }
+
+    const byId = new Map(team.getAllPlayers().map((p) => [p.id, p]));
+    const mentor = byId.get(mentorId);
+    const mentee = byId.get(menteeId);
+    if (!mentor || !mentee) return { ok: false, reason: "유저 구단 소속 선수만 멘토링에 배정할 수 있습니다." };
+    if (mentor.type !== mentee.type) return { ok: false, reason: "투수와 타자는 서로 멘토링할 수 없습니다." };
+    if ((Number(mentor.age) || 0) < MENTOR_MIN_AGE || getPlayerOvrValue(mentor) < MENTOR_MIN_OVR) {
+      return { ok: false, reason: `멘토는 ${MENTOR_MIN_AGE}세 이상·OVR ${MENTOR_MIN_OVR} 이상이어야 합니다.` };
+    }
+    if ((Number(mentee.age) || 99) > MENTEE_MAX_AGE) {
+      return { ok: false, reason: `멘티는 ${MENTEE_MAX_AGE}세 이하 유망주만 배정할 수 있습니다.` };
+    }
+
+    const existingRaw = Array.isArray(context.mentorshipPairs) ? context.mentorshipPairs : [];
+    const validRaw = existingRaw.filter((p) => p && byId.has(p.mentorId) && byId.has(p.menteeId));
+    if (validRaw.length >= MENTORSHIP_MAX_PAIRS) {
+      return { ok: false, reason: `멘토링은 최대 ${MENTORSHIP_MAX_PAIRS}쌍까지 운영할 수 있습니다.` };
+    }
+    const busy = validRaw.some(
+      (p) => p.mentorId === mentorId || p.menteeId === mentorId || p.mentorId === menteeId || p.menteeId === menteeId
+    );
+    if (busy) return { ok: false, reason: "이미 멘토링에 참여 중인 선수가 포함되어 있습니다." };
+
+    const { focusStat, focusStatLabel } = pickMentorFocusStat(mentor);
+    const pair = {
+      mentorId,
+      menteeId,
+      focusStat,
+      focusStatLabel,
+      startedDate: context.currentDate || null
+    };
+    validRaw.push(pair);
+    context.mentorshipPairs = validRaw;
+
+    const opts = options && typeof options === "object" ? options : {};
+    if (opts.fromStaffRecommendation === true) {
+      adjustStaffTrust(context, 2, `현장 멘토링 추천 수락 (${mentor.name}→${mentee.name})`);
+    } else if (!opts.silent) {
+      adjustStaffTrust(context, getStaffAutonomy(context).modeSpec.directOrderPenalty, `멘토링 직접 배정 (${mentor.name}→${mentee.name})`);
+    }
+
+    return {
+      ok: true,
+      pair,
+      summary: `[멘토링 배정] ${mentor.name} → ${mentee.name} (${focusStatLabel} 전수)`
+    };
+  }
+
+  function removeMentorship(context, mentorId, menteeId) {
+    if (!context || !Array.isArray(context.mentorshipPairs)) {
+      return { ok: false, reason: "등록된 멘토링이 없습니다." };
+    }
+    const idx = context.mentorshipPairs.findIndex((p) => p && p.mentorId === mentorId && p.menteeId === menteeId);
+    if (idx < 0) return { ok: false, reason: "해당 멘토링 페어를 찾을 수 없습니다." };
+    context.mentorshipPairs.splice(idx, 1);
+    return { ok: true, summary: "멘토링 페어를 해제했습니다." };
+  }
+
+  function stepWeeklyMentorship(context, team) {
+    if (!context || !team || !Array.isArray(context.mentorshipPairs) || context.mentorshipPairs.length === 0) {
+      return { bonusMap: {}, cleanedCount: 0 };
+    }
+    const byId = new Map(team.getAllPlayers().map((p) => [p.id, p]));
+    const beforeLen = context.mentorshipPairs.length;
+    const kept = context.mentorshipPairs.filter((p) => p && byId.has(p.mentorId) && byId.has(p.menteeId));
+    const cleanedCount = beforeLen - kept.length;
+    context.mentorshipPairs = kept;
+
+    const bonusProb = getStaffAutonomy(context).modeSpec.mentorBonusProb;
+    const bonusMap = {};
+    kept.forEach((pair) => {
+      const mentor = byId.get(pair.mentorId);
+      const mentee = byId.get(pair.menteeId);
+      mentee.morale = Math.min(85, (Number(mentee.morale) || 70) + 1);
+      bonusMap[mentee.id] = {
+        bonusProb,
+        focusStat: pair.focusStat,
+        mentorName: mentor.name
+      };
+    });
+
+    return { bonusMap, cleanedCount };
+  }
+
+  function getStaffRecommendations(context) {
+    if (!context) return [];
+    const team = context.getTeam ? context.getTeam(context.userTeamId) : null;
+    if (!team) return [];
+
+    const recs = [];
+    const futures = [...(team.roster2G || []), ...(team.rosterDev || [])];
+    const unassigned = futures
+      .filter((p) => p && !p.trainingFocus)
+      .sort((a, b) => (Number(b.potential) || 75) - (Number(a.potential) || 75))
+      .slice(0, 2);
+
+    unassigned.forEach((p) => {
+      const programKey = pickOptimalTrainingProgram(p);
+      const prog = FUTURES_TRAINING_PROGRAMS[programKey];
+      recs.push({
+        type: "TRAINING",
+        id: "TR:" + p.id,
+        playerId: p.id,
+        playerName: p.name,
+        programKey,
+        label: `${p.name}(${p.pos}) → ${prog ? prog.label : programKey}`,
+        reason: `미지정 상위 유망주(잠재 ${p.potential || 75}) 취약 능력치 집중 육성`
+      });
+    });
+
+    const activePairs = getMentorshipPairs(context);
+    if (activePairs.length < MENTORSHIP_MAX_PAIRS) {
+      const used = new Set();
+      activePairs.forEach((pair) => {
+        used.add(pair.mentorId);
+        used.add(pair.menteeId);
+      });
+      const all = team.getAllPlayers().filter((p) => p && !used.has(p.id));
+      const mentors = all
+        .filter((p) => (Number(p.age) || 0) >= MENTOR_MIN_AGE && getPlayerOvrValue(p) >= MENTOR_MIN_OVR)
+        .sort((a, b) => getPlayerOvrValue(b) - getPlayerOvrValue(a));
+      const mentees = all
+        .filter((p) => (Number(p.age) || 99) <= MENTEE_MAX_AGE)
+        .sort((a, b) => (Number(b.potential) || 75) - (Number(a.potential) || 75));
+
+      let picked = null;
+      for (let i = 0; i < mentors.length && !picked; i++) {
+        const mentor = mentors[i];
+        const mentee = mentees.find((m) => m.id !== mentor.id && m.type === mentor.type);
+        if (mentee) picked = { mentor, mentee };
+      }
+      if (picked) {
+        const { mentor, mentee } = picked;
+        recs.push({
+          type: "MENTORSHIP",
+          id: "MT:" + mentor.id + ":" + mentee.id,
+          mentorId: mentor.id,
+          menteeId: mentee.id,
+          label: `${mentor.name} → ${mentee.name} 베테랑 멘토링`,
+          reason: `베테랑(${mentor.age}세·OVR ${getPlayerOvrValue(mentor)})과 유망주(${mentee.age}세·잠재 ${mentee.potential || 75}) 매칭`
+        });
+      }
+    }
+
+    return recs;
+  }
+
+  function applyStaffRecommendation(context, rec) {
+    if (!context || !rec) return { ok: false, reason: "추천안이 유효하지 않습니다." };
+    if (rec.type === "TRAINING") {
+      return setPlayerFuturesTraining(context, context.userTeamId, rec.playerId, rec.programKey, { fromStaffRecommendation: true });
+    }
+    if (rec.type === "MENTORSHIP") {
+      return assignMentorship(context, rec.mentorId, rec.menteeId, { fromStaffRecommendation: true });
+    }
+    return { ok: false, reason: "지원하지 않는 추천 유형입니다." };
+  }
+
+  function getCallupReadinessList(context, teamId) {
+    if (!context) return [];
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : null;
+    if (!team) return [];
+
+    const posBaseline = {};
+    (team.roster1G || []).forEach((p) => {
+      if (!p) return;
+      const ovr = getPlayerOvrValue(p);
+      if (posBaseline[p.pos] === undefined || ovr < posBaseline[p.pos]) {
+        posBaseline[p.pos] = ovr;
+      }
+    });
+
+    const futures = [...(team.roster2G || []), ...(team.rosterDev || [])];
+    return futures.map((p) => {
+      const ovr = getPlayerOvrValue(p);
+      const baseline = posBaseline[p.pos] !== undefined ? posBaseline[p.pos] : 66;
+      const gap = ovr - baseline;
+      const injured = isPlayerInjured(p);
+      // Player.cond는 배율(0.72~1.15)과 0~100 스케일 모두 대응
+      const rawCond = p.cond == null ? 100 : Number(p.cond);
+      const cond = rawCond <= 2 ? rawCond * 100 : rawCond;
+
+      let readiness = "DEVELOPING";
+      let label = "육성 필요";
+      if (!injured && cond >= 60 && gap >= -2) {
+        readiness = "READY";
+        label = "즉시 콜업 가능";
+      } else if (!injured && gap >= -7) {
+        readiness = "CLOSE";
+        label = "근접";
+      }
+      return {
+        playerId: p.id,
+        name: p.name,
+        pos: p.pos,
+        ovr,
+        readiness,
+        label,
+        gap
+      };
+    });
+  }
+
+  function getCoachingSynergyReport(context, teamId) {
+    if (!context) return null;
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : null;
+    if (!team) return null;
+
+    const aut = getStaffAutonomy(context);
+    const pitBase = team.getCoachEffect ? team.getCoachEffect("pitTrainMul") : 1.0;
+    const hitBase = team.getCoachEffect ? team.getCoachEffect("hitTrainMul") : 1.0;
+    const defBase = team.getCoachEffect ? team.getCoachEffect("defGrowthMul") : 1.0;
+    const round3 = (v) => Math.round(v * 1000) / 1000;
+
+    let weakestPart = "DEFENSE";
+    let recommendedRoleLabel = "수비·육성 코치";
+    if (pitBase <= hitBase && pitBase <= defBase) {
+      weakestPart = "PITCH";
+      recommendedRoleLabel = "투수·불펜 코치";
+    } else if (hitBase <= pitBase && hitBase <= defBase) {
+      weakestPart = "HIT";
+      recommendedRoleLabel = "타격 코치";
+    }
+
+    return {
+      pitBase,
+      hitBase,
+      defBase,
+      effectiveDevMul: aut.effectiveDevMul,
+      effectivePitchMul: round3(pitBase * aut.effectiveDevMul),
+      effectiveHitMul: round3(hitBase * aut.effectiveDevMul),
+      effectiveDefMul: round3(defBase * aut.effectiveDevMul),
+      weakestPart,
+      recommendedRoleLabel
     };
   }
 
@@ -21960,8 +23093,26 @@
     getMLBPostingCandidates,
     executeMLBPosting,
     remodelHomePark,
+    STAFF_AUTONOMY_MODES,
+    getStaffAutonomy,
+    adjustStaffTrust,
+    setStaffAutonomyMode,
+    stepWeeklyStaffAutonomy,
     setPlayerFuturesTraining,
     autoAssignFuturesTraining,
+    getAllowedConversionTargets,
+    startPositionConversion,
+    cancelPositionConversion,
+    stepWeeklyPositionConversions,
+    MENTORSHIP_MAX_PAIRS,
+    getMentorshipPairs,
+    assignMentorship,
+    removeMentorship,
+    stepWeeklyMentorship,
+    getStaffRecommendations,
+    applyStaffRecommendation,
+    getCallupReadinessList,
+    getCoachingSynergyReport,
     ensurePlayerMorale,
     updateWeeklyTeamMorale,
     getMoraleIssuePlayers,
@@ -32306,6 +33457,13 @@
   }
 
   /* ── 데이터: team.frontOffice 지연 생성 · 시즌 만료 · 후보 갱신 ── */
+  /** 프런트 부서장 계약 시즌 키 — 11~12월 스토브리그 인선은 익년 시즌용(새해 1월 1일 해임 방지) */
+  function frontOfficeSeasonOf(context) {
+    const y = Number(context && context.currentYear) || 2025;
+    const mm = Number(String((context && context.currentDate) || "").slice(5, 7)) || 1;
+    return mm >= 11 ? y + 1 : y;
+  }
+
   function ensureFrontOffice(context, team) {
     if (!context) return null;
     if (!team) team = typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
@@ -32323,18 +33481,24 @@
     if (!fo.candidates || typeof fo.candidates !== "object") fo.candidates = {};
     if (!fo.handled || typeof fo.handled !== "object") fo.handled = {};
 
-    // 시즌이 바뀌면 계약 만료(전원 해임) + 후보 풀 갱신 + 처리 기록 초기화. 같은 해 재호출은 멱등.
-    const curYear = Number(context.currentYear) || 2025;
-    if (Number(fo.season) !== curYear) {
+    // 시즌이 바뀌면 계약 만료(전원 해임) + 후보 풀 갱신 + 처리 기록 초기화. 같은 시즌 재호출은 멱등.
+    const curSeason = frontOfficeSeasonOf(context);
+    if (Number(fo.season) !== curSeason) {
       DEPTS.forEach((d) => {
-        fo.heads[d] = null;
+        const h = fo.heads[d];
+        const appDate = h && typeof h.appointedDate === "string" ? h.appointedDate : "";
+        const appY = Number(appDate.slice(0, 4)) || 0;
+        const appM = Number(appDate.slice(5, 7)) || 0;
+        // 구세이브 보호: 직전 해 11~12월 스토브리그에 임명된 부서장은 현 시즌(appY + 1)용 인선이므로 보존
+        const appointedForThisSeason = appY > 0 && appM >= 11 && appY + 1 === curSeason;
+        if (!appointedForThisSeason) fo.heads[d] = null;
       });
       refreshCandidates(context, team);
       fo.handled = {};
-      fo.season = curYear;
+      fo.season = curSeason;
     } else if (!fo.candidates.contracts || DEPTS.some((d) => !(fo.candidates[d] || []).length)) {
       // 구세이브가 후속 확장 부서(futures·ops·coaching) 후보를 갖지 않으면 그 자리에서 채운다.
-      //   후보는 (연도·구단·부서) 결정론이라 기존 부서 후보는 그대로다.
+      //   후보는 (시즌·구단·부서) 결정론이라 기존 부서 후보는 그대로다.
       refreshCandidates(context, team);
     }
     return fo;
@@ -32345,7 +33509,7 @@
   function handledList(context, team) {
     const fo = team && team.frontOffice;
     if (!fo) return null;
-    const y = Number(context && context.currentYear) || 2025;
+    const y = frontOfficeSeasonOf(context);
     if (!fo.handled || typeof fo.handled !== "object") fo.handled = {};
     if (!Array.isArray(fo.handled[y])) fo.handled[y] = [];
     return fo.handled[y];
@@ -32377,7 +33541,7 @@
   function refreshCandidates(context, team) {
     const fo = team.frontOffice || (team.frontOffice = { heads: {}, candidates: {}, season: null });
     if (!fo.candidates || typeof fo.candidates !== "object") fo.candidates = {};
-    const year = Number(context && context.currentYear) || 2025;
+    const year = frontOfficeSeasonOf(context);
     const out = {};
     DEPTS.forEach((dept) => {
       const meta = DEPT_META[dept];
@@ -33050,6 +34214,28 @@
       const advG = adviseTradeOffers(ctxG, teamG, null);
       if (!(advG.offers[0] && advG.offers[0].verdict === "판단 보류" && advG.offers[0].netVal === null))
         errors.push("선수 식별 실패 오퍼를 '판단 보류'로 처리하지 않았습니다.");
+
+      // 13) 11월 스토브리그 인선은 새해(1/1)에도 유지되고, 다음 해 11월 스토브리그에 정상 만료
+      const teamS = { id: "T4", budget: 3000000, ownerTrust: 60, ownerExpectation: {} };
+      const ctxS = { currentYear: 2024, currentDate: "2024-11-05", _fastAuditMode: true, getUserTeam: () => teamS };
+      const foS = ensureFrontOffice(ctxS, teamS);
+      const cS = foS.candidates.contracts[0];
+      appointHead(ctxS, teamS, "contracts", cS.id);
+      ctxS.currentYear = 2025;
+      ctxS.currentDate = "2025-01-01";
+      ensureFrontOffice(ctxS, teamS);
+      if (!getHeads(teamS).contracts || getHeads(teamS).contracts.id !== cS.id)
+        errors.push("11월 스토브리그 인선 부서장이 새해 1월 1일에 해임됐습니다.");
+      // 구세이브(fo.season=2024, appointedDate=2024-11-05)가 2025-01-01로 전환돼도 보존
+      teamS.frontOffice.season = 2024;
+      ensureFrontOffice(ctxS, teamS);
+      if (!getHeads(teamS).contracts || getHeads(teamS).contracts.id !== cS.id)
+        errors.push("구세이브 11월 인선 부서장이 새해 전환 시 보존되지 않았습니다.");
+      // 다음 해 11월(2026 시즌 스토브리그) 도래 시 정상 만료
+      ctxS.currentDate = "2025-11-01";
+      ensureFrontOffice(ctxS, teamS);
+      if (getHeads(teamS).contracts !== null)
+        errors.push("다음 해 11월 스토브리그 전환 시 임기가 만료되지 않았습니다.");
     } catch (e) {
       errors.push("예외: " + (e && e.message ? e.message : String(e)));
     }
@@ -35827,10 +37013,201 @@
     const ctx = STATE.ctx;
     if (!box || !ctx || !GM.Extensions) return;
     const userTeam = ctx.getUserTeam();
+    if (!userTeam) return;
     // [복잡도 2차-8·승인] 카드 그리드(≤40장) 제거 — 과제 지정은 아래 선수 표의 '육성 과제' 열(2군·육성 서브탭)이 담당.
     //  여기는 요약 1줄 + 일괄 부여만(헌법 ③ — 요약 상시). 배선(data-auto-futures-train·data-futures-training-select) 무변경.
     const futures = [...(userTeam.roster2G || []), ...(userTeam.rosterDev || [])];
     const unassigned = futures.filter((p) => !p.trainingFocus).length;
+
+    const ext = GM.Extensions;
+    const aut = typeof ext.getStaffAutonomy === "function" ? ext.getStaffAutonomy(ctx) : null;
+    const recs = typeof ext.getStaffRecommendations === "function" ? ext.getStaffRecommendations(ctx).slice(0, 3) : [];
+    const allPlayers = userTeam.getAllPlayers
+      ? userTeam.getAllPlayers()
+      : [...(userTeam.roster1G || []), ...(userTeam.roster2G || []), ...(userTeam.rosterDev || [])];
+
+    // 1. 현장 운영 기조 & 신뢰도 바
+    let autonomyHtml = "";
+    if (aut) {
+      const modeKeys = [
+        ["AUTONOMOUS", "현장 자율"],
+        ["COLLABORATIVE", "협의 운영"],
+        ["INTERVENTION", "프런트 주도"]
+      ];
+      const modeBtns = modeKeys
+        .map(
+          ([k, label]) =>
+            `<button type="button" class="btn-xs ${aut.mode === k ? "primary" : "ghost"}" data-autonomy-mode="${esc(k)}">${esc(label)}</button>`
+        )
+        .join("");
+      const tierCls = aut.tier === "FRICTION" ? "it-est" : "it-fact";
+      const recentLogs = Array.isArray(aut.recentLog) ? aut.recentLog.slice(0, 2) : [];
+      const recentHtml = recentLogs.length
+        ? `<div class="tiny muted" style="margin-top:6px">최근 변동: ${recentLogs
+            .map((x) => `${esc(x.reason || "")} (${Number(x.delta) > 0 ? `+${Number(x.delta)}` : Number(x.delta) || 0})`)
+            .join(" · ")}</div>`
+        : "";
+      autonomyHtml = `
+        <div class="report-box" style="margin-top:10px">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+              <strong>현장 운영 기조</strong>
+              <span class="tnum">현장 신뢰도 <strong>${aut.trust}/100</strong></span>
+              <span class="it ${tierCls}">${esc(aut.tierLabel || "안정")}</span>
+              <span class="tiny muted tnum">실효 육성 배율 ×${Number(aut.effectiveDevMul || 1).toFixed(2)} · 전환 한도 최대 ${aut.modeSpec ? aut.modeSpec.maxConversions : 2}명</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px">${modeBtns}</div>
+          </div>
+          ${recentHtml}
+        </div>
+      `;
+    }
+
+    // 2. 현장 추천안 카드 (최대 3건)
+    const recsHtml = recs.length
+      ? `
+        <div class="report-box" style="margin-top:10px">
+          <div style="margin-bottom:6px"><strong>현장 코치진 추천안</strong> <span class="tiny muted">(${recs.length}건 · 수락 시 현장 신뢰도 +2)</span></div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            ${recs
+              .map(
+                (r) => `
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+                <div style="min-width:0">
+                  <div><strong>${esc(r.label || "")}</strong></div>
+                  <div class="tiny muted">${esc(r.reason || "")}</div>
+                </div>
+                <button type="button" class="btn-xs" data-accept-staff-rec="${esc(r.id || "")}">현장 추천 수락 (+2)</button>
+              </div>`
+              )
+              .join("")}
+          </div>
+        </div>
+      `
+      : "";
+
+    // 3. 포지션 전환 & 베테랑 멘토링 2열 그리드
+    const isInjured = (p) =>
+      Boolean(p.isInjured || Number(p.injuryWeeks) > 0 || (p.injury && (p.injury.active || Number(p.injury.weeksLeft) > 0)));
+    const getOvr = (p) => (typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr) || 0);
+
+    const activeConvs = allPlayers.filter((p) => p && p.posConversion);
+    const convCandidates =
+      typeof ext.getAllowedConversionTargets === "function"
+        ? allPlayers
+            .filter(
+              (p) =>
+                p &&
+                !isInjured(p) &&
+                p.militaryStatus !== "SERVING" &&
+                p.status !== "MILITARY" &&
+                ext.getAllowedConversionTargets(p).length > 0
+            )
+            .sort((a, b) => getOvr(b) - getOvr(a))
+        : [];
+    const firstTargets =
+      convCandidates.length && typeof ext.getAllowedConversionTargets === "function"
+        ? ext.getAllowedConversionTargets(convCandidates[0])
+        : [];
+
+    const maxConvSlot = aut && aut.modeSpec ? aut.modeSpec.maxConversions : 2;
+    const activeConvHtml = activeConvs.length
+      ? activeConvs
+          .map((p) => {
+            const conv = p.posConversion;
+            const kindTxt = conv.kind === "PRIMARY" ? "주포지션" : "부포지션";
+            return `
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:6px">
+                <span class="tiny"><strong>${esc(p.name)}</strong> ${esc(p.pos)}→${esc(conv.targetPos)} (${esc(kindTxt)} · <span class="tnum">${Number(conv.progress) || 0}%</span>)</span>
+                <button type="button" class="btn-xs ghost" data-cancel-pos-conv="${esc(p.id)}">취소</button>
+              </div>`;
+          })
+          .join("")
+      : `<div class="tiny muted" style="margin-top:6px">진행 중인 포지션 전환이 없습니다.</div>`;
+
+    const maxPairs = ext.MENTORSHIP_MAX_PAIRS || 3;
+    const pairs = typeof ext.getMentorshipPairs === "function" ? ext.getMentorshipPairs(ctx) : [];
+    const busyIds = new Set();
+    pairs.forEach((pr) => {
+      busyIds.add(pr.mentorId);
+      busyIds.add(pr.menteeId);
+    });
+    const mentors = allPlayers
+      .filter((p) => p && !busyIds.has(p.id) && (Number(p.age) || 0) >= 29 && getOvr(p) >= 68)
+      .sort((a, b) => getOvr(b) - getOvr(a));
+    const mentees = allPlayers
+      .filter((p) => p && !busyIds.has(p.id) && (Number(p.age) || 99) <= 24)
+      .sort((a, b) => (Number(b.potential) || 75) - (Number(a.potential) || 75));
+
+    const activePairsHtml = pairs.length
+      ? pairs
+          .map(
+            (pair) => `
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:6px">
+            <span class="tiny"><strong>${esc(pair.mentorName)}</strong> → <strong>${esc(pair.menteeName)}</strong> · ${esc(pair.focusStatLabel || "")} 전수</span>
+            <button type="button" class="btn-xs ghost" data-remove-mentorship="${esc(pair.mentorId)}:${esc(pair.menteeId)}">해제</button>
+          </div>`
+          )
+          .join("")
+      : `<div class="tiny muted" style="margin-top:6px">활성 멘토링 페어가 없습니다.</div>`;
+
+    const gridHtml = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:10px">
+        <div class="report-box">
+          <div><strong>포지션·보직 전환</strong> <span class="tiny muted tnum">(${activeConvs.length}/${maxConvSlot}명)</span></div>
+          ${activeConvHtml}
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px">
+            <select id="posConvPlayerSel" class="gm-select" style="font-size:13px;min-width:120px" aria-label="포지션 전환 대상 선수 선택">
+              ${
+                convCandidates.length
+                  ? convCandidates
+                      .map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.pos)}·${p.age}세)</option>`)
+                      .join("")
+                  : `<option value="">대상 선수 없음</option>`
+              }
+            </select>
+            <select id="posConvTargetSel" class="gm-select" style="font-size:13px;min-width:72px" aria-label="전환 목표 포지션 선택">
+              ${
+                firstTargets.length
+                  ? firstTargets.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")
+                  : `<option value="">-</option>`
+              }
+            </select>
+            <select id="posConvKindSel" class="gm-select" style="font-size:13px;min-width:86px" aria-label="전환 방식 선택">
+              <option value="SUB">부포지션</option>
+              <option value="PRIMARY">주포지션</option>
+            </select>
+            <button type="button" class="btn-xs" data-start-pos-conv="1"${convCandidates.length ? "" : " disabled"}>전환 시작</button>
+          </div>
+        </div>
+        <div class="report-box">
+          <div><strong>베테랑 멘토링</strong> <span class="tiny muted tnum">(${pairs.length}/${maxPairs}쌍)</span></div>
+          ${activePairsHtml}
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px">
+            <select id="mentorSel" class="gm-select" style="font-size:13px;min-width:120px" aria-label="멘토 선수 선택">
+              ${
+                mentors.length
+                  ? mentors
+                      .map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.pos)}·${p.age}세·OVR ${getOvr(p)})</option>`)
+                      .join("")
+                  : `<option value="">멘토 후보 없음</option>`
+              }
+            </select>
+            <select id="menteeSel" class="gm-select" style="font-size:13px;min-width:120px" aria-label="멘티 선수 선택">
+              ${
+                mentees.length
+                  ? mentees
+                      .map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.pos)}·${p.age}세·잠재 ${p.potential || 75})</option>`)
+                      .join("")
+                  : `<option value="">멘티 후보 없음</option>`
+              }
+            </select>
+            <button type="button" class="btn-xs" data-assign-mentorship="1"${pairs.length >= maxPairs || !mentors.length || !mentees.length ? " disabled" : ""}>멘토링 지정</button>
+          </div>
+        </div>
+      </div>
+    `;
+
     box.innerHTML = `
       <div class="panel" style="margin-bottom:0">
         <div class="panel-head">
@@ -35840,6 +37217,9 @@
           </div>
           <button type="button" class="btn-sm primary" data-auto-futures-train="1">미지정 유망주 일괄 최적 과제 부여</button>
         </div>
+        ${autonomyHtml}
+        ${recsHtml}
+        ${gridHtml}
       </div>
     `;
   }
@@ -35984,7 +37364,7 @@
     }
 
 
-function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol }) {
+function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, callupMap }) {
     const m = p.metrics || {};
     const se = p.scoutError || { ovrMin: 60, ovrMax: 70 };
     const ovrVal = isOwnTeam ? p.getTrueOvr() : (se.ovrMin + se.ovrMax) / 2;
@@ -36193,11 +37573,20 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
         : ""
     }`;
 
+    const callupItem = callupMap && callupMap.get(p.id);
+    const callupBadge =
+      callupItem && callupItem.readiness === "READY"
+        ? ` <span class="it it-fact" title="${esc(callupItem.label || "즉시 콜업 가능")}">콜업 가능</span>`
+        : callupItem && callupItem.readiness === "CLOSE"
+          ? ` <span class="it it-est" title="${esc(callupItem.label || "근접")}">근접</span>`
+          : "";
+
     return `
       <tr class="player-row" data-player-modal="${p.id}" data-team-id="${viewTeam.id}">
         <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span>${posSetTag}${famTag}</td>
         <td>
           <strong>${esc(p.name)}</strong>
+          ${callupBadge}
           ${originBadge}
           ${roleBadges}
         </td>
@@ -36512,9 +37901,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
       )
         .map((h) => `<th scope="col" class="num">${h}</th>`)
         .join("")}<th colspan="${tailCols}"></th></tr>`;
+    const callupMap =
+      trainingCol && isOwnTeam && GM.Extensions && typeof GM.Extensions.getCallupReadinessList === "function"
+        ? new Map(GM.Extensions.getCallupReadinessList(ctx, viewTeam.id).map((item) => [item.playerId, item]))
+        : null;
     const groups = ["pitcher", "batter"].map((t) => list.filter((p) => (t === "pitcher" ? p.type === "pitcher" : p.type !== "pitcher"))).filter((g) => g.length);
     tbody.innerHTML = groups
-      .map((g) => groupHead(g[0].type === "pitcher" ? "pitcher" : "batter") + g.map((p) => renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })).join(""))
+      .map((g) => groupHead(g[0].type === "pitcher" ? "pitcher" : "batter") + g.map((p) => renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, callupMap })).join(""))
       .join("");
 
   }
@@ -39351,22 +40744,20 @@ if (logEl) {
       opt.textContent = `— ${label} —`;
       return opt;
     };
-    if (mgrSel && !mgrSel.options.length) {
+    if (mgrSel) {
+      const prevMgr = mgrSel.value;
+      mgrSel.innerHTML = "";
       mgrSel.appendChild(keepOpt(`현 감독 유지${staff.manager ? ` (${staff.manager.name})` : ""}`));
-    } else if (mgrSel) {
-      // [위생·감사6] '현 감독 유지' 라벨 갱신 — 감독 교체 후에도 선임 시점 이름으로 고정되던 것
-      const keepOption = [...mgrSel.options].find((o) => o.value === "");
-      if (keepOption) keepOption.textContent = `— 현 감독 유지${staff.manager ? ` (${staff.manager.name})` : ""} —`;
-    }
-    if (mgrSel && !mgrSel.options.length) {
       cands.managers.forEach((m) => {
         const opt = document.createElement("option");
         opt.value = m.name;
         // [복잡도 2차-15·승인] 옵션 축약(평균 58자→~35자) — 서술문 제거, 효과 수치(괄호)만 유지. desc 소비처는 이 셀렉트 1곳뿐.
         const eff = (String(m.desc || "").match(/\(([^)]+)\)\s*$/) || [])[1];
-        opt.textContent = `${m.name} (${m.label} · 연봉 ${fmtMoney(m.salary)})${eff ? ` · ${eff}` : ""}`;
+        const internalTag = m.internalPromotion === true ? "[내부 승격 · 신뢰 +4] " : "";
+        opt.textContent = `${internalTag}${m.name} (${m.label} · 연봉 ${fmtMoney(m.salary)})${eff ? ` · ${eff}` : ""}`;
         mgrSel.appendChild(opt);
       });
+      if (prevMgr && [...mgrSel.options].some((o) => o.value === prevMgr)) mgrSel.value = prevMgr;
     }
     if (pitSel && !pitSel.options.length) {
       pitSel.appendChild(keepOpt(`현 투수코치 유지${staff.pitchingCoach ? ` (${staff.pitchingCoach.name})` : ""}`));
@@ -39387,15 +40778,38 @@ if (logEl) {
       });
     }
 
+    const syn = GM.Extensions && typeof GM.Extensions.getCoachingSynergyReport === "function"
+      ? GM.Extensions.getCoachingSynergyReport(ctx, userTeam.id)
+      : null;
+    const aut = GM.Extensions && typeof GM.Extensions.getStaffAutonomy === "function"
+      ? GM.Extensions.getStaffAutonomy(ctx)
+      : null;
+    const synTrust = aut ? Number(aut.trust) : null;
+    const synTierLabel = aut ? aut.tierLabel : "";
+    const synergyLine = syn
+      ? `<div class="tiny" style="margin-top:6px">
+          <span class="it it-fact">코치 시너지</span>
+          투수 <strong class="tnum">×${syn.effectivePitchMul.toFixed(2)}</strong>
+          · 타자 <strong class="tnum">×${syn.effectiveHitMul.toFixed(2)}</strong>
+          · 수비 <strong class="tnum">×${syn.effectiveDefMul.toFixed(2)}</strong>
+          <span class="sep">·</span>
+          보강 추천: <strong>${esc(syn.recommendedRoleLabel || "-")}</strong>
+          ${aut ? `<span class="sep">·</span> 현장 신뢰도 <strong class="tnum">${synTrust}/100</strong> (${esc(synTierLabel)})${synTrust < 35 ? ` <span class="it it-est">외부 코치 선임 비용 +15% 저항 중</span>` : ""}` : ""}
+        </div>`
+      : "";
+
     $("currentStaffSummary").innerHTML = `
-      <span>현 감독: <strong>${esc(staff.manager ? staff.manager.name : "-")}</strong> (${esc(staff.manager ? staff.manager.style : "-")})</span>
-      <span class="sep">·</span>
-      <span>투수코치: <strong>${esc(staff.pitchingCoach ? staff.pitchingCoach.name : "-")}</strong></span>
-      <span class="sep">·</span>
-      <span>타격코치: <strong>${esc(staff.hittingCoach ? staff.hittingCoach.name : "-")}</strong></span>
+      <div>
+        <span>현 감독: <strong>${esc(staff.manager ? staff.manager.name : "-")}</strong> (${esc(staff.manager ? staff.manager.style : "-")})</span>
+        <span class="sep">·</span>
+        <span>투수코치: <strong>${esc(staff.pitchingCoach ? staff.pitchingCoach.name : "-")}</strong></span>
+        <span class="sep">·</span>
+        <span>타격코치: <strong>${esc(staff.hittingCoach ? staff.hittingCoach.name : "-")}</strong></span>
+      </div>
+      ${synergyLine}
     `;
 
-    // [요청] 전 직책 코치 임명 — coaches[] 전 슬롯(감독·파생 투수/타격 제외) 교체 선임
+    // [요청] 전 직책 코치 임명 — coaches[] 전 슬롯(감독·파생 투수/타격 제외) 교체 선임 + v2 코치 유출/유입/인사 이동/은퇴 연수 보드
     const fullStaffEl = $("fullStaffAppointBox");
     if (fullStaffEl) {
       const allCoaches = Array.isArray(staff.coaches) ? staff.coaches : [];
@@ -39403,6 +40817,140 @@ if (logEl) {
         .map((c, i) => ({ c, i }))
         .filter(({ c }) => !((c.role === "pitching" && staff.pitchingCoach) || (c.role === "hitting" && staff.hittingCoach)));
       const STAFF_GROUPS = [["1군", "1군 코치진"], ["2군", "2군"], ["육성/재활", "육성 · 재활군"]];
+
+      const pendingOutflows = (ctx.coachMarket && Array.isArray(ctx.coachMarket.pendingOutflows) ? ctx.coachMarket.pendingOutflows : [])
+        .filter((o) => o && !o.resolved);
+      const SOURCE_ORDER = { TRAINEE_RETURN: 0, RETIRED_LEGEND: 1, FA: 2, POACH_TARGET: 3 };
+      const rawPool = GM.SpringCamp && typeof GM.SpringCamp.getCoachMarketPool === "function"
+        ? GM.SpringCamp.getCoachMarketPool(ctx)
+        : [];
+      const marketPool = rawPool
+        .slice()
+        .sort((a, b) => (SOURCE_ORDER[a.source] ?? 9) - (SOURCE_ORDER[b.source] ?? 9))
+        .slice(0, 8);
+      const retCands = GM.SpringCamp && typeof GM.SpringCamp.getRetirementTraineeCandidates === "function"
+        ? GM.SpringCamp.getRetirementTraineeCandidates(ctx)
+        : [];
+      const trainingList = (Array.isArray(ctx.coachTrainees) ? ctx.coachTrainees : []).filter((t) => t && t.status === "TRAINING");
+      const coachHist = ctx.coachMarket && Array.isArray(ctx.coachMarket.history) ? ctx.coachMarket.history.slice(0, 4) : [];
+
+      const outflowHtml = pendingOutflows.length
+        ? `<div class="report-box" style="margin-top:10px;border-left:4px solid var(--est)">
+            <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">코치 유출 오퍼 대기 (${pendingOutflows.length}건)</div>
+            <div style="display:grid;gap:6px">
+              ${pendingOutflows
+                .map((o) => {
+                  const reasonLabel = o.reasonType === "FRICTION" ? "현장 마찰 이탈" : "스카우트 오퍼";
+                  const retSal = Number(o.retainSalary) || 0;
+                  return `
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--border);border-radius:8px;padding:6px 8px">
+                      <div class="tiny">
+                        <strong>${esc(o.coachName)}</strong> <span class="muted">(${esc(o.title || "-")})</span>
+                        · 영입 구단: <strong>${esc(o.targetTeamName || "-")}</strong>
+                        · 제안 연봉 <span class="tnum">${fmtMoney(o.offeredSalary)}</span>
+                        · <span class="it it-est">${esc(reasonLabel)}</span>
+                        ${o.unretainable ? ` <span class="muted">(신뢰 20 미만 · 잔류 불가)</span>` : ""}
+                      </div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap">
+                        <button type="button" class="btn-xs ghost" data-resolve-coach-outflow="${esc(o.id)}:RETAIN" ${o.unretainable ? "disabled" : ""}>연봉 매칭 잔류 (${retSal}만)</button>
+                        <button type="button" class="btn-xs ghost" data-resolve-coach-outflow="${esc(o.id)}:ALLOW">이적 허용</button>
+                      </div>
+                    </div>`;
+                })
+                .join("")}
+            </div>
+          </div>`
+        : "";
+
+      const internalMoveHtml = allCoaches.length >= 2
+        ? `<div class="report-box" style="margin-top:10px">
+            <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">구단 내 보직 이동 · 승격</div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+              <select id="coachMoveFromSel" class="gm-select" aria-label="출발 코치 슬롯">
+                ${allCoaches.map((c, i) => `<option value="${i}">${esc(c.group || "")} ${esc(c.title || "")} · ${esc(c.name || "-")}</option>`).join("")}
+              </select>
+              <span class="tiny muted">→</span>
+              <select id="coachMoveToSel" class="gm-select" aria-label="도착 코치 슬롯">
+                ${allCoaches.map((c, i) => `<option value="${i}"${i === 1 ? " selected" : ""}>${esc(c.group || "")} ${esc(c.title || "")} · ${esc(c.name || "-")}</option>`).join("")}
+              </select>
+              <button type="button" class="btn-xs ghost" data-transfer-coach-internal="1">인사 이동 실행</button>
+            </div>
+            <div class="tiny muted" style="margin-top:4px">2군/육성→1군 승격 +2 · 수평 0 · 1군→2군 강등 -3</div>
+          </div>`
+        : "";
+
+      const slotOptsHtml = visible
+        .map(({ c, i }) => `<option value="${i}">${esc(c.group || "")} ${esc(c.title || "")} (${esc(c.name || "-")})</option>`)
+        .join("");
+
+      const marketHtml = `
+        <div class="report-box" style="margin-top:10px">
+          <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">코치 영입(유입) 이적시장 (${marketPool.length}명)</div>
+          ${marketPool.length
+            ? `<div style="display:grid;gap:6px">
+                ${marketPool
+                  .map((c, idx) => {
+                    const tagClass = c.source === "TRAINEE_RETURN" || c.source === "RETIRED_LEGEND" ? "it-fact" : "it-est";
+                    const buyoutText = c.buyout > 0 ? ` · 보상금 <span class="tnum">${fmtMoney(c.buyout)}</span>` : "";
+                    return `
+                      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--border);border-radius:8px;padding:6px 8px">
+                        <div class="tiny" style="min-width:0">
+                          <span class="it ${tagClass}">${esc(c.sourceLabel || "-")}</span>
+                          <strong>${esc(c.name)}</strong>
+                          <span class="muted">· ${esc(c.flavor || "-")}${c.overseasTrained ? " · 해외연수" : ""} · 연봉 <span class="tnum">${fmtMoney(c.salary)}</span>${buyoutText}</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                          <select id="coachRecruitSlot_${idx}" class="gm-select" aria-label="${esc(c.name)} 배치 슬롯">${slotOptsHtml}</select>
+                          <button type="button" class="btn-xs ghost" data-recruit-coach-market="${esc(c.id)}:${idx}" ${!visible.length ? "disabled" : ""}>영입</button>
+                        </div>
+                      </div>`;
+                  })
+                  .join("")}
+              </div>`
+            : `<div class="tiny muted">현재 영입 가능한 시장 후보가 없습니다.</div>`}
+        </div>`;
+
+      const traineeHtml = retCands.length || trainingList.length
+        ? `<div class="report-box" style="margin-top:10px">
+            <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">은퇴 선수 코치 연수</div>
+            ${retCands.length
+              ? `<div style="display:grid;gap:6px">
+                  ${retCands
+                    .map(
+                      (r) => `
+                        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--border);border-radius:8px;padding:6px 8px">
+                          <div class="tiny">
+                            <strong>${esc(r.name)}</strong>
+                            <span class="muted">(${esc(r.pos || "-")} · 통산 WAR <span class="tnum">${(Number(r.war) || 0).toFixed(1)}</span>)</span>
+                          </div>
+                          <div style="display:flex;gap:6px;flex-wrap:wrap">
+                            <button type="button" class="btn-xs ghost" data-offer-coach-training="${esc(r.id)}:DOMESTIC">국내 연수 3천만 (+2)</button>
+                            <button type="button" class="btn-xs ghost" data-offer-coach-training="${esc(r.id)}:OVERSEAS">해외 연수 8천만 (+4)</button>
+                          </div>
+                        </div>`
+                    )
+                    .join("")}
+                </div>`
+              : ""}
+            ${trainingList.length
+              ? `<div class="tiny muted" style="margin-top:${retCands.length ? "6px" : "0"}">연수 진행 중: ${trainingList
+                  .map((t) => `${esc(t.name)} (${t.track === "OVERSEAS" ? "해외 연수" : "국내 연수"} · ${Number(t.returnYear) || "-"}년 복귀 예정)`)
+                  .join(" · ")}</div>`
+              : ""}
+          </div>`
+        : "";
+
+      const historyHtml = coachHist.length
+        ? `<div class="report-box" style="margin-top:10px">
+            <div style="font-weight:700;font-size:13.5px;margin-bottom:4px">최근 코치 이동 이력</div>
+            <div class="tiny muted">
+              ${coachHist
+                .map((h) => `<div style="margin-top:2px"><span class="tnum">[${esc(h.date || String(h.year || "-"))}]</span> ${esc(h.summary || "-")}</div>`)
+                .join("")}
+            </div>
+          </div>`
+        : "";
+
       fullStaffEl.innerHTML = `
         <div class="panel" style="margin-bottom:0">
           <h3 style="font-size:14.5px;margin:0 0 6px">1-2. 전 직책 코치 임명 — 1군 · 2군 · 육성 (${visible.length}개 직책)</h3>
@@ -39428,6 +40976,11 @@ if (logEl) {
                   .join("")}
               </div>`;
           }).join("")}
+          ${outflowHtml}
+          ${internalMoveHtml}
+          ${marketHtml}
+          ${traineeHtml}
+          ${historyHtml}
         </div>`;
     }
 
@@ -40844,6 +42397,30 @@ if (logEl) {
       }
     }
 
+    let ownDevSummaryHtml = "";
+    if (isOwnTeam) {
+      const devLines = [];
+      if (player.posConversion) {
+        const conv = player.posConversion;
+        devLines.push(
+          `<div class="tiny" style="margin-top:6px"><strong>포지션 전환:</strong> ${esc(conv.targetPos)} (${conv.kind === "PRIMARY" ? "주" : "부"} · <span class="tnum">${Number(conv.progress) || 0}%</span>)</div>`
+        );
+      }
+      if (GM.Extensions && typeof GM.Extensions.getMentorshipPairs === "function") {
+        const pair = GM.Extensions.getMentorshipPairs(ctx).find(
+          (pr) => pr && (pr.mentorId === player.id || pr.menteeId === player.id)
+        );
+        if (pair) {
+          const roleText =
+            pair.mentorId === player.id
+              ? `멘토 → ${esc(pair.menteeName)} (${esc(pair.focusStatLabel || "")} 전수)`
+              : `멘티 ← ${esc(pair.mentorName)} (${esc(pair.focusStatLabel || "")} 전수)`;
+          devLines.push(`<div class="tiny" style="margin-top:6px"><strong>멘토링:</strong> ${roleText}</div>`);
+        }
+      }
+      ownDevSummaryHtml = devLines.join("");
+    }
+
     $("gmModalTitle").textContent = `${player.name} · ${report ? report.positionDetail : player.pos} · ${player.age}세 · ${fmtHand(player)}`;
     modalBody.innerHTML = `
       <section class="modal-section" style="margin-top:0">
@@ -40856,6 +42433,7 @@ if (logEl) {
         </dl>
         ${known ? "" : `<div class="tiny muted" style="margin-top:6px">범위로 표시된 값은 스카우트 추정치입니다. 조사도가 오르거나 단장이 직접 보면 범위가 좁아집니다.</div>`}
         ${player.renamedFrom ? `<div class="tiny muted" style="margin-top:6px">개명 전 이름: ${esc(player.renamedFrom)}</div>` : ""}
+        ${ownDevSummaryHtml}
         ${draftActionsHtml}
       </section>
       ${draftScoutProfileHtml}
@@ -44154,6 +45732,75 @@ if (logEl) {
         }
         return;
       }
+      // [v2] 코치 유출 오퍼 처리 / 구단 내 보직 이동 / 이적시장 영입 / 은퇴 선수 코치 연수 제안
+      const coachOutflowBtn = e.target.closest("[data-resolve-coach-outflow]");
+      if (coachOutflowBtn && STATE.ctx && GM.SpringCamp && typeof GM.SpringCamp.resolveCoachOutflow === "function") {
+        const raw = String(coachOutflowBtn.dataset.resolveCoachOutflow || "");
+        const sep = raw.lastIndexOf(":");
+        if (sep > 0) {
+          const offerId = raw.slice(0, sep);
+          const decision = raw.slice(sep + 1);
+          const res = GM.SpringCamp.resolveCoachOutflow(STATE.ctx, offerId, decision);
+          if (res && res.ok) {
+            showToast(res.summary || "코치 유출 오퍼를 처리했습니다.", "good");
+            renderAll();
+          } else {
+            showToast((res && res.reason) || "오퍼를 처리할 수 없습니다.", "bad");
+          }
+        }
+        return;
+      }
+      const coachTransferBtn = e.target.closest("[data-transfer-coach-internal]");
+      if (coachTransferBtn && STATE.ctx && GM.SpringCamp && typeof GM.SpringCamp.transferCoachInternal === "function") {
+        const fromEl = $("coachMoveFromSel");
+        const toEl = $("coachMoveToSel");
+        const fromIdx = fromEl ? parseInt(fromEl.value, 10) : -1;
+        const toIdx = toEl ? parseInt(toEl.value, 10) : -1;
+        const res = GM.SpringCamp.transferCoachInternal(STATE.ctx, STATE.ctx.userTeamId, fromIdx, toIdx);
+        if (res && res.ok) {
+          showToast(`인사 이동 완료 — ${res.summary}`, "good");
+          renderAll();
+        } else {
+          showToast((res && res.reason) || "인사 이동을 처리할 수 없습니다.", "bad");
+        }
+        return;
+      }
+      const coachRecruitBtn = e.target.closest("[data-recruit-coach-market]");
+      if (coachRecruitBtn && STATE.ctx && GM.SpringCamp && typeof GM.SpringCamp.recruitCoachFromMarket === "function") {
+        const raw = String(coachRecruitBtn.dataset.recruitCoachMarket || "");
+        const sep = raw.lastIndexOf(":");
+        if (sep > 0) {
+          const candId = raw.slice(0, sep);
+          const rowIdx = raw.slice(sep + 1);
+          const slotEl = $(`coachRecruitSlot_${rowIdx}`);
+          const slotIdx = slotEl ? parseInt(slotEl.value, 10) : -1;
+          const res = GM.SpringCamp.recruitCoachFromMarket(STATE.ctx, candId, slotIdx);
+          if (res && res.ok) {
+            showToast(`영입 완료 — ${res.summary}`, "good");
+            renderAll();
+          } else {
+            showToast((res && res.reason) || "코치를 영입할 수 없습니다.", "bad");
+          }
+        }
+        return;
+      }
+      const coachTrainBtn = e.target.closest("[data-offer-coach-training]");
+      if (coachTrainBtn && STATE.ctx && GM.SpringCamp && typeof GM.SpringCamp.offerCoachTraining === "function") {
+        const raw = String(coachTrainBtn.dataset.offerCoachTraining || "");
+        const sep = raw.lastIndexOf(":");
+        if (sep > 0) {
+          const playerId = raw.slice(0, sep);
+          const track = raw.slice(sep + 1);
+          const res = GM.SpringCamp.offerCoachTraining(STATE.ctx, playerId, track);
+          if (res && res.ok) {
+            showToast(res.summary || "코치 연수 파견을 완료했습니다.", "good");
+            renderAll();
+          } else {
+            showToast((res && res.reason) || "연수 제안을 처리할 수 없습니다.", "bad");
+          }
+        }
+        return;
+      }
       // [요청] 단장의 노트 — 메모 추가/삭제
       if (e.target.closest("#btnAddGmNote")) {
         addGmNote();
@@ -45710,6 +47357,116 @@ if (logEl) {
         return;
       }
 
+      // [육성·코치 v2] 현장 운영 기조 전환
+      const autModeBtn = e.target.closest("[data-autonomy-mode]");
+      if (autModeBtn && GM.Extensions && typeof GM.Extensions.setStaffAutonomyMode === "function") {
+        const mode = autModeBtn.dataset.autonomyMode;
+        const res = GM.Extensions.setStaffAutonomyMode(STATE.ctx, mode);
+        if (res && res.ok) {
+          const modeLabel = (res.state && res.state.modeSpec && res.state.modeSpec.label) || mode;
+          showToast(
+            res.already
+              ? `이미 '${modeLabel}' 기조로 운영 중입니다.`
+              : `[현장 운영 기조] '${modeLabel}' 모드로 변경했습니다. (신뢰도 ${res.state.trust}/100)`,
+            "good"
+          );
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "현장 운영 기조 변경에 실패했습니다.", "bad");
+        }
+        return;
+      }
+
+      // [육성·코치 v2] 현장 추천안 수락
+      const staffRecBtn = e.target.closest("[data-accept-staff-rec]");
+      if (
+        staffRecBtn &&
+        GM.Extensions &&
+        typeof GM.Extensions.getStaffRecommendations === "function" &&
+        typeof GM.Extensions.applyStaffRecommendation === "function"
+      ) {
+        const recId = staffRecBtn.dataset.acceptStaffRec;
+        const rec = GM.Extensions.getStaffRecommendations(STATE.ctx).find((r) => r && r.id === recId);
+        if (!rec) {
+          showToast("해당 현장 추천안을 찾을 수 없습니다.", "bad");
+          renderAll();
+          return;
+        }
+        const res = GM.Extensions.applyStaffRecommendation(STATE.ctx, rec);
+        if (res && res.ok) {
+          showToast(res.summary || "현장 추천안을 수락했습니다.", "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "현장 추천안 적용에 실패했습니다.", "bad");
+        }
+        return;
+      }
+
+      // [육성·코치 v2] 포지션 전환 시작
+      if (e.target.closest("[data-start-pos-conv]") && GM.Extensions && typeof GM.Extensions.startPositionConversion === "function") {
+        const pSel = $("posConvPlayerSel");
+        const tSel = $("posConvTargetSel");
+        const kSel = $("posConvKindSel");
+        const res = GM.Extensions.startPositionConversion(
+          STATE.ctx,
+          STATE.ctx.userTeamId,
+          pSel ? pSel.value : "",
+          tSel ? tSel.value : "",
+          kSel ? kSel.value : "SUB"
+        );
+        if (res && res.ok) {
+          showToast(res.summary || "포지션 전환을 시작했습니다.", "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "포지션 전환 시작에 실패했습니다.", "bad");
+        }
+        return;
+      }
+
+      // [육성·코치 v2] 포지션 전환 취소
+      const cancelConvBtn = e.target.closest("[data-cancel-pos-conv]");
+      if (cancelConvBtn && GM.Extensions && typeof GM.Extensions.cancelPositionConversion === "function") {
+        const res = GM.Extensions.cancelPositionConversion(STATE.ctx, STATE.ctx.userTeamId, cancelConvBtn.dataset.cancelPosConv);
+        if (res && res.ok) {
+          showToast(res.summary || "포지션 전환을 취소했습니다.", "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "포지션 전환 취소에 실패했습니다.", "bad");
+        }
+        return;
+      }
+
+      // [육성·코치 v2] 베테랑 멘토링 지정
+      if (e.target.closest("[data-assign-mentorship]") && GM.Extensions && typeof GM.Extensions.assignMentorship === "function") {
+        const mSel = $("mentorSel");
+        const eSel = $("menteeSel");
+        const res = GM.Extensions.assignMentorship(STATE.ctx, mSel ? mSel.value : "", eSel ? eSel.value : "");
+        if (res && res.ok) {
+          showToast(res.summary || "멘토링을 지정했습니다.", "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "멘토링 지정에 실패했습니다.", "bad");
+        }
+        return;
+      }
+
+      // [육성·코치 v2] 베테랑 멘토링 해제
+      const rmMentorBtn = e.target.closest("[data-remove-mentorship]");
+      if (rmMentorBtn && GM.Extensions && typeof GM.Extensions.removeMentorship === "function") {
+        const raw = rmMentorBtn.dataset.removeMentorship || "";
+        const sepIdx = raw.indexOf(":");
+        const mentorId = sepIdx >= 0 ? raw.slice(0, sepIdx) : "";
+        const menteeId = sepIdx >= 0 ? raw.slice(sepIdx + 1) : "";
+        const res = GM.Extensions.removeMentorship(STATE.ctx, mentorId, menteeId);
+        if (res && res.ok) {
+          showToast(res.summary || "멘토링을 해제했습니다.", "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "멘토링 해제에 실패했습니다.", "bad");
+        }
+        return;
+      }
+
       // [PART 5-4] 선수 사기(Morale) 및 트레이드 요구 해결
       const morBtn = e.target.closest("[data-resolve-morale]");
       if (morBtn && GM.Extensions) {
@@ -46283,6 +48040,27 @@ if (logEl) {
           } else if (res) {
             showToast(res.reason, "bad");
           }
+        }
+        return;
+      }
+
+      // [육성·코치 v2] 포지션 전환 대상 선수 변경 시 허용 목표 포지션 목록 갱신
+      if (
+        e.target &&
+        e.target.id === "posConvPlayerSel" &&
+        GM.Extensions &&
+        typeof GM.Extensions.getAllowedConversionTargets === "function"
+      ) {
+        const tSel = $("posConvTargetSel");
+        const userTeam = STATE.ctx && STATE.ctx.getUserTeam ? STATE.ctx.getUserTeam() : null;
+        if (tSel && userTeam) {
+          const pid = e.target.value;
+          const allPlayers = userTeam.getAllPlayers ? userTeam.getAllPlayers() : [];
+          const player = allPlayers.find((p) => p && p.id === pid);
+          const targets = player ? GM.Extensions.getAllowedConversionTargets(player) : [];
+          tSel.innerHTML = targets.length
+            ? targets.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")
+            : `<option value="">-</option>`;
         }
         return;
       }
