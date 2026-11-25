@@ -121,8 +121,9 @@ check("T5 FA 서명 시 조항·인센티브 기록", () => {
   assert.strictEqual(p.faContract.clauses.noTrade, true);
   assert.strictEqual(p.faContract.clauses.optOutAfter, 1);
   assert.strictEqual(p.faContract.clauses.teamOption.year, 3);
-  assert.strictEqual(p.faContract.startSeason, 2024);
+  assert.strictEqual(p.faContract.startSeason, 2025);
   assert.strictEqual(p.incentiveClauseManwon, optVal);
+  assert.strictEqual(p.incentiveStartSeason, 2025);
   assert.strictEqual(p.incentiveOptionKey, optVal >= 3000 ? "MAJOR_OPT" : "MODEST_OPT");
 });
 
@@ -189,20 +190,33 @@ check("T10 트레이드 역제안이 실제로 통과한다", () => {
   c.currentDate = "2025-06-01";
   const me = c.getUserTeam();
   const partner = c.getTeam("LG");
-  const target = partner.roster1G
-    .filter((p) => (!p.nationality || p.nationality === "KOR") && !GM.Setup.hasNoTradeClause(p))
-    .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
-  const weak = me.roster1G
-    .filter((p) => (!p.nationality || p.nationality === "KOR") && !GM.Setup.hasNoTradeClause(p))
-    .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
-  const spec = { targetTeamId: "LG", myPlayerIds: [weak.id], targetPlayerIds: [target.id] };
-  assert.strictEqual(GM.Setup.evaluateTradePackage(c, spec).isAcceptable, false);
+  const myPool = me.roster1G.filter((p) => (!p.nationality || p.nationality === "KOR") && !GM.Setup.hasNoTradeClause(p));
+  const lgPool = partner.roster1G.filter((p) => (!p.nationality || p.nationality === "KOR") && !GM.Setup.hasNoTradeClause(p));
+  let spec = null;
+  for (const t of lgPool) {
+    for (const w of myPool) {
+      const cand = { targetTeamId: "LG", myPlayerIds: [w.id], targetPlayerIds: [t.id] };
+      if (!GM.Setup.evaluateTradePackage(c, cand).isAcceptable) {
+        spec = cand;
+        break;
+      }
+    }
+    if (spec) break;
+  }
+  assert(spec, "거절되는 트레이드 조합 없음");
   const res = GM.Setup.buildTradeCounterOffers(c, spec);
   assert(res.ok);
   assert(res.offers.length >= 1, "역제안 0건");
   res.offers.forEach((o) => {
     const ev = GM.Setup.evaluateTradePackage(c, { ...spec, ...o.patch });
     assert(ev.isAcceptable, `${o.kind} 역제안이 여전히 거절: diff=${ev.diff}`);
+    if (o.kind === "CASH") assert((o.patch.cashToPartner || 0) >= 0, `음수 cashToPartner: ${o.patch.cashToPartner}`);
+  });
+  // 상대 현금 요청 시 음수 cashToPartner 금지
+  const negCashSpec = { ...spec, cashFromPartner: 200000 };
+  const negRes = GM.Setup.buildTradeCounterOffers(c, negCashSpec);
+  negRes.offers.forEach((o) => {
+    if (o.kind === "CASH") assert((o.patch.cashToPartner || 0) >= 0, `음수 cashToPartner: ${o.patch.cashToPartner}`);
   });
 });
 

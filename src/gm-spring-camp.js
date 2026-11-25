@@ -984,7 +984,8 @@
               player.moraleReason = `[출전 보장 조항 위반] 시즌 ${isPitcher ? `${played.toFixed(1)}이닝` : `${Math.round(played)}타석`} (약속 ${isPitcher ? `${need}이닝` : `${need}타석`}) 미달 — 구단 약속 불이행`;
             }
           }
-          if (player.incentiveOptionKey === "MODEST_OPT" || player.incentiveOptionKey === "MAJOR_OPT") {
+          const deferIncentive = Boolean(player.incentiveStartSeason && completedYear < player.incentiveStartSeason);
+          if (!deferIncentive && (player.incentiveOptionKey === "MODEST_OPT" || player.incentiveOptionKey === "MAJOR_OPT")) {
             const warThreshold = player.incentiveOptionKey === "MAJOR_OPT" ? 4.0 : 2.5;
             const bonusAmt =
               Number(player.incentiveClauseManwon) || (player.incentiveOptionKey === "MAJOR_OPT" ? 8000 : 3000);
@@ -997,8 +998,11 @@
           }
         }
         player.guaranteedUsageClause = null;
-        player.incentiveOptionKey = null;
-        player.incentiveClauseManwon = 0;
+        if (!(player.incentiveStartSeason && completedYear < player.incentiveStartSeason)) {
+          player.incentiveOptionKey = null;
+          player.incentiveClauseManwon = 0;
+          player.incentiveStartSeason = null;
+        }
       }
 
       // 연간 성장 (시즌 기록 리셋 전: 출전 시간 반영) 및 KBO 등록 시즌 +1

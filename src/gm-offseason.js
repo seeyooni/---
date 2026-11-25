@@ -310,7 +310,7 @@
         player.salary = optionSalary;
         player.contractYears = 1;
         player.underContractFor = stoveKey;
-        player.faContract = null;
+        if (!fc.clauses.noTrade) player.faContract = null;
         return log(
           "TEAM_OPTION_EXERCISED",
           `${player.name} 2+1 팀옵션 행사 — 연봉 ${(optionSalary / 10000).toFixed(1)}억으로 1년 더.`
@@ -1950,6 +1950,12 @@
       code = code || "NEEDS_YEARS";
       hints.push(`${evalResult.target.Y}년 계약을 원합니다 (현재 ${offer.Y}년)`);
     }
+    const offerGuarantee = (offer.DP || 0) + (offer.BS || 0);
+    const targetGuarantee = (evalResult.target.DP || 0) + (evalResult.target.BS || 0);
+    if ((offer.Opt || 0) > 0 && offerGuarantee < targetGuarantee && evalResult.ratio < 1) {
+      code = code || "SHORT_GUARANTEE";
+      hints.push("옵션 비중이 높습니다 — 보장액(계약금·연봉)을 올려 주세요");
+    }
     if (competingBid && evalResult.U_offer < competingBid.U_offer) {
       code = code || "RIVAL_BID";
       hints.push(`경쟁 구단이 ${((competingBid.U_offer - evalResult.U_offer) / 10000).toFixed(1)}억 더 제시했습니다`);
@@ -2204,10 +2210,11 @@
       faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), offerY);
       faPlayer.faYears = 0;
       const offerClauses = offerSpec.clauses || {};
+      const contractStartSeason = getStoveSeasonKey(context);
       faPlayer.faContract = {
         years: offerY,
         signingBonus: offerDP,
-        startSeason: context.currentYear || 2025,
+        startSeason: contractStartSeason,
         clauses: {
           noTrade: Boolean(offerClauses.noTrade),
           optOutAfter: offerClauses.optOutAfter === 1 || offerClauses.optOutAfter === 2 ? offerClauses.optOutAfter : null,
@@ -2217,6 +2224,7 @@
       if (offerOpt > 0) {
         faPlayer.incentiveOptionKey = offerOpt >= 3000 ? "MAJOR_OPT" : "MODEST_OPT";
         faPlayer.incentiveClauseManwon = offerOpt;
+        faPlayer.incentiveStartSeason = contractStartSeason;
       }
 
       // FA 풀에서 제거하고 유저 구단 1군(정원 초과 시 백업 2군 강등)에 등록

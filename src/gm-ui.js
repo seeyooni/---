@@ -5739,6 +5739,19 @@ if (logEl) {
     };
     const yearOf = (d) => Number(String(d || "").slice(0, 4)) || null;
 
+    (ctx.contractClauseLog || []).forEach((r) => {
+      if (!r || !r.message) return;
+      items.push({
+        kind: "fa",
+        date: r.date || null,
+        year: yearOf(r.date),
+        badge: r.type === "FA_OPT_OUT" ? "옵트아웃" : "팀옵션",
+        sub: "clause",
+        teamIds: [r.teamId].filter(Boolean),
+        text: r.message
+      });
+    });
+
     (ctx.faSignedHistory || []).forEach((r) => {
       if (!r || !r.playerName) return;
       const retained = r.isRetention || r.formerTeamId === r.newTeamId;

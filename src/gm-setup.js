@@ -2747,16 +2747,25 @@
       }
     };
 
-    // 1) 현금 보강
+    // 1) 현금 보강 (상대에게 요청한 현금이 있으면 먼저 요청액을 줄이고, 양수일 때만 현금 지급)
     const need = Math.max(1000, Math.ceil((base.tolerance - base.diff + 500) / (base.pickCashPref || 1)));
     const newCash = round100((Number(base.cashOfferManwon) || 0) + need);
     const availBudget = userTeam.getAvailableBudget ? userTeam.getAvailableBudget() : 0;
     if (need > 0 && newCash <= availBudget) {
-      push("CASH", `현금 ${(newCash / 10000).toFixed(1)}억까지 올리기`, {
-        cashToPartner: newCash,
-        cashFromPartner: 0,
-        cashOfferManwon: newCash
-      });
+      if (newCash > 0) {
+        push("CASH", `현금 ${(newCash / 10000).toFixed(1)}억까지 올리기`, {
+          cashToPartner: newCash,
+          cashFromPartner: 0,
+          cashOfferManwon: newCash
+        });
+      } else {
+        const reqAmt = Math.abs(newCash);
+        push("CASH", reqAmt > 0 ? `요청 현금 ${(reqAmt / 10000).toFixed(1)}억으로 낮추기` : "현금 요청 제외", {
+          cashToPartner: 0,
+          cashFromPartner: reqAmt,
+          cashOfferManwon: newCash
+        });
+      }
     }
 
     // 2) 지명권 보강 — 낮은 라운드(5R)부터 통과하는 첫 라운드 1장
