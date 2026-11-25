@@ -2160,7 +2160,122 @@
     DEFENSE:   { key: "DEFENSE",   role: "batter",  statKey: "defense",  label: "수비 범위 & 베이스러닝 (수비·주루 집중)" }
   };
 
-  function setPlayerFuturesTraining(context, teamId, playerId, programKey) {
+  const STAFF_AUTONOMY_MODES = {
+    AUTONOMOUS: {
+      key: "AUTONOMOUS",
+      label: "현장 자율",
+      weeklyTrustDelta: 2,
+      directOrderPenalty: -6,
+      coachEffMul: 1.08,
+      convSpeedMul: 1.0,
+      maxConversions: 2,
+      mentorBonusProb: 0.15
+    },
+    COLLABORATIVE: {
+      key: "COLLABORATIVE",
+      label: "협의 운영",
+      weeklyTrustDelta: 0,
+      directOrderPenalty: -2,
+      coachEffMul: 1.0,
+      convSpeedMul: 1.0,
+      maxConversions: 2,
+      mentorBonusProb: 0.15
+    },
+    INTERVENTION: {
+      key: "INTERVENTION",
+      label: "프런트 주도",
+      weeklyTrustDelta: -2,
+      directOrderPenalty: -2,
+      coachEffMul: 0.95,
+      convSpeedMul: 1.25,
+      maxConversions: 3,
+      mentorBonusProb: 0.20
+    }
+  };
+
+  function getStaffAutonomy(context) {
+    const raw = context && context.staffAutonomy && typeof context.staffAutonomy === "object" ? context.staffAutonomy : null;
+    const mode = raw && STAFF_AUTONOMY_MODES[raw.mode] ? raw.mode : "COLLABORATIVE";
+    const modeSpec = STAFF_AUTONOMY_MODES[mode];
+    const trust = raw && raw.trust != null && Number.isFinite(Number(raw.trust)) ? clamp(Math.round(Number(raw.trust)), 0, 100) : 65;
+    let tier = "STABLE";
+    let tierLabel = "안정";
+    let trustEffMul = 1.0;
+    let coachHireCostMul = 1.0;
+    if (trust >= 75) {
+      tier = "HIGH";
+      tierLabel = "강한 신뢰";
+      trustEffMul = 1.08;
+    } else if (trust < 35) {
+      tier = "FRICTION";
+      tierLabel = "현장 마찰";
+      trustEffMul = 0.90;
+      coachHireCostMul = 1.15;
+    }
+    const effectiveDevMul = Math.round(modeSpec.coachEffMul * trustEffMul * 1000) / 1000;
+    const recentLog = raw && Array.isArray(raw.recentLog) ? raw.recentLog.slice(0, 6) : [];
+    return { mode, trust, tier, tierLabel, trustEffMul, effectiveDevMul, coachHireCostMul, modeSpec, recentLog };
+  }
+
+  function ensureStaffAutonomyState(context) {
+    if (!context.staffAutonomy || typeof context.staffAutonomy !== "object") {
+      context.staffAutonomy = { mode: "COLLABORATIVE", trust: 65, lastModeChangeDate: null, recentLog: [] };
+    }
+    if (!Array.isArray(context.staffAutonomy.recentLog)) {
+      context.staffAutonomy.recentLog = [];
+    }
+    return context.staffAutonomy;
+  }
+
+  function adjustStaffTrust(context, delta, reason) {
+    if (!context) return getStaffAutonomy(null);
+    const sa = ensureStaffAutonomyState(context);
+    const d = Math.round(Number(delta) || 0);
+    const cur = sa.trust != null && Number.isFinite(Number(sa.trust)) ? Number(sa.trust) : 65;
+    sa.trust = clamp(cur + d, 0, 100);
+    if (d !== 0 && reason) {
+      sa.recentLog.unshift({ date: context.currentDate || null, delta: d, reason: String(reason) });
+      if (sa.recentLog.length > 6) sa.recentLog.length = 6;
+    }
+    return getStaffAutonomy(context);
+  }
+
+  function setStaffAutonomyMode(context, modeKey) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const key = String(modeKey || "").toUpperCase();
+    if (!STAFF_AUTONOMY_MODES[key]) return { ok: false, reason: "지원하지 않는 현장 운영 기조입니다." };
+    const sa = ensureStaffAutonomyState(context);
+    if (sa.mode === key) return { ok: true, already: true, state: getStaffAutonomy(context) };
+    const today = context.currentDate || null;
+    const sameDay = Boolean(today && sa.lastModeChangeDate === today);
+    sa.mode = key;
+    if (!sameDay) {
+      if (key === "INTERVENTION") adjustStaffTrust(context, -3, "프런트 주도 기조 전환");
+      else if (key === "AUTONOMOUS") adjustStaffTrust(context, 3, "현장 자율 기조 전환");
+    }
+    sa.lastModeChangeDate = today;
+    return { ok: true, already: false, state: getStaffAutonomy(context) };
+  }
+
+  function stepWeeklyStaffAutonomy(context) {
+    if (!context) return { mode: "COLLABORATIVE", trust: 65, autoAssignedCount: 0 };
+    const st = getStaffAutonomy(context);
+    let autoAssignedCount = 0;
+    if (st.mode === "AUTONOMOUS") {
+      adjustStaffTrust(context, 2, "현장 자율 운영");
+      const res = autoAssignFuturesTraining(context, context.userTeamId, { overwrite: false });
+      autoAssignedCount = (res && res.assignedCount) || 0;
+    } else if (st.mode === "COLLABORATIVE") {
+      if (st.trust > 65) adjustStaffTrust(context, -1, "");
+      else if (st.trust < 65) adjustStaffTrust(context, 1, "");
+    } else if (st.mode === "INTERVENTION") {
+      adjustStaffTrust(context, -2, "프런트 주도 누적 마찰");
+    }
+    const after = getStaffAutonomy(context);
+    return { mode: after.mode, trust: after.trust, autoAssignedCount };
+  }
+
+  function setPlayerFuturesTraining(context, teamId, playerId, programKey, options = {}) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
     const team = context.getTeam(teamId || context.userTeamId);
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
@@ -2191,6 +2306,16 @@
     player.trainingFocus = prog.key;
     player.morale = clamp((player.morale ?? 78) + 3, 0, 100);
 
+    const opts = options && typeof options === "object" ? options : {};
+    if (team.id === context.userTeamId && !opts.silent && !opts.autoAssign) {
+      if (opts.fromStaffRecommendation === true) {
+        adjustStaffTrust(context, 2, `현장 육성 추천 수락 (${player.name})`);
+      } else {
+        const pen = getStaffAutonomy(context).modeSpec.directOrderPenalty;
+        adjustStaffTrust(context, pen, `2군 과제 직접 지시 (${player.name})`);
+      }
+    }
+
     return {
       ok: true,
       playerId: player.id,
@@ -2201,16 +2326,17 @@
     };
   }
 
-  function autoAssignFuturesTraining(context, teamId = null) {
+  function autoAssignFuturesTraining(context, teamId = null, options = {}) {
     if (!context) return { ok: false, assignedCount: 0 };
     const team = context.getTeam(teamId || context.userTeamId);
     if (!team) return { ok: false, assignedCount: 0 };
+    const overwrite = Boolean(options && options.overwrite);
 
     const fPlayers = [...(team.roster2G || []), ...(team.rosterDev || [])];
     let assignedCount = 0;
 
     fPlayers.forEach((p) => {
-      if (p.trainingFocus) return;
+      if (p.trainingFocus && !overwrite) return;
       const st = p.st || {};
       if (p.type === "pitcher") {
         if ((st.control || 50) <= (st.velo || 50) - 5) p.trainingFocus = "CONTROL";
@@ -6228,6 +6354,11 @@
     getMLBPostingCandidates,
     executeMLBPosting,
     remodelHomePark,
+    STAFF_AUTONOMY_MODES,
+    getStaffAutonomy,
+    adjustStaffTrust,
+    setStaffAutonomyMode,
+    stepWeeklyStaffAutonomy,
     setPlayerFuturesTraining,
     autoAssignFuturesTraining,
     ensurePlayerMorale,
