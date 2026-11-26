@@ -4019,6 +4019,7 @@
     const rng = options.rng || Math.random;
 
     const teamForeignReports = {};
+    const pendingKboVets = [];
 
     // 전력 평준화: 해외 풀 공용 후보를 직전 순위 '역순'(10위 → 1위)으로 영입한다 (신인 드래프트와 동일 원칙)
     // 새해에는 순위표가 0승 0패로 초기화되므로, 경기 기록이 없으면 직전 완료 시즌 순위를 사용한다
@@ -4227,9 +4228,7 @@
           if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.archiveReleasedPoolExit === "function") {
             KBO_GM.Setup.archiveReleasedPoolExit(context, fp, "FOREIGN_RELEASED", team.id);
           }
-          if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.registerKboVeteranToPool === "function") {
-            KBO_GM.Setup.registerKboVeteranToPool(context, fp);
-          }
+          pendingKboVets.push(fp);
         }
       });
 
@@ -4377,6 +4376,11 @@
         activeForeignCount: currentPitcherCount + currentBatterCount
       };
     });
+
+    // 전 구단 오프시즌 신규 영입이 끝난 뒤 방출 외국인을 KBO_VET 풀에 일괄 편입 (동일 오프시즌 즉시 재영입 방지)
+    if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.registerKboVeteranToPool === "function") {
+      pendingKboVets.forEach((fp) => KBO_GM.Setup.registerKboVeteranToPool(context, fp));
+    }
 
     return {
       year: context.currentYear,

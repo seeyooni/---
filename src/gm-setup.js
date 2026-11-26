@@ -1449,6 +1449,11 @@
         : player.foreignProfile) || {};
     player.teamId = null;
     player.status = "KBO_VET_POOL"; // 시즌 전환 시 FOREIGN_RELEASED 정리 대상에서 보호
+    player.ilActive = false;
+    player.ilType = null;
+    player.ilStartDate = null;
+    player.ilRequiredDays = 0;
+    player.registeredOutDate = null;
     player.scoutProgress = Math.max(40, Number(player.scoutProgress) || 40);
     player.foreignProfile = {
       ...prevProf,

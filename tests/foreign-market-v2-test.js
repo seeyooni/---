@@ -307,5 +307,47 @@ check("T6 구세이브 하위호환: foreignProfile·foreignNegotiations 미존�
   assert(mul >= 0.74 && mul <= 1.0, `구세이브 lgAdaptMul 범위 이탈: ${mul}`);
 });
 
+check("T7 오프시즌 방출 외국인은 같은 처리에서 동일 구단에 재영입되지 않고 종료 후 KBO_VET 풀에 편입된다", () => {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const team = ctx.getTeam("KIA");
+  const fp = team.getAllPlayers().find((p) => p.nationality !== "KOR" && !p.isAsianQuarter && p.type === "pitcher");
+  assert(fp, "KIA 외국인 투수 누락");
+  // 압도적 OVR을 부여해 풀에 즉시 들어가면 무조건 1순위로 재영입되는 조건 구성
+  fp.age = 29;
+  fp.scoutError = { ovrMin: 95, ovrMax: 99 };
+  fp.st = { ...fp.st, velo: 99, stuff: 99, ctrl: 99, stam: 95 };
+
+  const res = GM.Offseason.processForeignPlayerContracts(ctx, {
+    keepIds: [],
+    releaseIds: [fp.id],
+    signIds: []
+  });
+  const kiaRep = res.teamForeignReports.KIA;
+  assert(kiaRep, "KIA 리포트 누락");
+  const resignedSame = (kiaRep.newlySigned || []).some((x) => x.playerId === fp.id || x.id === fp.id);
+  assert.strictEqual(resignedSame, false, "방출한 외국인이 같은 오프시즌 처리에서 동일 구단에 즉시 재영입되면 안 됨");
+  assert(ctx.npbPool.some((p) => p.id === fp.id && p.foreignProfile && p.foreignProfile.leagueTier === "KBO_VET"), "오프시즌 처리 후 KBO_VET로 풀에 편입되어야 함");
+});
+
+check("T8 KBO_VET 재유입 시 이전 소속의 IL·1군 말소 상태가 초기화된다", () => {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const team = ctx.getTeam("KIA");
+  const fp = team.getAllPlayers().find((p) => p.nationality !== "KOR" && !p.isAsianQuarter);
+  assert(fp, "KIA 외국인 누락");
+  fp.age = 30;
+  fp.ilActive = true;
+  fp.ilType = "IL30";
+  fp.ilStartDate = "2025-06-01";
+  fp.ilRequiredDays = 30;
+  fp.registeredOutDate = "2025-06-01";
+
+  GM.Setup.releaseForeignPlayer(ctx, "KIA", fp.id);
+  const inPool = ctx.npbPool.find((p) => p.id === fp.id);
+  assert(inPool, "KBO_VET 풀 편입 누락");
+  assert.strictEqual(inPool.ilActive, false, "ilActive가 초기화되어야 함");
+  assert.strictEqual(inPool.ilType, null, "ilType이 초기화되어야 함");
+  assert.strictEqual(inPool.registeredOutDate, null, "registeredOutDate가 초기화되어야 함");
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);
