@@ -20,6 +20,430 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [FC26 게임 이펙트 서브시스템] KBO_GM.Fx
+   *  - 의존성 0 Web Audio 신디사이저(8종 SFX) + 워크아웃 리빌 카드 + 캔버스 컨페티
+   *  - 구단 컬러 방송 테마 연동 + 연승/연패 오라 + 숫자 카운트업/플래시
+   *  - 스마트 템포(full/lite) + prefers-reduced-motion 존중 + 헤드리스 안전 no-op
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const Fx = (function createFxEngine() {
+    const PREFS_KEY = "kbo_gm_fx_prefs_v1";
+    let audioCtx = null;
+    let revealTimer = null;
+    let confettiRaf = null;
+
+    function prefersReducedMotion() {
+      try {
+        return Boolean(
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        );
+      } catch (_e) {
+        return false;
+      }
+    }
+
+    function loadPrefs() {
+      const def = { sound: true, intensity: prefersReducedMotion() ? "lite" : "full" };
+      try {
+        const raw = typeof localStorage !== "undefined" ? localStorage.getItem(PREFS_KEY) : null;
+        if (!raw) return def;
+        const parsed = JSON.parse(raw);
+        return {
+          sound: parsed.sound !== false,
+          intensity: parsed.intensity === "lite" ? "lite" : "full"
+        };
+      } catch (_e) {
+        return def;
+      }
+    }
+
+    let prefs = loadPrefs();
+
+    function savePrefs() {
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+        }
+      } catch (_e) { /* 저장 불가 환경 무시 */ }
+    }
+
+    function applyFxAttr() {
+      try {
+        if (typeof document !== "undefined" && document.documentElement) {
+          document.documentElement.dataset.fx = prefs.intensity;
+        }
+      } catch (_e) { /* ignore */ }
+    }
+
+    function syncControls() {
+      const btnSound = $("btnFxSound");
+      if (btnSound) {
+        btnSound.setAttribute("aria-pressed", prefs.sound ? "true" : "false");
+        btnSound.dataset.sound = prefs.sound ? "on" : "off";
+        btnSound.title = prefs.sound ? "효과음 켜짐 (클릭해 끄기)" : "효과음 꺼짐 (클릭해 켜기)";
+        const lbl = btnSound.querySelector ? btnSound.querySelector(".fx-sound-label") : null;
+        if (lbl) lbl.textContent = prefs.sound ? "음향" : "음소거";
+      }
+      const btnInt = $("btnFxIntensity");
+      if (btnInt) {
+        btnInt.textContent = prefs.intensity === "full" ? "연출 강도: 기본 (FC 스타일)" : "연출 강도: 간소 (고속)";
+      }
+    }
+
+    function getPrefs() {
+      return { ...prefs };
+    }
+
+    function setSound(on) {
+      prefs.sound = Boolean(on);
+      savePrefs();
+      syncControls();
+      return prefs.sound;
+    }
+
+    function toggleSound() {
+      const next = setSound(!prefs.sound);
+      if (next) playSfx("click");
+      return next;
+    }
+
+    function setIntensity(mode) {
+      prefs.intensity = mode === "lite" ? "lite" : "full";
+      savePrefs();
+      applyFxAttr();
+      syncControls();
+      if (prefs.intensity === "lite") dismissReveal();
+      return prefs.intensity;
+    }
+
+    function toggleIntensity() {
+      return setIntensity(prefs.intensity === "full" ? "lite" : "full");
+    }
+
+    function ensureAudioContext() {
+      if (audioCtx) {
+        try {
+          if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") audioCtx.resume();
+        } catch (_e) { /* ignore */ }
+        return audioCtx;
+      }
+      const Ctor =
+        (typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext)) || null;
+      if (!Ctor) return null;
+      try {
+        audioCtx = new Ctor();
+        return audioCtx;
+      } catch (_e) {
+        return null;
+      }
+    }
+
+    function playTone(ctx, freq, startOffset, dur, wave, gainPeak, endFreq) {
+      const t0 = (ctx.currentTime || 0) + startOffset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = wave || "triangle";
+      osc.frequency.setValueAtTime(freq, t0);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + dur);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(gainPeak, t0 + Math.min(0.015, dur * 0.25));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    }
+
+    const SFX_PRESETS = {
+      click: (c) => playTone(c, 150, 0, 0.04, "sine", 0.08, 85),
+      sign: (c) => {
+        playTone(c, 115, 0, 0.08, "triangle", 0.14, 60);
+        playTone(c, 523.25, 0.06, 0.16, "triangle", 0.11);
+        playTone(c, 783.99, 0.14, 0.26, "sine", 0.12);
+      },
+      draft: (c) => {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(c, f, i * 0.07, 0.22, "triangle", 0.11));
+      },
+      trade: (c) => {
+        playTone(c, 659.25, 0, 0.12, "triangle", 0.11);
+        playTone(c, 880, 0.1, 0.2, "sine", 0.12);
+      },
+      win: (c) => {
+        [523.25, 659.25, 783.99].forEach((f, i) => playTone(c, f, i * 0.06, 0.18, "triangle", 0.10));
+      },
+      loss: (c) => {
+        playTone(c, 329.63, 0, 0.14, "sine", 0.09, 293.66);
+        playTone(c, 261.63, 0.12, 0.22, "sine", 0.08, 220);
+      },
+      fanfare: (c) => {
+        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => playTone(c, f, i * 0.08, 0.34, "sawtooth", 0.08));
+        playTone(c, 523.25, 0.32, 0.45, "triangle", 0.14);
+      },
+      alert: (c) => {
+        playTone(c, 440, 0, 0.09, "square", 0.06);
+        playTone(c, 330, 0.11, 0.14, "square", 0.06);
+      }
+    };
+
+    function playSfx(type = "click") {
+      if (!prefs.sound) return false;
+      const fn = SFX_PRESETS[type] || SFX_PRESETS.click;
+      const ctx = ensureAudioContext();
+      if (!ctx) return false;
+      try {
+        fn(ctx);
+        return true;
+      } catch (_e) {
+        return false;
+      }
+    }
+
+    function classifyRevealTier(payload = {}) {
+      const kind = String(payload.kind || "").toUpperCase();
+      if (kind === "ALERT") return "ALERT";
+      if (kind === "CHAMPION" || kind === "POSTSEASON") return "GOLD";
+      if (kind === "DRAFT" && Number(payload.round) === 1) return "GOLD";
+      if (Number(payload.ovr) >= 80) return "GOLD";
+      return "TEAM";
+    }
+
+    function getStreakMood(streak) {
+      const n = Number(streak) || 0;
+      if (n >= 3) return "hot";
+      if (n <= -3) return "cold";
+      return "neutral";
+    }
+
+    function applyStreakMood(streak) {
+      const mood = getStreakMood(streak);
+      try {
+        if (typeof document !== "undefined" && document.documentElement) {
+          document.documentElement.dataset.streak = mood;
+        }
+      } catch (_e) { /* ignore */ }
+      return mood;
+    }
+
+    function stopConfetti() {
+      if (confettiRaf != null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(confettiRaf);
+      }
+      confettiRaf = null;
+      const canvas = $("fxConfettiCanvas");
+      if (canvas && typeof canvas.getContext === "function") {
+        const ctx2d = canvas.getContext("2d");
+        if (ctx2d) ctx2d.clearRect(0, 0, canvas.width || 0, canvas.height || 0);
+      }
+    }
+
+    function launchConfetti(tier) {
+      stopConfetti();
+      if (prefs.intensity === "lite" || typeof requestAnimationFrame !== "function") return;
+      const canvas = $("fxConfettiCanvas");
+      if (!canvas || typeof canvas.getContext !== "function") return;
+      const ctx2d = canvas.getContext("2d");
+      if (!ctx2d) return;
+
+      const w = (canvas.width = (typeof window !== "undefined" && window.innerWidth) || 1280);
+      const h = (canvas.height = (typeof window !== "undefined" && window.innerHeight) || 720);
+      const teamColor =
+        (typeof getComputedStyle === "function" &&
+          document.documentElement &&
+          getComputedStyle(document.documentElement).getPropertyValue("--team").trim()) ||
+        "#38bdf8";
+      const palette = tier === "GOLD" ? ["#f59e0b", "#fde68a", "#ffffff", teamColor] : [teamColor, "#e2e8f0", "#f59e0b"];
+      const count = tier === "GOLD" ? 72 : 36;
+      const parts = Array.from({ length: count }, () => ({
+        x: Math.random() * w,
+        y: -20 - Math.random() * (h * 0.35),
+        vx: (Math.random() - 0.5) * 4.2,
+        vy: 3.2 + Math.random() * 4.5,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.24,
+        size: 6 + Math.random() * 6,
+        color: palette[Math.floor(Math.random() * palette.length)]
+      }));
+
+      const tStart = Date.now();
+      const dur = 1900;
+      const step = () => {
+        const elapsed = Date.now() - tStart;
+        ctx2d.clearRect(0, 0, w, h);
+        const alpha = Math.max(0, 1 - elapsed / dur);
+        ctx2d.globalAlpha = alpha;
+        parts.forEach((p) => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.08;
+          p.rot += p.vrot;
+          ctx2d.save();
+          ctx2d.translate(p.x, p.y);
+          ctx2d.rotate(p.rot);
+          ctx2d.fillStyle = p.color;
+          ctx2d.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
+          ctx2d.restore();
+        });
+        ctx2d.globalAlpha = 1;
+        if (elapsed < dur) {
+          confettiRaf = requestAnimationFrame(step);
+        } else {
+          ctx2d.clearRect(0, 0, w, h);
+          confettiRaf = null;
+        }
+      };
+      confettiRaf = requestAnimationFrame(step);
+    }
+
+    function buildRevealHtml(payload = {}, tier = "TEAM") {
+      const badge = esc(payload.badge || "FRONT OFFICE");
+      const stamp = esc(payload.stamp || (tier === "GOLD" ? "MARQUEE MOMENT" : "OFFICIAL"));
+      const title = esc(payload.title || "");
+      const subtitle = esc(payload.subtitle || "");
+      const ovrHtml =
+        payload.ovr != null
+          ? `<div class="fx-ovr-badge"><span class="fx-ovr-lbl">OVR</span><span class="fx-ovr-val tnum">${esc(payload.ovr)}</span></div>`
+          : "";
+      const chips = Array.isArray(payload.chips) ? payload.chips.slice(0, 4) : [];
+      const chipsHtml = chips.length
+        ? `<div class="fx-chips">${chips.map((c) => `<span class="fx-chip">${esc(c)}</span>`).join("")}</div>`
+        : "";
+      return `
+        <div class="fx-card-shine" aria-hidden="true"></div>
+        <div class="fx-card-top">
+          <span class="fx-badge">${badge}</span>
+          <span class="fx-stamp">${stamp}</span>
+        </div>
+        <div class="fx-card-body">
+          ${ovrHtml}
+          <div class="fx-card-titles">
+            <div class="fx-title">${title}</div>
+            ${subtitle ? `<div class="fx-subtitle">${subtitle}</div>` : ""}
+          </div>
+        </div>
+        ${chipsHtml}
+        <div class="fx-skip-hint">클릭 · ESC · SPACE 로 즉시 닫기</div>
+      `;
+    }
+
+    function dismissReveal() {
+      if (revealTimer != null) {
+        clearTimeout(revealTimer);
+        revealTimer = null;
+      }
+      stopConfetti();
+      const overlay = $("fxRevealOverlay");
+      if (overlay) {
+        overlay.hidden = true;
+        if (overlay.classList) overlay.classList.remove("fx-show");
+      }
+    }
+
+    function reveal(payload = {}) {
+      const tier = classifyRevealTier(payload);
+      const sfxKey =
+        payload.sfx ||
+        (tier === "ALERT"
+          ? "alert"
+          : payload.kind === "CHAMPION" || payload.kind === "POSTSEASON"
+            ? "fanfare"
+            : payload.kind === "DRAFT"
+              ? "draft"
+              : payload.kind === "TRADE"
+                ? "trade"
+                : "sign");
+      playSfx(sfxKey);
+
+      const overlay = $("fxRevealOverlay");
+      const card = $("fxRevealCard");
+      if (tier === "ALERT" || prefs.intensity === "lite" || !overlay || !card) {
+        const fallbackMsg = [payload.badge, payload.title, payload.subtitle].filter(Boolean).join(" · ");
+        if (fallbackMsg && typeof showToast === "function") {
+          showToast(fallbackMsg, tier === "ALERT" ? "bad" : "good", { silent: true });
+        }
+        return { shown: false, mode: prefs.intensity === "lite" ? "lite" : "fallback", tier };
+      }
+
+      // 기존 리빌 정리 후 최신 이벤트로 즉시 교체(큐 미적체)
+      dismissReveal();
+      card.className = `fx-card fx-tier-${tier.toLowerCase()}`;
+      card.innerHTML = buildRevealHtml(payload, tier);
+      overlay.hidden = false;
+      if (overlay.classList) overlay.classList.add("fx-show");
+
+      if (tier === "GOLD" || payload.confetti) {
+        launchConfetti(tier);
+      }
+
+      const durationMs =
+        Number(payload.durationMs) || (String(payload.kind || "").toUpperCase() === "CHAMPION" ? 2800 : 2200);
+      revealTimer = setTimeout(() => {
+        dismissReveal();
+      }, durationMs);
+
+      return { shown: true, mode: "overlay", tier };
+    }
+
+    function animateNumber(el, fromVal, toVal, formatter, durationMs = 260) {
+      if (!el) return;
+      const fmt = typeof formatter === "function" ? formatter : (v) => String(Math.round(v));
+      const a = Number(fromVal);
+      const b = Number(toVal);
+      if (
+        prefs.intensity === "lite" ||
+        !Number.isFinite(a) ||
+        !Number.isFinite(b) ||
+        a === b ||
+        typeof requestAnimationFrame !== "function"
+      ) {
+        el.textContent = fmt(b);
+        return;
+      }
+      const start = Date.now();
+      const step = () => {
+        const t = Math.min(1, (Date.now() - start) / durationMs);
+        const ease = 1 - Math.pow(1 - t, 3);
+        el.textContent = fmt(a + (b - a) * ease);
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+
+    function flashEl(el, tone = "good") {
+      if (!el || !el.classList || prefs.intensity === "lite") return;
+      const cls = tone === "bad" ? "fx-flash-bad" : tone === "team" ? "fx-flash-team" : "fx-flash-good";
+      el.classList.remove("fx-flash-good", "fx-flash-bad", "fx-flash-team");
+      // reflow로 연속 플래시 재트리거 허용
+      void el.offsetWidth;
+      el.classList.add(cls);
+      setTimeout(() => {
+        if (el && el.classList) el.classList.remove(cls);
+      }, 480);
+    }
+
+    applyFxAttr();
+    return {
+      getPrefs,
+      setSound,
+      toggleSound,
+      setIntensity,
+      toggleIntensity,
+      syncControls,
+      unlockAudio: ensureAudioContext,
+      playSfx,
+      classifyRevealTier,
+      getStreakMood,
+      applyStreakMood,
+      buildRevealHtml,
+      reveal,
+      dismissReveal,
+      animateNumber,
+      flashEl
+    };
+  })();
+  GM.Fx = Fx;
+
   // [복잡도·감사7] 딥링크 속성 조립 6곳(인박스·워치링크·타임라인·루머·메아리·결정시트) → 1개.
   //  tab/sub 폴백은 인자로(기본 pennant), faFace·draftFace는 있을 때만 — 기존 출력과 바이트 동일.
   function deepLinkAttrs(t, fallbackTab = "pennant", fallbackSub = "") {
