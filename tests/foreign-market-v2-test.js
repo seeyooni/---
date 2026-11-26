@@ -210,5 +210,39 @@ check("T3 멀티라운드 협상: 바이아웃 차등 · 인센티브 성향 · 
   assert.strictEqual(retryAfter.ok, true, `쿨다운 종료 후 재협상이 허용되어야 함: ${retryAfter.reason}`);
 });
 
+check("T4 KBO 경력직(KBO_VET) 방출→npbPool 재유입 (300명 정원 유지 · 중복 방지 · 고령/아시아쿼터 제외)", () => {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const team = ctx.getTeam("KIA");
+  assert.strictEqual(ctx.npbPool.length, 300);
+
+  const fp = team.getAllPlayers().find((p) => p.nationality !== "KOR" && !p.isAsianQuarter);
+  assert(fp, "KIA 외국인 선수 누락");
+  fp.age = 30;
+  const rel = GM.Setup.releaseForeignPlayer(ctx, "KIA", fp.id);
+  assert.strictEqual(rel.ok, true);
+  assert.strictEqual(ctx.npbPool.length, 300, `KBO_VET 재유입 후에도 npbPool.length === 300 유지되어야 함 (실제 ${ctx.npbPool.length})`);
+
+  const inPool = ctx.npbPool.find((p) => p.id === fp.id);
+  assert(inPool, "36세 이하 방출 외국인이 KBO_VET로 npbPool에 편입되어야 함");
+  assert.strictEqual(inPool.foreignProfile.leagueTier, "KBO_VET");
+  assert.strictEqual(inPool.foreignProfile.contractStatus, "FA");
+  assert.strictEqual(inPool.foreignProfile.buyoutRate, 0);
+  assert.strictEqual(inPool.foreignProfile.adaptTrait, "PROVEN");
+  assert(inPool.foreignProfile.kboVeteranYears >= 1);
+
+  // 중복 삽입 방지
+  const dup = GM.Setup.registerKboVeteranToPool(ctx, fp);
+  assert.strictEqual(dup.added, false, "이미 풀에 있는 선수는 중복 편입되지 않아야 함");
+  assert.strictEqual(ctx.npbPool.filter((p) => p.id === fp.id).length, 1);
+
+  // 37세 이상 노장 및 아시아쿼터는 재유입 제외
+  const oldFp = team.getAllPlayers().find((p) => p.nationality !== "KOR" && !p.isAsianQuarter);
+  if (oldFp) {
+    oldFp.age = 38;
+    GM.Setup.releaseForeignPlayer(ctx, "KIA", oldFp.id);
+    assert(!ctx.npbPool.some((p) => p.id === oldFp.id), "37세 이상 방출 외국인은 KBO_VET 풀에 편입되지 않아야 함");
+  }
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);

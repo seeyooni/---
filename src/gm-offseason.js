@@ -4169,6 +4169,9 @@
           if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.archiveReleasedPoolExit === "function") {
             KBO_GM.Setup.archiveReleasedPoolExit(context, fp, "FOREIGN_RELEASED", team.id);
           }
+          if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.registerKboVeteranToPool === "function") {
+            KBO_GM.Setup.registerKboVeteranToPool(context, fp);
+          }
         }
       });
 
