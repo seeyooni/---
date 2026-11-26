@@ -3679,6 +3679,64 @@
     return FOREIGN_SALARY_CAP_MANWON + FOREIGN_RENEWAL_STEP_MANWON * extraYears;
   }
 
+  /**
+   * 보유 외국인 선수의 KBO 적응 진행도 및 시즌 중 교체 판단 시그널 반환
+   */
+  function getForeignAdaptationStatus(player) {
+    if (!player) return null;
+    const prof = ensureForeignProfile(player);
+    const trait = (prof && prof.adaptTrait) || "NORMAL";
+    const isPitcher = player.type === "pitcher";
+    const thresholds = {
+      PROVEN: { pa: 0, ip: 0, low: 1.0, high: 1.0 },
+      FAST:   { pa: 25, ip: 15, low: 0.90, high: 1.0 },
+      NORMAL: { pa: 50, ip: 30, low: 0.84, high: 1.0 },
+      SLOW:   { pa: 90, ip: 50, low: 0.78, high: 1.0 },
+      RISK:   { pa: 120, ip: 65, low: 0.74, high: 0.94 }
+    };
+    const spec = thresholds[trait] || thresholds.NORMAL;
+    const threshold = isPitcher ? spec.ip : spec.pa;
+    let careerExp = 0;
+    (player.career || []).forEach((c) => {
+      const r = (c && c.rec) || {};
+      careerExp += Number(isPitcher ? r.ip : r.pa) || 0;
+    });
+    const curExp = Number((player.rec && (isPitcher ? player.rec.ip : player.rec.pa)) || 0) || 0;
+    const totalExp = +(careerExp + curExp).toFixed(1);
+    const adapted = Boolean(player.kboAdapted) || threshold <= 0 || totalExp >= threshold;
+    const adaptMul = adapted ? (player.kboAdapted ? 1.0 : spec.high) : spec.low;
+    const war = typeof player.getWar === "function" ? Number(player.getWar()) || 0 : 0;
+    const majorInj = Boolean(player.injury && player.injury.active && (player.injury.weeksLeft || 0) >= 6);
+
+    let replaceSignal = "OK";
+    let replaceReason = "정상 기용";
+    if (majorInj) {
+      replaceSignal = "URGENT";
+      replaceReason = `6주+ 장기 부상(${player.injury.weeksLeft}주) — 대체 외국인 검토`;
+    } else if (trait === "RISK" && curExp >= (isPitcher ? 25 : 40) && war < 0.2) {
+      replaceSignal = "URGENT";
+      replaceReason = `KBO 적응 난항 · WAR ${war.toFixed(2)} — 교체 검토 권장`;
+    } else if (curExp >= (isPitcher ? 35 : 60) && war < 0.5) {
+      replaceSignal = "WATCH";
+      replaceReason = `시즌 성적 부진(WAR ${war.toFixed(2)}) — 교체 후보 탐색 권장`;
+    } else if (!adapted && trait === "SLOW") {
+      replaceSignal = "WATCH";
+      replaceReason = `슬로우스타터 적응 진행 중 (${Math.round(totalExp)}/${threshold} ${isPitcher ? "IP" : "PA"})`;
+    }
+
+    return {
+      trait,
+      label: FOREIGN_ADAPT_LABELS[trait] || trait,
+      currentExp: totalExp,
+      threshold,
+      unit: isPitcher ? "IP" : "PA",
+      adapted,
+      adaptMul,
+      replaceSignal,
+      replaceReason
+    };
+  }
+
   function getForeignCapUsed(team, excludePlayerId = null) {
     if (!team || typeof team.getAllPlayers !== "function") return 0;
     return team
@@ -4377,6 +4435,7 @@
     ensureForeignProfile,
     getForeignScoutStage,
     getForeignCandidateView,
+    getForeignAdaptationStatus,
     evaluateForeignPlayerRenewalMarket,
     negotiateSingleForeignPlayer,
     processForeignPlayerContracts,

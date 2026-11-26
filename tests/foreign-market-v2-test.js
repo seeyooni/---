@@ -244,5 +244,68 @@ check("T4 KBO 경력직(KBO_VET) 방출→npbPool 재유입 (300명 정원 유�
   }
 });
 
+check("T5 KBO 5종 차등 적응 곡선(lgAdaptMul) + 교체 시그널 + 국내 선수 공식 불변", () => {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const team = ctx.getTeam("KIA");
+
+  // 국내 신인 선수: 기존 공식(50PA/30IP, 0.82/0.80) 100% 불변
+  const korBatter = { nationality: "KOR", type: "batter", career: [], rec: { pa: 10 } };
+  const korPitcher = { nationality: "KOR", type: "pitcher", career: [], rec: { ip: 10 } };
+  assert.strictEqual(GM.lgAdaptMul(korBatter, "batter"), 0.82);
+  assert.strictEqual(GM.lgAdaptMul(korPitcher, "pitcher"), 0.80);
+  assert.strictEqual(GM.lgAdaptMul({ nationality: "KOR", type: "batter", career: [], rec: { pa: 50 } }, "batter"), 1);
+
+  // 외국인 5종 적응 성향 검증
+  const cases = [
+    { trait: "PROVEN", bLow: 1.0, bHigh: 1.0, pLow: 1.0, pHigh: 1.0, bAt: 10, pAt: 5 },
+    { trait: "FAST",   bLow: 0.90, bHigh: 1.0, pLow: 0.90, pHigh: 1.0, bAt: 25, pAt: 15 },
+    { trait: "NORMAL", bLow: 0.84, bHigh: 1.0, pLow: 0.84, pHigh: 1.0, bAt: 50, pAt: 30 },
+    { trait: "SLOW",   bLow: 0.78, bHigh: 1.0, pLow: 0.78, pHigh: 1.0, bAt: 90, pAt: 50 },
+    { trait: "RISK",   bLow: 0.74, bHigh: 0.94, pLow: 0.74, pHigh: 0.94, bAt: 120, pAt: 65 }
+  ];
+  cases.forEach((c) => {
+    const fbLow = { id: `fb_${c.trait}`, nationality: "USA", type: "batter", career: [], rec: { pa: Math.max(0, c.bAt - 1) }, foreignProfile: { adaptTrait: c.trait } };
+    const fbHigh = { id: `fb_${c.trait}`, nationality: "USA", type: "batter", career: [], rec: { pa: c.bAt }, foreignProfile: { adaptTrait: c.trait } };
+    const fpLow = { id: `fp_${c.trait}`, nationality: "USA", type: "pitcher", career: [], rec: { ip: Math.max(0, c.pAt - 1) }, foreignProfile: { adaptTrait: c.trait } };
+    const fpHigh = { id: `fp_${c.trait}`, nationality: "USA", type: "pitcher", career: [], rec: { ip: c.pAt }, foreignProfile: { adaptTrait: c.trait } };
+    assert.strictEqual(GM.lgAdaptMul(fbLow, "batter"), c.bLow, `${c.trait} 타자 적응 중 배율 불일치`);
+    assert.strictEqual(GM.lgAdaptMul(fbHigh, "batter"), c.bHigh, `${c.trait} 타자 적응 후 배율 불일치`);
+    assert.strictEqual(GM.lgAdaptMul(fpLow, "pitcher"), c.pLow, `${c.trait} 투수 적응 중 배율 불일치`);
+    assert.strictEqual(GM.lgAdaptMul(fpHigh, "pitcher"), c.pHigh, `${c.trait} 투수 적응 후 배율 불일치`);
+  });
+
+  // getForeignAdaptationStatus 교체 시그널 검증
+  const fp = team.getAllPlayers().find((p) => p.nationality !== "KOR" && !p.isAsianQuarter);
+  assert(fp, "외국인 선수 누락");
+  GM.Offseason.ensureForeignProfile(fp);
+  fp.foreignProfile.adaptTrait = "RISK";
+  fp.rec.pa = 55;
+  fp.rec.ip = 35;
+  fp.career = [];
+  fp.getWar = () => -0.3;
+  const st = GM.Offseason.getForeignAdaptationStatus(fp);
+  assert.strictEqual(st.trait, "RISK");
+  assert.strictEqual(st.replaceSignal, "URGENT", `적응 난항 + WAR 부진은 URGENT 시그널이어야 함 (실제 ${st.replaceSignal})`);
+});
+
+check("T6 구세이브 하위호환: foreignProfile·foreignNegotiations 미존재 컨텍스트 무예외 동작", () => {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  delete ctx.foreignNegotiations;
+  ctx.npbPool.forEach((p) => { delete p.foreignProfile; });
+  ctx.kboTeams.forEach((t) => t.getAllPlayers().forEach((p) => { delete p.foreignProfile; }));
+
+  const list = GM.Offseason.getRecommendedForeignCandidates(ctx, null, 10);
+  assert.strictEqual(list.length, 10);
+  const view = GM.Offseason.getForeignCandidateView(ctx, list[0].playerId);
+  assert(view && view.leagueTier, "구세이브 후보 뷰 보강 실패");
+  const neg = GM.Offseason.startForeignNegotiation(ctx, "KIA", list[0].playerId);
+  assert.strictEqual(neg.ok, true);
+  const fp = ctx.getTeam("KIA").getAllPlayers().find((p) => p.nationality !== "KOR" && !p.isAsianQuarter);
+  const adapt = GM.Offseason.getForeignAdaptationStatus(fp);
+  assert(adapt && adapt.trait, "구세이브 외국인 적응 상태 보강 실패");
+  const mul = GM.lgAdaptMul(fp, fp.type);
+  assert(mul >= 0.74 && mul <= 1.0, `구세이브 lgAdaptMul 범위 이탈: ${mul}`);
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);
