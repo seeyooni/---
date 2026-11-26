@@ -229,7 +229,8 @@
     });
     if (exp >= threshold) return 1; // 이미 1군 적응 완료
     const cur = Number((player.rec && (isPitcher ? player.rec.ip : player.rec.pa)) || 0) || 0;
-    return exp + cur < threshold ? (isPitcher ? 0.80 : 0.82) : 1;
+    const credit = Number((player.overseasAdaptCredit && (isPitcher ? player.overseasAdaptCredit.ip : player.overseasAdaptCredit.pa)) || 0) || 0;
+    return exp + cur + credit < threshold ? (isPitcher ? 0.80 : 0.82) : 1;
   }
 
   /**
