@@ -244,6 +244,13 @@
   }
 
   /* ── 데이터: team.frontOffice 지연 생성 · 시즌 만료 · 후보 갱신 ── */
+  /** 프런트 부서장 계약 시즌 키 — 11~12월 스토브리그 인선은 익년 시즌용(새해 1월 1일 해임 방지) */
+  function frontOfficeSeasonOf(context) {
+    const y = Number(context && context.currentYear) || 2025;
+    const mm = Number(String((context && context.currentDate) || "").slice(5, 7)) || 1;
+    return mm >= 11 ? y + 1 : y;
+  }
+
   function ensureFrontOffice(context, team) {
     if (!context) return null;
     if (!team) team = typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
@@ -261,18 +268,24 @@
     if (!fo.candidates || typeof fo.candidates !== "object") fo.candidates = {};
     if (!fo.handled || typeof fo.handled !== "object") fo.handled = {};
 
-    // 시즌이 바뀌면 계약 만료(전원 해임) + 후보 풀 갱신 + 처리 기록 초기화. 같은 해 재호출은 멱등.
-    const curYear = Number(context.currentYear) || 2025;
-    if (Number(fo.season) !== curYear) {
+    // 시즌이 바뀌면 계약 만료(전원 해임) + 후보 풀 갱신 + 처리 기록 초기화. 같은 시즌 재호출은 멱등.
+    const curSeason = frontOfficeSeasonOf(context);
+    if (Number(fo.season) !== curSeason) {
       DEPTS.forEach((d) => {
-        fo.heads[d] = null;
+        const h = fo.heads[d];
+        const appDate = h && typeof h.appointedDate === "string" ? h.appointedDate : "";
+        const appY = Number(appDate.slice(0, 4)) || 0;
+        const appM = Number(appDate.slice(5, 7)) || 0;
+        // 구세이브 보호: 직전 해 11~12월 스토브리그에 임명된 부서장은 현 시즌(appY + 1)용 인선이므로 보존
+        const appointedForThisSeason = appY > 0 && appM >= 11 && appY + 1 === curSeason;
+        if (!appointedForThisSeason) fo.heads[d] = null;
       });
       refreshCandidates(context, team);
       fo.handled = {};
-      fo.season = curYear;
+      fo.season = curSeason;
     } else if (!fo.candidates.contracts || DEPTS.some((d) => !(fo.candidates[d] || []).length)) {
       // 구세이브가 후속 확장 부서(futures·ops·coaching) 후보를 갖지 않으면 그 자리에서 채운다.
-      //   후보는 (연도·구단·부서) 결정론이라 기존 부서 후보는 그대로다.
+      //   후보는 (시즌·구단·부서) 결정론이라 기존 부서 후보는 그대로다.
       refreshCandidates(context, team);
     }
     return fo;
@@ -283,7 +296,7 @@
   function handledList(context, team) {
     const fo = team && team.frontOffice;
     if (!fo) return null;
-    const y = Number(context && context.currentYear) || 2025;
+    const y = frontOfficeSeasonOf(context);
     if (!fo.handled || typeof fo.handled !== "object") fo.handled = {};
     if (!Array.isArray(fo.handled[y])) fo.handled[y] = [];
     return fo.handled[y];
@@ -315,7 +328,7 @@
   function refreshCandidates(context, team) {
     const fo = team.frontOffice || (team.frontOffice = { heads: {}, candidates: {}, season: null });
     if (!fo.candidates || typeof fo.candidates !== "object") fo.candidates = {};
-    const year = Number(context && context.currentYear) || 2025;
+    const year = frontOfficeSeasonOf(context);
     const out = {};
     DEPTS.forEach((dept) => {
       const meta = DEPT_META[dept];
@@ -988,6 +1001,28 @@
       const advG = adviseTradeOffers(ctxG, teamG, null);
       if (!(advG.offers[0] && advG.offers[0].verdict === "판단 보류" && advG.offers[0].netVal === null))
         errors.push("선수 식별 실패 오퍼를 '판단 보류'로 처리하지 않았습니다.");
+
+      // 13) 11월 스토브리그 인선은 새해(1/1)에도 유지되고, 다음 해 11월 스토브리그에 정상 만료
+      const teamS = { id: "T4", budget: 3000000, ownerTrust: 60, ownerExpectation: {} };
+      const ctxS = { currentYear: 2024, currentDate: "2024-11-05", _fastAuditMode: true, getUserTeam: () => teamS };
+      const foS = ensureFrontOffice(ctxS, teamS);
+      const cS = foS.candidates.contracts[0];
+      appointHead(ctxS, teamS, "contracts", cS.id);
+      ctxS.currentYear = 2025;
+      ctxS.currentDate = "2025-01-01";
+      ensureFrontOffice(ctxS, teamS);
+      if (!getHeads(teamS).contracts || getHeads(teamS).contracts.id !== cS.id)
+        errors.push("11월 스토브리그 인선 부서장이 새해 1월 1일에 해임됐습니다.");
+      // 구세이브(fo.season=2024, appointedDate=2024-11-05)가 2025-01-01로 전환돼도 보존
+      teamS.frontOffice.season = 2024;
+      ensureFrontOffice(ctxS, teamS);
+      if (!getHeads(teamS).contracts || getHeads(teamS).contracts.id !== cS.id)
+        errors.push("구세이브 11월 인선 부서장이 새해 전환 시 보존되지 않았습니다.");
+      // 다음 해 11월(2026 시즌 스토브리그) 도래 시 정상 만료
+      ctxS.currentDate = "2025-11-01";
+      ensureFrontOffice(ctxS, teamS);
+      if (getHeads(teamS).contracts !== null)
+        errors.push("다음 해 11월 스토브리그 전환 시 임기가 만료되지 않았습니다.");
     } catch (e) {
       errors.push("예외: " + (e && e.message ? e.message : String(e)));
     }

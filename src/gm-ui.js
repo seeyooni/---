@@ -2073,10 +2073,201 @@
     const ctx = STATE.ctx;
     if (!box || !ctx || !GM.Extensions) return;
     const userTeam = ctx.getUserTeam();
+    if (!userTeam) return;
     // [복잡도 2차-8·승인] 카드 그리드(≤40장) 제거 — 과제 지정은 아래 선수 표의 '육성 과제' 열(2군·육성 서브탭)이 담당.
     //  여기는 요약 1줄 + 일괄 부여만(헌법 ③ — 요약 상시). 배선(data-auto-futures-train·data-futures-training-select) 무변경.
     const futures = [...(userTeam.roster2G || []), ...(userTeam.rosterDev || [])];
     const unassigned = futures.filter((p) => !p.trainingFocus).length;
+
+    const ext = GM.Extensions;
+    const aut = typeof ext.getStaffAutonomy === "function" ? ext.getStaffAutonomy(ctx) : null;
+    const recs = typeof ext.getStaffRecommendations === "function" ? ext.getStaffRecommendations(ctx).slice(0, 3) : [];
+    const allPlayers = userTeam.getAllPlayers
+      ? userTeam.getAllPlayers()
+      : [...(userTeam.roster1G || []), ...(userTeam.roster2G || []), ...(userTeam.rosterDev || [])];
+
+    // 1. 현장 운영 기조 & 신뢰도 바
+    let autonomyHtml = "";
+    if (aut) {
+      const modeKeys = [
+        ["AUTONOMOUS", "현장 자율"],
+        ["COLLABORATIVE", "협의 운영"],
+        ["INTERVENTION", "프런트 주도"]
+      ];
+      const modeBtns = modeKeys
+        .map(
+          ([k, label]) =>
+            `<button type="button" class="btn-xs ${aut.mode === k ? "primary" : "ghost"}" data-autonomy-mode="${esc(k)}">${esc(label)}</button>`
+        )
+        .join("");
+      const tierCls = aut.tier === "FRICTION" ? "it-est" : "it-fact";
+      const recentLogs = Array.isArray(aut.recentLog) ? aut.recentLog.slice(0, 2) : [];
+      const recentHtml = recentLogs.length
+        ? `<div class="tiny muted" style="margin-top:6px">최근 변동: ${recentLogs
+            .map((x) => `${esc(x.reason || "")} (${Number(x.delta) > 0 ? `+${Number(x.delta)}` : Number(x.delta) || 0})`)
+            .join(" · ")}</div>`
+        : "";
+      autonomyHtml = `
+        <div class="report-box" style="margin-top:10px">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+              <strong>현장 운영 기조</strong>
+              <span class="tnum">현장 신뢰도 <strong>${aut.trust}/100</strong></span>
+              <span class="it ${tierCls}">${esc(aut.tierLabel || "안정")}</span>
+              <span class="tiny muted tnum">실효 육성 배율 ×${Number(aut.effectiveDevMul || 1).toFixed(2)} · 전환 한도 최대 ${aut.modeSpec ? aut.modeSpec.maxConversions : 2}명</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px">${modeBtns}</div>
+          </div>
+          ${recentHtml}
+        </div>
+      `;
+    }
+
+    // 2. 현장 추천안 카드 (최대 3건)
+    const recsHtml = recs.length
+      ? `
+        <div class="report-box" style="margin-top:10px">
+          <div style="margin-bottom:6px"><strong>현장 코치진 추천안</strong> <span class="tiny muted">(${recs.length}건 · 수락 시 현장 신뢰도 +2)</span></div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            ${recs
+              .map(
+                (r) => `
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+                <div style="min-width:0">
+                  <div><strong>${esc(r.label || "")}</strong></div>
+                  <div class="tiny muted">${esc(r.reason || "")}</div>
+                </div>
+                <button type="button" class="btn-xs" data-accept-staff-rec="${esc(r.id || "")}">현장 추천 수락 (+2)</button>
+              </div>`
+              )
+              .join("")}
+          </div>
+        </div>
+      `
+      : "";
+
+    // 3. 포지션 전환 & 베테랑 멘토링 2열 그리드
+    const isInjured = (p) =>
+      Boolean(p.isInjured || Number(p.injuryWeeks) > 0 || (p.injury && (p.injury.active || Number(p.injury.weeksLeft) > 0)));
+    const getOvr = (p) => (typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr) || 0);
+
+    const activeConvs = allPlayers.filter((p) => p && p.posConversion);
+    const convCandidates =
+      typeof ext.getAllowedConversionTargets === "function"
+        ? allPlayers
+            .filter(
+              (p) =>
+                p &&
+                !isInjured(p) &&
+                p.militaryStatus !== "SERVING" &&
+                p.status !== "MILITARY" &&
+                ext.getAllowedConversionTargets(p).length > 0
+            )
+            .sort((a, b) => getOvr(b) - getOvr(a))
+        : [];
+    const firstTargets =
+      convCandidates.length && typeof ext.getAllowedConversionTargets === "function"
+        ? ext.getAllowedConversionTargets(convCandidates[0])
+        : [];
+
+    const maxConvSlot = aut && aut.modeSpec ? aut.modeSpec.maxConversions : 2;
+    const activeConvHtml = activeConvs.length
+      ? activeConvs
+          .map((p) => {
+            const conv = p.posConversion;
+            const kindTxt = conv.kind === "PRIMARY" ? "주포지션" : "부포지션";
+            return `
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:6px">
+                <span class="tiny"><strong>${esc(p.name)}</strong> ${esc(p.pos)}→${esc(conv.targetPos)} (${esc(kindTxt)} · <span class="tnum">${Number(conv.progress) || 0}%</span>)</span>
+                <button type="button" class="btn-xs ghost" data-cancel-pos-conv="${esc(p.id)}">취소</button>
+              </div>`;
+          })
+          .join("")
+      : `<div class="tiny muted" style="margin-top:6px">진행 중인 포지션 전환이 없습니다.</div>`;
+
+    const maxPairs = ext.MENTORSHIP_MAX_PAIRS || 3;
+    const pairs = typeof ext.getMentorshipPairs === "function" ? ext.getMentorshipPairs(ctx) : [];
+    const busyIds = new Set();
+    pairs.forEach((pr) => {
+      busyIds.add(pr.mentorId);
+      busyIds.add(pr.menteeId);
+    });
+    const mentors = allPlayers
+      .filter((p) => p && !busyIds.has(p.id) && (Number(p.age) || 0) >= 29 && getOvr(p) >= 68)
+      .sort((a, b) => getOvr(b) - getOvr(a));
+    const mentees = allPlayers
+      .filter((p) => p && !busyIds.has(p.id) && (Number(p.age) || 99) <= 24)
+      .sort((a, b) => (Number(b.potential) || 75) - (Number(a.potential) || 75));
+
+    const activePairsHtml = pairs.length
+      ? pairs
+          .map(
+            (pair) => `
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:6px">
+            <span class="tiny"><strong>${esc(pair.mentorName)}</strong> → <strong>${esc(pair.menteeName)}</strong> · ${esc(pair.focusStatLabel || "")} 전수</span>
+            <button type="button" class="btn-xs ghost" data-remove-mentorship="${esc(pair.mentorId)}:${esc(pair.menteeId)}">해제</button>
+          </div>`
+          )
+          .join("")
+      : `<div class="tiny muted" style="margin-top:6px">활성 멘토링 페어가 없습니다.</div>`;
+
+    const gridHtml = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:10px">
+        <div class="report-box">
+          <div><strong>포지션·보직 전환</strong> <span class="tiny muted tnum">(${activeConvs.length}/${maxConvSlot}명)</span></div>
+          ${activeConvHtml}
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px">
+            <select id="posConvPlayerSel" class="gm-select" style="font-size:13px;min-width:120px" aria-label="포지션 전환 대상 선수 선택">
+              ${
+                convCandidates.length
+                  ? convCandidates
+                      .map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.pos)}·${p.age}세)</option>`)
+                      .join("")
+                  : `<option value="">대상 선수 없음</option>`
+              }
+            </select>
+            <select id="posConvTargetSel" class="gm-select" style="font-size:13px;min-width:72px" aria-label="전환 목표 포지션 선택">
+              ${
+                firstTargets.length
+                  ? firstTargets.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")
+                  : `<option value="">-</option>`
+              }
+            </select>
+            <select id="posConvKindSel" class="gm-select" style="font-size:13px;min-width:86px" aria-label="전환 방식 선택">
+              <option value="SUB">부포지션</option>
+              <option value="PRIMARY">주포지션</option>
+            </select>
+            <button type="button" class="btn-xs" data-start-pos-conv="1"${convCandidates.length ? "" : " disabled"}>전환 시작</button>
+          </div>
+        </div>
+        <div class="report-box">
+          <div><strong>베테랑 멘토링</strong> <span class="tiny muted tnum">(${pairs.length}/${maxPairs}쌍)</span></div>
+          ${activePairsHtml}
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px">
+            <select id="mentorSel" class="gm-select" style="font-size:13px;min-width:120px" aria-label="멘토 선수 선택">
+              ${
+                mentors.length
+                  ? mentors
+                      .map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.pos)}·${p.age}세·OVR ${getOvr(p)})</option>`)
+                      .join("")
+                  : `<option value="">멘토 후보 없음</option>`
+              }
+            </select>
+            <select id="menteeSel" class="gm-select" style="font-size:13px;min-width:120px" aria-label="멘티 선수 선택">
+              ${
+                mentees.length
+                  ? mentees
+                      .map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.pos)}·${p.age}세·잠재 ${p.potential || 75})</option>`)
+                      .join("")
+                  : `<option value="">멘티 후보 없음</option>`
+              }
+            </select>
+            <button type="button" class="btn-xs" data-assign-mentorship="1"${pairs.length >= maxPairs || !mentors.length || !mentees.length ? " disabled" : ""}>멘토링 지정</button>
+          </div>
+        </div>
+      </div>
+    `;
+
     box.innerHTML = `
       <div class="panel" style="margin-bottom:0">
         <div class="panel-head">
@@ -2086,6 +2277,9 @@
           </div>
           <button type="button" class="btn-sm primary" data-auto-futures-train="1">미지정 유망주 일괄 최적 과제 부여</button>
         </div>
+        ${autonomyHtml}
+        ${recsHtml}
+        ${gridHtml}
       </div>
     `;
   }
@@ -2230,7 +2424,7 @@
     }
 
 
-function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol }) {
+function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, callupMap }) {
     const m = p.metrics || {};
     const se = p.scoutError || { ovrMin: 60, ovrMax: 70 };
     const ovrVal = isOwnTeam ? p.getTrueOvr() : (se.ovrMin + se.ovrMax) / 2;
@@ -2439,11 +2633,20 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
         : ""
     }`;
 
+    const callupItem = callupMap && callupMap.get(p.id);
+    const callupBadge =
+      callupItem && callupItem.readiness === "READY"
+        ? ` <span class="it it-fact" title="${esc(callupItem.label || "즉시 콜업 가능")}">콜업 가능</span>`
+        : callupItem && callupItem.readiness === "CLOSE"
+          ? ` <span class="it it-est" title="${esc(callupItem.label || "근접")}">근접</span>`
+          : "";
+
     return `
       <tr class="player-row" data-player-modal="${p.id}" data-team-id="${viewTeam.id}">
         <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span>${posSetTag}${famTag}</td>
         <td>
           <strong>${esc(p.name)}</strong>
+          ${callupBadge}
           ${originBadge}
           ${roleBadges}
         </td>
@@ -2758,9 +2961,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })
       )
         .map((h) => `<th scope="col" class="num">${h}</th>`)
         .join("")}<th colspan="${tailCols}"></th></tr>`;
+    const callupMap =
+      trainingCol && isOwnTeam && GM.Extensions && typeof GM.Extensions.getCallupReadinessList === "function"
+        ? new Map(GM.Extensions.getCallupReadinessList(ctx, viewTeam.id).map((item) => [item.playerId, item]))
+        : null;
     const groups = ["pitcher", "batter"].map((t) => list.filter((p) => (t === "pitcher" ? p.type === "pitcher" : p.type !== "pitcher"))).filter((g) => g.length);
     tbody.innerHTML = groups
-      .map((g) => groupHead(g[0].type === "pitcher" ? "pitcher" : "batter") + g.map((p) => renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol })).join(""))
+      .map((g) => groupHead(g[0].type === "pitcher" ? "pitcher" : "batter") + g.map((p) => renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, callupMap })).join(""))
       .join("");
 
   }
@@ -5597,22 +5804,20 @@ if (logEl) {
       opt.textContent = `— ${label} —`;
       return opt;
     };
-    if (mgrSel && !mgrSel.options.length) {
+    if (mgrSel) {
+      const prevMgr = mgrSel.value;
+      mgrSel.innerHTML = "";
       mgrSel.appendChild(keepOpt(`현 감독 유지${staff.manager ? ` (${staff.manager.name})` : ""}`));
-    } else if (mgrSel) {
-      // [위생·감사6] '현 감독 유지' 라벨 갱신 — 감독 교체 후에도 선임 시점 이름으로 고정되던 것
-      const keepOption = [...mgrSel.options].find((o) => o.value === "");
-      if (keepOption) keepOption.textContent = `— 현 감독 유지${staff.manager ? ` (${staff.manager.name})` : ""} —`;
-    }
-    if (mgrSel && !mgrSel.options.length) {
       cands.managers.forEach((m) => {
         const opt = document.createElement("option");
         opt.value = m.name;
         // [복잡도 2차-15·승인] 옵션 축약(평균 58자→~35자) — 서술문 제거, 효과 수치(괄호)만 유지. desc 소비처는 이 셀렉트 1곳뿐.
         const eff = (String(m.desc || "").match(/\(([^)]+)\)\s*$/) || [])[1];
-        opt.textContent = `${m.name} (${m.label} · 연봉 ${fmtMoney(m.salary)})${eff ? ` · ${eff}` : ""}`;
+        const internalTag = m.internalPromotion === true ? "[내부 승격 · 신뢰 +4] " : "";
+        opt.textContent = `${internalTag}${m.name} (${m.label} · 연봉 ${fmtMoney(m.salary)})${eff ? ` · ${eff}` : ""}`;
         mgrSel.appendChild(opt);
       });
+      if (prevMgr && [...mgrSel.options].some((o) => o.value === prevMgr)) mgrSel.value = prevMgr;
     }
     if (pitSel && !pitSel.options.length) {
       pitSel.appendChild(keepOpt(`현 투수코치 유지${staff.pitchingCoach ? ` (${staff.pitchingCoach.name})` : ""}`));
@@ -5633,15 +5838,38 @@ if (logEl) {
       });
     }
 
+    const syn = GM.Extensions && typeof GM.Extensions.getCoachingSynergyReport === "function"
+      ? GM.Extensions.getCoachingSynergyReport(ctx, userTeam.id)
+      : null;
+    const aut = GM.Extensions && typeof GM.Extensions.getStaffAutonomy === "function"
+      ? GM.Extensions.getStaffAutonomy(ctx)
+      : null;
+    const synTrust = aut ? Number(aut.trust) : null;
+    const synTierLabel = aut ? aut.tierLabel : "";
+    const synergyLine = syn
+      ? `<div class="tiny" style="margin-top:6px">
+          <span class="it it-fact">코치 시너지</span>
+          투수 <strong class="tnum">×${syn.effectivePitchMul.toFixed(2)}</strong>
+          · 타자 <strong class="tnum">×${syn.effectiveHitMul.toFixed(2)}</strong>
+          · 수비 <strong class="tnum">×${syn.effectiveDefMul.toFixed(2)}</strong>
+          <span class="sep">·</span>
+          보강 추천: <strong>${esc(syn.recommendedRoleLabel || "-")}</strong>
+          ${aut ? `<span class="sep">·</span> 현장 신뢰도 <strong class="tnum">${synTrust}/100</strong> (${esc(synTierLabel)})${synTrust < 35 ? ` <span class="it it-est">외부 코치 선임 비용 +15% 저항 중</span>` : ""}` : ""}
+        </div>`
+      : "";
+
     $("currentStaffSummary").innerHTML = `
-      <span>현 감독: <strong>${esc(staff.manager ? staff.manager.name : "-")}</strong> (${esc(staff.manager ? staff.manager.style : "-")})</span>
-      <span class="sep">·</span>
-      <span>투수코치: <strong>${esc(staff.pitchingCoach ? staff.pitchingCoach.name : "-")}</strong></span>
-      <span class="sep">·</span>
-      <span>타격코치: <strong>${esc(staff.hittingCoach ? staff.hittingCoach.name : "-")}</strong></span>
+      <div>
+        <span>현 감독: <strong>${esc(staff.manager ? staff.manager.name : "-")}</strong> (${esc(staff.manager ? staff.manager.style : "-")})</span>
+        <span class="sep">·</span>
+        <span>투수코치: <strong>${esc(staff.pitchingCoach ? staff.pitchingCoach.name : "-")}</strong></span>
+        <span class="sep">·</span>
+        <span>타격코치: <strong>${esc(staff.hittingCoach ? staff.hittingCoach.name : "-")}</strong></span>
+      </div>
+      ${synergyLine}
     `;
 
-    // [요청] 전 직책 코치 임명 — coaches[] 전 슬롯(감독·파생 투수/타격 제외) 교체 선임
+    // [요청] 전 직책 코치 임명 — coaches[] 전 슬롯(감독·파생 투수/타격 제외) 교체 선임 + v2 코치 유출/유입/인사 이동/은퇴 연수 보드
     const fullStaffEl = $("fullStaffAppointBox");
     if (fullStaffEl) {
       const allCoaches = Array.isArray(staff.coaches) ? staff.coaches : [];
@@ -5649,6 +5877,140 @@ if (logEl) {
         .map((c, i) => ({ c, i }))
         .filter(({ c }) => !((c.role === "pitching" && staff.pitchingCoach) || (c.role === "hitting" && staff.hittingCoach)));
       const STAFF_GROUPS = [["1군", "1군 코치진"], ["2군", "2군"], ["육성/재활", "육성 · 재활군"]];
+
+      const pendingOutflows = (ctx.coachMarket && Array.isArray(ctx.coachMarket.pendingOutflows) ? ctx.coachMarket.pendingOutflows : [])
+        .filter((o) => o && !o.resolved);
+      const SOURCE_ORDER = { TRAINEE_RETURN: 0, RETIRED_LEGEND: 1, FA: 2, POACH_TARGET: 3 };
+      const rawPool = GM.SpringCamp && typeof GM.SpringCamp.getCoachMarketPool === "function"
+        ? GM.SpringCamp.getCoachMarketPool(ctx)
+        : [];
+      const marketPool = rawPool
+        .slice()
+        .sort((a, b) => (SOURCE_ORDER[a.source] ?? 9) - (SOURCE_ORDER[b.source] ?? 9))
+        .slice(0, 8);
+      const retCands = GM.SpringCamp && typeof GM.SpringCamp.getRetirementTraineeCandidates === "function"
+        ? GM.SpringCamp.getRetirementTraineeCandidates(ctx)
+        : [];
+      const trainingList = (Array.isArray(ctx.coachTrainees) ? ctx.coachTrainees : []).filter((t) => t && t.status === "TRAINING");
+      const coachHist = ctx.coachMarket && Array.isArray(ctx.coachMarket.history) ? ctx.coachMarket.history.slice(0, 4) : [];
+
+      const outflowHtml = pendingOutflows.length
+        ? `<div class="report-box" style="margin-top:10px;border-left:4px solid var(--est)">
+            <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">코치 유출 오퍼 대기 (${pendingOutflows.length}건)</div>
+            <div style="display:grid;gap:6px">
+              ${pendingOutflows
+                .map((o) => {
+                  const reasonLabel = o.reasonType === "FRICTION" ? "현장 마찰 이탈" : "스카우트 오퍼";
+                  const retSal = Number(o.retainSalary) || 0;
+                  return `
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--border);border-radius:8px;padding:6px 8px">
+                      <div class="tiny">
+                        <strong>${esc(o.coachName)}</strong> <span class="muted">(${esc(o.title || "-")})</span>
+                        · 영입 구단: <strong>${esc(o.targetTeamName || "-")}</strong>
+                        · 제안 연봉 <span class="tnum">${fmtMoney(o.offeredSalary)}</span>
+                        · <span class="it it-est">${esc(reasonLabel)}</span>
+                        ${o.unretainable ? ` <span class="muted">(신뢰 20 미만 · 잔류 불가)</span>` : ""}
+                      </div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap">
+                        <button type="button" class="btn-xs ghost" data-resolve-coach-outflow="${esc(o.id)}:RETAIN" ${o.unretainable ? "disabled" : ""}>연봉 매칭 잔류 (${retSal}만)</button>
+                        <button type="button" class="btn-xs ghost" data-resolve-coach-outflow="${esc(o.id)}:ALLOW">이적 허용</button>
+                      </div>
+                    </div>`;
+                })
+                .join("")}
+            </div>
+          </div>`
+        : "";
+
+      const internalMoveHtml = allCoaches.length >= 2
+        ? `<div class="report-box" style="margin-top:10px">
+            <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">구단 내 보직 이동 · 승격</div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+              <select id="coachMoveFromSel" class="gm-select" aria-label="출발 코치 슬롯">
+                ${allCoaches.map((c, i) => `<option value="${i}">${esc(c.group || "")} ${esc(c.title || "")} · ${esc(c.name || "-")}</option>`).join("")}
+              </select>
+              <span class="tiny muted">→</span>
+              <select id="coachMoveToSel" class="gm-select" aria-label="도착 코치 슬롯">
+                ${allCoaches.map((c, i) => `<option value="${i}"${i === 1 ? " selected" : ""}>${esc(c.group || "")} ${esc(c.title || "")} · ${esc(c.name || "-")}</option>`).join("")}
+              </select>
+              <button type="button" class="btn-xs ghost" data-transfer-coach-internal="1">인사 이동 실행</button>
+            </div>
+            <div class="tiny muted" style="margin-top:4px">2군/육성→1군 승격 +2 · 수평 0 · 1군→2군 강등 -3</div>
+          </div>`
+        : "";
+
+      const slotOptsHtml = visible
+        .map(({ c, i }) => `<option value="${i}">${esc(c.group || "")} ${esc(c.title || "")} (${esc(c.name || "-")})</option>`)
+        .join("");
+
+      const marketHtml = `
+        <div class="report-box" style="margin-top:10px">
+          <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">코치 영입(유입) 이적시장 (${marketPool.length}명)</div>
+          ${marketPool.length
+            ? `<div style="display:grid;gap:6px">
+                ${marketPool
+                  .map((c, idx) => {
+                    const tagClass = c.source === "TRAINEE_RETURN" || c.source === "RETIRED_LEGEND" ? "it-fact" : "it-est";
+                    const buyoutText = c.buyout > 0 ? ` · 보상금 <span class="tnum">${fmtMoney(c.buyout)}</span>` : "";
+                    return `
+                      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--border);border-radius:8px;padding:6px 8px">
+                        <div class="tiny" style="min-width:0">
+                          <span class="it ${tagClass}">${esc(c.sourceLabel || "-")}</span>
+                          <strong>${esc(c.name)}</strong>
+                          <span class="muted">· ${esc(c.flavor || "-")}${c.overseasTrained ? " · 해외연수" : ""} · 연봉 <span class="tnum">${fmtMoney(c.salary)}</span>${buyoutText}</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                          <select id="coachRecruitSlot_${idx}" class="gm-select" aria-label="${esc(c.name)} 배치 슬롯">${slotOptsHtml}</select>
+                          <button type="button" class="btn-xs ghost" data-recruit-coach-market="${esc(c.id)}:${idx}" ${!visible.length ? "disabled" : ""}>영입</button>
+                        </div>
+                      </div>`;
+                  })
+                  .join("")}
+              </div>`
+            : `<div class="tiny muted">현재 영입 가능한 시장 후보가 없습니다.</div>`}
+        </div>`;
+
+      const traineeHtml = retCands.length || trainingList.length
+        ? `<div class="report-box" style="margin-top:10px">
+            <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">은퇴 선수 코치 연수</div>
+            ${retCands.length
+              ? `<div style="display:grid;gap:6px">
+                  ${retCands
+                    .map(
+                      (r) => `
+                        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--border);border-radius:8px;padding:6px 8px">
+                          <div class="tiny">
+                            <strong>${esc(r.name)}</strong>
+                            <span class="muted">(${esc(r.pos || "-")} · 통산 WAR <span class="tnum">${(Number(r.war) || 0).toFixed(1)}</span>)</span>
+                          </div>
+                          <div style="display:flex;gap:6px;flex-wrap:wrap">
+                            <button type="button" class="btn-xs ghost" data-offer-coach-training="${esc(r.id)}:DOMESTIC">국내 연수 3천만 (+2)</button>
+                            <button type="button" class="btn-xs ghost" data-offer-coach-training="${esc(r.id)}:OVERSEAS">해외 연수 8천만 (+4)</button>
+                          </div>
+                        </div>`
+                    )
+                    .join("")}
+                </div>`
+              : ""}
+            ${trainingList.length
+              ? `<div class="tiny muted" style="margin-top:${retCands.length ? "6px" : "0"}">연수 진행 중: ${trainingList
+                  .map((t) => `${esc(t.name)} (${t.track === "OVERSEAS" ? "해외 연수" : "국내 연수"} · ${Number(t.returnYear) || "-"}년 복귀 예정)`)
+                  .join(" · ")}</div>`
+              : ""}
+          </div>`
+        : "";
+
+      const historyHtml = coachHist.length
+        ? `<div class="report-box" style="margin-top:10px">
+            <div style="font-weight:700;font-size:13.5px;margin-bottom:4px">최근 코치 이동 이력</div>
+            <div class="tiny muted">
+              ${coachHist
+                .map((h) => `<div style="margin-top:2px"><span class="tnum">[${esc(h.date || String(h.year || "-"))}]</span> ${esc(h.summary || "-")}</div>`)
+                .join("")}
+            </div>
+          </div>`
+        : "";
+
       fullStaffEl.innerHTML = `
         <div class="panel" style="margin-bottom:0">
           <h3 style="font-size:14.5px;margin:0 0 6px">1-2. 전 직책 코치 임명 — 1군 · 2군 · 육성 (${visible.length}개 직책)</h3>
@@ -5674,6 +6036,11 @@ if (logEl) {
                   .join("")}
               </div>`;
           }).join("")}
+          ${outflowHtml}
+          ${internalMoveHtml}
+          ${marketHtml}
+          ${traineeHtml}
+          ${historyHtml}
         </div>`;
     }
 
@@ -7090,6 +7457,30 @@ if (logEl) {
       }
     }
 
+    let ownDevSummaryHtml = "";
+    if (isOwnTeam) {
+      const devLines = [];
+      if (player.posConversion) {
+        const conv = player.posConversion;
+        devLines.push(
+          `<div class="tiny" style="margin-top:6px"><strong>포지션 전환:</strong> ${esc(conv.targetPos)} (${conv.kind === "PRIMARY" ? "주" : "부"} · <span class="tnum">${Number(conv.progress) || 0}%</span>)</div>`
+        );
+      }
+      if (GM.Extensions && typeof GM.Extensions.getMentorshipPairs === "function") {
+        const pair = GM.Extensions.getMentorshipPairs(ctx).find(
+          (pr) => pr && (pr.mentorId === player.id || pr.menteeId === player.id)
+        );
+        if (pair) {
+          const roleText =
+            pair.mentorId === player.id
+              ? `멘토 → ${esc(pair.menteeName)} (${esc(pair.focusStatLabel || "")} 전수)`
+              : `멘티 ← ${esc(pair.mentorName)} (${esc(pair.focusStatLabel || "")} 전수)`;
+          devLines.push(`<div class="tiny" style="margin-top:6px"><strong>멘토링:</strong> ${roleText}</div>`);
+        }
+      }
+      ownDevSummaryHtml = devLines.join("");
+    }
+
     $("gmModalTitle").textContent = `${player.name} · ${report ? report.positionDetail : player.pos} · ${player.age}세 · ${fmtHand(player)}`;
     modalBody.innerHTML = `
       <section class="modal-section" style="margin-top:0">
@@ -7102,6 +7493,7 @@ if (logEl) {
         </dl>
         ${known ? "" : `<div class="tiny muted" style="margin-top:6px">범위로 표시된 값은 스카우트 추정치입니다. 조사도가 오르거나 단장이 직접 보면 범위가 좁아집니다.</div>`}
         ${player.renamedFrom ? `<div class="tiny muted" style="margin-top:6px">개명 전 이름: ${esc(player.renamedFrom)}</div>` : ""}
+        ${ownDevSummaryHtml}
         ${draftActionsHtml}
       </section>
       ${draftScoutProfileHtml}
@@ -10400,6 +10792,75 @@ if (logEl) {
         }
         return;
       }
+      // [v2] 코치 유출 오퍼 처리 / 구단 내 보직 이동 / 이적시장 영입 / 은퇴 선수 코치 연수 제안
+      const coachOutflowBtn = e.target.closest("[data-resolve-coach-outflow]");
+      if (coachOutflowBtn && STATE.ctx && GM.SpringCamp && typeof GM.SpringCamp.resolveCoachOutflow === "function") {
+        const raw = String(coachOutflowBtn.dataset.resolveCoachOutflow || "");
+        const sep = raw.lastIndexOf(":");
+        if (sep > 0) {
+          const offerId = raw.slice(0, sep);
+          const decision = raw.slice(sep + 1);
+          const res = GM.SpringCamp.resolveCoachOutflow(STATE.ctx, offerId, decision);
+          if (res && res.ok) {
+            showToast(res.summary || "코치 유출 오퍼를 처리했습니다.", "good");
+            renderAll();
+          } else {
+            showToast((res && res.reason) || "오퍼를 처리할 수 없습니다.", "bad");
+          }
+        }
+        return;
+      }
+      const coachTransferBtn = e.target.closest("[data-transfer-coach-internal]");
+      if (coachTransferBtn && STATE.ctx && GM.SpringCamp && typeof GM.SpringCamp.transferCoachInternal === "function") {
+        const fromEl = $("coachMoveFromSel");
+        const toEl = $("coachMoveToSel");
+        const fromIdx = fromEl ? parseInt(fromEl.value, 10) : -1;
+        const toIdx = toEl ? parseInt(toEl.value, 10) : -1;
+        const res = GM.SpringCamp.transferCoachInternal(STATE.ctx, STATE.ctx.userTeamId, fromIdx, toIdx);
+        if (res && res.ok) {
+          showToast(`인사 이동 완료 — ${res.summary}`, "good");
+          renderAll();
+        } else {
+          showToast((res && res.reason) || "인사 이동을 처리할 수 없습니다.", "bad");
+        }
+        return;
+      }
+      const coachRecruitBtn = e.target.closest("[data-recruit-coach-market]");
+      if (coachRecruitBtn && STATE.ctx && GM.SpringCamp && typeof GM.SpringCamp.recruitCoachFromMarket === "function") {
+        const raw = String(coachRecruitBtn.dataset.recruitCoachMarket || "");
+        const sep = raw.lastIndexOf(":");
+        if (sep > 0) {
+          const candId = raw.slice(0, sep);
+          const rowIdx = raw.slice(sep + 1);
+          const slotEl = $(`coachRecruitSlot_${rowIdx}`);
+          const slotIdx = slotEl ? parseInt(slotEl.value, 10) : -1;
+          const res = GM.SpringCamp.recruitCoachFromMarket(STATE.ctx, candId, slotIdx);
+          if (res && res.ok) {
+            showToast(`영입 완료 — ${res.summary}`, "good");
+            renderAll();
+          } else {
+            showToast((res && res.reason) || "코치를 영입할 수 없습니다.", "bad");
+          }
+        }
+        return;
+      }
+      const coachTrainBtn = e.target.closest("[data-offer-coach-training]");
+      if (coachTrainBtn && STATE.ctx && GM.SpringCamp && typeof GM.SpringCamp.offerCoachTraining === "function") {
+        const raw = String(coachTrainBtn.dataset.offerCoachTraining || "");
+        const sep = raw.lastIndexOf(":");
+        if (sep > 0) {
+          const playerId = raw.slice(0, sep);
+          const track = raw.slice(sep + 1);
+          const res = GM.SpringCamp.offerCoachTraining(STATE.ctx, playerId, track);
+          if (res && res.ok) {
+            showToast(res.summary || "코치 연수 파견을 완료했습니다.", "good");
+            renderAll();
+          } else {
+            showToast((res && res.reason) || "연수 제안을 처리할 수 없습니다.", "bad");
+          }
+        }
+        return;
+      }
       // [요청] 단장의 노트 — 메모 추가/삭제
       if (e.target.closest("#btnAddGmNote")) {
         addGmNote();
@@ -11956,6 +12417,116 @@ if (logEl) {
         return;
       }
 
+      // [육성·코치 v2] 현장 운영 기조 전환
+      const autModeBtn = e.target.closest("[data-autonomy-mode]");
+      if (autModeBtn && GM.Extensions && typeof GM.Extensions.setStaffAutonomyMode === "function") {
+        const mode = autModeBtn.dataset.autonomyMode;
+        const res = GM.Extensions.setStaffAutonomyMode(STATE.ctx, mode);
+        if (res && res.ok) {
+          const modeLabel = (res.state && res.state.modeSpec && res.state.modeSpec.label) || mode;
+          showToast(
+            res.already
+              ? `이미 '${modeLabel}' 기조로 운영 중입니다.`
+              : `[현장 운영 기조] '${modeLabel}' 모드로 변경했습니다. (신뢰도 ${res.state.trust}/100)`,
+            "good"
+          );
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "현장 운영 기조 변경에 실패했습니다.", "bad");
+        }
+        return;
+      }
+
+      // [육성·코치 v2] 현장 추천안 수락
+      const staffRecBtn = e.target.closest("[data-accept-staff-rec]");
+      if (
+        staffRecBtn &&
+        GM.Extensions &&
+        typeof GM.Extensions.getStaffRecommendations === "function" &&
+        typeof GM.Extensions.applyStaffRecommendation === "function"
+      ) {
+        const recId = staffRecBtn.dataset.acceptStaffRec;
+        const rec = GM.Extensions.getStaffRecommendations(STATE.ctx).find((r) => r && r.id === recId);
+        if (!rec) {
+          showToast("해당 현장 추천안을 찾을 수 없습니다.", "bad");
+          renderAll();
+          return;
+        }
+        const res = GM.Extensions.applyStaffRecommendation(STATE.ctx, rec);
+        if (res && res.ok) {
+          showToast(res.summary || "현장 추천안을 수락했습니다.", "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "현장 추천안 적용에 실패했습니다.", "bad");
+        }
+        return;
+      }
+
+      // [육성·코치 v2] 포지션 전환 시작
+      if (e.target.closest("[data-start-pos-conv]") && GM.Extensions && typeof GM.Extensions.startPositionConversion === "function") {
+        const pSel = $("posConvPlayerSel");
+        const tSel = $("posConvTargetSel");
+        const kSel = $("posConvKindSel");
+        const res = GM.Extensions.startPositionConversion(
+          STATE.ctx,
+          STATE.ctx.userTeamId,
+          pSel ? pSel.value : "",
+          tSel ? tSel.value : "",
+          kSel ? kSel.value : "SUB"
+        );
+        if (res && res.ok) {
+          showToast(res.summary || "포지션 전환을 시작했습니다.", "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "포지션 전환 시작에 실패했습니다.", "bad");
+        }
+        return;
+      }
+
+      // [육성·코치 v2] 포지션 전환 취소
+      const cancelConvBtn = e.target.closest("[data-cancel-pos-conv]");
+      if (cancelConvBtn && GM.Extensions && typeof GM.Extensions.cancelPositionConversion === "function") {
+        const res = GM.Extensions.cancelPositionConversion(STATE.ctx, STATE.ctx.userTeamId, cancelConvBtn.dataset.cancelPosConv);
+        if (res && res.ok) {
+          showToast(res.summary || "포지션 전환을 취소했습니다.", "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "포지션 전환 취소에 실패했습니다.", "bad");
+        }
+        return;
+      }
+
+      // [육성·코치 v2] 베테랑 멘토링 지정
+      if (e.target.closest("[data-assign-mentorship]") && GM.Extensions && typeof GM.Extensions.assignMentorship === "function") {
+        const mSel = $("mentorSel");
+        const eSel = $("menteeSel");
+        const res = GM.Extensions.assignMentorship(STATE.ctx, mSel ? mSel.value : "", eSel ? eSel.value : "");
+        if (res && res.ok) {
+          showToast(res.summary || "멘토링을 지정했습니다.", "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "멘토링 지정에 실패했습니다.", "bad");
+        }
+        return;
+      }
+
+      // [육성·코치 v2] 베테랑 멘토링 해제
+      const rmMentorBtn = e.target.closest("[data-remove-mentorship]");
+      if (rmMentorBtn && GM.Extensions && typeof GM.Extensions.removeMentorship === "function") {
+        const raw = rmMentorBtn.dataset.removeMentorship || "";
+        const sepIdx = raw.indexOf(":");
+        const mentorId = sepIdx >= 0 ? raw.slice(0, sepIdx) : "";
+        const menteeId = sepIdx >= 0 ? raw.slice(sepIdx + 1) : "";
+        const res = GM.Extensions.removeMentorship(STATE.ctx, mentorId, menteeId);
+        if (res && res.ok) {
+          showToast(res.summary || "멘토링을 해제했습니다.", "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "멘토링 해제에 실패했습니다.", "bad");
+        }
+        return;
+      }
+
       // [PART 5-4] 선수 사기(Morale) 및 트레이드 요구 해결
       const morBtn = e.target.closest("[data-resolve-morale]");
       if (morBtn && GM.Extensions) {
@@ -12529,6 +13100,27 @@ if (logEl) {
           } else if (res) {
             showToast(res.reason, "bad");
           }
+        }
+        return;
+      }
+
+      // [육성·코치 v2] 포지션 전환 대상 선수 변경 시 허용 목표 포지션 목록 갱신
+      if (
+        e.target &&
+        e.target.id === "posConvPlayerSel" &&
+        GM.Extensions &&
+        typeof GM.Extensions.getAllowedConversionTargets === "function"
+      ) {
+        const tSel = $("posConvTargetSel");
+        const userTeam = STATE.ctx && STATE.ctx.getUserTeam ? STATE.ctx.getUserTeam() : null;
+        if (tSel && userTeam) {
+          const pid = e.target.value;
+          const allPlayers = userTeam.getAllPlayers ? userTeam.getAllPlayers() : [];
+          const player = allPlayers.find((p) => p && p.id === pid);
+          const targets = player ? GM.Extensions.getAllowedConversionTargets(player) : [];
+          tSel.innerHTML = targets.length
+            ? targets.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")
+            : `<option value="">-</option>`;
         }
         return;
       }
