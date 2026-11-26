@@ -211,5 +211,47 @@ check("T4 시즌 전환 안전망(미귀국 강제 정산) 및 구세이브 하�
   assert.strictEqual(daily.returnedCount, 0);
 });
 
+check("T5 비시즌 유학연수는 스프링캠프 완료 후 또는 정규시즌(3~10월)에 신청이 차단된다", () => {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const team = ctx.getTeam("KIA");
+  const p = team.getAllPlayers().find((x) => x.nationality === "KOR" && !x.militaryService && !(x.injury && x.injury.active));
+  assert(p);
+
+  // 정규시즌(5월)에 비시즌 모드 신청 차단
+  ctx.currentDate = "2025-05-15";
+  const inSeasonRes = GM.SpringCamp.applyOverseasTraining(ctx, "KIA", p.id, "JAPAN_NPB", { mode: "OFFSEASON" });
+  assert.strictEqual(inSeasonRes.ok, false, "정규시즌 중 비시즌 유학연수 신청은 차단되어야 함");
+
+  // 2월이라도 스프링캠프 완료 후에는 비시즌 유학연수 신청 차단
+  ctx.currentDate = "2025-02-20";
+  ctx.activeSpringCamp = { year: ctx.currentYear, status: "COMPLETED" };
+  const afterCampRes = GM.SpringCamp.applyOverseasTraining(ctx, "KIA", p.id, "JAPAN_NPB", { mode: "OFFSEASON" });
+  assert.strictEqual(afterCampRes.ok, false, "스프링캠프 완료 후 비시즌 유학연수 신청은 차단되어야 함");
+});
+
+check("T6 시즌 중 파견 선수가 타 구단 이적 후 귀국일이 도래해도 overseasDispatch가 영구 잔존하지 않는다", () => {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  ctx.currentDate = "2025-05-10";
+  const kia = ctx.getTeam("KIA");
+  const lg = ctx.getTeam("LG");
+  const devP = [...kia.roster2G, ...kia.rosterDev].find((p) => p.nationality === "KOR" && !p.militaryService && !(p.injury && p.injury.active));
+  assert(devP);
+
+  const m = GM.SpringCamp.applyOverseasTraining(ctx, "KIA", devP.id, "JAPAN_NPB", { mode: "MIDSEASON" });
+  assert.strictEqual(m.ok, true);
+  assert.strictEqual(devP.overseasDispatch.active, true);
+
+  // 파견 중 LG로 트레이드 이적 시뮬레이션
+  kia.roster2G = kia.roster2G.filter((p) => p.id !== devP.id);
+  kia.rosterDev = kia.rosterDev.filter((p) => p.id !== devP.id);
+  devP.teamId = lg.id;
+  lg.roster2G.push(devP);
+
+  // 귀국일 경과 후 강제 정산 → 이적 구단에서도 overseasDispatch === null 해제 확인
+  ctx.currentDate = "2025-06-22";
+  GM.SpringCamp.processDailyOverseasReturns(ctx);
+  assert.strictEqual(devP.overseasDispatch, null, "타 구단 이적 후에도 귀국일 경과 시 overseasDispatch가 해제되어야 함");
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);

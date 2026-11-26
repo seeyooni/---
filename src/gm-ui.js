@@ -6148,7 +6148,17 @@ if (logEl) {
       .sort((a, b) => (b.focusTrain ? 1 : 0) - (a.focusTrain ? 1 : 0) || (b.potential || 0) - (a.potential || 0));
 
     const curMonth = Number(String(ctx.currentDate || "2025-05-01").slice(5, 7)) || 5;
-    const midWindowOpen = !isMid || (curMonth >= 4 && curMonth <= 8);
+    const campDone =
+      ctx.activeSpringCamp &&
+      Number(ctx.activeSpringCamp.year) === Number(ctx.currentYear) &&
+      ctx.activeSpringCamp.status === "COMPLETED";
+    const isOffMonth = curMonth === 11 || curMonth === 12 || curMonth === 1 || curMonth === 2;
+    const windowOpen = isMid ? curMonth >= 4 && curMonth <= 8 : isOffMonth && !campDone;
+    const windowClosedMsg = isMid
+      ? "시즌 중 단기 파견은 4월~8월 사이에만 신청할 수 있습니다."
+      : campDone
+        ? "이번 시즌 스프링캠프가 완료되어 비시즌 유학연수 신청이 마감되었습니다."
+        : "비시즌 해외 유학연수는 비시즌(11~2월, 스프링캠프 완료 전)에만 신청할 수 있습니다.";
 
     const progCardsHtml = progList
       .map((pr) => {
@@ -6195,7 +6205,7 @@ if (logEl) {
                 <span class="tnum muted">(${fmtMoney(r.cost)})</span>
                 <div class="tiny muted">${esc(r.rationale)}</div>
               </div>
-              <button type="button" class="btn-xs ghost" data-overseas-apply-single="${esc(mode)}:${esc(r.playerId)}:${esc(r.programId)}" ${!midWindowOpen || remainSlots <= 0 ? "disabled" : ""}>단독 파견</button>
+              <button type="button" class="btn-xs ghost" data-overseas-apply-single="${esc(mode)}:${esc(r.playerId)}:${esc(r.programId)}" ${!windowOpen || remainSlots <= 0 ? "disabled" : ""}>단독 파견</button>
             </div>`
           )
           .join("")
@@ -6236,9 +6246,9 @@ if (logEl) {
         <div style="margin-bottom:10px">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
             <strong style="font-size:13.5px">감독·코치 추천안 (${recs.length}명)</strong>
-            <button type="button" class="btn-xs primary" data-overseas-apply-rec="${esc(mode)}" ${!midWindowOpen || remainSlots <= 0 || recs.length === 0 ? "disabled" : ""}>추천안 원클릭 채택${remainSlots > 0 && recs.length ? ` (${Math.min(remainSlots, recs.length)}명 · ${fmtMoney(recTotalCost)})` : ""}</button>
+            <button type="button" class="btn-xs primary" data-overseas-apply-rec="${esc(mode)}" ${!windowOpen || remainSlots <= 0 || recs.length === 0 ? "disabled" : ""}>추천안 원클릭 채택${remainSlots > 0 && recs.length ? ` (${Math.min(remainSlots, recs.length)}명 · ${fmtMoney(recTotalCost)})` : ""}</button>
           </div>
-          ${!midWindowOpen ? `<div class="tiny text-bad" style="margin-bottom:6px">시즌 중 단기 파견은 4월~8월 사이에만 신청할 수 있습니다.</div>` : ""}
+          ${!windowOpen ? `<div class="tiny text-bad" style="margin-bottom:6px">${esc(windowClosedMsg)}</div>` : ""}
           <div style="display:grid;gap:6px">${recsHtml}</div>
         </div>
 
@@ -6257,7 +6267,7 @@ if (logEl) {
               .map((pr) => `<option value="${esc(pr.id)}">${esc(pr.name)} (${fmtMoney(isMid ? pr.midseasonCost : pr.offseasonCost)})</option>`)
               .join("")}
           </select>
-          <button type="button" class="btn-xs primary" data-overseas-apply-manual="${esc(mode)}" ${!midWindowOpen || remainSlots <= 0 || manualPool.length === 0 ? "disabled" : ""}>직접 지정 확정</button>
+          <button type="button" class="btn-xs primary" data-overseas-apply-manual="${esc(mode)}" ${!windowOpen || remainSlots <= 0 || manualPool.length === 0 ? "disabled" : ""}>직접 지정 확정</button>
         </div>
 
         <div>

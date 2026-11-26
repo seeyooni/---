@@ -2297,6 +2297,22 @@
       };
     }
 
+    // 비시즌 유학연수 기간 및 스프링캠프 완료 여부 검증 (11~2월, 당해 스프링캠프 완료 전)
+    const offMonth = Number(String(context.currentDate || "2025-11-15").slice(5, 7)) || 11;
+    const isOffMonth = offMonth === 11 || offMonth === 12 || offMonth === 1 || offMonth === 2;
+    const campDone =
+      context.activeSpringCamp &&
+      Number(context.activeSpringCamp.year) === Number(context.currentYear) &&
+      context.activeSpringCamp.status === "COMPLETED";
+    if (!isOffMonth || campDone) {
+      return {
+        ok: false,
+        reason: campDone
+          ? "이미 이번 시즌 스프링캠프가 완료되어 비시즌 유학연수를 신청할 수 없습니다."
+          : "비시즌 해외 유학연수는 비시즌(11~2월, 스프링캠프 완료 전)에만 신청할 수 있습니다."
+      };
+    }
+
     const teamQueue = st.offseasonQueue.filter((x) => x.teamId === team.id);
     if (teamQueue.some((x) => x.playerId === player.id)) {
       return { ok: false, reason: "이미 비시즌 해외 유학연수 명단에 등록된 선수입니다." };
@@ -2609,7 +2625,16 @@
     st.activeDispatches = stillActive;
     const results = due.map((entry) => {
       const team = context.getTeam ? context.getTeam(entry.teamId) : null;
-      const player = team ? team.getAllPlayers().find((p) => p.id === entry.playerId) : null;
+      let player = team ? team.getAllPlayers().find((p) => p.id === entry.playerId) : null;
+      if (!player && Array.isArray(context.kboTeams)) {
+        for (let i = 0; i < context.kboTeams.length; i += 1) {
+          const found = context.kboTeams[i].getAllPlayers().find((p) => p.id === entry.playerId);
+          if (found) {
+            player = found;
+            break;
+          }
+        }
+      }
       if (player) player.overseasDispatch = null;
       return settleSingleOverseasEntry(context, entry, options);
     });
