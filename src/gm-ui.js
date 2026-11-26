@@ -2749,6 +2749,11 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       devBox4.hidden = !(STATE.rosterSubTab === "2GUN" || STATE.rosterSubTab === "YUKSEONG") || !isOwnTeam;
       if (!devBox4.hidden) renderFuturesTrainingBox(devBox4);
     }
+    const midOvsBox = $r("midseasonOverseasBox");
+    if (midOvsBox) {
+      midOvsBox.hidden = !(STATE.rosterSubTab === "2GUN" || STATE.rosterSubTab === "YUKSEONG") || !isOwnTeam;
+      if (!midOvsBox.hidden) renderOverseasBox(midOvsBox, "MIDSEASON");
+    }
 
     // [요청·권한] 전력 운영 권한 — 승강/부상 처리/주전-백업 선발 모드 선택 (내 구단 전용, 전 서브탭 상시)
     const rcBox = $r("rosterControlBox");
@@ -6102,6 +6107,169 @@ if (logEl) {
     $("gmModalBackdrop").hidden = false;
   }
 
+  function renderOverseasBox(el, mode = "OFFSEASON") {
+    if (!el || !STATE.ctx || !GM.SpringCamp || typeof GM.SpringCamp.ensureOverseasState !== "function") return;
+    const ctx = STATE.ctx;
+    const team = ctx.getUserTeam();
+    if (!team) return;
+
+    const isMid = mode === "MIDSEASON";
+    const st = GM.SpringCamp.ensureOverseasState(ctx);
+    const progs = GM.SpringCamp.OVERSEAS_PROGRAMS || {};
+    const progList = Object.values(progs);
+    const maxSlots = isMid ? GM.SpringCamp.OVERSEAS_MIDSEASON_MAX || 3 : GM.SpringCamp.OVERSEAS_OFFSEASON_MAX || 4;
+
+    const activeList = isMid
+      ? (st.activeDispatches || []).filter((x) => x.teamId === team.id)
+      : (st.offseasonQueue || []).filter((x) => x.teamId === team.id);
+    const usedCount = isMid ? st.midseasonUsedCount || 0 : activeList.length;
+    const remainSlots = Math.max(0, maxSlots - usedCount);
+
+    const recs = GM.SpringCamp.getOverseasRecommendations(ctx, team.id, mode, Math.max(1, remainSlots || maxSlots));
+    const recTotalCost = recs.slice(0, remainSlots).reduce((s, r) => s + (Number(r.cost) || 0), 0);
+
+    // 직접 지정 후보 풀
+    const queuedSet = new Set([
+      ...(st.offseasonQueue || []).filter((x) => x.teamId === team.id).map((x) => x.playerId),
+      ...(st.activeDispatches || []).filter((x) => x.teamId === team.id).map((x) => x.playerId)
+    ]);
+    const manualPool = (isMid ? [...(team.roster2G || []), ...(team.rosterDev || [])] : team.getAllPlayers())
+      .filter(
+        (p) =>
+          p &&
+          p.nationality === "KOR" &&
+          !(p.injury && p.injury.active) &&
+          !(p.discipline && p.discipline.active) &&
+          !p.militaryService &&
+          p.status !== "MILITARY" &&
+          !(p.overseasDispatch && p.overseasDispatch.active) &&
+          !queuedSet.has(p.id)
+      )
+      .sort((a, b) => (b.focusTrain ? 1 : 0) - (a.focusTrain ? 1 : 0) || (b.potential || 0) - (a.potential || 0));
+
+    const curMonth = Number(String(ctx.currentDate || "2025-05-01").slice(5, 7)) || 5;
+    const midWindowOpen = !isMid || (curMonth >= 4 && curMonth <= 8);
+
+    const progCardsHtml = progList
+      .map((pr) => {
+        const cost = isMid ? pr.midseasonCost : pr.offseasonCost;
+        return `<div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:rgba(15,23,42,0.45)">
+          <div style="font-weight:700;font-size:13px">${esc(pr.name)}</div>
+          <div class="tiny tnum" style="margin-top:2px;color:var(--est)">비용 ${fmtMoney(cost)} · 부상위험 ${Math.round(pr.injuryRisk * 100)}%</div>
+          <div class="tiny muted" style="margin-top:3px">${esc(pr.summary)}</div>
+        </div>`;
+      })
+      .join("");
+
+    const activeHtml = activeList.length
+      ? activeList
+          .map((item) => {
+            const dDay =
+              isMid && item.returnDate && ctx.currentDate
+                ? Math.max(0, Math.round((Date.parse(item.returnDate) - Date.parse(ctx.currentDate)) / 86400000))
+                : null;
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid rgba(56,189,248,0.35);border-radius:8px;background:rgba(30,41,59,0.5)">
+              <div class="tiny">
+                <span class="pos-code">${esc(item.pos)}</span>
+                <strong>${esc(item.playerName)}</strong>
+                · <span style="color:var(--est)">${esc(item.programName)}</span>
+                · <span class="tnum">${fmtMoney(item.cost)}</span>
+                ${isMid ? ` · 귀국 예정 <strong>${esc(item.returnDate)}</strong> (D-${dDay})` : ` · 스프링캠프 합류 시 정산`}
+                ${item.source === "COACH_REC" ? ` <span class="muted">(코치 추천)</span>` : ` <span class="muted">(단장 지정)</span>`}
+              </div>
+              ${!isMid ? `<button type="button" class="btn-xs ghost" data-overseas-cancel="${esc(item.playerId)}">취소(환불)</button>` : `<span class="tiny text-good">파견 중</span>`}
+            </div>`;
+          })
+          .join("")
+      : `<div class="tiny muted">${isMid ? "현재 시즌 중 해외 단기 파견 선수가 없습니다." : "아직 비시즌 해외 유학연수 신청자가 없습니다."}</div>`;
+
+    const recsHtml = recs.length
+      ? recs
+          .map(
+            (r) => `<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border:1px solid var(--border);border-radius:6px">
+              <div class="tiny">
+                <span class="pos-code">${esc(r.pos)}</span>
+                <strong>${esc(r.name)}</strong>
+                <span class="muted">(${r.age}세 · OVR ${r.ovr} / 잠재 ${r.potential}${r.focusTrain ? " · ★집중육성" : ""})</span>
+                → <strong style="color:var(--est)">${esc(r.programName)}</strong>
+                <span class="tnum muted">(${fmtMoney(r.cost)})</span>
+                <div class="tiny muted">${esc(r.rationale)}</div>
+              </div>
+              <button type="button" class="btn-xs ghost" data-overseas-apply-single="${esc(mode)}:${esc(r.playerId)}:${esc(r.programId)}" ${!midWindowOpen || remainSlots <= 0 ? "disabled" : ""}>단독 파견</button>
+            </div>`
+          )
+          .join("")
+      : `<div class="tiny muted">추천 가능한 국내 유망주가 없습니다.</div>`;
+
+    const recentHist = (st.history || []).filter((h) => h.mode === mode).slice(0, 6);
+    const histHtml = recentHist.length
+      ? `<div class="report-box" style="margin-top:10px">
+          <div style="font-weight:700;font-size:13px;margin-bottom:4px">최근 ${isMid ? "시즌 중 단기 파견" : "비시즌 유학연수"} 정산 결과</div>
+          ${recentHist
+            .map(
+              (h) => `<div class="tiny" style="margin-top:3px">
+                <span class="tnum muted">[${esc(h.settledDate || "-")}]</span>
+                <strong>${esc(h.playerName)}</strong>(${esc(h.pos)}) · ${esc(h.programName)}
+                → <span class="${h.outcome === "INJURED" ? "text-bad" : h.outcome === "STALLED" ? "" : "text-good"}">${esc(h.note)}</span>
+                <span class="tnum muted">(OVR ${h.beforeOvr}→${h.afterOvr})</span>
+              </div>`
+            )
+            .join("")}
+        </div>`
+      : "";
+
+    const selPrefix = isMid ? "ovsMid" : "ovsOff";
+    el.innerHTML = `
+      <div class="panel" style="margin-bottom:0">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+          <div>
+            <h3 style="font-size:14.5px;margin:0">${isMid ? "시즌 중 해외 단기 파견 (6주 · 2군/육성군)" : "3. 해외 유학·연수 신청 (일본 · 호주 ABL · 미국 드라이브라인)"}</h3>
+            <div class="tiny muted">${isMid ? "4~8월 중 2군·육성군 선수를 6주(42일) 단기 파견합니다. 파견 중 경기 출전·1군 콜업이 제한됩니다." : "비시즌 신청 → 스프링캠프 합류 시 일괄 정산됩니다. 집중육성(★) 선수가 코치 추천 최우선으로 반영됩니다."}</div>
+          </div>
+          <div class="tiny tnum">
+            정원: <strong>${usedCount} / ${maxSlots}명</strong> · 여유 예산: <strong>${fmtMoney(team.getAvailableBudget())}</strong>
+          </div>
+        </div>
+
+        <div class="grid-3col" style="gap:8px;margin-bottom:10px">${progCardsHtml}</div>
+
+        <div style="margin-bottom:10px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+            <strong style="font-size:13.5px">감독·코치 추천안 (${recs.length}명)</strong>
+            <button type="button" class="btn-xs primary" data-overseas-apply-rec="${esc(mode)}" ${!midWindowOpen || remainSlots <= 0 || recs.length === 0 ? "disabled" : ""}>추천안 원클릭 채택${remainSlots > 0 && recs.length ? ` (${Math.min(remainSlots, recs.length)}명 · ${fmtMoney(recTotalCost)})` : ""}</button>
+          </div>
+          ${!midWindowOpen ? `<div class="tiny text-bad" style="margin-bottom:6px">시즌 중 단기 파견은 4월~8월 사이에만 신청할 수 있습니다.</div>` : ""}
+          <div style="display:grid;gap:6px">${recsHtml}</div>
+        </div>
+
+        <div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+          <strong class="tiny">단장 직접 지정</strong>
+          <select id="${selPrefix}PlayerSel" class="gm-select" style="min-width:190px;max-width:260px" aria-label="해외 유학 선수 선택">
+            ${manualPool
+              .slice(0, 45)
+              .map(
+                (p) => `<option value="${esc(p.id)}">${p.focusTrain ? "★ " : ""}${esc(p.name)} (${esc(p.pos)} · ${p.age}세 · OVR ${p.getTrueOvr()}/${p.potential || 75})</option>`
+              )
+              .join("")}
+          </select>
+          <select id="${selPrefix}ProgSel" class="gm-select" style="min-width:190px" aria-label="해외 유학 프로그램 선택">
+            ${progList
+              .map((pr) => `<option value="${esc(pr.id)}">${esc(pr.name)} (${fmtMoney(isMid ? pr.midseasonCost : pr.offseasonCost)})</option>`)
+              .join("")}
+          </select>
+          <button type="button" class="btn-xs primary" data-overseas-apply-manual="${esc(mode)}" ${!midWindowOpen || remainSlots <= 0 || manualPool.length === 0 ? "disabled" : ""}>직접 지정 확정</button>
+        </div>
+
+        <div>
+          <div class="tiny muted" style="font-weight:700;margin-bottom:4px">${isMid ? "현재 해외 단기 파견 중" : "비시즌 유학연수 신청 명단"} (${activeList.length}명)</div>
+          <div style="display:grid;gap:6px">${activeHtml}</div>
+        </div>
+
+        ${histHtml}
+      </div>
+    `;
+  }
+
   function renderCampSubPanel() {
     const ctx = STATE.ctx;
     const userTeam = ctx.getUserTeam();
@@ -6359,6 +6527,8 @@ if (logEl) {
           ${historyHtml}
         </div>`;
     }
+
+    renderOverseasBox($("offseasonOverseasBox"), "OFFSEASON");
 
     const campRepEl = $("campResultReport");
     const btnRunCamp = $("btnRunSpringCamp");
@@ -11467,6 +11637,71 @@ if (logEl) {
         } else {
           showToast(res.message || "에이전트가 역제안을 보냈습니다.", "info");
           renderForeignSubPanel();
+        }
+        return;
+      }
+
+      // [신규] 해외 유학·연수 (추천안 원클릭 채택 / 단독 파견 / 단장 직접 지정 / 비시즌 취소)
+      const ovsRecBtn = e.target.closest("[data-overseas-apply-rec]");
+      if (ovsRecBtn && GM.SpringCamp && typeof GM.SpringCamp.applyRecommendedOverseasPlan === "function") {
+        const mode = ovsRecBtn.dataset.overseasApplyRec || "OFFSEASON";
+        const res = GM.SpringCamp.applyRecommendedOverseasPlan(STATE.ctx, STATE.ctx.userTeamId, mode);
+        if (!res.ok) {
+          showToast(res.reason || "추천안을 채택할 수 없습니다.", "bad");
+        } else {
+          pushNotif(res.summary, "good");
+          showToast(res.summary, "good");
+          renderAll();
+        }
+        return;
+      }
+
+      const ovsSingleBtn = e.target.closest("[data-overseas-apply-single]");
+      if (ovsSingleBtn && GM.SpringCamp && typeof GM.SpringCamp.applyOverseasTraining === "function") {
+        const [mode, pid, progId] = String(ovsSingleBtn.dataset.overseasApplySingle || "").split(":");
+        const res = GM.SpringCamp.applyOverseasTraining(STATE.ctx, STATE.ctx.userTeamId, pid, progId, {
+          mode: mode || "OFFSEASON",
+          source: "COACH_REC"
+        });
+        if (!res.ok) {
+          showToast(res.reason || "파견을 신청할 수 없습니다.", "bad");
+        } else {
+          pushNotif(res.summary, "good");
+          showToast(res.summary, "good");
+          renderAll();
+        }
+        return;
+      }
+
+      const ovsManualBtn = e.target.closest("[data-overseas-apply-manual]");
+      if (ovsManualBtn && GM.SpringCamp && typeof GM.SpringCamp.applyOverseasTraining === "function") {
+        const mode = ovsManualBtn.dataset.overseasApplyManual || "OFFSEASON";
+        const prefix = mode === "MIDSEASON" ? "ovsMid" : "ovsOff";
+        const pid = ($(`${prefix}PlayerSel`) || {}).value;
+        const progId = ($(`${prefix}ProgSel`) || {}).value;
+        const res = GM.SpringCamp.applyOverseasTraining(STATE.ctx, STATE.ctx.userTeamId, pid, progId, {
+          mode,
+          source: "GM_MANUAL"
+        });
+        if (!res.ok) {
+          showToast(res.reason || "직접 지정 파견을 신청할 수 없습니다.", "bad");
+        } else {
+          pushNotif(res.summary, "good");
+          showToast(res.summary, "good");
+          renderAll();
+        }
+        return;
+      }
+
+      const ovsCancelBtn = e.target.closest("[data-overseas-cancel]");
+      if (ovsCancelBtn && GM.SpringCamp && typeof GM.SpringCamp.cancelOverseasTraining === "function") {
+        const pid = ovsCancelBtn.dataset.overseasCancel;
+        const res = GM.SpringCamp.cancelOverseasTraining(STATE.ctx, STATE.ctx.userTeamId, pid);
+        if (!res.ok) {
+          showToast(res.reason || "취소할 수 없습니다.", "bad");
+        } else {
+          showToast(res.summary, "info");
+          renderAll();
         }
         return;
       }
