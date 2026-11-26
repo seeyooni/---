@@ -137,7 +137,16 @@
     const demand = computeDemand(context, team, player);
     const years = clamp(Math.round(Number(offer.years) || demand.desiredYears), MIN_YEARS, MAX_YEARS);
     const aav = round100(Math.max(0, Number(offer.aav) || demand.aav));
-    const optionRatio = clamp(Number(offer.optionRatio) || 0, 0, 0.5);
+    const faMod = gm().FA;
+    const rawClauses = Array.isArray(offer.incentiveClauses) ? offer.incentiveClauses : [];
+    const incEval =
+      rawClauses.length && faMod && typeof faMod.evaluateIncentiveClauses === "function"
+        ? faMod.evaluateIncentiveClauses(player, rawClauses, 0.55)
+        : null;
+    const hasClauses = Boolean(incEval && incEval.clauses.length);
+    const optionRatio = hasClauses
+      ? clamp(aav > 0 ? incEval.annualTotalManwon / aav : 0, 0, 0.5)
+      : clamp(Number(offer.optionRatio) || 0, 0, 0.5);
     const postingClause = Boolean(offer.postingClause);
 
     // 기간이 원하는 기간보다 길면 연평균을 깎아 줄 수 있고(최대 15%), 짧으면 더 요구한다
@@ -148,8 +157,10 @@
     if (optionRatio > demand.maxOptionRatio) required *= 1 + (optionRatio - demand.maxOptionRatio);
     required = round100(required);
 
-    // 옵션은 절반 가치로 인식 (달성 불확실)
-    const effectiveAAV = round100(aav * (1 - optionRatio) + aav * optionRatio * 0.5);
+    // 옵션은 미지정 시 절반 가치, 세부 조항 지정 시 조항별 달성 난이도 기반 체감 가치로 인식
+    const effectiveAAV = hasClauses
+      ? round100(Math.max(0, aav - incEval.annualTotalManwon) + incEval.effectiveAnnualManwon)
+      : round100(aav * (1 - optionRatio) + aav * optionRatio * 0.5);
     const accept = effectiveAAV >= required;
     return {
       accept,
@@ -157,6 +168,8 @@
       aav,
       optionRatio,
       postingClause,
+      incentiveClauses: hasClauses ? incEval.clauses : null,
+      incentiveEval: incEval,
       structure: STRUCTURES[offer.structure] ? offer.structure : "EVEN",
       requiredAAV: required,
       effectiveAAV,
@@ -168,9 +181,12 @@
   }
 
   /** 연도별 연봉표 (보장 연봉 + 옵션) */
-  function buildSchedule(startYear, years, aav, optionRatio, structure) {
-    const guaranteedTotal = aav * years * (1 - optionRatio);
-    const optionPerYear = round100(aav * optionRatio);
+  function buildSchedule(startYear, years, aav, optionRatio, structure, annualOptionOverride = null) {
+    const optionPerYear =
+      annualOptionOverride != null && annualOptionOverride > 0
+        ? Math.min(round100(aav * 0.5), round100(annualOptionOverride))
+        : round100(aav * optionRatio);
+    const guaranteedTotal = Math.max(0, aav * years - optionPerYear * years);
     const weights = Array.from({ length: years }, (_, i) => {
       if (structure === "FRONT") return 1.3 - (0.6 * i) / Math.max(1, years - 1);
       if (structure === "BACK") return 0.7 + (0.6 * i) / Math.max(1, years - 1);
@@ -186,7 +202,18 @@
 
   function previewSchedule(context, offer) {
     const years = clamp(Math.round(Number(offer.years) || 4), MIN_YEARS, MAX_YEARS);
-    return buildSchedule(upcomingSeasonYear(context), years, round100(Number(offer.aav) || 0), clamp(Number(offer.optionRatio) || 0, 0, 0.5), offer.structure || "EVEN");
+    const annualOpt =
+      Array.isArray(offer.incentiveClauses) && offer.incentiveClauses.length
+        ? offer.incentiveClauses.reduce((s, c) => s + (Number(c && c.amountManwon) || 0), 0)
+        : null;
+    return buildSchedule(
+      upcomingSeasonYear(context),
+      years,
+      round100(Number(offer.aav) || 0),
+      clamp(Number(offer.optionRatio) || 0, 0, 0.5),
+      offer.structure || "EVEN",
+      annualOpt
+    );
   }
 
   /** 계약 체결 (수락 조건이 아니면 거절) */
@@ -251,7 +278,8 @@
     if (!ev.accept) return { ok: false, accepted: false, reason: ev.message, evaluation: ev };
 
     const startYear = upcomingSeasonYear(context);
-    const schedule = buildSchedule(startYear, ev.years, ev.aav, ev.optionRatio, ev.structure);
+    const annualOptOverride = ev.incentiveEval && ev.incentiveEval.annualTotalManwon > 0 ? ev.incentiveEval.annualTotalManwon : null;
+    const schedule = buildSchedule(startYear, ev.years, ev.aav, ev.optionRatio, ev.structure, annualOptOverride);
     // 계약이 올 시즌부터면 첫해 연봉이 바로 반영되므로 인상분이 여유 예산 안에 들어와야 한다
     if (startYear === context.currentYear) {
       const raise = Math.max(0, schedule[0].salary - (player.salary || 0));
@@ -271,6 +299,7 @@
       optionRatio: ev.optionRatio,
       structure: ev.structure,
       postingClause: ev.postingClause,
+      incentiveClauses: ev.incentiveClauses || null,
       schedule,
       totalGuaranteed: schedule.reduce((s, x) => s + x.salary, 0),
       totalOptions: schedule.reduce((s, x) => s + x.option, 0),
@@ -364,11 +393,22 @@
 
     const done = c.schedule.find((x) => x.year === completedYear);
     if (done && done.option > 0) {
-      const war = typeof player.getWar === "function" ? player.getWar() : 0;
-      if (war >= OPTION_WAR_THRESHOLD && team) {
-        team.budget = clamp((team.budget || 0) - done.option, -7500000, 10000000);
-        c.optionsPaid += done.option;
-        events.push(`옵션 달성(WAR ${war.toFixed(1)}) ${eok(done.option)} 지급`);
+      const faMod = gm().FA;
+      if (Array.isArray(c.incentiveClauses) && c.incentiveClauses.length && faMod && typeof faMod.settleIncentiveClauses === "function") {
+        const res = faMod.settleIncentiveClauses(player, c.incentiveClauses, player.rec);
+        const pay = Math.min(done.option, res.paidManwon);
+        if (pay > 0 && team) {
+          team.budget = clamp((team.budget || 0) - pay, -7500000, 10000000);
+          c.optionsPaid += pay;
+        }
+        events.push(`세부 인센티브 정산: ${res.summary}`);
+      } else {
+        const war = typeof player.getWar === "function" ? player.getWar() : 0;
+        if (war >= OPTION_WAR_THRESHOLD && team) {
+          team.budget = clamp((team.budget || 0) - done.option, -7500000, 10000000);
+          c.optionsPaid += done.option;
+          events.push(`옵션 달성(WAR ${war.toFixed(1)}) ${eok(done.option)} 지급`);
+        }
       }
     }
 

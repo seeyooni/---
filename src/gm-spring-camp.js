@@ -1497,6 +1497,38 @@
         KBO_GM.NonFA.processSeasonTransition(context, context.getTeam(player.teamId), player, completedYear, rng);
       }
 
+      // FA 세부 인센티브 조항 연간 정산 (시즌 기록 리셋 전)
+      if (
+        isKboRoster &&
+        player.faContract &&
+        Array.isArray(player.faContract.incentiveClauses) &&
+        player.faContract.incentiveClauses.length &&
+        KBO_GM &&
+        KBO_GM.FA &&
+        typeof KBO_GM.FA.settleIncentiveClauses === "function"
+      ) {
+        const fc = player.faContract;
+        const startYr = Number(fc.startSeason) || completedYear;
+        const endYr = startYr + (Number(fc.years) || 1) - 1;
+        if (completedYear >= startYr && completedYear <= endYr) {
+          const contractTeam = context.getTeam ? context.getTeam(player.teamId) : null;
+          const settled = KBO_GM.FA.settleIncentiveClauses(player, fc.incentiveClauses, rec);
+          if (settled.paidManwon > 0 && contractTeam) {
+            contractTeam.budget = clamp((contractTeam.budget || 3000000) - settled.paidManwon, -7500000, 10000000);
+            const m1 = Number.isFinite(Number(player.morale)) ? Number(player.morale) : 78;
+            player.morale = clamp(Math.round(m1 + 5), 10, 100);
+          }
+          if (player.teamId === context.userTeamId && settled.summary) {
+            if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+            context.leagueNews.unshift(`[FA 인센티브 정산] ${player.name}: ${settled.summary}`);
+            if (context.leagueNews.length > 60) context.leagueNews.length = 60;
+          }
+          if (completedYear >= endYr) {
+            fc.incentiveClauses = null;
+          }
+        }
+      }
+
       // [수정] BATNA 다안건(출전 보장·성과 옵션) 사후 정산 — 시즌 기록 리셋 전에 이행/위반과 옵션 지급을 정산한다.
       //  기존엔 guaranteedUsageClause·incentiveClauseManwon·incentiveOptionKey가 어디서도 읽히지 않는 죽은 쓰기였다.
       if (isKboRoster && (player.guaranteedUsageClause || player.incentiveOptionKey)) {
