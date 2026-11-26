@@ -4056,22 +4056,24 @@
 
         <div id="foreignFace_pool" hidden>
         <h3 style="font-size:15px;margin:16px 0 8px">NPB / AAA 해외 스카우트 추천 외국인 후보 리스트</h3>
+        <div id="foreignPoolFilterBar" style="margin-bottom:10px"></div>
         <div class="table-wrap">
           <table class="gm-table">
             <thead>
               <tr>
                 <th>보직</th>
-                <th>선수명 (리그/국적)</th>
+                <th>선수명 (리그/국적 · 스카우트)</th>
                 <th>나이</th>
                 <th>스카우트 OVR</th>
-                <th>해외 리그 성적</th>
-                <th>예상 계약 총액</th>
-                <th>영입 지정</th>
+                <th>해외 성적 · 프로필(안개/공개)</th>
+                <th>예상 연봉·바이아웃</th>
+                <th>조사 · 멀티라운드 협상</th>
               </tr>
             </thead>
             <tbody id="foreignPoolTableBody"></tbody>
           </table>
         </div>
+        <div id="foreignNegModalSlot"></div>
         </div>
       </div>
 
@@ -6011,10 +6013,40 @@
   //  (목표 스탯 환산: 2군 성적 → 1군 OPS×0.81 / ERA×1.65. 계수는 2026-10-22 실측 튜닝 —
   //   300경기/계수 스윍으로 배율 확인: 타자 0.82 → OPS×0.81 · 투수 0.80 → ERA×1.66. 이전 0.85/0.72는
   //   타자 미작동(죽은 코드)+투수 과잉(×2.0)이었다)
+  const FOREIGN_ADAPT_CURVE = {
+    PROVEN: { pa: 0,   ip: 0,  low: 1.00, high: 1.00 },
+    FAST:   { pa: 25,  ip: 15, low: 0.90, high: 1.00 },
+    NORMAL: { pa: 50,  ip: 30, low: 0.84, high: 1.00 },
+    SLOW:   { pa: 90,  ip: 50, low: 0.78, high: 1.00 },
+    RISK:   { pa: 120, ip: 65, low: 0.74, high: 0.94 }
+  };
+
   function lgAdaptMul(player, type) {
     if (!player) return 1;
-    if (player.kboAdapted) return 1; // [R9] 원년 로스터 선적응 선수 — career 기록이 없어 기록 기반 판정을 쓸 수 없다
     const isPitcher = type === "pitcher";
+    const isForeign = Boolean(player.nationality && player.nationality !== "KOR" && !player.isAsianQuarter);
+    if (isForeign) {
+      if (player.kboAdapted) return 1;
+      const prof =
+        (player.foreignProfile && player.foreignProfile.adaptTrait)
+          ? player.foreignProfile
+          : (KBO_GM && KBO_GM.Offseason && typeof KBO_GM.Offseason.ensureForeignProfile === "function"
+              ? KBO_GM.Offseason.ensureForeignProfile(player)
+              : null);
+      const trait = (prof && prof.adaptTrait) || "NORMAL";
+      const spec = FOREIGN_ADAPT_CURVE[trait] || FOREIGN_ADAPT_CURVE.NORMAL;
+      const threshold = isPitcher ? spec.ip : spec.pa;
+      if (threshold <= 0) return spec.high;
+      let exp = 0;
+      (player.career || []).forEach((c) => {
+        const r = (c && c.rec) || {};
+        exp += Number(isPitcher ? r.ip : r.pa) || 0;
+      });
+      const cur = Number((player.rec && (isPitcher ? player.rec.ip : player.rec.pa)) || 0) || 0;
+      return exp + cur < threshold ? spec.low : spec.high;
+    }
+
+    if (player.kboAdapted) return 1; // [R9] 원년 로스터 선적응 선수 — career 기록이 없어 기록 기반 판정을 쓸 수 없다
     const threshold = isPitcher ? 30 : 50; // 30이닝 / 50타석
     // 커리어 시즌 기록은 career[].rec 안에 중첩 저장된다
     let exp = 0;
@@ -6831,6 +6863,7 @@
     WEATHER_PRESETS,
     buildMatchLineup,
     simulateMatch,
+    lgAdaptMul,
     posFamOf,
     applyPositionFamGrowth
   };
@@ -13893,25 +13926,242 @@
    * 3. [요청 3] 외국인 선수 3명(투2/타1) 재계약 & NPB/해외 풀 영입 (processForeignPlayerContracts)
    * ═══════════════════════════════════════════════════════════════════════ */
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * 3-0. 외국인 시장 v2 — 해외 풀 프로파일링 & 단계별 스카우팅 안개
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const FOREIGN_TIER_LABELS = {
+    MLB_OPT: "MLB 40인 경계",
+    AAA: "트리플A",
+    NPB: "NPB",
+    CPBL_LATIN: "대만·중남미",
+    KBO_VET: "KBO 경력직"
+  };
+
+  const FOREIGN_ADAPT_LABELS = {
+    PROVEN: "KBO 검증완료",
+    FAST: "빠른 적응",
+    NORMAL: "보통",
+    SLOW: "슬로우스타터",
+    RISK: "적응 난항"
+  };
+
+  const FOREIGN_AGENT_LABELS = {
+    MONEY: "연봉 최우선",
+    INCENTIVE: "인센티브 선호",
+    STAGE: "우승·출전 중시"
+  };
+
+  const FOREIGN_CONTRACT_LABELS = {
+    FA: "FA (바이아웃 없음)",
+    MINOR_OPT: "마이너 계약",
+    NPB_UNDER_CONTRACT: "원소속 계약 중"
+  };
+
+  function hashForeignSeed(str) {
+    let h = 2166136261;
+    const s = String(str || "F0");
+    for (let i = 0; i < s.length; i += 1) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h;
+  }
+
+  /**
+   * 해외/외국인 선수의 foreignProfile을 ID 해시 기반으로 결정론적 지연 보강 (구세이브 100% 호환)
+   */
+  function ensureForeignProfile(player) {
+    if (!player) return null;
+    if (player.foreignProfile && typeof player.foreignProfile === "object" && player.foreignProfile.leagueTier) {
+      return player.foreignProfile;
+    }
+
+    const h = hashForeignSeed(player.id || `${player.name}_${player.nationality}`);
+    const ovr = typeof player.getTrueOvr === "function" ? player.getTrueOvr() : 74;
+    const origin = String(player.origin || "").toUpperCase();
+    const nat = String(player.nationality || "").toUpperCase();
+
+    let leagueTier = "AAA";
+    if (origin === "NPB" || nat === "JPN") {
+      leagueTier = "NPB";
+    } else if (origin === "CPBL" || origin === "LMB" || nat === "TPE" || nat === "MEX" || nat === "CUB" || (h % 100) < 16) {
+      leagueTier = "CPBL_LATIN";
+    } else if (ovr >= 78 || (h % 100) < 34) {
+      leagueTier = "MLB_OPT";
+    }
+
+    // 계약 상태 & 바이아웃율 차등화
+    let contractStatus = "MINOR_OPT";
+    let buyoutRate = 0.14;
+    const csRoll = (h >>> 4) % 100;
+    if (leagueTier === "NPB") {
+      if (csRoll < 30) {
+        contractStatus = "FA";
+        buyoutRate = 0;
+      } else if (csRoll < 55) {
+        contractStatus = "MINOR_OPT";
+        buyoutRate = +(0.10 + ((h >>> 8) % 9) * 0.01).toFixed(2);
+      } else {
+        contractStatus = "NPB_UNDER_CONTRACT";
+        buyoutRate = +(0.22 + ((h >>> 8) % 14) * 0.01).toFixed(2);
+      }
+    } else if (leagueTier === "CPBL_LATIN") {
+      if (csRoll < 55) {
+        contractStatus = "FA";
+        buyoutRate = 0;
+      } else {
+        contractStatus = "MINOR_OPT";
+        buyoutRate = +(0.10 + ((h >>> 8) % 9) * 0.01).toFixed(2);
+      }
+    } else {
+      if (csRoll < 35) {
+        contractStatus = "FA";
+        buyoutRate = 0;
+      } else if (csRoll < 80) {
+        contractStatus = "MINOR_OPT";
+        buyoutRate = +(0.10 + ((h >>> 8) % 9) * 0.01).toFixed(2);
+      } else {
+        contractStatus = "NPB_UNDER_CONTRACT";
+        buyoutRate = +(0.22 + ((h >>> 8) % 14) * 0.01).toFixed(2);
+      }
+    }
+
+    // KBO 적응 성향 분포: FAST ~22%, NORMAL ~45%, SLOW ~21%, RISK ~12%
+    const adRoll = (h >>> 12) % 100;
+    const adaptTrait = adRoll < 22 ? "FAST" : adRoll < 67 ? "NORMAL" : adRoll < 88 ? "SLOW" : "RISK";
+
+    // 내구성 등급
+    const age = Number(player.age) || 28;
+    const durRoll = (h >>> 16) % 100;
+    const durabilityGrade = player.iron
+      ? "A"
+      : age >= 33
+        ? durRoll < 55 ? "B" : "C"
+        : durRoll < 35 ? "A" : durRoll < 82 ? "B" : "C";
+
+    // 에이전트 협상 성향
+    const agRoll = (h >>> 20) % 3;
+    const agentStyle = agRoll === 0 ? "MONEY" : agRoll === 1 ? "INCENTIVE" : "STAGE";
+
+    // 경쟁 구단 입찰 여부 (상위 후보 OVR 78+ 또는 해시 확률)
+    const compRoll = (h >>> 24) % 100;
+    const hasComp = ovr >= 78 ? compRoll < 60 : compRoll < 18;
+    const competingClub = hasComp
+      ? UPPER_LEAGUE_SUITORS[h % UPPER_LEAGUE_SUITORS.length].club
+      : null;
+
+    player.foreignProfile = {
+      leagueTier,
+      contractStatus,
+      buyoutRate,
+      adaptTrait,
+      durabilityGrade,
+      agentStyle,
+      competingClub,
+      kboVeteranYears: 0
+    };
+    return player.foreignProfile;
+  }
+
+  /**
+   * 기존 scoutProgress(0~100)를 단계별 스카우팅(0=미조사, 1=현장 35%+, 2=정밀 65%+)으로 매핑
+   */
+  function getForeignScoutStage(player) {
+    const p = Number(player && player.scoutProgress) || 0;
+    if (p >= 65) return 2;
+    if (p >= 35) return 1;
+    return 0;
+  }
+
+  /**
+   * 단계별 스카우팅 안개(Fog of War)를 적용한 해외 후보 뷰 객체 반환
+   */
+  function getForeignCandidateView(context, playerOrId) {
+    const player =
+      typeof playerOrId === "string"
+        ? ((context && context.npbPool) || []).find((p) => p.id === playerOrId)
+        : playerOrId;
+    if (!player) return null;
+
+    const prof = ensureForeignProfile(player);
+    const stage = getForeignScoutStage(player);
+    const isVet = prof.leagueTier === "KBO_VET";
+    const se = player.scoutError || { ovrMin: 68, ovrMax: 80 };
+    const expectedSalary = Math.max(30000, Number(player.salary) || 55000);
+    const expectedBuyout = round100(expectedSalary * (prof.buyoutRate || 0));
+
+    const buyoutKnown = isVet || stage >= 1;
+    const durabilityKnown = stage >= 1;
+    const adaptTraitKnown = isVet || stage >= 2;
+    const agentKnown = stage >= 2;
+    const competingKnown = stage >= 2;
+
+    return {
+      playerId: player.id,
+      name: player.name,
+      nationality: player.nationality,
+      origin: player.origin,
+      pos: player.pos,
+      type: player.type,
+      age: player.age,
+      scoutProgress: Math.round(Number(player.scoutProgress) || 0),
+      scoutStage: stage,
+      scoutStageLabel: stage >= 2 ? "정밀" : stage === 1 ? "현장" : "미조사",
+      ovrRange: `${se.ovrMin}~${se.ovrMax}`,
+      expectedSalary,
+      expectedBuyout: buyoutKnown ? expectedBuyout : null,
+      leagueTier: prof.leagueTier,
+      leagueTierLabel: FOREIGN_TIER_LABELS[prof.leagueTier] || prof.leagueTier,
+      contractStatus: buyoutKnown ? prof.contractStatus : null,
+      contractStatusLabel: buyoutKnown ? (FOREIGN_CONTRACT_LABELS[prof.contractStatus] || prof.contractStatus) : "???",
+      buyoutRate: buyoutKnown ? prof.buyoutRate : null,
+      buyoutKnown,
+      durabilityGrade: durabilityKnown ? prof.durabilityGrade : null,
+      durabilityDisplay: durabilityKnown ? prof.durabilityGrade : "???",
+      adaptTrait: adaptTraitKnown ? prof.adaptTrait : null,
+      adaptTraitLabel: adaptTraitKnown ? (FOREIGN_ADAPT_LABELS[prof.adaptTrait] || prof.adaptTrait) : "???",
+      adaptTraitKnown,
+      agentStyle: agentKnown ? prof.agentStyle : null,
+      agentStyleDisplay: agentKnown ? (FOREIGN_AGENT_LABELS[prof.agentStyle] || prof.agentStyle) : "???",
+      competingClub: competingKnown ? prof.competingClub : null,
+      competingKnown,
+      kboVeteranYears: prof.kboVeteranYears || 0,
+      metrics: player.metrics || null
+    };
+  }
+
   /**
    * NPB/해외 스카우트 풀(`context.npbPool`)에서 구단 조건에 맞는 추천 외국인 후보 리스트 반환
    * @param {GMGameContext} context
    * @param {'pitcher'|'batter'|null} roleFilter
    * @param {number} count
+   * @param {{ leagueTier?: string, faOnly?: boolean }} [options]
    */
-  function getRecommendedForeignCandidates(context, roleFilter = null, count = 8) {
+  function getRecommendedForeignCandidates(context, roleFilter = null, count = 8, options = {}) {
     if (!context || !Array.isArray(context.npbPool)) return [];
+    const opts = options && typeof options === "object" ? options : {};
 
-    const pool = roleFilter
+    let pool = roleFilter
       ? context.npbPool.filter((p) => p.type === roleFilter && !p.isAsianQuarter)
       : context.npbPool.filter((p) => !p.isAsianQuarter);
 
+    pool.forEach((p) => ensureForeignProfile(p));
+
+    if (opts.leagueTier && opts.leagueTier !== "ALL") {
+      pool = pool.filter((p) => ensureForeignProfile(p).leagueTier === opts.leagueTier);
+    }
+    if (opts.faOnly) {
+      pool = pool.filter((p) => ensureForeignProfile(p).contractStatus === "FA");
+    }
+
     const scored = pool.map((p) => {
+      const prof = ensureForeignProfile(p);
       const se = p.scoutError || { ovrMin: 68, ovrMax: 80 };
       const perceivedMid = ((se.ovrMin || 68) + (se.ovrMax || 80)) / 2;
       const war = typeof p.getWar === "function" ? p.getWar() : 0;
       const agePenalty = Math.max(0, (p.age || 28) - 31) * 1.5;
-      const scoutScore = +(perceivedMid * 0.75 + war * 4.5 - agePenalty).toFixed(2);
+      const vetBonus = prof.leagueTier === "KBO_VET" ? 2.5 : 0;
+      const scoutScore = +(perceivedMid * 0.75 + war * 4.5 - agePenalty + vetBonus).toFixed(2);
 
       return {
         playerId: p.id,
@@ -13923,6 +14173,11 @@
         age: p.age,
         ovrRange: `${se.ovrMin}~${se.ovrMax}`,
         expectedSalary: p.salary || 55000,
+        leagueTier: prof.leagueTier,
+        leagueTierLabel: FOREIGN_TIER_LABELS[prof.leagueTier] || prof.leagueTier,
+        contractStatus: prof.contractStatus,
+        buyoutRate: prof.buyoutRate,
+        scoutStage: getForeignScoutStage(p),
         metrics: p.metrics || null,
         scoutScore
       };
@@ -14111,7 +14366,9 @@
     if (ratio < 0.9) {
       return { ok: false, reason: `제시액(${(pay / 10000).toFixed(2)}억)이 요구액(${(expected / 10000).toFixed(2)}억)의 90% 미만이라 협상이 결렬되었습니다.` };
     }
-    const buyout = round100(pay * 0.25); // 이적료/바이아웃 + 계약금
+    const prof = ensureForeignProfile(candidate);
+    const buyoutRate = prof && typeof prof.buyoutRate === "number" ? prof.buyoutRate : 0.25;
+    const buyout = round100(pay * buyoutRate); // 원소속 계약 상태별 차등 이적료/바이아웃
     if (team.getAvailableBudget() < buyout) {
       return {
         ok: false,
@@ -14162,6 +14419,327 @@
       .filter((p) => p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter && p.teamId === team.id)
       .reduce((s, p) => s + Math.max(0, year - (p.teamSinceYear || year)), 0);
     return FOREIGN_SALARY_CAP_MANWON + FOREIGN_RENEWAL_STEP_MANWON * extraYears;
+  }
+
+  /**
+   * 보유 외국인 선수의 KBO 적응 진행도 및 시즌 중 교체 판단 시그널 반환
+   */
+  function getForeignAdaptationStatus(player) {
+    if (!player) return null;
+    const prof = ensureForeignProfile(player);
+    const trait = (prof && prof.adaptTrait) || "NORMAL";
+    const isPitcher = player.type === "pitcher";
+    const thresholds = {
+      PROVEN: { pa: 0, ip: 0, low: 1.0, high: 1.0 },
+      FAST:   { pa: 25, ip: 15, low: 0.90, high: 1.0 },
+      NORMAL: { pa: 50, ip: 30, low: 0.84, high: 1.0 },
+      SLOW:   { pa: 90, ip: 50, low: 0.78, high: 1.0 },
+      RISK:   { pa: 120, ip: 65, low: 0.74, high: 0.94 }
+    };
+    const spec = thresholds[trait] || thresholds.NORMAL;
+    const threshold = isPitcher ? spec.ip : spec.pa;
+    let careerExp = 0;
+    (player.career || []).forEach((c) => {
+      const r = (c && c.rec) || {};
+      careerExp += Number(isPitcher ? r.ip : r.pa) || 0;
+    });
+    const curExp = Number((player.rec && (isPitcher ? player.rec.ip : player.rec.pa)) || 0) || 0;
+    const totalExp = +(careerExp + curExp).toFixed(1);
+    const adapted = Boolean(player.kboAdapted) || threshold <= 0 || totalExp >= threshold;
+    const adaptMul = adapted ? (player.kboAdapted ? 1.0 : spec.high) : spec.low;
+    const war = typeof player.getWar === "function" ? Number(player.getWar()) || 0 : 0;
+    const majorInj = Boolean(player.injury && player.injury.active && (player.injury.weeksLeft || 0) >= 6);
+
+    let replaceSignal = "OK";
+    let replaceReason = "정상 기용";
+    if (majorInj) {
+      replaceSignal = "URGENT";
+      replaceReason = `6주+ 장기 부상(${player.injury.weeksLeft}주) — 대체 외국인 검토`;
+    } else if (trait === "RISK" && curExp >= (isPitcher ? 25 : 40) && war < 0.2) {
+      replaceSignal = "URGENT";
+      replaceReason = `KBO 적응 난항 · WAR ${war.toFixed(2)} — 교체 검토 권장`;
+    } else if (curExp >= (isPitcher ? 35 : 60) && war < 0.5) {
+      replaceSignal = "WATCH";
+      replaceReason = `시즌 성적 부진(WAR ${war.toFixed(2)}) — 교체 후보 탐색 권장`;
+    } else if (!adapted && trait === "SLOW") {
+      replaceSignal = "WATCH";
+      replaceReason = `슬로우스타터 적응 진행 중 (${Math.round(totalExp)}/${threshold} ${isPitcher ? "IP" : "PA"})`;
+    }
+
+    return {
+      trait,
+      label: FOREIGN_ADAPT_LABELS[trait] || trait,
+      currentExp: totalExp,
+      threshold,
+      unit: isPitcher ? "IP" : "PA",
+      adapted,
+      adaptMul,
+      replaceSignal,
+      replaceReason
+    };
+  }
+
+  function getForeignCapUsed(team, excludePlayerId = null) {
+    if (!team || typeof team.getAllPlayers !== "function") return 0;
+    return team
+      .getAllPlayers()
+      .filter(
+        (p) =>
+          p.nationality &&
+          p.nationality !== "KOR" &&
+          !p.isAsianQuarter &&
+          !p.isTempForeignReplacement &&
+          (!excludePlayerId || p.id !== excludePlayerId)
+      )
+      .reduce((s, p) => s + (Number(p.salary) || 0) + (Number(p.foreignAcquiredFee) || 0), 0);
+  }
+
+  function ensureForeignNegotiationsMap(context) {
+    if (!context) return {};
+    if (!context.foreignNegotiations || typeof context.foreignNegotiations !== "object") {
+      context.foreignNegotiations = {};
+    }
+    return context.foreignNegotiations;
+  }
+
+  function getForeignNegotiationState(context, candidateId) {
+    if (!context || !candidateId) return null;
+    const map = ensureForeignNegotiationsMap(context);
+    return map[candidateId] || null;
+  }
+
+  /**
+   * 신규 외국인 영입 멀티라운드 협상 세션 시작 또는 기존 세션 조회
+   */
+  function startForeignNegotiation(context, teamId, candidateId) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : context.getUserTeam();
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const candidate = (context.npbPool || []).find((p) => p.id === candidateId && !p.isAsianQuarter);
+    if (!candidate) {
+      return { ok: false, reason: "후보를 찾을 수 없습니다 (이미 영입되었거나 풀에서 이탈했습니다)." };
+    }
+
+    const today = context.currentDate || `${context.currentYear || 2025}-01-01`;
+    const map = ensureForeignNegotiationsMap(context);
+    const existing = map[candidateId];
+    if (existing && existing.status === "WALKOUT" && existing.cooldownUntil && String(today) <= String(existing.cooldownUntil)) {
+      const left = Math.max(1, Math.round((Date.parse(existing.cooldownUntil) - Date.parse(today)) / 86400000));
+      return {
+        ok: false,
+        reason: `최근 협상 결렬로 ${existing.cooldownUntil}까지 재협상이 불가합니다 (잔여 ${left}일).`,
+        cooldownDaysLeft: left,
+        session: existing
+      };
+    }
+    if (existing && (existing.status === "OPEN" || existing.status === "COUNTER") && existing.teamId === team.id) {
+      return { ok: true, session: existing };
+    }
+
+    const prof = ensureForeignProfile(candidate);
+    const baseSalary = Math.max(30000, round100(Number(candidate.salary) || 55000));
+    const compMul = prof.competingClub ? 1.12 : 1.0;
+    const askSalary = round100(baseSalary * compMul);
+    const askIncentive = prof.agentStyle === "INCENTIVE" ? round100(askSalary * 0.15) : round100(askSalary * 0.08);
+    const askBuyout = round100(askSalary * (prof.buyoutRate || 0));
+
+    const session = {
+      playerId: candidate.id,
+      playerName: candidate.name,
+      teamId: team.id,
+      round: 0,
+      maxRounds: 3,
+      status: "OPEN",
+      cooldownUntil: null,
+      askSalary,
+      askIncentive,
+      askBuyout,
+      competingClub: prof.competingClub || null,
+      agentStyle: prof.agentStyle,
+      contractStatus: prof.contractStatus,
+      buyoutRate: prof.buyoutRate || 0,
+      history: []
+    };
+    map[candidateId] = session;
+    return { ok: true, session };
+  }
+
+  /**
+   * 신규 외국인 멀티라운드 협상 오퍼 제출 (보장 연봉 + 인센티브 + 바이아웃)
+   */
+  function submitForeignNegotiationOffer(context, teamId, candidateId, offer = {}, options = {}) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : context.getUserTeam();
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const candidate = (context.npbPool || []).find((p) => p.id === candidateId && !p.isAsianQuarter);
+    if (!candidate) {
+      return { ok: false, reason: "후보를 찾을 수 없습니다 (이미 영입되었거나 풀에서 이탈했습니다)." };
+    }
+
+    const started = startForeignNegotiation(context, team.id, candidateId);
+    if (!started.ok) return started;
+    const session = started.session;
+    if (session.status === "SIGNED") {
+      return { ok: false, reason: "이미 영입이 완료된 선수입니다.", session };
+    }
+
+    // 1) 외국인 슬롯(총 3인, 투수 최대 2 / 야수 최대 1) 사전 검증 — 라운드 미소모
+    const activeForeigns = team
+      .getAllPlayers()
+      .filter((p) => p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter && !p.isTempForeignReplacement);
+    const curPitchers = activeForeigns.filter((p) => p.type === "pitcher").length;
+    const curBatters = activeForeigns.filter((p) => p.type === "batter").length;
+    if (activeForeigns.length >= 3) {
+      return { ok: false, reason: "외국인 보유 한도(3명)가 가득 찼습니다. 기존 외국인을 방출한 뒤 영입하세요.", session };
+    }
+    if (candidate.type === "pitcher" && curPitchers >= 2) {
+      return { ok: false, reason: "외국인 투수 한도(최대 2명)가 가득 찼습니다.", session };
+    }
+    if (candidate.type === "batter" && curBatters >= 1) {
+      return { ok: false, reason: "외국인 타자 한도(최대 1명)가 가득 찼습니다.", session };
+    }
+
+    // 2) 금액 정규화 및 캡·예산 사전 검증 — 라운드 미소모
+    const salary = round100(Number(offer.salaryManwon) || 0);
+    const incentive = Math.max(0, round100(Number(offer.incentiveManwon) || 0));
+    const buyout = Math.max(0, round100(Number(offer.buyoutManwon) || 0));
+    if (salary < 30000) {
+      return { ok: false, reason: "신규 외국인 보장 연봉은 최소 3.00억 원 이상이어야 합니다.", session };
+    }
+    if (incentive > round100(salary * 0.30)) {
+      return { ok: false, reason: "인센티브는 보장 연봉의 30% 이내로만 제시할 수 있습니다.", session };
+    }
+
+    const capLimit = getForeignCapLimit(team, context);
+    const capUsed = getForeignCapUsed(team);
+    const offerTotal = salary + incentive + buyout;
+    if (capUsed + offerTotal > capLimit) {
+      const remainCap = Math.max(0, capLimit - capUsed);
+      return {
+        ok: false,
+        reason: `외국인 3인 합산 캡 초과! 잔여 캡 ${(remainCap / 10000).toFixed(2)}억 (제시 총액 ${(offerTotal / 10000).toFixed(2)}억).`,
+        session
+      };
+    }
+    if (team.getAvailableBudget() < buyout) {
+      return {
+        ok: false,
+        reason: `여유 예산(${(team.getAvailableBudget() / 10000).toFixed(1)}억)이 제시 바이아웃(${(buyout / 10000).toFixed(2)}억)보다 부족합니다.`,
+        session
+      };
+    }
+
+    // 3) 라운드 진행
+    const rng = options.rng || Math.random;
+    const today = context.currentDate || `${context.currentYear || 2025}-01-01`;
+    const prof = ensureForeignProfile(candidate);
+    session.round += 1;
+
+    // 3-a) 원소속팀 바이아웃 판정
+    let buyoutApproved = true;
+    if (session.askBuyout > 0) {
+      if (buyout >= session.askBuyout) {
+        buyoutApproved = true;
+      } else if (buyout >= session.askBuyout * 0.85) {
+        const prob = clamp((buyout / session.askBuyout - 0.80) / 0.20, 0.15, 0.90);
+        buyoutApproved = rng() < prob;
+      } else {
+        buyoutApproved = false;
+      }
+    }
+
+    // 3-b) 에이전트 총가치 평가
+    const incWeight = prof.agentStyle === "INCENTIVE" ? 0.85 : prof.agentStyle === "MONEY" ? 0.45 : 0.65;
+    let stageMod = 1.0;
+    if (prof.agentStyle === "STAGE") {
+      const rec = team.record || { w: 0, l: 0 };
+      const games = (rec.w || 0) + (rec.l || 0);
+      if (games >= 10) {
+        const winPct = (rec.w || 0) / games;
+        if (winPct >= 0.500) stageMod = 0.95;
+        else if (winPct < 0.420) stageMod = 1.05;
+      }
+    }
+    const gmDiscount = context.gmProfile && context.gmProfile.trait === "NEGOTIATOR" ? 0.95 : 1.0;
+    const effectiveValue = salary + incentive * incWeight;
+    const targetValue = (session.askSalary + session.askIncentive * incWeight) * stageMod * gmDiscount;
+    const ratio = targetValue > 0 ? effectiveValue / targetValue : 1;
+
+    // 타결 분기
+    if (buyoutApproved && effectiveValue >= targetValue) {
+      session.status = "SIGNED";
+      const note = `타결! 보장 ${(salary / 10000).toFixed(2)}억 + 인센티브 ${(incentive / 10000).toFixed(2)}억 + 바이아웃 ${(buyout / 10000).toFixed(2)}억`;
+      session.history.push({ round: session.round, offer: { salary, incentive, buyout }, response: "SIGNED", note });
+
+      context.npbPool = (context.npbPool || []).filter((p) => p.id !== candidate.id);
+      team.budget = clamp((team.budget || 3000000) - buyout, -7500000, 10000000);
+      candidate.teamId = team.id;
+      candidate.acquiredVia = { type: "FOREIGN", date: today, fromTeamId: candidate.formerTeamId || null };
+      candidate.teamSinceYear = context.currentYear || 2025;
+      candidate.salary = salary;
+      candidate.foreignIncentive = incentive;
+      candidate.foreignAcquiredFee = buyout + incentive;
+      candidate.contractYears = 1;
+      candidate.faYears = 0;
+      const joinDays = prof.leagueTier === "KBO_VET" ? 5 : 10;
+      candidate.joinDate = addDaysToDate(today, joinDays);
+      team.enlistPlayer(candidate);
+      if (typeof candidate.updateScoutingReport === "function") {
+        candidate.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId);
+      }
+
+      return {
+        ok: true,
+        outcome: "SIGNED",
+        session,
+        player: candidate,
+        summary: `[외국인 영입 타결] ${candidate.name}(${candidate.pos}) — 연봉 ${(salary / 10000).toFixed(2)}억 · 인센티브 ${(incentive / 10000).toFixed(2)}억 · 바이아웃 ${(buyout / 10000).toFixed(2)}억 · 합류 ${candidate.joinDate}`
+      };
+    }
+
+    // 결렬(WALKOUT) 분기: 저가 제시(<88%) 또는 최대 라운드 소진
+    const severelyLow = ratio < 0.88 && buyoutApproved;
+    if (severelyLow || session.round >= session.maxRounds) {
+      session.status = "WALKOUT";
+      session.cooldownUntil = addDaysToDate(today, 30);
+      const reasonText = !buyoutApproved
+        ? `원소속 구단이 바이아웃(${(buyout / 10000).toFixed(2)}억)을 최종 거절하며 협상이 결렬되었습니다.`
+        : `제시 조건이 요구 수준에 크게 못 미쳐 에이전트가 협상 테이블을 떠났습니다 (30일 쿨다운).`;
+      session.history.push({ round: session.round, offer: { salary, incentive, buyout }, response: "WALKOUT", note: reasonText });
+
+      // 경쟁 구단이 있고 2라운드 이상 결렬이면 타 구단 선점 가능
+      let snatchedBy = null;
+      if (prof.competingClub && session.round >= 2 && rng() < 0.45) {
+        snatchedBy = prof.competingClub;
+        context.npbPool = (context.npbPool || []).filter((p) => p.id !== candidate.id);
+      }
+      return {
+        ok: true,
+        outcome: "WALKOUT",
+        session,
+        snatchedBy,
+        reason: snatchedBy ? `${reasonText} (${snatchedBy} 선점)` : reasonText
+      };
+    }
+
+    // 역제안(COUNTER) 분기
+    session.status = "COUNTER";
+    if (buyoutApproved) {
+      // 에이전트가 소폭 양보(-2.5%)
+      session.askSalary = Math.max(30000, round100(session.askSalary * 0.975));
+      session.askIncentive = round100(session.askIncentive * 0.95);
+    }
+    const counterNote = !buyoutApproved
+      ? `원소속 구단 거절: 바이아웃 최소 ${(session.askBuyout / 10000).toFixed(2)}억 원 수준이 필요합니다.`
+      : `에이전트 역제안: 보장 ${(session.askSalary / 10000).toFixed(2)}억 + 인센티브 ${(session.askIncentive / 10000).toFixed(2)}억 수준을 원합니다.`;
+    session.history.push({ round: session.round, offer: { salary, incentive, buyout }, response: "COUNTER", note: counterNote });
+
+    return {
+      ok: true,
+      outcome: "COUNTER",
+      session,
+      message: counterNote
+    };
   }
 
   function processForeignPlayerContracts(context, userForeignAction = null, options = {}) {
@@ -14391,6 +14969,9 @@
           if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.archiveReleasedPoolExit === "function") {
             KBO_GM.Setup.archiveReleasedPoolExit(context, fp, "FOREIGN_RELEASED", team.id);
           }
+          if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.registerKboVeteranToPool === "function") {
+            KBO_GM.Setup.registerKboVeteranToPool(context, fp);
+          }
         }
       });
 
@@ -14417,8 +14998,10 @@
           context.npbPool.splice(poolIdx, 1);
         }
 
-        const contractSalary = Math.min(candidate.salary || 55000, Math.floor(maxTotal / 1.25 / 100) * 100);
-        const buyoutFee = Math.max(0, Math.min(round100(contractSalary * 0.25), maxTotal - contractSalary)); // 이적료/바이아웃 + 계약금
+        const candProf = ensureForeignProfile(candidate);
+        const candBuyoutRate = candProf && typeof candProf.buyoutRate === "number" ? candProf.buyoutRate : 0.25;
+        const contractSalary = Math.min(candidate.salary || 55000, Math.floor(maxTotal / (1 + candBuyoutRate) / 100) * 100);
+        const buyoutFee = Math.max(0, Math.min(round100(contractSalary * candBuyoutRate), maxTotal - contractSalary)); // 계약 상태별 차등 바이아웃
         team.budget = clamp((team.budget || 3000000) - buyoutFee, -7500000, 10000000);
 
         candidate.teamId = team.id;
@@ -14591,10 +15174,18 @@
     executeFACompensation,
     runFAMarketSession,
     getRecommendedForeignCandidates,
+    ensureForeignProfile,
+    getForeignScoutStage,
+    getForeignCandidateView,
+    getForeignAdaptationStatus,
     evaluateForeignPlayerRenewalMarket,
     negotiateSingleForeignPlayer,
     processForeignPlayerContracts,
     getForeignCapLimit,
+    getForeignCapUsed,
+    getForeignNegotiationState,
+    startForeignNegotiation,
+    submitForeignNegotiationOffer,
     getNpbCandidateReport,
     signNpbFreeAgent,
     addDaysToDate
@@ -24877,7 +25468,64 @@
   }
 
   /**
-   * [시스템 6] 현역 외국인 선수 즉시 웨이버 방출 / 계약 해지 (시장에서 완전 제거)
+   * [외국인 시장 v2] 방출·재계약 불발된 36세 이하 외국인(비아시아쿼터)을 KBO 경력직(KBO_VET)으로 npbPool에 편입
+   * - npbPool.length === 300 불변식을 유지하기 위해 풀이 300명 이상이면 최하위 비-KBO_VET 후보 1명과 교체한다.
+   */
+  function registerKboVeteranToPool(context, player) {
+    if (!context || !Array.isArray(context.npbPool) || !player) {
+      return { ok: false, added: false, reason: "컨텍스트 또는 선수 누락" };
+    }
+    if (player.nationality === "KOR" || player.isAsianQuarter || player.isTempForeignReplacement) {
+      return { ok: true, added: false, reason: "대상 외 선수(국내/아시아쿼터/임시 대체)" };
+    }
+    if ((Number(player.age) || 30) > 36) {
+      return { ok: true, added: false, reason: "37세 이상 고령으로 해외 풀 재유입 제외" };
+    }
+    if (context.npbPool.some((p) => p.id === player.id)) {
+      return { ok: true, added: false, reason: "이미 해외 풀에 등재됨" };
+    }
+
+    let replacedId = null;
+    if (context.npbPool.length >= 300) {
+      let worstIdx = -1;
+      let worstOvr = Infinity;
+      for (let i = 0; i < context.npbPool.length; i += 1) {
+        const c = context.npbPool[i];
+        if (!c || c.isAsianQuarter) continue;
+        if (c.foreignProfile && c.foreignProfile.leagueTier === "KBO_VET") continue;
+        const ovr = typeof c.getTrueOvr === "function" ? c.getTrueOvr() : 65;
+        if (ovr < worstOvr) {
+          worstOvr = ovr;
+          worstIdx = i;
+        }
+      }
+      if (worstIdx !== -1) {
+        replacedId = context.npbPool[worstIdx].id;
+        context.npbPool.splice(worstIdx, 1);
+      }
+    }
+
+    const prevProf =
+      (KBO_GM.Offseason && typeof KBO_GM.Offseason.ensureForeignProfile === "function"
+        ? KBO_GM.Offseason.ensureForeignProfile(player)
+        : player.foreignProfile) || {};
+    player.teamId = null;
+    player.status = "KBO_VET_POOL"; // 시즌 전환 시 FOREIGN_RELEASED 정리 대상에서 보호
+    player.scoutProgress = Math.max(40, Number(player.scoutProgress) || 40);
+    player.foreignProfile = {
+      ...prevProf,
+      leagueTier: "KBO_VET",
+      contractStatus: "FA",
+      buyoutRate: 0,
+      adaptTrait: "PROVEN",
+      kboVeteranYears: Math.max(1, (Number(prevProf.kboVeteranYears) || 0) + 1)
+    };
+    context.npbPool.push(player);
+    return { ok: true, added: true, replacedId };
+  }
+
+  /**
+   * [시스템 6] 현역 외국인 선수 즉시 웨이버 방출 / 계약 해지 (36세 이하 비아시아쿼터는 KBO 경력직 풀 재유입)
    */
   function releaseForeignPlayer(context, teamId, playerId) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
@@ -24896,7 +25544,7 @@
     team.rosterDev = team.rosterDev.filter((p) => p.id !== playerId);
     team.foreignRehabList = (team.foreignRehabList || []).filter((p) => p.id !== playerId);
 
-    // 시장(npbPool, faPool)에서도 완전 제거 및 상태를 FOREIGN_RELEASED로 고정
+    // 기존 풀 정리 후 아카이브 기록
     context.npbPool = (context.npbPool || []).filter((p) => p.id !== playerId);
     context.faPool = (context.faPool || []).filter((p) => p.id !== playerId);
 
@@ -24918,12 +25566,14 @@
       context.releasedForeignArchives = [];
     }
     context.releasedForeignArchives.push(archiveEntry);
-    archiveReleasedPoolExit(context, target, "FOREIGN_RELEASE", team.id); // [수정·감사] 통산 성적 스냅샷 보존(영구 퇴출)
+    archiveReleasedPoolExit(context, target, "FOREIGN_RELEASE", team.id); // [수정·감사] 통산 성적 스냅샷 보존
+    const vetPoolRes = registerKboVeteranToPool(context, target);
 
     return {
       ok: true,
       releasedPlayer: target,
-      archiveEntry
+      archiveEntry,
+      kboVetAdded: Boolean(vetPoolRes && vetPoolRes.added)
     };
   }
 
@@ -30011,6 +30661,7 @@
     IL_RULES,
     ilRemainingDays,
     releaseForeignPlayer,
+    registerKboVeteranToPool,
     getEligibleRehabForeignPlayers,
     signSixWeekReplacementForeigner,
     getEntryLimits,
@@ -35495,6 +36146,8 @@
     foreignKeepInitializedYear: null,
     userForeignSalaryOffers: {},
     userForeignSignIds: new Set(),
+    foreignPoolFilter: { role: "ALL", tier: "ALL", faOnly: false },
+    foreignNegModalPlayerId: null,
     userStaffSelection: {
       manager: "한도훈",
       pitchingCoach: "차명석",
@@ -40522,12 +41175,33 @@ if (logEl) {
                         ? `<span style="color:var(--warn);font-weight:700">상위리그 오퍼 경쟁 중 (${esc(prof.suitorLeague)} ${esc(prof.suitorClub)})</span>`
                         : `<span class="muted">단독 재계약 협상 대기</span>`;
 
+                const adaptInfo =
+                  GM.Offseason && typeof GM.Offseason.getForeignAdaptationStatus === "function"
+                    ? GM.Offseason.getForeignAdaptationStatus(fp)
+                    : null;
+                const adaptBadgeHtml = adaptInfo
+                  ? `<span class="tiny" style="margin-left:6px;padding:1px 6px;border-radius:4px;background:rgba(30,41,59,0.85);color:${
+                      adaptInfo.adapted ? "var(--good)" : "var(--warn)"
+                    }">${
+                      adaptInfo.adapted
+                        ? `적응 완료(${esc(adaptInfo.label)})`
+                        : `적응 중 ${Math.round(adaptInfo.currentExp)}/${adaptInfo.threshold}${adaptInfo.unit} · ${esc(adaptInfo.label)}`
+                    }</span>`
+                  : "";
+                const replaceSignalHtml =
+                  adaptInfo && adaptInfo.replaceSignal !== "OK"
+                    ? `<div class="tiny ${adaptInfo.replaceSignal === "URGENT" ? "text-bad" : ""}" style="margin-top:4px;font-weight:700">${
+                        adaptInfo.replaceSignal === "URGENT" ? "교체 검토: " : "주의: "
+                      }${esc(adaptInfo.replaceReason)}</div>`
+                    : "";
+
                 return `
                   <div class="scout-card" style="border-left:4px solid ${keep ? "var(--good)" : "var(--border)"}">
                     <div class="scout-card-head">
                       <span class="pos-code">${esc(fp.pos)}</span>
                       <strong>${esc(fp.name)}</strong>
                       <span class="muted">(${fp.nationality} · ${fp.age}세 · ${esc(fmtHand(fp))}${fp.isTempForeignReplacement ? " · 6주 대체외국인" : ""})</span>
+                      ${adaptBadgeHtml}
                       <span class="scout-rank-tag">${keep ? "유지 대상" : "방출(교체) 예정"}</span>
                     </div>
                     <div class="scout-metrics tnum">
@@ -40537,6 +41211,7 @@ if (logEl) {
                       <span class="sep">·</span>
                       <span>현 연봉: <strong>${fmtMoney(fp.salary)}</strong></span>
                     </div>
+                    ${replaceSignalHtml}
                     <div class="tiny" style="margin:6px 0;padding:6px 8px;background:rgba(15,23,42,0.55);border-radius:6px">
                       <div>${statusBadge}</div>
                       <div style="margin-top:3px">${esc(prof.offerNote)}</div>
@@ -40625,63 +41300,205 @@ if (logEl) {
       `;
     }
 
-    const recPitchers = GM.Offseason.getRecommendedForeignCandidates(ctx, "pitcher", 6);
-    const recBatters = GM.Offseason.getRecommendedForeignCandidates(ctx, "batter", 6);
-    const candList = [...recPitchers, ...recBatters];
+    const flt = STATE.foreignPoolFilter || { role: "ALL", tier: "ALL", faOnly: false };
+    const capLimit = GM.Offseason && typeof GM.Offseason.getForeignCapLimit === "function" ? GM.Offseason.getForeignCapLimit(team, ctx) : 540000;
+    const capUsed = GM.Offseason && typeof GM.Offseason.getForeignCapUsed === "function" ? GM.Offseason.getForeignCapUsed(team) : 0;
+    const capRemain = Math.max(0, capLimit - capUsed);
+
+    const filterBarEl = $("foreignPoolFilterBar");
+    if (filterBarEl) {
+      filterBarEl.innerHTML = `
+        <div class="weekly-summary-banner" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+            <label class="tiny">보직
+              <select id="foreignFilterRole" class="num-input-xs" style="width:auto;margin-left:4px" aria-label="해외 후보 보직 필터">
+                <option value="ALL" ${flt.role === "ALL" ? "selected" : ""}>전체</option>
+                <option value="pitcher" ${flt.role === "pitcher" ? "selected" : ""}>투수</option>
+                <option value="batter" ${flt.role === "batter" ? "selected" : ""}>타자</option>
+              </select>
+            </label>
+            <label class="tiny">리그
+              <select id="foreignFilterTier" class="num-input-xs" style="width:auto;margin-left:4px" aria-label="해외 후보 리그 필터">
+                <option value="ALL" ${flt.tier === "ALL" ? "selected" : ""}>전체 리그</option>
+                <option value="MLB_OPT" ${flt.tier === "MLB_OPT" ? "selected" : ""}>MLB 40인 경계</option>
+                <option value="AAA" ${flt.tier === "AAA" ? "selected" : ""}>트리플A</option>
+                <option value="NPB" ${flt.tier === "NPB" ? "selected" : ""}>NPB</option>
+                <option value="CPBL_LATIN" ${flt.tier === "CPBL_LATIN" ? "selected" : ""}>대만·중남미</option>
+                <option value="KBO_VET" ${flt.tier === "KBO_VET" ? "selected" : ""}>KBO 경력직</option>
+              </select>
+            </label>
+            <label class="tiny" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+              <input type="checkbox" id="foreignFilterFaOnly" ${flt.faOnly ? "checked" : ""}>
+              <span>FA(바이아웃 0원)만</span>
+            </label>
+          </div>
+          <div class="tiny tnum">
+            외국인 3인 캡: <strong>${fmtMoney(capUsed)}</strong> / ${fmtMoney(capLimit)}
+            <span class="sep">·</span>
+            잔여 캡 <strong class="${capRemain < 50000 ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong>
+          </div>
+        </div>
+      `;
+    }
+
+    const filterOpts = { leagueTier: flt.tier || "ALL", faOnly: Boolean(flt.faOnly) };
+    const candList =
+      flt.role === "pitcher"
+        ? GM.Offseason.getRecommendedForeignCandidates(ctx, "pitcher", 14, filterOpts)
+        : flt.role === "batter"
+          ? GM.Offseason.getRecommendedForeignCandidates(ctx, "batter", 14, filterOpts)
+          : [
+              ...GM.Offseason.getRecommendedForeignCandidates(ctx, "pitcher", 7, filterOpts),
+              ...GM.Offseason.getRecommendedForeignCandidates(ctx, "batter", 7, filterOpts)
+            ];
 
     const poolBody = $("foreignPoolTableBody");
     if (poolBody) {
-      poolBody.innerHTML = candList
-        .map((c) => {
-          const selected = STATE.userForeignSignIds.has(c.playerId);
-          const pObj = ctx.npbPool.find((x) => x.id === c.playerId);
-          const statStr =
-            c.metrics && c.type === "pitcher"
-              ? `ERA ${(c.metrics.era || 0).toFixed(2)} · ${c.metrics.w || 0}승 · ${c.metrics.k || 0}K`
-              : c.metrics
-                ? `타율 ${(c.metrics.avg || 0).toFixed(3)} · ${c.metrics.hr || 0}홈런 · OPS ${(c.metrics.ops || 0).toFixed(3)}`
-                : "스카우트 관찰 중";
-          return `
-            <tr>
-              <td><span class="pos-code pos-${c.type}">${esc(c.pos)}</span></td>
-              <td><strong>${esc(c.name)}</strong> (${c.origin}/${c.nationality} · ${pObj ? esc(fmtHand(pObj)) : ""})</td>
-              <td class="tnum">${c.age}세</td>
-              <td class="tnum font-bold est-val">${esc(fmtRange(c.ovrRange))}</td>
-              <td class="tnum">${statStr}</td>
-              <td class="tnum">${fmtMoney(c.expectedSalary)}</td>
-              <td>
-                <div style="display:flex;flex-direction:column;gap:4px;min-width:230px">
-                  <!-- [복잡도 2차-12·승인] 6컨트롤 4줄 → 2줄 재배치 — 진행 중엔 상태 1줄만(거의 같은 문구 disabled 2개 중복 제거) -->
-                  <div style="display:flex;gap:4px;flex-wrap:wrap">
-                    ${(() => {
-                      // 진행 중(정밀/추가)이면 상태 1줄만 — 두 조사 경로는 단일 슬롯(foreignScoutRequests[playerId])
-                      const req = ctx.foreignScoutRequests && ctx.foreignScoutRequests[c.playerId];
-                      if (req) {
-                        const left = Math.max(0, Math.round((Date.parse(req.dueDate) - Date.parse(ctx.currentDate)) / 86400000));
-                        return `<button type="button" class="btn-xs ghost" disabled title="파견 ${esc(req.requestedDate)} · 보고 예정 ${esc(req.dueDate)}">${req.kind === "PRECISE" ? "정밀 조사" : "추가 조사"} 진행 중 (D-${left})</button>`;
-                      }
-                      return `<button type="button" class="btn-xs ${pObj && Number(pObj.scoutProgress) >= GM.SCOUT_EXACT_PCT ? "ghost" : "primary"}" data-npb-scout="${c.playerId}" title="스카우트 파견 3일 — 보고 시 조사도 +25%p">정밀 조사 ${pObj ? `${Math.round(Number(pObj.scoutProgress) || 0)}%` : ""}</button>
-                        <button type="button" class="btn-xs ghost" data-npb-scout-request="${c.playerId}" title="스카우트 1주 파견 — 완료 시 조사도 +30%p 추가 보고">추가 조사(1주)</button>`;
-                    })()}
-                  </div>
-                  <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
-                    <input type="number" class="num-input-xs tnum" id="npbOffer_${c.playerId}" step="0.5" min="2" value="${toEokNum(c.expectedSalary)}">억
-                    <button type="button" class="btn-xs" data-npb-negotiate="${c.playerId}">2) 조건 협상</button>
-                    <button type="button" class="btn-xs primary" data-npb-sign="${c.playerId}">3) 영입 확정</button>
-                    <button type="button" class="btn-xs ghost" data-toggle-foreign-sign="${c.playerId}" title="일괄 처리(외국인 계약 확정)에 포함">타겟</button>
-                  </div>
-                  ${(() => {
-                    const ev = STATE.npbOfferEval && STATE.npbOfferEval[c.playerId];
-                    return ev
-                      ? `<div class="tiny ${ev.pct >= 75 ? "text-good" : ev.pct <= 25 ? "text-bad" : ""}">수용확률 P ${ev.pct}% (ratio ${ev.ratio})</div>`
-                      : "";
-                  })()}
+      poolBody.innerHTML = candList.length
+        ? candList
+            .map((c) => {
+              const pObj = ctx.npbPool.find((x) => x.id === c.playerId);
+              const view =
+                GM.Offseason && typeof GM.Offseason.getForeignCandidateView === "function"
+                  ? GM.Offseason.getForeignCandidateView(ctx, pObj || c.playerId)
+                  : null;
+              const negSt =
+                GM.Offseason && typeof GM.Offseason.getForeignNegotiationState === "function"
+                  ? GM.Offseason.getForeignNegotiationState(ctx, c.playerId)
+                  : null;
+              const statStr =
+                c.metrics && c.type === "pitcher"
+                  ? `ERA ${(c.metrics.era || 0).toFixed(2)} · ${c.metrics.w || 0}승 · ${c.metrics.k || 0}K`
+                  : c.metrics
+                    ? `타율 ${(c.metrics.avg || 0).toFixed(3)} · ${c.metrics.hr || 0}홈런 · OPS ${(c.metrics.ops || 0).toFixed(3)}`
+                    : "스카우트 관찰 중";
+              const stageTag = view
+                ? `<span class="tiny" style="padding:1px 5px;border-radius:4px;background:rgba(30,41,59,0.9);color:${
+                    view.scoutStage >= 2 ? "var(--good)" : view.scoutStage === 1 ? "var(--est)" : "var(--muted)"
+                  }">${esc(view.scoutStageLabel)}</span>`
+                : "";
+              const tierTag = view
+                ? `<span class="tiny" style="padding:1px 5px;border-radius:4px;background:rgba(56,189,248,0.16);color:var(--est)">${esc(view.leagueTierLabel)}</span>`
+                : "";
+              const fogSummary = view
+                ? `<div class="tiny muted" style="margin-top:3px">적응: <strong>${esc(view.adaptTraitLabel)}</strong> · 내구: <strong>${esc(view.durabilityDisplay)}</strong> · 성향: ${esc(view.agentStyleDisplay)}${
+                    view.competingKnown && view.competingClub ? ` · <span class="text-bad">경쟁: ${esc(view.competingClub)}</span>` : ""
+                  }</div>`
+                : "";
+              const buyoutHtml = view
+                ? view.buyoutKnown
+                  ? `<div class="tiny muted">${esc(view.contractStatusLabel)}${
+                      view.expectedBuyout > 0 ? ` · 바이아웃 ${fmtMoney(view.expectedBuyout)}` : " · 바이아웃 0원"
+                    }</div>`
+                  : `<div class="tiny muted">바이아웃: <strong>???</strong> (현장 조사로 확인)</div>`
+                : "";
+              const negBadge =
+                negSt && negSt.status === "COUNTER"
+                  ? `<span class="tiny" style="color:var(--warn)">협상 ${negSt.round}/${negSt.maxRounds}R</span>`
+                  : negSt && negSt.status === "WALKOUT"
+                    ? `<span class="tiny text-bad">결렬(~${esc(negSt.cooldownUntil || "")})</span>`
+                    : "";
+
+              return `
+                <tr>
+                  <td><span class="pos-code pos-${c.type}">${esc(c.pos)}</span></td>
+                  <td>
+                    <div><strong>${esc(c.name)}</strong> ${tierTag} ${stageTag}</div>
+                    <div class="tiny muted">${esc(c.origin)}/${esc(c.nationality)} · ${pObj ? esc(fmtHand(pObj)) : ""}</div>
+                  </td>
+                  <td class="tnum">${c.age}세</td>
+                  <td class="tnum font-bold est-val">${esc(fmtRange(c.ovrRange))}</td>
+                  <td class="tnum"><div>${statStr}</div>${fogSummary}</td>
+                  <td class="tnum"><div>${fmtMoney(c.expectedSalary)}</div>${buyoutHtml}</td>
+                  <td>
+                    <div style="display:flex;flex-direction:column;gap:4px;min-width:230px">
+                      <div style="display:flex;gap:4px;flex-wrap:wrap">
+                        ${(() => {
+                          const req = ctx.foreignScoutRequests && ctx.foreignScoutRequests[c.playerId];
+                          if (req) {
+                            const left = Math.max(0, Math.round((Date.parse(req.dueDate) - Date.parse(ctx.currentDate)) / 86400000));
+                            return `<button type="button" class="btn-xs ghost" disabled title="파견 ${esc(req.requestedDate)} · 보고 예정 ${esc(req.dueDate)}">${req.kind === "PRECISE" ? "현장 조사" : "정밀 실사"} 진행 중 (D-${left})</button>`;
+                          }
+                          return `<button type="button" class="btn-xs ${pObj && Number(pObj.scoutProgress) >= GM.SCOUT_EXACT_PCT ? "ghost" : "primary"}" data-npb-scout="${c.playerId}" title="현장 리포트(3일) — 바이아웃·내구성 공개 + 조사도 +25%p">현장 조사 ${pObj ? `${Math.round(Number(pObj.scoutProgress) || 0)}%` : ""}</button>
+                            <button type="button" class="btn-xs ghost" data-npb-scout-request="${c.playerId}" title="정밀 실사(1주) — 적응 성향·에이전트·경쟁구단 공개 + 조사도 +30%p">정밀 실사(1주)</button>`;
+                        })()}
+                      </div>
+                      <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
+                        <button type="button" class="btn-xs primary" data-foreign-neg-open="${c.playerId}">멀티라운드 협상</button>
+                        <button type="button" class="btn-xs ghost" data-toggle-foreign-sign="${c.playerId}" title="오프시즌 일괄 처리(외국인 계약 확정)에 포함">타겟</button>
+                        ${negBadge}
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            })
+            .join("")
+        : `<tr><td colspan="7" class="muted" style="text-align:center;padding:16px">필터 조건에 맞는 해외 후보가 없습니다.</td></tr>`;
+    }
+
+    // 멀티라운드 협상 모달 렌더링
+    const modalSlot = $("foreignNegModalSlot");
+    if (modalSlot) {
+      const pid = STATE.foreignNegModalPlayerId;
+      const candObj = pid ? ctx.npbPool.find((x) => x.id === pid) : null;
+      if (!pid || !candObj) {
+        modalSlot.innerHTML = "";
+      } else {
+        const view = GM.Offseason.getForeignCandidateView(ctx, candObj);
+        const neg = GM.Offseason.getForeignNegotiationState(ctx, pid);
+        const askSal = neg ? neg.askSalary : view.expectedSalary;
+        const askInc = neg ? neg.askIncentive : Math.round((askSal * 0.1) / 100) * 100;
+        const askBuy = neg ? neg.askBuyout : view.expectedBuyout || 0;
+        const histHtml =
+          neg && neg.history && neg.history.length
+            ? neg.history
+                .map(
+                  (h) =>
+                    `<div class="tiny" style="padding:5px 8px;border-left:3px solid ${
+                      h.response === "SIGNED" ? "var(--good)" : h.response === "WALKOUT" ? "var(--bad)" : "var(--warn)"
+                    };background:rgba(15,23,42,0.55);margin-bottom:4px"><strong>${h.round}R</strong> · ${esc(h.note)}</div>`
+                )
+                .join("")
+            : `<div class="tiny muted">아직 제안 기록이 없습니다. 연봉·인센티브·바이아웃을 설정해 1라운드 오퍼를 보내세요.</div>`;
+
+        modalSlot.innerHTML = `
+          <div style="position:fixed;inset:0;background:rgba(2,6,23,0.78);z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px" role="dialog" aria-modal="true" aria-label="신규 외국인 멀티라운드 협상">
+            <div style="background:var(--panel-bg,#0f172a);border:1px solid rgba(56,189,248,0.45);border-radius:12px;max-width:560px;width:100%;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.55)">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+                <div>
+                  <span class="pos-code pos-${candObj.type}">${esc(candObj.pos)}</span>
+                  <strong style="font-size:16px">${esc(candObj.name)}</strong>
+                  <span class="tiny muted">(${esc(view.leagueTierLabel)} · ${candObj.age}세 · 추정 OVR ${esc(view.ovrRange)})</span>
                 </div>
-              </td>
-            </tr>
-          `;
-        })
-        .join("");
+                <button type="button" class="btn-xs ghost" data-foreign-neg-close="1" aria-label="협상창 닫기">✕</button>
+              </div>
+              <div class="tiny tnum" style="padding:8px 10px;background:rgba(30,41,59,0.65);border-radius:8px;margin-bottom:10px">
+                <div>계약 상태: <strong>${esc(view.contractStatusLabel)}</strong> · 적응: <strong>${esc(view.adaptTraitLabel)}</strong> · 내구: <strong>${esc(view.durabilityDisplay)}</strong> · 성향: <strong>${esc(view.agentStyleDisplay)}</strong></div>
+                <div style="margin-top:4px">에이전트 요구: 연봉 <strong>${fmtMoney(askSal)}</strong> · 인센티브 <strong>${fmtMoney(askInc)}</strong> · 바이아웃 <strong>${fmtMoney(askBuy)}</strong></div>
+                <div style="margin-top:4px">잔여 외국인 캡: <strong class="${capRemain < askSal + askInc + askBuy ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong> · 여유 예산: <strong>${fmtMoney(team.getAvailableBudget())}</strong> · 진행: <strong>${neg ? `${neg.round}/${neg.maxRounds}R` : "0/3R"}</strong></div>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
+                <label class="tiny">보장 연봉 (억)
+                  <input type="number" id="fNegSalary" class="num-input tnum" step="0.5" min="3" value="${toEokNum(askSal)}" style="width:100%;margin-top:3px">
+                </label>
+                <label class="tiny">인센티브 (억, 최대 30%)
+                  <input type="number" id="fNegIncentive" class="num-input tnum" step="0.2" min="0" value="${toEokNum(askInc)}" style="width:100%;margin-top:3px">
+                </label>
+                <label class="tiny">바이아웃 (억)
+                  <input type="number" id="fNegBuyout" class="num-input tnum" step="0.2" min="0" value="${toEokNum(askBuy)}" ${askBuy === 0 ? "readonly" : ""} style="width:100%;margin-top:3px">
+                </label>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+                <button type="button" class="btn-xs ghost" data-foreign-neg-preset="match">요구액 맞추기</button>
+                <button type="button" class="btn-xs ghost" data-foreign-neg-preset="incentive">연봉↓ 인센티브↑</button>
+                <button type="button" class="btn-xs primary" data-foreign-neg-submit="${pid}" style="margin-left:auto">오퍼 제출</button>
+              </div>
+              <div style="max-height:140px;overflow-y:auto">${histHtml}</div>
+            </div>
+          </div>
+        `;
+      }
     }
   }
 
@@ -46484,36 +47301,114 @@ if (logEl) {
         return;
       }
 
-      // [요청 14] 해외 스카우트 3단계 루트: 1) 정밀 조사 → 2) 조건 협상 → 3) 영입 확정
-      // [요청] 추가 스카우트 요구 — 1주 파견 후 추가 보고(조사도 +30%p). 후보당 1건만 진행.
+      // [요청 14 + 외국인 시장 v2] 해외 스카우트 파견 — 스카우트 본부(scoutHq) 레벨에 따라 기간 단축(-1~2일)
       const npbScoutReqBtn = e.target.closest("[data-npb-scout-request]");
       if (npbScoutReqBtn) {
         const id = npbScoutReqBtn.dataset.npbScoutRequest;
         const pObj = STATE.ctx.npbPool.find((x) => x.id === id);
         const reqs = STATE.ctx.foreignScoutRequests || (STATE.ctx.foreignScoutRequests = {});
         if (pObj && !reqs[id]) {
+          const team = STATE.ctx.getUserTeam();
+          const hqLv = Number(team && team.facilities && team.facilities.scoutHq) || 1;
+          const days = Math.max(2, 7 - (hqLv >= 5 ? 2 : hqLv >= 3 ? 1 : 0));
           const requestedDate = STATE.ctx.currentDate;
-          const dueDate = addDaysISO(requestedDate, 7);
+          const dueDate = addDaysISO(requestedDate, days);
           reqs[id] = { requestedDate, dueDate };
-          pushNotif(`[해외 스카우트] ${pObj.name} 추가 조사 파견 — ${dueDate} 보고 예정`, "info");
-          showToast(`${pObj.name} 추가 스카우트를 파견했습니다 — ${dueDate} 보고 도착 예정`, "good");
+          pushNotif(`[해외 스카우트] ${pObj.name} 정밀 실사 파견(${days}일) — ${dueDate} 보고 예정`, "info", { tab: "scouting", sub: "foreign" });
+          showToast(`${pObj.name} 정밀 실사를 파견했습니다 — ${dueDate} 보고 도착 예정`, "good");
           renderForeignSubPanel();
         }
         return;
       }
 
-      // [요청] 정밀 조사 — 즉시가 아니라 3일 파견 후 보고(+25%p). 후보당 1건(추가 스카우트와 상호 배타).
       const npbScoutBtn = e.target.closest("[data-npb-scout]");
       if (npbScoutBtn) {
         const id = npbScoutBtn.dataset.npbScout;
         const pObj = STATE.ctx.npbPool.find((x) => x.id === id);
         const reqs = STATE.ctx.foreignScoutRequests || (STATE.ctx.foreignScoutRequests = {});
         if (pObj && !reqs[id]) {
+          const team = STATE.ctx.getUserTeam();
+          const hqLv = Number(team && team.facilities && team.facilities.scoutHq) || 1;
+          const days = Math.max(1, 3 - (hqLv >= 5 ? 2 : hqLv >= 3 ? 1 : 0));
           const requestedDate = STATE.ctx.currentDate;
-          const dueDate = addDaysISO(requestedDate, 3);
+          const dueDate = addDaysISO(requestedDate, days);
           reqs[id] = { requestedDate, dueDate, kind: "PRECISE" };
-          pushNotif(`[해외 스카우트] ${pObj.name} 정밀 조사 착수 — ${dueDate} 보고 예정 (조사도 +25%p)`, "info", { tab: "scouting", sub: "foreign" });
-          showToast(`${pObj.name} 정밀 조사를 시작했습니다 — ${dueDate} 보고 도착 예정`, "good");
+          pushNotif(`[해외 스카우트] ${pObj.name} 현장 조사 착수(${days}일) — ${dueDate} 보고 예정 (조사도 +25%p)`, "info", { tab: "scouting", sub: "foreign" });
+          showToast(`${pObj.name} 현장 조사를 시작했습니다 — ${dueDate} 보고 도착 예정`, "good");
+          renderForeignSubPanel();
+        }
+        return;
+      }
+
+      // [외국인 시장 v2] 신규 외국인 멀티라운드 협상 모달 오픈/닫기/프리셋/제출
+      const fNegOpenBtn = e.target.closest("[data-foreign-neg-open]");
+      if (fNegOpenBtn && GM.Offseason && typeof GM.Offseason.startForeignNegotiation === "function") {
+        const pid = fNegOpenBtn.dataset.foreignNegOpen;
+        const res = GM.Offseason.startForeignNegotiation(STATE.ctx, STATE.ctx.userTeamId, pid);
+        if (!res.ok) {
+          showToast(res.reason || "협상을 시작할 수 없습니다.", "bad");
+          return;
+        }
+        STATE.foreignNegModalPlayerId = pid;
+        renderForeignSubPanel();
+        return;
+      }
+
+      if (e.target.closest("[data-foreign-neg-close]")) {
+        STATE.foreignNegModalPlayerId = null;
+        renderForeignSubPanel();
+        return;
+      }
+
+      const fNegPresetBtn = e.target.closest("[data-foreign-neg-preset]");
+      if (fNegPresetBtn && STATE.foreignNegModalPlayerId && GM.Offseason) {
+        const neg = GM.Offseason.getForeignNegotiationState(STATE.ctx, STATE.foreignNegModalPlayerId);
+        if (neg) {
+          const salEl = $("fNegSalary");
+          const incEl = $("fNegIncentive");
+          const buyEl = $("fNegBuyout");
+          const kind = fNegPresetBtn.dataset.foreignNegPreset;
+          if (kind === "match") {
+            if (salEl) salEl.value = toEokNum(neg.askSalary);
+            if (incEl) incEl.value = toEokNum(neg.askIncentive);
+            if (buyEl) buyEl.value = toEokNum(neg.askBuyout);
+          } else if (kind === "incentive") {
+            const lowerSal = Math.max(30000, Math.round((neg.askSalary * 0.9) / 100) * 100);
+            const higherInc = Math.round((lowerSal * 0.25) / 100) * 100;
+            if (salEl) salEl.value = toEokNum(lowerSal);
+            if (incEl) incEl.value = toEokNum(higherInc);
+            if (buyEl) buyEl.value = toEokNum(neg.askBuyout);
+          }
+        }
+        return;
+      }
+
+      const fNegSubBtn = e.target.closest("[data-foreign-neg-submit]");
+      if (fNegSubBtn && GM.Offseason && typeof GM.Offseason.submitForeignNegotiationOffer === "function") {
+        const pid = fNegSubBtn.dataset.foreignNegSubmit;
+        const salVal = fromEokInput(($("fNegSalary") || {}).value, 30000);
+        const incVal = Math.max(0, Math.round((Number(($("fNegIncentive") || {}).value || 0) * 10000) / 100) * 100);
+        const buyVal = Math.max(0, Math.round((Number(($("fNegBuyout") || {}).value || 0) * 10000) / 100) * 100);
+        const res = GM.Offseason.submitForeignNegotiationOffer(STATE.ctx, STATE.ctx.userTeamId, pid, {
+          salaryManwon: salVal,
+          incentiveManwon: incVal,
+          buyoutManwon: buyVal
+        });
+        if (!res.ok) {
+          showToast(res.reason || "오퍼를 제출할 수 없습니다.", "bad");
+          return;
+        }
+        if (res.outcome === "SIGNED") {
+          STATE.foreignNegModalPlayerId = null;
+          pushNotif(res.summary, "good", { tab: "scouting", sub: "foreign" });
+          showToast(res.summary, "good");
+          renderAll();
+        } else if (res.outcome === "WALKOUT") {
+          STATE.foreignNegModalPlayerId = null;
+          showToast(res.reason || "협상이 결렬되었습니다.", "bad");
+          renderForeignSubPanel();
+        } else {
+          showToast(res.message || "에이전트가 역제안을 보냈습니다.", "info");
           renderForeignSubPanel();
         }
         return;
@@ -48419,6 +49314,22 @@ if (logEl) {
       if (forOfferInp) {
         const pid = forOfferInp.dataset.foreignOfferInput;
         STATE.userForeignSalaryOffers[pid] = fromEokInput(forOfferInp.value, 30000);
+        return;
+      }
+
+      if (e.target.id === "foreignFilterRole") {
+        STATE.foreignPoolFilter = { ...(STATE.foreignPoolFilter || {}), role: e.target.value || "ALL" };
+        renderForeignSubPanel();
+        return;
+      }
+      if (e.target.id === "foreignFilterTier") {
+        STATE.foreignPoolFilter = { ...(STATE.foreignPoolFilter || {}), tier: e.target.value || "ALL" };
+        renderForeignSubPanel();
+        return;
+      }
+      if (e.target.id === "foreignFilterFaOnly") {
+        STATE.foreignPoolFilter = { ...(STATE.foreignPoolFilter || {}), faOnly: Boolean(e.target.checked) };
+        renderForeignSubPanel();
         return;
       }
 
