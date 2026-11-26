@@ -123,9 +123,13 @@
     }
 
     function ensureAudioContext() {
+      if (!prefs.sound) return null;
       if (audioCtx) {
         try {
-          if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") audioCtx.resume();
+          if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
+            const p = audioCtx.resume();
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          }
         } catch (_e) { /* ignore */ }
         return audioCtx;
       }
@@ -240,7 +244,7 @@
 
     function launchConfetti(tier) {
       stopConfetti();
-      if (prefs.intensity === "lite" || typeof requestAnimationFrame !== "function") return;
+      if (prefs.intensity === "lite" || prefersReducedMotion() || typeof requestAnimationFrame !== "function") return;
       const canvas = $("fxConfettiCanvas");
       if (!canvas || typeof canvas.getContext !== "function") return;
       const ctx2d = canvas.getContext("2d");
@@ -413,11 +417,13 @@
     function flashEl(el, tone = "good") {
       if (!el || !el.classList || prefs.intensity === "lite") return;
       const cls = tone === "bad" ? "fx-flash-bad" : tone === "team" ? "fx-flash-team" : "fx-flash-good";
+      if (el._fxFlashTimer) clearTimeout(el._fxFlashTimer);
       el.classList.remove("fx-flash-good", "fx-flash-bad", "fx-flash-team");
       // reflow로 연속 플래시 재트리거 허용
       void el.offsetWidth;
       el.classList.add(cls);
-      setTimeout(() => {
+      el._fxFlashTimer = setTimeout(() => {
+        el._fxFlashTimer = null;
         if (el && el.classList) el.classList.remove(cls);
       }, 480);
     }
@@ -1140,7 +1146,7 @@
         <div class="moment-cta"><button type="button" class="btn-primary" data-moment-close>${esc(opts.cta || "확인")}</button></div>
       </div>`;
     bd.hidden = false;
-    if (opts.label === "한국시리즈 우승" || opts.label === "포스트시즌") {
+    if (opts.label === "한국시리즈" || opts.label === "한국시리즈 우승" || opts.label === "포스트시즌") {
       Fx.celebrate("GOLD");
     } else if (opts.label === "신인 드래프트") {
       Fx.playSfx("draft");
@@ -10917,14 +10923,29 @@ if (logEl) {
     if (fxOverlay) {
       fxOverlay.addEventListener("click", () => Fx.dismissReveal());
     }
-    document.addEventListener("keydown", (ev) => {
-      const ov = $("fxRevealOverlay");
-      if (ov && !ov.hidden && (ev.key === "Escape" || ev.key === " ")) {
-        ev.preventDefault();
-        Fx.dismissReveal();
-      }
-    });
+    document.addEventListener(
+      "keydown",
+      (ev) => {
+        const ov = $("fxRevealOverlay");
+        if (!ov || ov.hidden) return;
+        if (ev.key === "Escape") {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          Fx.dismissReveal();
+          return;
+        }
+        if (ev.key === " ") {
+          const tgt = ev.target;
+          const tag = tgt && tgt.tagName ? String(tgt.tagName).toUpperCase() : "";
+          if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (tgt && tgt.isContentEditable)) return;
+          ev.preventDefault();
+          Fx.dismissReveal();
+        }
+      },
+      true
+    );
     document.addEventListener("pointerdown", () => Fx.unlockAudio(), { once: true });
+    document.addEventListener("keydown", () => Fx.unlockAudio(), { once: true });
 
     // Netlify 배포용 단일 index.html 번들 다운로드
     const btnExportHtml = $("btnExportStandaloneHtml");

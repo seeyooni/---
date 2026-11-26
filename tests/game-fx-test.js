@@ -242,5 +242,23 @@ check("T4 Web Audio SFX 8종 프리셋 재생/음소거 및 숫자 카운트업(
   assert.strictEqual(targetEl.textContent, "42승");
 });
 
+check("T5 연속 reveal 교체(큐 미적체), 예외 AudioContext 안전 no-op, celebrate() 단독 호출", () => {
+  const { GM, elements } = createMockUiEnv({ withAudio: true });
+  const card = elements.get("fxRevealCard");
+  GM.Fx.reveal({ kind: "TRADE", title: "첫 번째 트레이드" });
+  GM.Fx.reveal({ kind: "SIGNING", ovr: 86, title: "두 번째 대형 FA" });
+  assert(card.innerHTML.includes("두 번째 대형 FA"), "최신 리빌 카드로 즉시 교체되어야 함");
+  assert(!card.innerHTML.includes("첫 번째 트레이드"), "이전 카드 내용이 남아있으면 안 됨");
+  GM.Fx.dismissReveal();
+
+  // celebrate 단독 호출 (오버레이 hidden 상태에서도 예외 없이 동작)
+  assert.strictEqual(GM.Fx.celebrate("GOLD"), true);
+  assert.strictEqual(elements.get("fxRevealOverlay").hidden, true);
+
+  // AudioContext 생성자가 예외를 던져도 안전 no-op
+  const sandbox = createMockUiEnv({ withAudio: false });
+  assert.strictEqual(sandbox.GM.Fx.playSfx("sign"), false);
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);

@@ -4613,9 +4613,9 @@
   </div>
 
   <div id="gmToast" role="status" aria-live="polite"></div>
-  <!-- [FC26 게임 이펙트] 핵심 순간 워크아웃·리빌 카드 오버레이 & 컨페티 -->
+  <!-- [FC26 게임 이펙트] 컨페티 캔버스(단독 celebrate에서도 표시) + 워크아웃·리빌 카드 오버레이 -->
+  <canvas id="fxConfettiCanvas" aria-hidden="true"></canvas>
   <div id="fxRevealOverlay" class="fx-overlay" role="dialog" aria-modal="false" aria-live="polite" hidden>
-    <canvas id="fxConfettiCanvas" aria-hidden="true"></canvas>
     <div id="fxRevealCard" class="fx-card fx-tier-team"></div>
   </div>
   <div id="simOverlay" hidden>
