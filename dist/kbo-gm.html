@@ -16298,9 +16298,19 @@
 
     // [T1 조각 2] 리그를 떠난 선수 아카이브 + 은퇴 소식 1줄 (발행 전용 — rng 0회·시뮬 무관).
     // 이 시점 career[]는 전환 헬퍼가 마감했고 rec는 리셋된 상태 = 통산(커리어)만 집계된다.
+    // 국내 미정착 방출(YOUNG_RELEASE)·로스터 정리(ROSTER_TRIM) 선수는 은퇴 아카이브 대신 자유계약(방출) 시장에 등재한다.
+    const isMarketRelease = (d) =>
+      d &&
+      d.player &&
+      (d.reason === "YOUNG_RELEASE" || d.reason === "ROSTER_TRIM") &&
+      (!d.player.nationality || d.player.nationality === "KOR") &&
+      !d.player.isAsianQuarter;
+    const marketReleasedDepartures = departures.filter(isMarketRelease);
+    const archivedDepartures = departures.filter((d) => !isMarketRelease(d));
+
     const retirementSummary =
       KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.archiveDepartures === "function"
-        ? KBO_GM.Legacy.archiveDepartures(context, departures)
+        ? KBO_GM.Legacy.archiveDepartures(context, archivedDepartures)
         : null;
     const retireNotice = retirementSummary ? KBO_GM.Legacy.buildRetirementNotice(context, retirementSummary) : null;
 
@@ -16314,6 +16324,41 @@
     //  ③나이 +1 영구 누락(영입 후에도 동료보다 1살 어림)이 생겼다. 계약 전이어도 마감·리셋·나이 증가는 필요하다.
     (context.faPool || []).forEach((p) => transitionPlayerToNewSeason(p, false, true));
     (context.releasedPool || []).forEach((p) => transitionPlayerToNewSeason(p, false, true));
+
+    // 신규 방출 선수는 이미 transitionPlayerToNewSeason이 완료된 상태이므로 기존 풀 이관 뒤에 합류시켜 이중 노화를 방지한다.
+    if (marketReleasedDepartures.length) {
+      if (!Array.isArray(context.releasedPool)) context.releasedPool = [];
+      const existingIds = new Set(context.releasedPool.map((p) => p.id));
+      let otherTeamAdded = 0;
+      marketReleasedDepartures.forEach((d) => {
+        const p = d.player;
+        if (!p || existingIds.has(p.id)) return;
+        p.teamId = null;
+        p.status = "RELEASED";
+        p.formerTeamId = d.teamId || null;
+        p.releasedDate = `${nextYear}-01-01`;
+        delete p.retiredYear;
+        context.releasedPool.push(p);
+        existingIds.add(p.id);
+        if (d.teamId && d.teamId !== context.userTeamId) otherTeamAdded += 1;
+      });
+      if (context.releasedPool.length > 80) {
+        const dropped = context.releasedPool.splice(0, context.releasedPool.length - 80);
+        if (KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.archiveDepartures === "function" && dropped.length) {
+          KBO_GM.Legacy.archiveDepartures(
+            context,
+            dropped.map((p) => ({ player: p, teamId: p.formerTeamId || null, reason: "ROSTER_TRIM" }))
+          );
+        }
+      }
+      if (otherTeamAdded > 0) {
+        if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+        context.leagueNews.unshift(
+          `[방출 시장] 타 구단 방출 선수 ${otherTeamAdded}명이 자유계약(방출) 시장에 나왔습니다. (FA·비FA 시장에서 영입 가능)`
+        );
+        if (context.leagueNews.length > 60) context.leagueNews.length = 60;
+      }
+    }
 
     if (typeof genPlayerFn === "function") {
       while (context.npbPool.length < 300) {
@@ -24309,6 +24354,7 @@
       (context.devSigningPool || []).find((p) => p.id === playerId) || // [요청] 육성선수 지망생
       (context.npbPool || []).find((p) => p.id === playerId) ||
       (context.faPool || []).find((p) => p.id === playerId) ||
+      (context.releasedPool || []).find((p) => p.id === playerId) ||
       null;
     let isOwnTeam = false;
 
@@ -40109,6 +40155,9 @@ if (logEl) {
           </details>
         </div>`;
       }
+      if (GM.NonFA && typeof GM.NonFA.getReleasedMarket === "function" && GM.NonFA.getReleasedMarket(ctx).length > 0) {
+        repEl.innerHTML += renderReleasedMarketHtml(ctx, ctx.getUserTeam(), "fa");
+      }
     }
   }
 
@@ -42578,6 +42627,8 @@ if (logEl) {
       player = (ctx.devSigningPool || []).find((p) => p.id === playerId); // [요청] 육성선수 지망생
     } else if (poolType === "npb") {
       player = ctx.npbPool.find((p) => p.id === playerId);
+    } else if (poolType === "released") {
+      player = (ctx.releasedPool || []).find((p) => p.id === playerId);
     } else {
       const team = ctx.getTeam(teamId || ctx.userTeamId);
       if (team) {
@@ -43894,17 +43945,18 @@ if (logEl) {
   }
 
   // 자유계약(방출) 선수 시장 — 비FA 계약 중 유일하게 계약금이 허용되는 예외
-  function renderReleasedMarketHtml(ctx, userTeam) {
+  function renderReleasedMarketHtml(ctx, userTeam, idPrefix = "nf") {
     const NF = GM.NonFA;
     if (!NF || typeof NF.getReleasedMarket !== "function") return "";
-    const market = NF.getReleasedMarket(ctx).slice(0, 12);
+    const allMarket = NF.getReleasedMarket(ctx);
+    const market = allMarket.slice(0, 24);
     // [복잡도 2차-12·승인] 방출 선수 시장은 접힘 — 요약 1줄 상시("N명 · 요구 총액 X~Y"), 8열 표·입력은 펼침 안(마크업·판정 불변)
     const lo = market.length ? Math.min(...market.map((e) => e.demandTotal)) : 0;
     const hi = market.length ? Math.max(...market.map((e) => e.demandTotal)) : 0;
     return `
       <details class="front-deep" style="margin-top:14px">
-        <summary>자유계약(방출) 선수 시장 — ${market.length}명${market.length ? ` · 요구 총액 ${fmtMoney(lo)}~${fmtMoney(hi)}` : ""} · 계약금 허용 예외</summary>
-        <div class="tiny muted" style="margin-top:6px">다른 구단에서 방출된 국내 선수는 다음 해 2월 1일까지 1년 계약으로 영입할 수 있고, 비FA 계약과 달리 계약금(요구액의 50%까지)을 줄 수 있습니다. 선수는 계약금+연봉 합계를 봅니다. 능력치는 스카우트 추정치입니다.</div>
+        <summary>자유계약(방출) 선수 시장 — ${allMarket.length}명${market.length ? ` · 요구 총액 ${fmtMoney(lo)}~${fmtMoney(hi)}` : ""} · 계약금 허용 예외</summary>
+        <div class="tiny muted" style="margin-top:6px">다른 구단에서 방출된 국내 선수는 다음 해 2월 1일까지 1년 계약으로 영입할 수 있고, 비FA 계약과 달리 계약금(요구액의 50%까지)을 줄 수 있습니다. 선수는 계약금+연봉 합계를 봅니다. 능력치는 스카우트 추정치입니다.${allMarket.length > market.length ? ` (상위 ${market.length}명 표시)` : ""}</div>
         ${
           market.length
             ? `<div class="table-wrap"><table class="gm-table compact" style="margin-top:6px"><thead><tr><th>선수</th><th>나이</th><th>OVR</th><th>전 소속</th><th>요구 총액</th><th>계약금</th><th>연봉</th><th></th></tr></thead><tbody>
@@ -43915,15 +43967,15 @@ if (logEl) {
                   const ovr = se.ovrMin != null ? fmtRange(`${se.ovrMin}~${se.ovrMax}`) : String(p.getTrueOvr());
                   const former = ctx.getTeam(e.formerTeamId);
                   const own = e.formerTeamId === userTeam.id;
-                  const half = Math.round(e.demandTotal * 0.5 / 100) * 100;
+                  const half = Math.floor(e.demandTotal * 0.5 / 100) * 100;
                   return `<tr>
-                    <td><strong>${esc(p.name)}</strong> <span class="pos-code">${esc(p.pos)}</span></td>
+                    <td><button type="button" class="player-link" data-player-modal="${esc(p.id)}" data-pool="released">${esc(p.name)}</button> <span class="pos-code">${esc(p.pos)}</span></td>
                     <td class="tnum">${p.age}</td>
                     <td class="tnum est-val">${esc(ovr)}</td>
                     <td>${esc(former ? former.name : "-")}</td>
                     <td class="tnum">${fmtMoney(e.demandTotal)}</td>
-                    <td><input type="number" class="num-input-xs" id="relBonus_${esc(p.id)}" min="0" max="${half}" step="100" value="${half}" aria-label="${esc(p.name)} 계약금(만원)"></td>
-                    <td><input type="number" class="num-input-xs" id="relSalary_${esc(p.id)}" min="3000" step="100" value="${Math.max(3000, e.demandTotal - half)}" aria-label="${esc(p.name)} 연봉(만원)"></td>
+                    <td><input type="number" class="num-input-xs" id="${idPrefix}_relBonus_${esc(p.id)}" data-rel-bonus="1" min="0" max="${half}" step="100" value="${half}" aria-label="${esc(p.name)} 계약금(만원)"></td>
+                    <td><input type="number" class="num-input-xs" id="${idPrefix}_relSalary_${esc(p.id)}" data-rel-salary="1" min="3000" step="100" value="${Math.max(3000, e.demandTotal - half)}" aria-label="${esc(p.name)} 연봉(만원)"></td>
                     <td>${own ? `<span class="tiny muted">우리가 방출</span>` : `<button type="button" class="btn-xs" data-sign-released="${esc(p.id)}">영입 제안</button>`}</td>
                   </tr>`;
                 })
@@ -46459,9 +46511,12 @@ if (logEl) {
       const relSignBtn = e.target.closest("[data-sign-released]");
       if (relSignBtn && GM.NonFA) {
         const pid = relSignBtn.dataset.signReleased;
+        const row = relSignBtn.closest("tr");
+        const bonusEl = (row && row.querySelector("[data-rel-bonus]")) || $(`nf_relBonus_${pid}`) || $(`relBonus_${pid}`);
+        const salaryEl = (row && row.querySelector("[data-rel-salary]")) || $(`nf_relSalary_${pid}`) || $(`relSalary_${pid}`);
         const res = GM.NonFA.signReleasedPlayer(STATE.ctx, STATE.ctx.userTeamId, pid, {
-          bonus: Number(($(`relBonus_${pid}`) || {}).value || 0),
-          salary: Number(($(`relSalary_${pid}`) || {}).value || 0)
+          bonus: Number((bonusEl || {}).value || 0),
+          salary: Number((salaryEl || {}).value || 0)
         });
         showToast(res.ok ? res.summary : res.reason, res.ok ? "good" : "bad");
         if (res.ok) renderAll();
