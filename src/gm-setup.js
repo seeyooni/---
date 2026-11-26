@@ -1249,6 +1249,10 @@
     if (target && targetStatus === "1GUN" && target.joinDate && String(target.joinDate) > String(context.currentDate)) {
       return { ok: false, reason: `입국·검진 절차가 끝나야 1군 등록이 가능합니다 (합류 예정 ${target.joinDate}).` };
     }
+    // [해외 유학] 시즌 중 단기 파견 선수는 귀국 후 1군 등록 가능
+    if (target && targetStatus === "1GUN" && target.overseasDispatch && target.overseasDispatch.active) {
+      return { ok: false, reason: `해외 유학연수 파견 중인 선수는 복귀(${target.overseasDispatch.returnDate}) 후 1군 등록이 가능합니다.` };
+    }
     // [규약] 치료·재활 명단 최소 10일 유지 — [복잡도·감사7] 게이트·문구는 공용 술어로
     if (target && targetStatus === "1GUN" && target.status !== "1GUN" && target.inRehab && target.rehabStartDate) {
       const gate = rehabLockReason(target, context);
@@ -3557,6 +3561,22 @@
               message: `[스프링캠프 종료 및 훈련 결과 도착!] ${campSt.locationName} (${campSt.daysTotal || 14}일간) 전지훈련 결과 보고서가 도착했습니다!`
             });
           }
+        }
+      }
+
+      // 2-D) [해외 유학] 시즌 중 단기 파견 자동 귀국 정산 체크
+      if (gm && gm.SpringCamp && typeof gm.SpringCamp.processDailyOverseasReturns === "function") {
+        const ovsRet = gm.SpringCamp.processDailyOverseasReturns(context);
+        if (ovsRet && ovsRet.returnedCount > 0) {
+          ovsRet.results.forEach((r) => {
+            dailyEvents.push({
+              date: context.currentDate,
+              type: "OVERSEAS_RETURN",
+              playerId: r.playerId,
+              programId: r.programId,
+              message: `[해외 단기 연수 귀국] ${r.playerName}(${r.pos}) — ${r.programName} 수료 (${r.note})`
+            });
+          });
         }
       }
 

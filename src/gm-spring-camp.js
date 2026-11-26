@@ -1415,6 +1415,9 @@
     const completedYear = context.currentYear || 2026;
     const nextYear = completedYear + 1;
 
+    // [해외 유학 안전망] 시즌 전환 시 미귀국 시즌 중 파견자가 남아 있으면 강제 귀국 정산
+    processDailyOverseasReturns(context, { forceAll: true, rng });
+
     // [요청] 부임 전 시즌(팬텀 시즌) 장부 마감 — 2024-11-01 시작이면 12/31→1/1 연말 이관이 게임 시작 2개월 만에
     //  오지만, 2024 시즌은 게임 밖에서 이미 치러졌고 생성 로스터(이름 시드·나이·계약)는 '2025 시즌 기준'이다.
     //  팬텀 시즌에 전환(성장·노쇠·나이 +1·은퇴 롤)을 한 번 더 적용하면 로스터가 1년 더 나이 들어 기준선이 무너진다
@@ -2227,7 +2230,7 @@
     if (!prog) return { ok: false, reason: "유효하지 않은 해외 연수 프로그램입니다." };
 
     const mode = (options.mode || "OFFSEASON").toUpperCase();
-    if (mode !== "OFFSEASON") {
+    if (mode !== "OFFSEASON" && mode !== "MIDSEASON") {
       return { ok: false, reason: "지원하지 않는 파견 모드입니다." };
     }
 
@@ -2240,6 +2243,60 @@
     if (player.overseasDispatch && player.overseasDispatch.active) return { ok: false, reason: "이미 해외 파견 중인 선수입니다." };
 
     const st = ensureOverseasState(context);
+    if (mode === "MIDSEASON") {
+      const isFutures = player.status === "2GUN" || player.status === "YUKSEONG";
+      if (!isFutures) {
+        return { ok: false, reason: "시즌 중 단기 파견은 2군 또는 육성군 선수만 보낼 수 있습니다." };
+      }
+      const curMonth = Number(String(context.currentDate || "2025-05-01").slice(5, 7)) || 5;
+      if (curMonth < 4 || curMonth > 8) {
+        return { ok: false, reason: "시즌 중 단기 파견은 4월~8월 사이에만 신청할 수 있습니다." };
+      }
+      if (st.midseasonUsedCount >= OVERSEAS_MIDSEASON_MAX || st.activeDispatches.filter((x) => x.teamId === team.id).length >= OVERSEAS_MIDSEASON_MAX) {
+        return { ok: false, reason: `시즌 중 단기 파견은 시즌당 최대 ${OVERSEAS_MIDSEASON_MAX}명까지 가능합니다.` };
+      }
+      const cost = prog.midseasonCost;
+      const avail = typeof team.getAvailableBudget === "function" ? team.getAvailableBudget() : team.budget;
+      if (avail < cost) {
+        return { ok: false, reason: `여유 예산(${avail}만원)이 단기 파견 비용(${cost}만원)보다 부족합니다.` };
+      }
+      team.budget = clamp((team.budget || 3000000) - cost, -7500000, 10000000);
+      const startDate = context.currentDate || `${st.seasonYear}-05-01`;
+      const returnDate = addDaysIsoLocal(startDate, OVERSEAS_MIDSEASON_DAYS);
+      const dispatch = {
+        id: `OVSM_${st.seasonYear}_${player.id}_${Date.now()}`,
+        playerId: player.id,
+        playerName: player.name,
+        pos: player.pos,
+        type: player.type,
+        teamId: team.id,
+        programId: prog.id,
+        programName: prog.name,
+        mode: "MIDSEASON",
+        cost,
+        startDate,
+        returnDate,
+        source: options.source || "GM_MANUAL"
+      };
+      st.activeDispatches.push(dispatch);
+      st.midseasonUsedCount += 1;
+      player.overseasDispatch = {
+        active: true,
+        mode: "MIDSEASON",
+        programId: prog.id,
+        programName: prog.name,
+        startDate,
+        returnDate,
+        teamId: team.id
+      };
+      return {
+        ok: true,
+        entry: dispatch,
+        cost,
+        summary: `[시즌 중 해외 파견] ${player.name}(${player.pos}) → ${prog.name} (${cost}만원 · ${returnDate} 귀국 예정)`
+      };
+    }
+
     const teamQueue = st.offseasonQueue.filter((x) => x.teamId === team.id);
     if (teamQueue.some((x) => x.playerId === player.id)) {
       return { ok: false, reason: "이미 비시즌 해외 유학연수 명단에 등록된 선수입니다." };
@@ -2524,6 +2581,42 @@
     return report;
   }
 
+  /**
+   * 시즌 중 단기 파견 일일 자동 귀국 체크 및 정산 (advanceDays 및 시즌 전환 안전망에서 호출)
+   */
+  function processDailyOverseasReturns(context, options = {}) {
+    if (!context || !context.overseasTraining || !Array.isArray(context.overseasTraining.activeDispatches)) {
+      return { returnedCount: 0, results: [] };
+    }
+    const st = context.overseasTraining;
+    if (st.activeDispatches.length === 0) return { returnedCount: 0, results: [] };
+
+    const today = String(context.currentDate || "");
+    const forceAll = Boolean(options.forceAll);
+    const stillActive = [];
+    const due = [];
+
+    st.activeDispatches.forEach((d) => {
+      if (forceAll || (today && d.returnDate && today >= String(d.returnDate))) {
+        due.push(d);
+      } else {
+        stillActive.push(d);
+      }
+    });
+
+    if (due.length === 0) return { returnedCount: 0, results: [] };
+
+    st.activeDispatches = stillActive;
+    const results = due.map((entry) => {
+      const team = context.getTeam ? context.getTeam(entry.teamId) : null;
+      const player = team ? team.getAllPlayers().find((p) => p.id === entry.playerId) : null;
+      if (player) player.overseasDispatch = null;
+      return settleSingleOverseasEntry(context, entry, options);
+    });
+    st.history = [...results, ...(st.history || [])].slice(0, 60);
+    return { returnedCount: results.length, results };
+  }
+
   return {
     CAMP_LOCATIONS,
     OVERSEAS_PROGRAMS,
@@ -2535,6 +2628,7 @@
     cancelOverseasTraining,
     applyRecommendedOverseasPlan,
     settleOffseasonOverseasTraining,
+    processDailyOverseasReturns,
     MANAGER_STYLES,
     MANAGER_CANDIDATES,
     retiredLeaderCandidates,

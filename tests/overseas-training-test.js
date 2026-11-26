@@ -126,5 +126,90 @@ check("T2 비시즌 신청·취소 환불·4명 한도·원클릭 채택 & 스�
   assert(pDl.potential >= beforePot, "드라이브라인 정산 후 잠재력 이상 없음");
 });
 
+check("T3 시즌 중 단기 파견(2군/육성 전용·최대 3명·9월 차단) → 출전/콜업 차단 → 42일 경과 자동 귀국", () => {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  ctx.currentDate = "2025-05-10";
+  const team = ctx.getTeam("KIA");
+
+  // 1군 선수는 시즌 중 파견 차단
+  const p1G = team.roster1G.find((p) => p.nationality === "KOR" && !(p.injury && p.injury.active));
+  assert(p1G, "1군 국내 선수 누락");
+  const block1G = GM.SpringCamp.applyOverseasTraining(ctx, "KIA", p1G.id, "JAPAN_NPB", { mode: "MIDSEASON" });
+  assert.strictEqual(block1G.ok, false, "1군 선수는 시즌 중 단기 파견이 차단되어야 함");
+
+  // 9월 이후에는 시즌 중 파견 차단
+  const devList = [...team.roster2G, ...team.rosterDev].filter((p) => p.nationality === "KOR" && !p.militaryService && !(p.injury && p.injury.active));
+  assert(devList.length >= 4, "2군/육성군 국내 선수 4명 이상 필요");
+  ctx.currentDate = "2025-09-05";
+  const blockSep = GM.SpringCamp.applyOverseasTraining(ctx, "KIA", devList[0].id, "JAPAN_NPB", { mode: "MIDSEASON" });
+  assert.strictEqual(blockSep.ok, false, "9월 이후 시즌 중 파견은 차단되어야 함");
+
+  // 5월 중 2군/육성군 3명 파견 성공 + 4번째 차단
+  ctx.currentDate = "2025-05-10";
+  const budget0 = team.budget;
+  const m1 = GM.SpringCamp.applyOverseasTraining(ctx, "KIA", devList[0].id, "JAPAN_NPB", { mode: "MIDSEASON" });
+  const m2 = GM.SpringCamp.applyOverseasTraining(ctx, "KIA", devList[1].id, "AUSTRALIA_ABL", { mode: "MIDSEASON" });
+  const m3 = GM.SpringCamp.applyOverseasTraining(ctx, "KIA", devList[2].id, "USA_DRIVELINE", { mode: "MIDSEASON" });
+  const m4 = GM.SpringCamp.applyOverseasTraining(ctx, "KIA", devList[3].id, "JAPAN_NPB", { mode: "MIDSEASON" });
+  assert.strictEqual(m1.ok, true, `시즌 중 1호 파견 실패: ${m1.reason}`);
+  assert.strictEqual(m2.ok, true, `시즌 중 2호 파견 실패: ${m2.reason}`);
+  assert.strictEqual(m3.ok, true, `시즌 중 3호 파견 실패: ${m3.reason}`);
+  assert.strictEqual(m4.ok, false, "시즌 중 3명 초과(4번째) 파견은 차단되어야 함");
+  assert.strictEqual(team.budget, budget0 - (2100 + 3500 + 5600), "시즌 중 파견 70% 비용 차감 불일치");
+
+  // 파견 중 상태 확인: overseasDispatch.active === true, 1군 콜업 차단, buildMatchLineup 제외
+  assert.strictEqual(devList[0].overseasDispatch.active, true);
+  assert.strictEqual(devList[0].overseasDispatch.returnDate, "2025-06-21", "42일 후 귀국 예정일 불일치");
+
+  const callupRes = GM.Setup.movePlayerEntryWithForeignRule(ctx, "KIA", devList[0].id, "1GUN");
+  assert.strictEqual(callupRes.ok, false, "해외 파견 중인 선수의 1군 콜업은 차단되어야 함");
+
+  // 강제로 1군 배열에 잠깐 넣어 buildMatchLineup 게이트 직접 검증
+  const origR1 = team.roster1G.slice();
+  team.roster1G = [devList[0], ...team.roster1G];
+  const lineup = GM.buildMatchLineup(team, ctx.currentDate);
+  const lineupIds = new Set([
+    ...(lineup.batters || []).map((x) => x.id),
+    lineup.starter && lineup.starter.id,
+    ...(lineup.bullpen || []).map((x) => x.id)
+  ]);
+  assert.strictEqual(lineupIds.has(devList[0].id), false, "해외 파견 중인 선수는 경기 라인업에서 제외되어야 함");
+  team.roster1G = origR1;
+
+  // 30일 경과 시점에는 아직 파견 유지, 추가 12일(총 42일) 경과 시 자동 귀국 정산 및 플래그 해제 + 로스터 소속 유지
+  const roster2gDevBefore = team.roster2G.length + team.rosterDev.length;
+  GM.Setup.advanceDays(ctx, 30);
+  assert.strictEqual(devList[0].overseasDispatch && devList[0].overseasDispatch.active, true, "30일차에는 아직 파견 중이어야 함");
+  GM.Setup.advanceDays(ctx, 12);
+  assert.strictEqual(devList[0].overseasDispatch, null, "42일 경과 후 overseasDispatch가 해제되어야 함");
+  assert.strictEqual(devList[1].overseasDispatch, null);
+  assert.strictEqual(devList[2].overseasDispatch, null);
+  assert.strictEqual(GM.SpringCamp.ensureOverseasState(ctx).activeDispatches.length, 0, "귀국 후 activeDispatches가 비어야 함");
+  assert.strictEqual(team.roster2G.length + team.rosterDev.length, roster2gDevBefore, "파견/귀국 전후 2군·육성 인원 불변");
+});
+
+check("T4 시즌 전환 안전망(미귀국 강제 정산) 및 구세이브 하위호환", () => {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const team = ctx.getTeam("KIA");
+  ctx.currentDate = "2025-08-25";
+  const devP = [...team.roster2G, ...team.rosterDev].find((p) => p.nationality === "KOR" && !p.militaryService && !(p.injury && p.injury.active));
+  assert(devP, "2군/육성 선수 누락");
+  const m = GM.SpringCamp.applyOverseasTraining(ctx, "KIA", devP.id, "AUSTRALIA_ABL", { mode: "MIDSEASON" });
+  assert.strictEqual(m.ok, true);
+  assert.strictEqual(devP.overseasDispatch.active, true);
+
+  // 미귀국 상태에서 시즌 전환 실행 → 강제 귀국 정산
+  GM.SpringCamp.finalizeOffseasonAndStartSeason(ctx);
+  assert.strictEqual(devP.overseasDispatch, null, "시즌 전환 시 미귀국 파견 선수는 강제 귀국 정산되어야 함");
+  assert.strictEqual(GM.SpringCamp.ensureOverseasState(ctx).activeDispatches.length, 0);
+
+  // 구세이브 하위호환: overseasTraining 삭제 상태에서도 모든 API 무예외 동작
+  delete ctx.overseasTraining;
+  const recs = GM.SpringCamp.getOverseasRecommendations(ctx, "KIA", "OFFSEASON", 4);
+  assert(Array.isArray(recs) && recs.length > 0);
+  const daily = GM.SpringCamp.processDailyOverseasReturns(ctx);
+  assert.strictEqual(daily.returnedCount, 0);
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);
