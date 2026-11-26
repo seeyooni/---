@@ -11833,6 +11833,155 @@
     };
   }
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [세부 인센티브 옵션] FA · 비FA 다년계약 공통 조항 카탈로그·체감 가치·정산 엔진
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const INCENTIVE_MAX_CLAUSES = 4;
+  const INCENTIVE_METRICS = Object.freeze({
+    IP:  { key: "IP",  type: "pitcher", label: "이닝",   unit: "이닝",   defaultThreshold: 144, min: 30,  max: 220, step: 10,  presets: [60, 100, 120, 144, 160, 180] },
+    W:   { key: "W",   type: "pitcher", label: "승리",   unit: "승",     defaultThreshold: 10,  min: 3,   max: 20,  step: 1,   presets: [8, 10, 12, 15] },
+    SV:  { key: "SV",  type: "pitcher", label: "세이브", unit: "세이브", defaultThreshold: 25,  min: 5,   max: 45,  step: 5,   presets: [15, 20, 25, 30] },
+    HLD: { key: "HLD", type: "pitcher", label: "홀드",   unit: "홀드",   defaultThreshold: 20,  min: 5,   max: 40,  step: 5,   presets: [15, 20, 25, 30] },
+    PA:  { key: "PA",  type: "batter",  label: "타석",   unit: "타석",   defaultThreshold: 446, min: 150, max: 650, step: 50,  presets: [350, 446, 500, 550] },
+    HR:  { key: "HR",  type: "batter",  label: "홈런",   unit: "홈런",   defaultThreshold: 20,  min: 5,   max: 50,  step: 5,   presets: [10, 15, 20, 25, 30] },
+    RBI: { key: "RBI", type: "batter",  label: "타점",   unit: "타점",   defaultThreshold: 80,  min: 30,  max: 140, step: 10,  presets: [60, 80, 100] },
+    SB:  { key: "SB",  type: "batter",  label: "도루",   unit: "도루",   defaultThreshold: 20,  min: 5,   max: 60,  step: 5,   presets: [15, 20, 30] },
+    WAR: { key: "WAR", type: "both",    label: "WAR",    unit: "WAR",    defaultThreshold: 2.5, min: 0.5, max: 8.0, step: 0.5, presets: [1.5, 2.0, 3.0, 4.0, 5.0] }
+  });
+
+  function getIncentiveMetricsForPlayer(player) {
+    const isPitcher = player && player.type === "pitcher";
+    return Object.values(INCENTIVE_METRICS).filter((m) => m.type === "both" || (isPitcher ? m.type === "pitcher" : m.type === "batter"));
+  }
+
+  function getIncentivePresetsForPlayer(player, annualBudgetManwon = 10000) {
+    const unit = Math.max(1000, round100(Number(annualBudgetManwon) || 10000));
+    const share = (r) => Math.max(500, round100(unit * r));
+    if (player && player.type === "pitcher") {
+      return [
+        { key: "SP", label: "선발형 (이닝·승·WAR)", clauses: [{ metric: "IP", threshold: 144, amountManwon: share(0.4) }, { metric: "W", threshold: 10, amountManwon: share(0.3) }, { metric: "WAR", threshold: 3.0, amountManwon: share(0.3) }] },
+        { key: "RP", label: "필승조형 (이닝·홀드·WAR)", clauses: [{ metric: "IP", threshold: 60, amountManwon: share(0.3) }, { metric: "HLD", threshold: 20, amountManwon: share(0.45) }, { metric: "WAR", threshold: 1.5, amountManwon: share(0.25) }] },
+        { key: "CP", label: "마무리형 (세이브·WAR)", clauses: [{ metric: "SV", threshold: 25, amountManwon: share(0.65) }, { metric: "WAR", threshold: 2.0, amountManwon: share(0.35) }] }
+      ];
+    }
+    return [
+      { key: "SLUGGER", label: "중심타자형 (타석·홈런·타점)", clauses: [{ metric: "PA", threshold: 446, amountManwon: share(0.3) }, { metric: "HR", threshold: 20, amountManwon: share(0.4) }, { metric: "RBI", threshold: 80, amountManwon: share(0.3) }] },
+      { key: "SPEED", label: "테이블세터형 (타석·도루·WAR)", clauses: [{ metric: "PA", threshold: 446, amountManwon: share(0.35) }, { metric: "SB", threshold: 20, amountManwon: share(0.35) }, { metric: "WAR", threshold: 2.5, amountManwon: share(0.3) }] },
+      { key: "WAR", label: "종합 WAR형 (타석·WAR)", clauses: [{ metric: "PA", threshold: 446, amountManwon: share(0.4) }, { metric: "WAR", threshold: 3.0, amountManwon: share(0.6) }] }
+    ];
+  }
+
+  function normalizeIncentiveClauses(player, clauses) {
+    if (!Array.isArray(clauses) || !clauses.length) return [];
+    const isPitcher = player && player.type === "pitcher";
+    const out = [];
+    for (let i = 0; i < clauses.length && out.length < INCENTIVE_MAX_CLAUSES; i++) {
+      const c = clauses[i];
+      if (!c || typeof c !== "object") continue;
+      const def = INCENTIVE_METRICS[String(c.metric || "").toUpperCase()];
+      if (!def) continue;
+      if (player && def.type !== "both" && (isPitcher ? def.type !== "pitcher" : def.type !== "batter")) continue;
+      const amt = round100(Number(c.amountManwon) || 0);
+      if (amt < 100) continue;
+      const rawTh = Number(c.threshold);
+      const th = Number.isFinite(rawTh) ? clamp(def.key === "WAR" ? +rawTh.toFixed(1) : Math.round(rawTh), def.min, def.max) : def.defaultThreshold;
+      out.push({ metric: def.key, threshold: th, amountManwon: amt });
+    }
+    return out;
+  }
+
+  function estimateExpectedMetric(player, metricKey) {
+    const ovr = player && typeof player.getTrueOvr === "function" ? player.getTrueOvr() : 70;
+    const scale = clamp(0.65 + (ovr - 60) * 0.015, 0.55, 1.35);
+    const pos = String((player && player.pos) || "").toUpperCase();
+    const st = (player && player.st) || {};
+    if (metricKey === "WAR") return +(2.2 * scale).toFixed(2);
+    if (player && player.type === "pitcher") {
+      if (metricKey === "IP") return pos === "SP" ? Math.round(150 * scale) : Math.round(58 * scale);
+      if (metricKey === "W") return pos === "SP" ? Math.round(10.5 * scale) : Math.round(3.5 * scale);
+      if (metricKey === "SV") return pos === "CP" ? Math.round(26 * scale) : pos === "RP" ? 3 : 0;
+      if (metricKey === "HLD") return pos === "RP" ? Math.round(20 * scale) : pos === "CP" ? 3 : 0;
+    } else {
+      if (metricKey === "PA") return Math.round(480 * clamp(scale, 0.75, 1.15));
+      if (metricKey === "HR") return Math.round(((Number(st.power) || 65) - 35) * 0.45 * scale);
+      if (metricKey === "RBI") return Math.round(68 * scale);
+      if (metricKey === "SB") return Math.round(((Number(st.speed) || 60) - 35) * 0.45);
+    }
+    return 1;
+  }
+
+  function evaluateIncentiveClauses(player, clauses, baseAlpha = 0.6) {
+    const norm = normalizeIncentiveClauses(player, clauses);
+    if (!norm.length) {
+      return { clauses: [], annualTotalManwon: 0, effectiveAnnualManwon: 0, effectiveAlpha: baseAlpha, details: [] };
+    }
+    const pos = String((player && player.pos) || "").toUpperCase();
+    let annualTotalManwon = 0;
+    let effectiveAnnualManwon = 0;
+    const details = norm.map((c) => {
+      const def = INCENTIVE_METRICS[c.metric];
+      const expected = estimateExpectedMetric(player, c.metric);
+      let achievability;
+      // 보직 불일치 가드: 선발→세이브/홀드, 불펜→규정이닝/10승 등은 달성 불가로 낮게 평가
+      const roleMismatch =
+        player &&
+        player.type === "pitcher" &&
+        ((pos === "SP" && (c.metric === "SV" || c.metric === "HLD")) ||
+          (pos === "CP" && ((c.metric === "IP" && c.threshold >= 90) || (c.metric === "W" && c.threshold >= 8) || (c.metric === "HLD" && c.threshold >= 10))) ||
+          (pos === "RP" && ((c.metric === "IP" && c.threshold >= 90) || (c.metric === "W" && c.threshold >= 8) || (c.metric === "SV" && c.threshold >= 15))));
+      if (roleMismatch || expected <= 0) {
+        achievability = 0.25;
+      } else {
+        const ratio = expected / Math.max(0.1, c.threshold);
+        achievability = clamp(baseAlpha * clamp(0.45 + ratio * 0.55, 0.42, 1.35), 0.25, 0.90);
+      }
+      achievability = +achievability.toFixed(3);
+      const eff = Math.round(c.amountManwon * achievability);
+      annualTotalManwon += c.amountManwon;
+      effectiveAnnualManwon += eff;
+      return { ...c, label: `${def.label} ${c.threshold}${def.unit}+`, achievability, effectiveManwon: eff };
+    });
+    const effectiveAlpha = annualTotalManwon > 0 ? +(effectiveAnnualManwon / annualTotalManwon).toFixed(3) : baseAlpha;
+    return { clauses: norm, annualTotalManwon, effectiveAnnualManwon, effectiveAlpha, details };
+  }
+
+  function settleIncentiveClauses(player, clauses, rec) {
+    const norm = normalizeIncentiveClauses(player, clauses);
+    const stats = rec || (player && player.rec) || {};
+    let paidManwon = 0;
+    let totalPossibleManwon = 0;
+    let achievedCount = 0;
+    const items = norm.map((c) => {
+      const def = INCENTIVE_METRICS[c.metric];
+      let actual = 0;
+      if (c.metric === "WAR") {
+        actual = player && typeof player.getWar === "function" ? +(Number(player.getWar(stats)) || 0).toFixed(2) : 0;
+      } else {
+        const field = c.metric.toLowerCase();
+        actual = Number(stats[field]) || 0;
+      }
+      const achieved = actual >= c.threshold;
+      totalPossibleManwon += c.amountManwon;
+      if (achieved) {
+        paidManwon += c.amountManwon;
+        achievedCount += 1;
+      }
+      return {
+        metric: c.metric,
+        label: def.label,
+        unit: def.unit,
+        threshold: c.threshold,
+        actual: c.metric === "IP" || c.metric === "WAR" ? +actual.toFixed(1) : Math.round(actual),
+        achieved,
+        amountManwon: c.amountManwon
+      };
+    });
+    const summary = items.length
+      ? `${items.map((x) => `${x.label} ${x.threshold}${x.unit}${x.achieved ? "✓" : "✗"}`).join(" · ")} → ${(paidManwon / 10000).toFixed(2)}억 지급`
+      : "";
+    return { paidManwon, totalPossibleManwon, achievedCount, totalCount: items.length, items, summary };
+  }
+
   /**
    * [PART 4] AI 선수의 오퍼 수용 확률 로지스틱 모델 (KBO_GM.FA.evaluateOfferAcceptance)
    * 1. 선수의 제안 효용 평가 (U_offer):
@@ -11988,12 +12137,25 @@
       offerOpt = autoSplit.Opt;
     }
 
+    // 세부 인센티브 조항이 지정된 경우: 연간 합계 × 계약 기간 = 총 옵션, 체감 가치는 조항별 달성 난이도 반영
+    const rawIncClauses = offer.incentiveClauses || (offer.clauses && offer.clauses.incentiveClauses) || null;
+    const incentiveEval = Array.isArray(rawIncClauses) && rawIncClauses.length
+      ? evaluateIncentiveClauses(player, rawIncClauses, alpha_player)
+      : null;
+    if (incentiveEval && incentiveEval.clauses.length) {
+      offerOpt = incentiveEval.annualTotalManwon * offerY;
+    }
+
     // 포스팅 불허 등으로 시장 평가를 원하게 된 선수는 원소속팀 프리미엄이 사라진다
     const homeTeamBonus =
       options.isHomeTeam && !player.wantsMarketTest ? (options.isPriorityPhase ? 1.07 : 1.03) : options.isHomeTeam ? 0.97 : 1.0;
     const negotiatorBonus = options.hasNegotiatorTrait ? 1.05 : 1.0;
 
-    const rawUOffer = offerDP * 1.15 + offerBS + offerOpt * alpha_player + offerY * Year_Bonus;
+    const optUtilityManwon =
+      incentiveEval && incentiveEval.clauses.length
+        ? incentiveEval.effectiveAnnualManwon * offerY
+        : offerOpt * alpha_player;
+    const rawUOffer = offerDP * 1.15 + offerBS + optUtilityManwon + offerY * Year_Bonus;
     // 조항 효용 — 없으면 0, 기존 계산 불변
     const clauses = offer.clauses || {};
     const annualSalary = offerY > 0 ? offerBS / offerY : 0;
@@ -12060,6 +12222,7 @@
       U_offer,
       U_target,
       clauseUtilityManwon,
+      incentiveEval,
       personaLabel: options.persona ? options.persona.label : null,
       ratio,
       probability,
@@ -12074,6 +12237,13 @@
     WAR_UNIT_VALUE_MANWON,
     GRADE_PREMIUM_FACTORS,
     FA_GRADE_RULES,
+    INCENTIVE_METRICS,
+    INCENTIVE_MAX_CLAUSES,
+    getIncentiveMetricsForPlayer,
+    getIncentivePresetsForPlayer,
+    normalizeIncentiveClauses,
+    evaluateIncentiveClauses,
+    settleIncentiveClauses,
     get3YearAverageSalaryManwon,
     convertProspectToManwonValue,
     calculateCompensationPenalty,
@@ -12768,7 +12938,13 @@
         )
       )
     );
-    let offerOpt = Math.max(0, round100(Number(offerSpec.Opt != null ? offerSpec.Opt : offerSpec.incentives || 0)));
+    const normIncentiveClauses = normalizeIncentiveClauses(
+      faPlayer,
+      offerSpec.incentiveClauses || (offerSpec.clauses && offerSpec.clauses.incentiveClauses)
+    );
+    let offerOpt = normIncentiveClauses.length
+      ? normIncentiveClauses.reduce((s, c) => s + c.amountManwon, 0) * offerY
+      : Math.max(0, round100(Number(offerSpec.Opt != null ? offerSpec.Opt : offerSpec.incentives || 0)));
 
     if (options.acceptCounterOffer && negState.lastCounterOffer) {
       const co = negState.lastCounterOffer;
@@ -12824,7 +13000,14 @@
 
     const evalResult = evaluateOfferAcceptance(
       faPlayer,
-      { Y: offerY, DP: offerDP, BS: offerBS, Opt: offerOpt, clauses: offerSpec.clauses || {} },
+      {
+        Y: offerY,
+        DP: offerDP,
+        BS: offerBS,
+        Opt: offerOpt,
+        clauses: offerSpec.clauses || {},
+        incentiveClauses: normIncentiveClauses
+      },
       prof.breakdown,
       {
         isHomeTeam,
@@ -12883,9 +13066,10 @@
           noTrade: Boolean(offerClauses.noTrade),
           optOutAfter: offerClauses.optOutAfter === 1 || offerClauses.optOutAfter === 2 ? offerClauses.optOutAfter : null,
           teamOption: offerClauses.teamOption ? { year: 3, salaryManwon: annualSalary } : null
-        }
-      }; // [요청 12 + 협상 v2] 계약금 안분 및 조항 기록
-      if (offerOpt > 0) {
+        },
+        incentiveClauses: normIncentiveClauses.length ? normIncentiveClauses : null
+      }; // [요청 12 + 협상 v2 + 세부 인센티브] 계약금 안분·조항·세부 인센티브 기록
+      if (offerOpt > 0 && !normIncentiveClauses.length) {
         faPlayer.incentiveOptionKey = offerOpt >= 3000 ? "MAJOR_OPT" : "MODEST_OPT";
         faPlayer.incentiveClauseManwon = offerOpt;
         faPlayer.incentiveStartSeason = contractStartSeason;
@@ -15871,6 +16055,38 @@
       // 비FA 다년계약: 지난 시즌 옵션 정산, 새 시즌 연봉표 반영, 리스크 이벤트 (시즌 기록 리셋 전)
       if (KBO_GM && KBO_GM.NonFA && player.nonFAContract && player.nonFAContract.active) {
         KBO_GM.NonFA.processSeasonTransition(context, context.getTeam(player.teamId), player, completedYear, rng);
+      }
+
+      // FA 세부 인센티브 조항 연간 정산 (시즌 기록 리셋 전)
+      if (
+        isKboRoster &&
+        player.faContract &&
+        Array.isArray(player.faContract.incentiveClauses) &&
+        player.faContract.incentiveClauses.length &&
+        KBO_GM &&
+        KBO_GM.FA &&
+        typeof KBO_GM.FA.settleIncentiveClauses === "function"
+      ) {
+        const fc = player.faContract;
+        const startYr = Number(fc.startSeason) || completedYear;
+        const endYr = startYr + (Number(fc.years) || 1) - 1;
+        if (completedYear >= startYr && completedYear <= endYr) {
+          const contractTeam = context.getTeam ? context.getTeam(player.teamId) : null;
+          const settled = KBO_GM.FA.settleIncentiveClauses(player, fc.incentiveClauses, rec);
+          if (settled.paidManwon > 0 && contractTeam) {
+            contractTeam.budget = clamp((contractTeam.budget || 3000000) - settled.paidManwon, -7500000, 10000000);
+            const m1 = Number.isFinite(Number(player.morale)) ? Number(player.morale) : 78;
+            player.morale = clamp(Math.round(m1 + 5), 10, 100);
+          }
+          if (player.teamId === context.userTeamId && settled.summary) {
+            if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+            context.leagueNews.unshift(`[FA 인센티브 정산] ${player.name}: ${settled.summary}`);
+            if (context.leagueNews.length > 60) context.leagueNews.length = 60;
+          }
+          if (completedYear >= endYr) {
+            fc.incentiveClauses = null;
+          }
+        }
       }
 
       // [수정] BATNA 다안건(출전 보장·성과 옵션) 사후 정산 — 시즌 기록 리셋 전에 이행/위반과 옵션 지급을 정산한다.
@@ -30545,7 +30761,16 @@
     const demand = computeDemand(context, team, player);
     const years = clamp(Math.round(Number(offer.years) || demand.desiredYears), MIN_YEARS, MAX_YEARS);
     const aav = round100(Math.max(0, Number(offer.aav) || demand.aav));
-    const optionRatio = clamp(Number(offer.optionRatio) || 0, 0, 0.5);
+    const faMod = gm().FA;
+    const rawClauses = Array.isArray(offer.incentiveClauses) ? offer.incentiveClauses : [];
+    const incEval =
+      rawClauses.length && faMod && typeof faMod.evaluateIncentiveClauses === "function"
+        ? faMod.evaluateIncentiveClauses(player, rawClauses, 0.55)
+        : null;
+    const hasClauses = Boolean(incEval && incEval.clauses.length);
+    const optionRatio = hasClauses
+      ? clamp(aav > 0 ? incEval.annualTotalManwon / aav : 0, 0, 0.5)
+      : clamp(Number(offer.optionRatio) || 0, 0, 0.5);
     const postingClause = Boolean(offer.postingClause);
 
     // 기간이 원하는 기간보다 길면 연평균을 깎아 줄 수 있고(최대 15%), 짧으면 더 요구한다
@@ -30556,8 +30781,10 @@
     if (optionRatio > demand.maxOptionRatio) required *= 1 + (optionRatio - demand.maxOptionRatio);
     required = round100(required);
 
-    // 옵션은 절반 가치로 인식 (달성 불확실)
-    const effectiveAAV = round100(aav * (1 - optionRatio) + aav * optionRatio * 0.5);
+    // 옵션은 미지정 시 절반 가치, 세부 조항 지정 시 조항별 달성 난이도 기반 체감 가치로 인식
+    const effectiveAAV = hasClauses
+      ? round100(Math.max(0, aav - incEval.annualTotalManwon) + incEval.effectiveAnnualManwon)
+      : round100(aav * (1 - optionRatio) + aav * optionRatio * 0.5);
     const accept = effectiveAAV >= required;
     return {
       accept,
@@ -30565,6 +30792,8 @@
       aav,
       optionRatio,
       postingClause,
+      incentiveClauses: hasClauses ? incEval.clauses : null,
+      incentiveEval: incEval,
       structure: STRUCTURES[offer.structure] ? offer.structure : "EVEN",
       requiredAAV: required,
       effectiveAAV,
@@ -30576,9 +30805,12 @@
   }
 
   /** 연도별 연봉표 (보장 연봉 + 옵션) */
-  function buildSchedule(startYear, years, aav, optionRatio, structure) {
-    const guaranteedTotal = aav * years * (1 - optionRatio);
-    const optionPerYear = round100(aav * optionRatio);
+  function buildSchedule(startYear, years, aav, optionRatio, structure, annualOptionOverride = null) {
+    const optionPerYear =
+      annualOptionOverride != null && annualOptionOverride > 0
+        ? Math.min(round100(aav * 0.5), round100(annualOptionOverride))
+        : round100(aav * optionRatio);
+    const guaranteedTotal = Math.max(0, aav * years - optionPerYear * years);
     const weights = Array.from({ length: years }, (_, i) => {
       if (structure === "FRONT") return 1.3 - (0.6 * i) / Math.max(1, years - 1);
       if (structure === "BACK") return 0.7 + (0.6 * i) / Math.max(1, years - 1);
@@ -30594,7 +30826,18 @@
 
   function previewSchedule(context, offer) {
     const years = clamp(Math.round(Number(offer.years) || 4), MIN_YEARS, MAX_YEARS);
-    return buildSchedule(upcomingSeasonYear(context), years, round100(Number(offer.aav) || 0), clamp(Number(offer.optionRatio) || 0, 0, 0.5), offer.structure || "EVEN");
+    const annualOpt =
+      Array.isArray(offer.incentiveClauses) && offer.incentiveClauses.length
+        ? offer.incentiveClauses.reduce((s, c) => s + (Number(c && c.amountManwon) || 0), 0)
+        : null;
+    return buildSchedule(
+      upcomingSeasonYear(context),
+      years,
+      round100(Number(offer.aav) || 0),
+      clamp(Number(offer.optionRatio) || 0, 0, 0.5),
+      offer.structure || "EVEN",
+      annualOpt
+    );
   }
 
   /** 계약 체결 (수락 조건이 아니면 거절) */
@@ -30659,7 +30902,8 @@
     if (!ev.accept) return { ok: false, accepted: false, reason: ev.message, evaluation: ev };
 
     const startYear = upcomingSeasonYear(context);
-    const schedule = buildSchedule(startYear, ev.years, ev.aav, ev.optionRatio, ev.structure);
+    const annualOptOverride = ev.incentiveEval && ev.incentiveEval.annualTotalManwon > 0 ? ev.incentiveEval.annualTotalManwon : null;
+    const schedule = buildSchedule(startYear, ev.years, ev.aav, ev.optionRatio, ev.structure, annualOptOverride);
     // 계약이 올 시즌부터면 첫해 연봉이 바로 반영되므로 인상분이 여유 예산 안에 들어와야 한다
     if (startYear === context.currentYear) {
       const raise = Math.max(0, schedule[0].salary - (player.salary || 0));
@@ -30679,6 +30923,7 @@
       optionRatio: ev.optionRatio,
       structure: ev.structure,
       postingClause: ev.postingClause,
+      incentiveClauses: ev.incentiveClauses || null,
       schedule,
       totalGuaranteed: schedule.reduce((s, x) => s + x.salary, 0),
       totalOptions: schedule.reduce((s, x) => s + x.option, 0),
@@ -30772,11 +31017,22 @@
 
     const done = c.schedule.find((x) => x.year === completedYear);
     if (done && done.option > 0) {
-      const war = typeof player.getWar === "function" ? player.getWar() : 0;
-      if (war >= OPTION_WAR_THRESHOLD && team) {
-        team.budget = clamp((team.budget || 0) - done.option, -7500000, 10000000);
-        c.optionsPaid += done.option;
-        events.push(`옵션 달성(WAR ${war.toFixed(1)}) ${eok(done.option)} 지급`);
+      const faMod = gm().FA;
+      if (Array.isArray(c.incentiveClauses) && c.incentiveClauses.length && faMod && typeof faMod.settleIncentiveClauses === "function") {
+        const res = faMod.settleIncentiveClauses(player, c.incentiveClauses, player.rec);
+        const pay = Math.min(done.option, res.paidManwon);
+        if (pay > 0 && team) {
+          team.budget = clamp((team.budget || 0) - pay, -7500000, 10000000);
+          c.optionsPaid += pay;
+        }
+        events.push(`세부 인센티브 정산: ${res.summary}`);
+      } else {
+        const war = typeof player.getWar === "function" ? player.getWar() : 0;
+        if (war >= OPTION_WAR_THRESHOLD && team) {
+          team.budget = clamp((team.budget || 0) - done.option, -7500000, 10000000);
+          c.optionsPaid += done.option;
+          events.push(`옵션 달성(WAR ${war.toFixed(1)}) ${eok(done.option)} 지급`);
+        }
       }
     }
 
@@ -39265,6 +39521,146 @@ if (logEl) {
 
   /* FA 계약 제안서 요약(제시 총액·충족률·수용 확률·에이전트 소견)을 다시 그린다.
      최초 렌더 · '조건 검토' 버튼 · 조건 입력 변경(실시간 협상)이 모두 이 함수를 쓴다. */
+  function readIncentiveClauses(containerEl) {
+    return containerEl && Array.isArray(containerEl._incentiveClauses)
+      ? containerEl._incentiveClauses.slice()
+      : [];
+  }
+
+  function mountIncentiveClauseBuilder(containerEl, player, options = {}) {
+    if (!containerEl || !player || !GM.FA || typeof GM.FA.getIncentiveMetricsForPlayer !== "function") return;
+    const metrics = GM.FA.getIncentiveMetricsForPlayer(player);
+    const presets = typeof GM.FA.getIncentivePresetsForPlayer === "function"
+      ? GM.FA.getIncentivePresetsForPlayer(player, options.defaultAnnualBudget || 10000)
+      : [];
+    const maxClauses = GM.FA.INCENTIVE_MAX_CLAUSES || 4;
+    let clauses = Array.isArray(options.initialClauses) ? options.initialClauses.map((c) => ({ ...c })) : [];
+
+    const syncAndNotify = () => {
+      containerEl._incentiveClauses = clauses.map((c) => ({ ...c }));
+      if (typeof options.onChange === "function") options.onChange(containerEl._incentiveClauses);
+    };
+
+    const draw = () => {
+      const ev = clauses.length && typeof GM.FA.evaluateIncentiveClauses === "function"
+        ? GM.FA.evaluateIncentiveClauses(player, clauses, 0.6)
+        : null;
+      containerEl.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px">
+          <span class="tiny" style="font-weight:700">세부 인센티브 조항 <span class="muted">(선택 · 최대 ${maxClauses}건 · 미지정 시 단일 옵션)</span></span>
+          <div style="display:flex;flex-wrap:wrap;gap:4px">
+            ${presets
+              .map(
+                (pr) =>
+                  `<button type="button" class="btn-xs ghost" data-inc-preset="${esc(pr.key)}">${esc(pr.label)}</button>`
+              )
+              .join("")}
+            <button type="button" class="btn-xs" data-inc-add="1" ${clauses.length >= maxClauses ? "disabled" : ""}>+ 조항 추가</button>
+          </div>
+        </div>
+        ${
+          clauses.length
+            ? `<div style="margin-top:6px;display:flex;flex-direction:column;gap:4px">
+                ${clauses
+                  .map((c, idx) => {
+                    const def = (GM.FA.INCENTIVE_METRICS && GM.FA.INCENTIVE_METRICS[c.metric]) || metrics[0];
+                    const det = ev && ev.details && ev.details[idx];
+                    const achPct = det ? Math.round((det.achievability || 0) * 100) : 60;
+                    const achCls = achPct >= 60 ? "text-good" : achPct <= 35 ? "text-bad" : "muted";
+                    return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 6px;border-radius:6px;background:var(--surface-2)">
+                      <select class="gm-select" data-inc-metric="${idx}" aria-label="인센티브 지표 ${idx + 1}" style="width:auto;min-width:86px;padding:2px 6px;font-size:12px">
+                        ${metrics
+                          .map((m) => `<option value="${esc(m.key)}" ${m.key === c.metric ? "selected" : ""}>${esc(m.label)}</option>`)
+                          .join("")}
+                      </select>
+                      <input type="number" class="num-input tnum" data-inc-th="${idx}" aria-label="달성 기준치 ${idx + 1}" min="${def.min}" max="${def.max}" step="${def.step}" value="${c.threshold}" style="width:72px;padding:2px 6px;font-size:12px">
+                      <span class="tiny muted">${esc(def.unit)}+</span>
+                      <input type="number" class="num-input tnum" data-inc-amt="${idx}" aria-label="연간 지급액(만원) ${idx + 1}" min="500" step="500" value="${c.amountManwon}" style="width:88px;padding:2px 6px;font-size:12px">
+                      <span class="tiny muted">만원/년</span>
+                      <span class="tiny tnum ${achCls}" style="margin-left:auto">체감 ${achPct}%</span>
+                      <button type="button" class="btn-xs ghost" data-inc-del="${idx}" aria-label="조항 삭제">×</button>
+                    </div>`;
+                  })
+                  .join("")}
+                ${
+                  ev
+                    ? `<div class="tiny muted tnum" style="margin-top:2px">연간 옵션 합계 <strong>${fmtMoney(ev.annualTotalManwon)}</strong> · 선수 체감 가치 <strong>${fmtMoney(ev.effectiveAnnualManwon)}</strong> (α=${ev.effectiveAlpha})</div>`
+                    : ""
+                }
+              </div>`
+            : `<div class="tiny muted" style="margin-top:4px">프리셋을 고르거나 [+ 조항 추가]로 이닝·승리·세이브·홀드·WAR 등 세부 조건을 조합할 수 있습니다.</div>`
+        }
+      `;
+
+      containerEl.querySelectorAll("[data-inc-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const pr = presets.find((x) => x.key === btn.dataset.incPreset);
+          if (!pr) return;
+          clauses = pr.clauses.map((c) => ({ ...c }));
+          draw();
+          syncAndNotify();
+        });
+      });
+      const addBtn = containerEl.querySelector("[data-inc-add]");
+      if (addBtn) {
+        addBtn.addEventListener("click", () => {
+          if (clauses.length >= maxClauses) return;
+          const used = new Set(clauses.map((c) => c.metric));
+          const nextDef = metrics.find((m) => !used.has(m.key)) || metrics[0];
+          const defaultAmt = Math.max(1000, Math.round(((options.defaultAnnualBudget || 10000) / 2) / 500) * 500);
+          clauses.push({ metric: nextDef.key, threshold: nextDef.defaultThreshold, amountManwon: defaultAmt });
+          draw();
+          syncAndNotify();
+        });
+      }
+      containerEl.querySelectorAll("[data-inc-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = Number(btn.dataset.incDel);
+          clauses.splice(i, 1);
+          draw();
+          syncAndNotify();
+        });
+      });
+      containerEl.querySelectorAll("[data-inc-metric]").forEach((sel) => {
+        sel.addEventListener("change", () => {
+          const i = Number(sel.dataset.incMetric);
+          const def = GM.FA.INCENTIVE_METRICS && GM.FA.INCENTIVE_METRICS[sel.value];
+          if (!def || !clauses[i]) return;
+          clauses[i].metric = def.key;
+          clauses[i].threshold = def.defaultThreshold;
+          draw();
+          syncAndNotify();
+        });
+      });
+      containerEl.querySelectorAll("[data-inc-th]").forEach((inp) => {
+        inp.addEventListener("change", () => {
+          const i = Number(inp.dataset.incTh);
+          if (!clauses[i]) return;
+          const def = GM.FA.INCENTIVE_METRICS && GM.FA.INCENTIVE_METRICS[clauses[i].metric];
+          const v = Number(inp.value);
+          if (def && Number.isFinite(v)) {
+            clauses[i].threshold = clamp(def.key === "WAR" ? +v.toFixed(1) : Math.round(v), def.min, def.max);
+          }
+          draw();
+          syncAndNotify();
+        });
+      });
+      containerEl.querySelectorAll("[data-inc-amt]").forEach((inp) => {
+        inp.addEventListener("change", () => {
+          const i = Number(inp.dataset.incAmt);
+          if (!clauses[i]) return;
+          const v = Math.max(500, Math.round((Number(inp.value) || 500) / 100) * 100);
+          clauses[i].amountManwon = v;
+          draw();
+          syncAndNotify();
+        });
+      });
+    };
+
+    draw();
+    syncAndNotify();
+  }
+
   function renderFAProposalEval(pid) {
     const ctx = STATE.ctx;
     const box = $("faModEvalBox");
@@ -39276,7 +39672,14 @@ if (logEl) {
     const Y = clamp(Number($("faModY") && $("faModY").value) || 4, 1, 6);
     const DP = fromEokInput($("faModDP") && $("faModDP").value, 0);
     const BS = fromEokInput($("faModBS") && $("faModBS").value, 3000 * Y);
-    const Opt = fromEokInput($("faModOpt") && $("faModOpt").value, 0);
+    const incentiveClauses = readIncentiveClauses($("faIncentiveBuilder"));
+    const optEl = $("faModOpt");
+    let Opt = fromEokInput(optEl && optEl.value, 0);
+    if (incentiveClauses.length) {
+      const annualSum = incentiveClauses.reduce((s, c) => s + (Number(c.amountManwon) || 0), 0);
+      Opt = annualSum * Y;
+      if (optEl) optEl.value = toEokNum(Opt);
+    }
     const clauses = {
       noTrade: Boolean($("faClauseNoTrade") && $("faClauseNoTrade").checked),
       optOutAfter: Number($("faClauseOptOut") && $("faClauseOptOut").value) || null,
@@ -39286,7 +39689,7 @@ if (logEl) {
       GM.Offseason && typeof GM.Offseason.getNegotiationPersona === "function"
         ? GM.Offseason.getNegotiationPersona(p)
         : null;
-    const r = GM.FA.evaluateOfferAcceptance(p, { Y, DP, BS, Opt, clauses }, bd, {
+    const r = GM.FA.evaluateOfferAcceptance(p, { Y, DP, BS, Opt, clauses, incentiveClauses }, bd, {
       isHomeTeam: p.formerTeamId === ctx.userTeamId,
       isPriorityPhase: (ctx.faMarketPhase || "PRIORITY") === "PRIORITY",
       context: ctx,
@@ -43553,6 +43956,7 @@ if (logEl) {
         </label>
         <label class="tiny" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="nfPosting"> 포스팅 허용 조항</label>
       </div>
+      <div id="nfIncentiveBuilder" style="margin-top:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px"></div>
       <div id="nfEvalBox" style="margin-top:10px"></div>
       <div style="display:flex;gap:8px;margin-top:10px">
         <button type="button" class="btn-primary" data-nonfa-sign="${esc(player.id)}">이 조건으로 계약 제시</button>
@@ -43563,7 +43967,8 @@ if (logEl) {
       aav: Number($("nfAav").value),
       optionRatio: Number($("nfOption").value) / 100,
       structure: $("nfStructure").value,
-      postingClause: $("nfPosting").checked
+      postingClause: $("nfPosting").checked,
+      incentiveClauses: readIncentiveClauses($("nfIncentiveBuilder"))
     });
     const refresh = () => {
       const offer = readOffer();
@@ -43578,6 +43983,23 @@ if (logEl) {
           .map((x) => `${x.year} ${fmtMoney(x.salary)}${x.option ? `+${fmtMoney(x.option)}` : ""}`)
           .join(" · ")}</div>`;
     };
+    mountIncentiveClauseBuilder($("nfIncentiveBuilder"), player, {
+      defaultAnnualBudget: Math.max(5000, Math.round((d.aav * 0.15) / 500) * 500),
+      onChange: (clauses) => {
+        const optInp = $("nfOption");
+        if (optInp) {
+          if (clauses.length) {
+            const annualSum = clauses.reduce((s, c) => s + (Number(c.amountManwon) || 0), 0);
+            const curAav = Math.max(1000, Number($("nfAav").value) || d.aav);
+            optInp.value = Math.min(50, Math.round((annualSum / curAav) * 100));
+            optInp.readOnly = true;
+          } else {
+            optInp.readOnly = false;
+          }
+        }
+        refresh();
+      }
+    });
     ["nfYears", "nfAav", "nfOption", "nfStructure", "nfPosting"].forEach((id) => {
       $(id).addEventListener("input", refresh);
       $(id).addEventListener("change", refresh);
@@ -46058,7 +46480,8 @@ if (logEl) {
           aav: Number($("nfAav").value),
           optionRatio: Number($("nfOption").value) / 100,
           structure: $("nfStructure").value,
-          postingClause: $("nfPosting").checked
+          postingClause: $("nfPosting").checked,
+          incentiveClauses: readIncentiveClauses($("nfIncentiveBuilder"))
         });
         if (res.ok) {
           $("gmModalBackdrop").hidden = true;
@@ -46552,6 +46975,9 @@ if (logEl) {
                 </label>
               </div>
 
+              <!-- 세부 인센티브 조항 빌더 -->
+              <div id="faIncentiveBuilder" style="margin-top:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px"></div>
+
               <div id="faModEvalBox" class="report-box" style="margin-top:10px"></div>
 
               <div class="scout-actions" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px">
@@ -46582,6 +47008,14 @@ if (logEl) {
             </details>
           `;
           $("gmModalBackdrop").hidden = false;
+          mountIncentiveClauseBuilder($("faIncentiveBuilder"), p, {
+            defaultAnnualBudget: Math.max(5000, Math.round(((bd.Opt || 10000) / Math.max(1, evalRes.offer.Y || 4)) / 500) * 500),
+            onChange: (clauses) => {
+              const optEl = $("faModOpt");
+              if (optEl) optEl.readOnly = clauses.length > 0;
+              renderFAProposalEval(p.id);
+            }
+          });
           renderFAProposalEval(p.id); // 제안서 요약(총액·충족률·수용 확률) 초기 산출
           ["faModY", "faModDP", "faModBS", "faModOpt"].forEach((id) => {
             const el = $(id);
@@ -46631,16 +47065,20 @@ if (logEl) {
           optOutAfter: Number($("faClauseOptOut") && $("faClauseOptOut").value) || null,
           teamOption: Boolean($("faClauseTeamOption") && $("faClauseTeamOption").checked)
         };
+        const incentiveClauses = readIncentiveClauses($("faIncentiveBuilder"));
+        const effectiveOpt = incentiveClauses.length
+          ? incentiveClauses.reduce((s, c) => s + (Number(c.amountManwon) || 0), 0) * Y
+          : Opt;
 
         // [보강 3안] 대형 계약은 사장·구단주 승인 게이트를 먼저 통과해야 한다(성향·신임으로 판정)
         if (GM.DeptHeads && typeof GM.DeptHeads.ownerApproval === "function") {
-          const appr = GM.DeptHeads.ownerApproval(STATE.ctx, "BIG_CONTRACT", DP + BS + Opt);
+          const appr = GM.DeptHeads.ownerApproval(STATE.ctx, "BIG_CONTRACT", DP + BS + effectiveOpt);
           if (!appr.ok) {
             showToast(appr.reason, "bad");
             return;
           }
         }
-        const res = GM.Offseason.negotiateFAPlayerDirect(STATE.ctx, pid, { Y, DP, BS, Opt, clauses });
+        const res = GM.Offseason.negotiateFAPlayerDirect(STATE.ctx, pid, { Y, DP, BS, Opt: effectiveOpt, clauses, incentiveClauses });
         if (!res.ok) {
           showToast(res.message || "협상 진행 불가", "bad");
           return;
