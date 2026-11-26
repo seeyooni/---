@@ -27,22 +27,25 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 1. 부상 테이블 및 선수 시즌 세부 지표(WAR/wOBA/ERA/OBP) 실시간 계산기
    * ═══════════════════════════════════════════════════════════════════════ */
-  // [조사 반영] 부상 부위·기간 실측화: 경미 2~8주 / 주요 6~12주 / 수술 26~78주
+  // [현실 KBO 체감안] 일반 부상 1~4주 중심(최대 5주) / 주요 부상 6~12주 / 수술급 26~61주 분리
   const INJURY_CATALOG = [
-    { part: "햄스트링", label: "햄스트링 미세 손상", minW: 3, maxW: 5, major: false },
-    { part: "발목",     label: "발목 인대 염좌",     minW: 2, maxW: 4, major: false },
-    { part: "어깨",     label: "어깨 회전근개 피로", minW: 2, maxW: 5, major: false },
-    { part: "팔꿈치",   label: "팔꿈치 굴곡근 뭉침", minW: 2, maxW: 5, major: false },
-    { part: "옆구리",   label: "내복사근 미세 염좌", minW: 4, maxW: 7, major: false },
-    { part: "손목",     label: "손목 건초염",        minW: 4, maxW: 8, major: false },
-    { part: "허리",     label: "요추 염좌(담 증세)", minW: 2, maxW: 4, major: false }
+    { part: "햄스트링", label: "햄스트링 미세 손상", minW: 1, maxW: 3, major: false },
+    { part: "발목",     label: "발목 인대 염좌",     minW: 1, maxW: 3, major: false },
+    { part: "어깨",     label: "어깨 회전근개 피로", minW: 1, maxW: 3, major: false },
+    { part: "팔꿈치",   label: "팔꿈치 굴곡근 뭉침", minW: 1, maxW: 3, major: false },
+    { part: "옆구리",   label: "내복사근 미세 염좌", minW: 2, maxW: 4, major: false },
+    { part: "손목",     label: "손목 건초염",        minW: 2, maxW: 5, major: false },
+    { part: "허리",     label: "요추 염좌(담 증세)", minW: 1, maxW: 2, major: false }
   ];
 
   const MAJOR_INJURY_CATALOG = [
     { part: "햄스트링", label: "대퇴이두근 2도 파열", minW: 6, maxW: 8, major: true },
     { part: "옆구리",   label: "복사근 파열",            minW: 6, maxW: 8, major: true },
     { part: "어깨",     label: "관절와순 미세 파열",     minW: 6, maxW: 12, major: true },
-    { part: "팔꿈치",   label: "내측측부인대 부분 손상", minW: 6, maxW: 12, major: true },
+    { part: "팔꿈치",   label: "내측측부인대 부분 손상", minW: 6, maxW: 12, major: true }
+  ];
+
+  const SURGERY_INJURY_CATALOG = [
     { part: "어깨",     label: "회전근개 봉합 수술 (장기)", minW: 26, maxW: 52, major: true },
     { part: "무릎",     label: "전방십자인대(ACL) 파열",    minW: 39, maxW: 52, major: true },
     { part: "팔꿈치",   label: "토미존 수술 (12~14개월)",    minW: 52, maxW: 61, major: true }
@@ -484,11 +487,11 @@
       team.roster1G.forEach((p) => {
         if (p.injury && p.injury.active) return;
 
-        // 기본 부상 확률 1.1%, 피로도가 65 이상이면 가중, 철인(iron) 특성이면 절반 감소
-        const fatExcess = Math.max(0, (p.fatigue || 0) - 60);
-        let injProb = 0.03 + fatExcess * 0.0012; // [조사 반영] 팀당 시즌 25~35건 수준으로 상향
+        // 기본 부상 확률 1.5%(현실 KBO 체감안), 피로도 65 초과 시 가중, 철인(iron)은 절반 이하
+        const fatExcess = Math.max(0, (p.fatigue || 0) - 65);
+        let injProb = 0.015 + fatExcess * 0.0008;
         if (p.iron) injProb *= 0.45;
-        if (p.age >= 34) injProb *= 1.25;
+        if (p.age >= 34) injProb *= 1.20;
 
         const trainerBonus =
           (team.coachingStaff && team.coachingStaff.pitchingCoach && team.coachingStaff.pitchingCoach.injuryPrevBonus) || 1.0;
@@ -497,10 +500,13 @@
 
         if (rng() < injProb) {
           const isForeignPlayer = Boolean(p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter);
-          // 외국인 선수 부상 시 약 35% 확률로 6주 이상 장기 부상 발생
-          // [조사 반영] 외국인 35% · 국내 8% 확률로 6주+ 주요/수술 부상
+          // 외국인 선수 부상 시 약 35% · 국내 8% 확률로 6주+ 주요 부상 (수술급은 주요 부상 중 20%로 제한)
           const useMajor = MAJOR_INJURY_CATALOG.length > 0 && rng() < (isForeignPlayer ? 0.35 : 0.08);
-          const item = useMajor ? pick(MAJOR_INJURY_CATALOG, rng) : pick(INJURY_CATALOG, rng);
+          const item = useMajor
+            ? rng() < 0.20
+              ? pick(SURGERY_INJURY_CATALOG, rng)
+              : pick(MAJOR_INJURY_CATALOG, rng)
+            : pick(INJURY_CATALOG, rng);
           const rawWeeks = randInt(item.minW, item.maxW, rng);
           const weeks = item.major
             ? Math.max(6, rawWeeks)

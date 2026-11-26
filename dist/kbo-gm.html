@@ -5881,14 +5881,20 @@
     const batters = roster.filter((p) => p.type === "batter");
 
     // 1. 야수 9명 포지션 배정 (C, 1B, 2B, 3B, SS, LF, CF, RF, DH)
+    // 감독·코치가 피로 누적으로 휴식 지시(restGamesLeft > 0)한 선수는 대체 자원이 있으면 벤치 휴식(9명 미만 시 비상 출전)
+    const activeBatters = batters.filter((p) => !((p.restGamesLeft || 0) > 0));
+    const batterPoolForLineup = activeBatters.length >= 9 ? activeBatters : batters;
     const usedIds = new Set();
     const assigned = [];
 
     FIELD_POSITIONS.forEach((pos) => {
       // 해당 포지션 주포지션 선수 우선, 없으면 타격/수비 적합도 순
-      let candidates = batters.filter((p) => !usedIds.has(p.id) && p.pos === pos);
+      let candidates = batterPoolForLineup.filter((p) => !usedIds.has(p.id) && p.pos === pos);
       if (!candidates.length) {
-        candidates = batters.filter((p) => !usedIds.has(p.id) && (p.subPos || []).includes(pos));
+        candidates = batterPoolForLineup.filter((p) => !usedIds.has(p.id) && (p.subPos || []).includes(pos));
+      }
+      if (!candidates.length) {
+        candidates = batterPoolForLineup.filter((p) => !usedIds.has(p.id));
       }
       if (!candidates.length) {
         candidates = batters.filter((p) => !usedIds.has(p.id));
@@ -5900,8 +5906,13 @@
       const coachAutoLineup =
         KBO_GM && KBO_GM.context && KBO_GM.context.rosterControl && KBO_GM.context.rosterControl.lineup === "COACH";
       const lineupRank = (p) => (coachAutoLineup ? 1 : p.lineupRole === "STARTER" ? 2 : p.lineupRole === "BACKUP" ? 0 : 1);
+      const restPenalty = (p) => ((p.restGamesLeft || 0) > 0 ? 1 : 0);
       candidates.sort(
-        (a, b) => posFamOf(b, pos) - posFamOf(a, pos) || lineupRank(b) - lineupRank(a) || b.getTrueOvr() - a.getTrueOvr()
+        (a, b) =>
+          restPenalty(a) - restPenalty(b) ||
+          posFamOf(b, pos) - posFamOf(a, pos) ||
+          lineupRank(b) - lineupRank(a) ||
+          b.getTrueOvr() - a.getTrueOvr()
       );
       // [감사] 가용 타자 9명 미만일 때 이미 배정된 선수를 재사용하면 타석·기록이 중복 계상된다 — 미사용 선수만 폴백
       const chosen = candidates[0] || batters.find((p) => !usedIds.has(p.id));
@@ -5954,18 +5965,24 @@
 
     const relievers = pitchers.filter((p) => p.pos !== "SP" && p.id !== (starter && starter.id));
     const bullpenPool = relievers.length ? relievers : pitchers.filter((p) => p.id !== (starter && starter.id));
+    const penRestPenalty = (p) => ((p.restGamesLeft || 0) > 0 ? 1 : 0);
     const cpCandidate =
-      bullpenPool.filter((p) => p.pos === "CP").sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0] ||
-      bullpenPool.slice().sort((a, b) => (b.st.stuff + b.st.velo) - (a.st.stuff + a.st.velo))[0] ||
+      bullpenPool
+        .filter((p) => p.pos === "CP")
+        .sort((a, b) => penRestPenalty(a) - penRestPenalty(b) || b.getTrueOvr() - a.getTrueOvr())[0] ||
+      bullpenPool
+        .slice()
+        .sort((a, b) => penRestPenalty(a) - penRestPenalty(b) || (b.st.stuff + b.st.velo) - (a.st.stuff + a.st.velo))[0] ||
       null;
 
     // [요청] 불펜 역할 반영 — 필승조 지정은 셋업 상위(승리조), 패전조는 중간/추격으로 밀린다.
-    //  지정 전(자동)에는 전원 동순위 → 기존 OVR 정렬 그대로(밸런스 무이동).
+    //  지정 전(자동)에는 전원 동순위 → 기존 OVR 정렬 그대로(밸런스 무이동). 휴식 지시 투수는 후순위.
     const penRank = (p) => (p.bullpenRole === "HIGH_LEVERAGE" ? 2 : p.bullpenRole === "MOP_UP" ? 0 : 1);
     const restBullpen = bullpenPool
       .filter((p) => !cpCandidate || p.id !== cpCandidate.id)
       .sort(
         (a, b) =>
+          penRestPenalty(a) - penRestPenalty(b) ||
           penRank(b) - penRank(a) ||
           (b.getTrueOvr() - (b.fatigue || 0) * 0.3) - (a.getTrueOvr() - (a.fatigue || 0) * 0.3)
       );
@@ -6687,6 +6704,15 @@
           // [요청 25] 야수 피로도 현실화: 연속 선발 출전 시 누적, 포수는 더 무겁게
           const batterFatigueGain = b.playerRef.pos === "C" ? 9 : 6;
           b.playerRef.fatigue = clamp((b.playerRef.fatigue || 0) + batterFatigueGain, 0, 100);
+          // 감독·코치 판단: 피로 누적 임계치 도달 시 1~3경기 휴식 지시 (포수·34세+는 조기 휴식, 철인은 여유)
+          const restTh =
+            (b.playerRef.pos === "C" ? 72 : 78) +
+            (b.playerRef.iron ? 10 : 0) -
+            ((b.playerRef.age || 26) >= 34 ? 6 : 0);
+          if (b.playerRef.fatigue >= restTh) {
+            const wantRest = b.playerRef.fatigue >= 90 ? 3 : b.playerRef.fatigue >= 82 ? 2 : 1;
+            b.playerRef.restGamesLeft = Math.max(b.playerRef.restGamesLeft || 0, wantRest);
+          }
         });
 
         state.pitcherBoxes.forEach((p) => {
@@ -6708,13 +6734,26 @@
 
           const fatGain = p.isStarter ? 50 : Math.max(10, Math.round(p.pitchCount * 0.75));
           p.playerRef.fatigue = clamp((p.playerRef.fatigue || 0) + fatGain, 0, 100);
+          // 감독·코치 판단: 불펜 연투/피로 누적 시 1~2경기 휴식 지시 (선발은 5선발 로테이션 정렬이 관리)
+          if (!p.isStarter) {
+            const penTh = 52 + (p.playerRef.iron ? 10 : 0);
+            if (p.playerRef.fatigue >= penTh) {
+              const wantRest = p.playerRef.fatigue >= 68 ? 2 : 1;
+              p.playerRef.restGamesLeft = Math.max(p.playerRef.restGamesLeft || 0, wantRest);
+            }
+          }
         });
 
-        // 미출전 투수/야수 휴식 회복 (5선발 로테이션 및 불펜 자연 순환)
+        // 미출전 투수/야수 휴식 회복 (5선발 로테이션·불펜 순환 + 야수 벤치 휴식) 및 휴식 잔여 경기 차감
         const pitchedIds = new Set(state.pitcherBoxes.map((p) => p.playerId));
+        const battedIds = new Set(state.batterBoxes.filter((b) => b.pa > 0).map((b) => b.playerId));
         (state.team.roster1G || []).forEach((plr) => {
           if (plr.type === "pitcher" && !pitchedIds.has(plr.id)) {
             plr.fatigue = clamp((plr.fatigue || 0) - 14, 0, 100);
+            if ((plr.restGamesLeft || 0) > 0) plr.restGamesLeft = Math.max(0, plr.restGamesLeft - 1);
+          } else if (plr.type === "batter" && !battedIds.has(plr.id)) {
+            plr.fatigue = clamp((plr.fatigue || 0) - 22, 0, 100);
+            if ((plr.restGamesLeft || 0) > 0) plr.restGamesLeft = Math.max(0, plr.restGamesLeft - 1);
           }
         });
       }
@@ -6828,22 +6867,25 @@
   /* ═══════════════════════════════════════════════════════════════════════
    * 1. 부상 테이블 및 선수 시즌 세부 지표(WAR/wOBA/ERA/OBP) 실시간 계산기
    * ═══════════════════════════════════════════════════════════════════════ */
-  // [조사 반영] 부상 부위·기간 실측화: 경미 2~8주 / 주요 6~12주 / 수술 26~78주
+  // [현실 KBO 체감안] 일반 부상 1~4주 중심(최대 5주) / 주요 부상 6~12주 / 수술급 26~61주 분리
   const INJURY_CATALOG = [
-    { part: "햄스트링", label: "햄스트링 미세 손상", minW: 3, maxW: 5, major: false },
-    { part: "발목",     label: "발목 인대 염좌",     minW: 2, maxW: 4, major: false },
-    { part: "어깨",     label: "어깨 회전근개 피로", minW: 2, maxW: 5, major: false },
-    { part: "팔꿈치",   label: "팔꿈치 굴곡근 뭉침", minW: 2, maxW: 5, major: false },
-    { part: "옆구리",   label: "내복사근 미세 염좌", minW: 4, maxW: 7, major: false },
-    { part: "손목",     label: "손목 건초염",        minW: 4, maxW: 8, major: false },
-    { part: "허리",     label: "요추 염좌(담 증세)", minW: 2, maxW: 4, major: false }
+    { part: "햄스트링", label: "햄스트링 미세 손상", minW: 1, maxW: 3, major: false },
+    { part: "발목",     label: "발목 인대 염좌",     minW: 1, maxW: 3, major: false },
+    { part: "어깨",     label: "어깨 회전근개 피로", minW: 1, maxW: 3, major: false },
+    { part: "팔꿈치",   label: "팔꿈치 굴곡근 뭉침", minW: 1, maxW: 3, major: false },
+    { part: "옆구리",   label: "내복사근 미세 염좌", minW: 2, maxW: 4, major: false },
+    { part: "손목",     label: "손목 건초염",        minW: 2, maxW: 5, major: false },
+    { part: "허리",     label: "요추 염좌(담 증세)", minW: 1, maxW: 2, major: false }
   ];
 
   const MAJOR_INJURY_CATALOG = [
     { part: "햄스트링", label: "대퇴이두근 2도 파열", minW: 6, maxW: 8, major: true },
     { part: "옆구리",   label: "복사근 파열",            minW: 6, maxW: 8, major: true },
     { part: "어깨",     label: "관절와순 미세 파열",     minW: 6, maxW: 12, major: true },
-    { part: "팔꿈치",   label: "내측측부인대 부분 손상", minW: 6, maxW: 12, major: true },
+    { part: "팔꿈치",   label: "내측측부인대 부분 손상", minW: 6, maxW: 12, major: true }
+  ];
+
+  const SURGERY_INJURY_CATALOG = [
     { part: "어깨",     label: "회전근개 봉합 수술 (장기)", minW: 26, maxW: 52, major: true },
     { part: "무릎",     label: "전방십자인대(ACL) 파열",    minW: 39, maxW: 52, major: true },
     { part: "팔꿈치",   label: "토미존 수술 (12~14개월)",    minW: 52, maxW: 61, major: true }
@@ -7285,11 +7327,11 @@
       team.roster1G.forEach((p) => {
         if (p.injury && p.injury.active) return;
 
-        // 기본 부상 확률 1.1%, 피로도가 65 이상이면 가중, 철인(iron) 특성이면 절반 감소
-        const fatExcess = Math.max(0, (p.fatigue || 0) - 60);
-        let injProb = 0.03 + fatExcess * 0.0012; // [조사 반영] 팀당 시즌 25~35건 수준으로 상향
+        // 기본 부상 확률 1.5%(현실 KBO 체감안), 피로도 65 초과 시 가중, 철인(iron)은 절반 이하
+        const fatExcess = Math.max(0, (p.fatigue || 0) - 65);
+        let injProb = 0.015 + fatExcess * 0.0008;
         if (p.iron) injProb *= 0.45;
-        if (p.age >= 34) injProb *= 1.25;
+        if (p.age >= 34) injProb *= 1.20;
 
         const trainerBonus =
           (team.coachingStaff && team.coachingStaff.pitchingCoach && team.coachingStaff.pitchingCoach.injuryPrevBonus) || 1.0;
@@ -7298,10 +7340,13 @@
 
         if (rng() < injProb) {
           const isForeignPlayer = Boolean(p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter);
-          // 외국인 선수 부상 시 약 35% 확률로 6주 이상 장기 부상 발생
-          // [조사 반영] 외국인 35% · 국내 8% 확률로 6주+ 주요/수술 부상
+          // 외국인 선수 부상 시 약 35% · 국내 8% 확률로 6주+ 주요 부상 (수술급은 주요 부상 중 20%로 제한)
           const useMajor = MAJOR_INJURY_CATALOG.length > 0 && rng() < (isForeignPlayer ? 0.35 : 0.08);
-          const item = useMajor ? pick(MAJOR_INJURY_CATALOG, rng) : pick(INJURY_CATALOG, rng);
+          const item = useMajor
+            ? rng() < 0.20
+              ? pick(SURGERY_INJURY_CATALOG, rng)
+              : pick(MAJOR_INJURY_CATALOG, rng)
+            : pick(INJURY_CATALOG, rng);
           const rawWeeks = randInt(item.minW, item.maxW, rng);
           const weeks = item.major
             ? Math.max(6, rawWeeks)
@@ -16151,6 +16196,7 @@
       player.ilExtensionUsed = false;
       player.ilPlannedDaysThisSeason = 0;
       player.rehabStartDate = null;
+      player.restGamesLeft = 0;
       delete player.inRehab; // [수정·감사6] 시즌 전환에서 재활 플래그도 해제 — 신시즌 '재활 n' 라벨 잔존 방지
       // [수정] 시즌 전환 컨디션 정리 — 포스트시즌 총력전(+0.03 누적, 상한 1.15) 같은 상승분이 다음 시즌까지
       //  이월되면 팀별 cond 편차가 경기 판정에 그대로 곱해져 리그 균형이 무너진다(K/9↓·팀 격차 확대).

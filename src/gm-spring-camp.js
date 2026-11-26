@@ -1591,6 +1591,7 @@
       player.ilExtensionUsed = false;
       player.ilPlannedDaysThisSeason = 0;
       player.rehabStartDate = null;
+      player.restGamesLeft = 0;
       delete player.inRehab; // [수정·감사6] 시즌 전환에서 재활 플래그도 해제 — 신시즌 '재활 n' 라벨 잔존 방지
       // [수정] 시즌 전환 컨디션 정리 — 포스트시즌 총력전(+0.03 누적, 상한 1.15) 같은 상승분이 다음 시즌까지
       //  이월되면 팀별 cond 편차가 경기 판정에 그대로 곱해져 리그 균형이 무너진다(K/9↓·팀 격차 확대).

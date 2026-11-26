@@ -56,14 +56,20 @@
     const batters = roster.filter((p) => p.type === "batter");
 
     // 1. 야수 9명 포지션 배정 (C, 1B, 2B, 3B, SS, LF, CF, RF, DH)
+    // 감독·코치가 피로 누적으로 휴식 지시(restGamesLeft > 0)한 선수는 대체 자원이 있으면 벤치 휴식(9명 미만 시 비상 출전)
+    const activeBatters = batters.filter((p) => !((p.restGamesLeft || 0) > 0));
+    const batterPoolForLineup = activeBatters.length >= 9 ? activeBatters : batters;
     const usedIds = new Set();
     const assigned = [];
 
     FIELD_POSITIONS.forEach((pos) => {
       // 해당 포지션 주포지션 선수 우선, 없으면 타격/수비 적합도 순
-      let candidates = batters.filter((p) => !usedIds.has(p.id) && p.pos === pos);
+      let candidates = batterPoolForLineup.filter((p) => !usedIds.has(p.id) && p.pos === pos);
       if (!candidates.length) {
-        candidates = batters.filter((p) => !usedIds.has(p.id) && (p.subPos || []).includes(pos));
+        candidates = batterPoolForLineup.filter((p) => !usedIds.has(p.id) && (p.subPos || []).includes(pos));
+      }
+      if (!candidates.length) {
+        candidates = batterPoolForLineup.filter((p) => !usedIds.has(p.id));
       }
       if (!candidates.length) {
         candidates = batters.filter((p) => !usedIds.has(p.id));
@@ -75,8 +81,13 @@
       const coachAutoLineup =
         KBO_GM && KBO_GM.context && KBO_GM.context.rosterControl && KBO_GM.context.rosterControl.lineup === "COACH";
       const lineupRank = (p) => (coachAutoLineup ? 1 : p.lineupRole === "STARTER" ? 2 : p.lineupRole === "BACKUP" ? 0 : 1);
+      const restPenalty = (p) => ((p.restGamesLeft || 0) > 0 ? 1 : 0);
       candidates.sort(
-        (a, b) => posFamOf(b, pos) - posFamOf(a, pos) || lineupRank(b) - lineupRank(a) || b.getTrueOvr() - a.getTrueOvr()
+        (a, b) =>
+          restPenalty(a) - restPenalty(b) ||
+          posFamOf(b, pos) - posFamOf(a, pos) ||
+          lineupRank(b) - lineupRank(a) ||
+          b.getTrueOvr() - a.getTrueOvr()
       );
       // [감사] 가용 타자 9명 미만일 때 이미 배정된 선수를 재사용하면 타석·기록이 중복 계상된다 — 미사용 선수만 폴백
       const chosen = candidates[0] || batters.find((p) => !usedIds.has(p.id));
@@ -129,18 +140,24 @@
 
     const relievers = pitchers.filter((p) => p.pos !== "SP" && p.id !== (starter && starter.id));
     const bullpenPool = relievers.length ? relievers : pitchers.filter((p) => p.id !== (starter && starter.id));
+    const penRestPenalty = (p) => ((p.restGamesLeft || 0) > 0 ? 1 : 0);
     const cpCandidate =
-      bullpenPool.filter((p) => p.pos === "CP").sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0] ||
-      bullpenPool.slice().sort((a, b) => (b.st.stuff + b.st.velo) - (a.st.stuff + a.st.velo))[0] ||
+      bullpenPool
+        .filter((p) => p.pos === "CP")
+        .sort((a, b) => penRestPenalty(a) - penRestPenalty(b) || b.getTrueOvr() - a.getTrueOvr())[0] ||
+      bullpenPool
+        .slice()
+        .sort((a, b) => penRestPenalty(a) - penRestPenalty(b) || (b.st.stuff + b.st.velo) - (a.st.stuff + a.st.velo))[0] ||
       null;
 
     // [요청] 불펜 역할 반영 — 필승조 지정은 셋업 상위(승리조), 패전조는 중간/추격으로 밀린다.
-    //  지정 전(자동)에는 전원 동순위 → 기존 OVR 정렬 그대로(밸런스 무이동).
+    //  지정 전(자동)에는 전원 동순위 → 기존 OVR 정렬 그대로(밸런스 무이동). 휴식 지시 투수는 후순위.
     const penRank = (p) => (p.bullpenRole === "HIGH_LEVERAGE" ? 2 : p.bullpenRole === "MOP_UP" ? 0 : 1);
     const restBullpen = bullpenPool
       .filter((p) => !cpCandidate || p.id !== cpCandidate.id)
       .sort(
         (a, b) =>
+          penRestPenalty(a) - penRestPenalty(b) ||
           penRank(b) - penRank(a) ||
           (b.getTrueOvr() - (b.fatigue || 0) * 0.3) - (a.getTrueOvr() - (a.fatigue || 0) * 0.3)
       );
@@ -862,6 +879,15 @@
           // [요청 25] 야수 피로도 현실화: 연속 선발 출전 시 누적, 포수는 더 무겁게
           const batterFatigueGain = b.playerRef.pos === "C" ? 9 : 6;
           b.playerRef.fatigue = clamp((b.playerRef.fatigue || 0) + batterFatigueGain, 0, 100);
+          // 감독·코치 판단: 피로 누적 임계치 도달 시 1~3경기 휴식 지시 (포수·34세+는 조기 휴식, 철인은 여유)
+          const restTh =
+            (b.playerRef.pos === "C" ? 72 : 78) +
+            (b.playerRef.iron ? 10 : 0) -
+            ((b.playerRef.age || 26) >= 34 ? 6 : 0);
+          if (b.playerRef.fatigue >= restTh) {
+            const wantRest = b.playerRef.fatigue >= 90 ? 3 : b.playerRef.fatigue >= 82 ? 2 : 1;
+            b.playerRef.restGamesLeft = Math.max(b.playerRef.restGamesLeft || 0, wantRest);
+          }
         });
 
         state.pitcherBoxes.forEach((p) => {
@@ -883,13 +909,26 @@
 
           const fatGain = p.isStarter ? 50 : Math.max(10, Math.round(p.pitchCount * 0.75));
           p.playerRef.fatigue = clamp((p.playerRef.fatigue || 0) + fatGain, 0, 100);
+          // 감독·코치 판단: 불펜 연투/피로 누적 시 1~2경기 휴식 지시 (선발은 5선발 로테이션 정렬이 관리)
+          if (!p.isStarter) {
+            const penTh = 52 + (p.playerRef.iron ? 10 : 0);
+            if (p.playerRef.fatigue >= penTh) {
+              const wantRest = p.playerRef.fatigue >= 68 ? 2 : 1;
+              p.playerRef.restGamesLeft = Math.max(p.playerRef.restGamesLeft || 0, wantRest);
+            }
+          }
         });
 
-        // 미출전 투수/야수 휴식 회복 (5선발 로테이션 및 불펜 자연 순환)
+        // 미출전 투수/야수 휴식 회복 (5선발 로테이션·불펜 순환 + 야수 벤치 휴식) 및 휴식 잔여 경기 차감
         const pitchedIds = new Set(state.pitcherBoxes.map((p) => p.playerId));
+        const battedIds = new Set(state.batterBoxes.filter((b) => b.pa > 0).map((b) => b.playerId));
         (state.team.roster1G || []).forEach((plr) => {
           if (plr.type === "pitcher" && !pitchedIds.has(plr.id)) {
             plr.fatigue = clamp((plr.fatigue || 0) - 14, 0, 100);
+            if ((plr.restGamesLeft || 0) > 0) plr.restGamesLeft = Math.max(0, plr.restGamesLeft - 1);
+          } else if (plr.type === "batter" && !battedIds.has(plr.id)) {
+            plr.fatigue = clamp((plr.fatigue || 0) - 22, 0, 100);
+            if ((plr.restGamesLeft || 0) > 0) plr.restGamesLeft = Math.max(0, plr.restGamesLeft - 1);
           }
         });
       }
