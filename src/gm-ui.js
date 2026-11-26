@@ -5833,8 +5833,8 @@ if (logEl) {
     }
 
     const flt = STATE.foreignPoolFilter || { role: "ALL", tier: "ALL", faOnly: false };
-    const capLimit = GM.Offseason && typeof GM.Offseason.getForeignCapLimit === "function" ? GM.Offseason.getForeignCapLimit(team, ctx) : 540000;
-    const capUsed = GM.Offseason && typeof GM.Offseason.getForeignCapUsed === "function" ? GM.Offseason.getForeignCapUsed(team) : 0;
+    const capLimit = GM.Offseason && typeof GM.Offseason.getForeignCapLimit === "function" ? GM.Offseason.getForeignCapLimit(userTeam, ctx) : 540000;
+    const capUsed = GM.Offseason && typeof GM.Offseason.getForeignCapUsed === "function" ? GM.Offseason.getForeignCapUsed(userTeam) : 0;
     const capRemain = Math.max(0, capLimit - capUsed);
 
     const filterBarEl = $("foreignPoolFilterBar");
@@ -6008,7 +6008,7 @@ if (logEl) {
               <div class="tiny tnum" style="padding:8px 10px;background:rgba(30,41,59,0.65);border-radius:8px;margin-bottom:10px">
                 <div>계약 상태: <strong>${esc(view.contractStatusLabel)}</strong> · 적응: <strong>${esc(view.adaptTraitLabel)}</strong> · 내구: <strong>${esc(view.durabilityDisplay)}</strong> · 성향: <strong>${esc(view.agentStyleDisplay)}</strong></div>
                 <div style="margin-top:4px">에이전트 요구: 연봉 <strong>${fmtMoney(askSal)}</strong> · 인센티브 <strong>${fmtMoney(askInc)}</strong> · 바이아웃 <strong>${fmtMoney(askBuy)}</strong></div>
-                <div style="margin-top:4px">잔여 외국인 캡: <strong class="${capRemain < askSal + askInc + askBuy ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong> · 여유 예산: <strong>${fmtMoney(team.getAvailableBudget())}</strong> · 진행: <strong>${neg ? `${neg.round}/${neg.maxRounds}R` : "0/3R"}</strong></div>
+                <div style="margin-top:4px">잔여 외국인 캡: <strong class="${capRemain < askSal + askInc + askBuy ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong> · 여유 예산: <strong>${fmtMoney(userTeam.getAvailableBudget())}</strong> · 진행: <strong>${neg ? `${neg.round}/${neg.maxRounds}R` : "0/3R"}</strong></div>
               </div>
               <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
                 <label class="tiny">보장 연봉 (억)
@@ -6633,7 +6633,7 @@ if (logEl) {
     const progCardsHtml = progList
       .map((pr) => {
         const cost = isMid ? pr.midseasonCost : pr.offseasonCost;
-        return `<div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:rgba(15,23,42,0.45)">
+        return `<div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--surface-2, rgba(148,163,184,0.1))">
           <div style="font-weight:700;font-size:13px">${esc(pr.name)}</div>
           <div class="tiny tnum" style="margin-top:2px;color:var(--est)">비용 ${fmtMoney(cost)} · 부상위험 ${Math.round(pr.injuryRisk * 100)}%</div>
           <div class="tiny muted" style="margin-top:3px">${esc(pr.summary)}</div>
@@ -6648,7 +6648,7 @@ if (logEl) {
               isMid && item.returnDate && ctx.currentDate
                 ? Math.max(0, Math.round((Date.parse(item.returnDate) - Date.parse(ctx.currentDate)) / 86400000))
                 : null;
-            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid rgba(56,189,248,0.35);border-radius:8px;background:rgba(30,41,59,0.5)">
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--border);border-left:3px solid var(--team, var(--accent));border-radius:8px;background:var(--surface-2, rgba(148,163,184,0.1))">
               <div class="tiny">
                 <span class="pos-code">${esc(item.pos)}</span>
                 <strong>${esc(item.playerName)}</strong>
