@@ -422,6 +422,12 @@
       }, 480);
     }
 
+    function celebrate(tier = "GOLD") {
+      playSfx("fanfare");
+      if (prefs.intensity !== "lite") launchConfetti(tier);
+      return true;
+    }
+
     applyFxAttr();
     return {
       getPrefs,
@@ -432,6 +438,7 @@
       syncControls,
       unlockAudio: ensureAudioContext,
       playSfx,
+      celebrate,
       classifyRevealTier,
       getStreakMood,
       applyStreakMood,
@@ -1049,7 +1056,7 @@
     renderNotifBadge();
     return STATE.notifLog[0];
   }
-  function showToast(msg, type = "info") {
+  function showToast(msg, type = "info", opts = {}) {
     const el = $("gmToast");
     if (!el) return;
     msg = plainText(msg);
@@ -1057,6 +1064,10 @@
     el.firstChild.textContent = msg;
     el.dataset.type = type;
     el.classList.add("show");
+    if (!opts || !opts.silent) {
+      if (type === "bad") Fx.playSfx("alert");
+      else if (type === "good") Fx.playSfx("click");
+    }
     clearTimeout(toastTimer);
     // 길이에 비례해 4.5~9초 표시 후 자동으로 닫힘. 지난 알림은 알림함에 남는다
     toastTimer = setTimeout(() => el.classList.remove("show"), Math.min(9000, 4500 + String(msg).length * 30));
@@ -1129,6 +1140,11 @@
         <div class="moment-cta"><button type="button" class="btn-primary" data-moment-close>${esc(opts.cta || "확인")}</button></div>
       </div>`;
     bd.hidden = false;
+    if (opts.label === "한국시리즈 우승" || opts.label === "포스트시즌") {
+      Fx.celebrate("GOLD");
+    } else if (opts.label === "신인 드래프트") {
+      Fx.playSfx("draft");
+    }
     if (typeof opts.onClose === "function") {
       const obs = new MutationObserver(() => {
         if (bd.hidden) {
@@ -1616,6 +1632,30 @@
     // 순위 · 전적
     const rankEl = $("hdrRank");
     if (rankEl) rankEl.textContent = `${rankNum}위 · ${rec.w}승 ${rec.l}패${rec.d ? ` ${rec.d}무` : ""}`;
+
+    // [FC26 게임 이펙트] 최근 경기 연승/연패 오라 반영
+    const userLogs = (ctx.matchLogs || []).filter((m) => m && (m.homeId === userTeam.id || m.awayId === userTeam.id));
+    let curStreak = 0;
+    for (let i = userLogs.length - 1; i >= 0; i -= 1) {
+      const m = userLogs[i];
+      const isHome = m.homeId === userTeam.id;
+      const myScore = isHome ? Number(m.homeScore) : Number(m.awayScore);
+      const oppScore = isHome ? Number(m.awayScore) : Number(m.homeScore);
+      if (myScore === oppScore) break;
+      const won = myScore > oppScore;
+      if (curStreak === 0) curStreak = won ? 1 : -1;
+      else if (curStreak > 0 && won) curStreak += 1;
+      else if (curStreak < 0 && !won) curStreak -= 1;
+      else break;
+    }
+    Fx.applyStreakMood(curStreak);
+    if (STATE._lastHdrWins != null && rec.w > STATE._lastHdrWins) {
+      Fx.flashEl(rankEl, "good");
+    } else if (STATE._lastHdrLosses != null && rec.l > STATE._lastHdrLosses) {
+      Fx.flashEl(rankEl, "bad");
+    }
+    STATE._lastHdrWins = rec.w;
+    STATE._lastHdrLosses = rec.l;
     const metaEl = $("hdrTeamMeta");
     // [복잡도 2차-10·승인] 난이도는 게임 시작 고정값 — 상시 텍스트에서 제거하고 툴팁으로(로비 슬롯 카드·재정 장부에 표기 잔존).
     metaEl.textContent = `${gmProf.name} 단장 · 계약 잔여 ${gmCon.yearsLeft}년`;
@@ -10857,6 +10897,35 @@ if (logEl) {
     const btnTheme = $("btnThemeToggle");
     if (btnTheme) btnTheme.addEventListener("click", toggleTheme);
 
+    // [FC26 게임 이펙트] 상단 사운드 ON/OFF, 연출 강도 토글, 오버레이 스킵, 오디오 첫 제스처 unlock
+    Fx.syncControls();
+    const btnFxSound = $("btnFxSound");
+    if (btnFxSound) {
+      btnFxSound.addEventListener("click", () => {
+        const on = Fx.toggleSound();
+        showToast(on ? "효과음을 켰습니다." : "효과음을 껐습니다.", "info", { silent: true });
+      });
+    }
+    const btnFxInt = $("btnFxIntensity");
+    if (btnFxInt) {
+      btnFxInt.addEventListener("click", () => {
+        const next = Fx.toggleIntensity();
+        showToast(next === "full" ? "연출 강도를 기본(FC 스타일)으로 전환했습니다." : "연출 강도를 간소(고속)로 전환했습니다.", "info", { silent: true });
+      });
+    }
+    const fxOverlay = $("fxRevealOverlay");
+    if (fxOverlay) {
+      fxOverlay.addEventListener("click", () => Fx.dismissReveal());
+    }
+    document.addEventListener("keydown", (ev) => {
+      const ov = $("fxRevealOverlay");
+      if (ov && !ov.hidden && (ev.key === "Escape" || ev.key === " ")) {
+        ev.preventDefault();
+        Fx.dismissReveal();
+      }
+    });
+    document.addEventListener("pointerdown", () => Fx.unlockAudio(), { once: true });
+
     // Netlify 배포용 단일 index.html 번들 다운로드
     const btnExportHtml = $("btnExportStandaloneHtml");
     if (btnExportHtml) {
@@ -11057,6 +11126,8 @@ if (logEl) {
         showToast(res.reason || "트레이드 조건이 맞지 않거나 마감 시한이 지났습니다.", "bad");
         return;
       }
+      const partnerTeamObj = STATE.ctx && STATE.ctx.getTeam ? STATE.ctx.getTeam(STATE.tradePartnerTeamId) : null;
+      const partnerName = (partnerTeamObj && partnerTeamObj.name) || "상대 구단";
       STATE.tradeMyPlayerIds = [];
       STATE.tradeTargetPlayerIds = [];
       STATE.tradeMyPickRounds = [];
@@ -11068,7 +11139,15 @@ if (logEl) {
       STATE.tradeCashToPartner = 0;
       STATE.tradeCashFromPartner = 0;
       STATE.exploredTradeOffers = [];
-      showToast(res.summary, "good");
+      showToast(res.summary, "good", { silent: true });
+      Fx.reveal({
+        kind: "TRADE",
+        badge: "트레이드 공식 발표",
+        stamp: "TRADE OFFICIAL",
+        title: `${partnerName}과 트레이드 성사`,
+        subtitle: res.summary,
+        chips: ["프런트 오피스 합의 완료"]
+      });
       renderAll();
     };
 
@@ -12062,7 +12141,20 @@ if (logEl) {
         if (res.outcome === "SIGNED") {
           STATE.foreignNegModalPlayerId = null;
           pushNotif(res.summary, "good", { tab: "scouting", sub: "foreign" });
-          showToast(res.summary, "good");
+          showToast(res.summary, "good", { silent: true });
+          const signedP = res.player || (STATE.ctx.getUserTeam() && STATE.ctx.getUserTeam().getAllPlayers().find((x) => x.id === pid));
+          Fx.reveal({
+            kind: "SIGNING",
+            badge: "외국인 선수 영입 확정",
+            stamp: "OFFICIAL SIGNED",
+            title: (signedP && signedP.name) || "외국인 영입 타결",
+            subtitle: res.summary,
+            ovr: signedP && typeof signedP.getTrueOvr === "function" ? signedP.getTrueOvr() : null,
+            chips: [
+              signedP && signedP.pos ? signedP.pos : "FOREIGN",
+              `총액 ${fmtMoney(salVal + incVal)}`
+            ]
+          });
           renderAll();
         } else if (res.outcome === "WALKOUT") {
           STATE.foreignNegModalPlayerId = null;
@@ -12341,8 +12433,21 @@ if (logEl) {
         }
         showToast(
           `${nextR}라운드 지명 완료: ${res.userPick ? `${res.userPick.playerName} (${res.userPick.pos})` : ""}`,
-          "good"
+          "good",
+          { silent: nextR <= 3 }
         );
+        if (nextR <= 3 && res.userPick) {
+          Fx.reveal({
+            kind: "DRAFT",
+            round: nextR,
+            badge: `신인 드래프트 제${nextR}라운드 지명`,
+            stamp: nextR === 1 ? "1ST ROUND PICK" : "DRAFTED",
+            title: res.userPick.playerName || "신인 지명",
+            subtitle: `${res.userPick.pos || ""} · ${ctx.getUserTeam() ? ctx.getUserTeam().name : ""} 합류`,
+            ovr: targetProspect && typeof targetProspect.getTrueOvr === "function" ? targetProspect.getTrueOvr() : null,
+            chips: [`${nextR}라운드`, targetProspect && targetProspect.potential ? `잠재 ${targetProspect.potential}` : "신인 지명"]
+          });
+        }
         runDelegatedDraftIfReady(ctx);
         renderAll();
         return;
@@ -12809,7 +12914,17 @@ if (logEl) {
         if (res.outcome === "SIGNED") {
           delete STATE.userFABids[pid];
           $("gmModalBackdrop").hidden = true;
-          showToast(res.message, "good");
+          showToast(res.message, "good", { silent: true });
+          const signedFa = res.player || (STATE.ctx.getUserTeam() && STATE.ctx.getUserTeam().getAllPlayers().find((x) => x.id === pid));
+          Fx.reveal({
+            kind: "SIGNING",
+            badge: "FA 계약 타결",
+            stamp: "OFFICIAL SIGNED",
+            title: (signedFa && signedFa.name) || "FA 계약 확정",
+            subtitle: res.message,
+            ovr: signedFa && typeof signedFa.getTrueOvr === "function" ? signedFa.getTrueOvr() : null,
+            chips: [signedFa && signedFa.pos ? signedFa.pos : "FA", `${Y}년 계약`]
+          });
           renderAll();
         } else {
           showToast(res.message, res.outcome === "COUNTER_OFFER" ? "info" : "bad");
@@ -12829,7 +12944,17 @@ if (logEl) {
         if (res && res.ok && res.outcome === "SIGNED") {
           delete STATE.userFABids[pid];
           $("gmModalBackdrop").hidden = true;
-          showToast(res.message, "good");
+          showToast(res.message, "good", { silent: true });
+          const signedFa = res.player || (STATE.ctx.getUserTeam() && STATE.ctx.getUserTeam().getAllPlayers().find((x) => x.id === pid));
+          Fx.reveal({
+            kind: "SIGNING",
+            badge: "FA 역제안 수락 · 계약 타결",
+            stamp: "OFFICIAL SIGNED",
+            title: (signedFa && signedFa.name) || "FA 계약 확정",
+            subtitle: res.message,
+            ovr: signedFa && typeof signedFa.getTrueOvr === "function" ? signedFa.getTrueOvr() : null,
+            chips: [signedFa && signedFa.pos ? signedFa.pos : "FA"]
+          });
           renderAll();
         } else if (res) {
           showToast(res.message || "역제안 수락 실패", "bad");

@@ -3130,6 +3130,238 @@
       color: var(--text-main);
       margin-bottom: 6px;
     }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * [FC26 게임 이펙트] 구단 컬러 방송 테마 · 연승 오라 · 워크아웃 리빌 카드 · 마이크로 플래시
+     * ═══════════════════════════════════════════════════════════════════════ */
+    :root {
+      --fx-gold: #f59e0b;
+      --fx-gold-soft: rgba(245, 158, 11, 0.28);
+      --fx-platinum: #38bdf8;
+    }
+    html[data-team] .top-bar {
+      background-image: linear-gradient(90deg, color-mix(in srgb, var(--team, #38bdf8) 12%, transparent) 0%, transparent 45%);
+    }
+    html[data-team][data-streak="hot"] .brand-emblem {
+      box-shadow: 0 0 0 2px var(--fx-gold), 0 0 14px var(--fx-gold-soft);
+      animation: fxEmblemPulse 2.2s ease-in-out infinite;
+    }
+    html[data-team][data-streak="hot"] .top-bar {
+      box-shadow: inset 0 3px 0 var(--fx-gold), 0 2px 16px var(--fx-gold-soft);
+    }
+    html[data-team][data-streak="cold"] .brand-emblem {
+      filter: saturate(0.75);
+      box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.45);
+    }
+    html[data-team] .fo-card,
+    html[data-team] .panel {
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    html[data-team] .fo-card:hover {
+      border-color: color-mix(in srgb, var(--team, var(--accent)) 45%, var(--border));
+    }
+    #btnFxSound[data-sound="off"] {
+      opacity: 0.62;
+    }
+
+    /* 워크아웃 · 리빌 카드 오버레이 */
+    .fx-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 12000;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 50% 42%, rgba(15, 23, 42, 0.66), rgba(2, 6, 23, 0.84));
+      backdrop-filter: blur(4px);
+      padding: 20px;
+      cursor: pointer;
+      animation: fxBackdropIn 0.22s ease-out both;
+    }
+    .fx-overlay[hidden] {
+      display: none !important;
+    }
+    #fxConfettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 12001;
+    }
+    .fx-card {
+      position: relative;
+      z-index: 12002;
+      width: min(460px, 92vw);
+      border-radius: 16px;
+      padding: 22px 24px 18px;
+      overflow: hidden;
+      color: #f8fafc;
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      transform-origin: center;
+      animation: fxCardWalkout 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .fx-card.fx-tier-gold {
+      background: linear-gradient(135deg, #1e1b10 0%, #422006 42%, #78350f 100%);
+      border-color: #fbbf24;
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.5), 0 24px 70px rgba(245, 158, 11, 0.36);
+    }
+    .fx-card.fx-tier-team {
+      background: linear-gradient(135deg, #0f172a 0%, color-mix(in srgb, var(--team-deep, var(--team, #1d4ed8)) 72%, #0f172a) 100%);
+      border-color: color-mix(in srgb, var(--team, #38bdf8) 78%, #ffffff);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--team, #38bdf8) 45%, transparent), 0 24px 64px rgba(0, 0, 0, 0.52);
+    }
+    .fx-card-shine {
+      position: absolute;
+      inset: -40% -80%;
+      background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.26) 50%, transparent 58%);
+      pointer-events: none;
+      animation: fxShineSweep 1.15s ease-out 0.12s both;
+    }
+    .fx-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .fx-badge {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+    .fx-stamp {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      padding: 3px 8px;
+      border: 1.5px solid currentColor;
+      border-radius: 6px;
+      color: #fde68a;
+      transform: rotate(-3deg);
+      animation: fxStampPop 0.32s cubic-bezier(0.2, 1.35, 0.4, 1) 0.18s both;
+    }
+    .fx-card-body {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+    .fx-ovr-badge {
+      flex: 0 0 auto;
+      width: 66px;
+      height: 66px;
+      border-radius: 14px;
+      background: rgba(2, 6, 23, 0.42);
+      border: 1.5px solid rgba(255, 255, 255, 0.3);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    .fx-ovr-lbl {
+      font-size: 10px;
+      font-weight: 700;
+      opacity: 0.8;
+      letter-spacing: 0.08em;
+    }
+    .fx-ovr-val {
+      font-size: 26px;
+      font-weight: 900;
+      margin-top: 2px;
+    }
+    .fx-card-titles {
+      min-width: 0;
+    }
+    .fx-title {
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      word-break: keep-all;
+    }
+    .fx-subtitle {
+      font-size: 14px;
+      margin-top: 5px;
+      color: rgba(248, 250, 252, 0.88);
+    }
+    .fx-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .fx-chip {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: rgba(2, 6, 23, 0.34);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    .fx-skip-hint {
+      font-size: 11px;
+      text-align: right;
+      opacity: 0.68;
+    }
+
+    /* 마이크로 모션 플래시 */
+    .fx-flash-good { animation: fxFlashGood 0.48s ease-out; }
+    .fx-flash-bad { animation: fxFlashBad 0.48s ease-out; }
+    .fx-flash-team { animation: fxFlashTeam 0.48s ease-out; }
+
+    @keyframes fxBackdropIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes fxCardWalkout {
+      0% { opacity: 0; transform: translateY(22px) scale(0.92); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes fxShineSweep {
+      from { transform: translateX(-65%); }
+      to { transform: translateX(75%); }
+    }
+    @keyframes fxStampPop {
+      0% { opacity: 0; transform: scale(1.55) rotate(-10deg); }
+      100% { opacity: 1; transform: scale(1) rotate(-3deg); }
+    }
+    @keyframes fxEmblemPulse {
+      0%, 100% { box-shadow: 0 0 0 2px var(--fx-gold), 0 0 10px var(--fx-gold-soft); }
+      50% { box-shadow: 0 0 0 2px #fde68a, 0 0 18px rgba(245, 158, 11, 0.55); }
+    }
+    @keyframes fxFlashGood {
+      0% { box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.8), 0 0 18px rgba(34, 197, 94, 0.35); }
+      100% { box-shadow: none; }
+    }
+    @keyframes fxFlashBad {
+      0% { box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.75), 0 0 16px rgba(239, 68, 68, 0.28); }
+      100% { box-shadow: none; }
+    }
+    @keyframes fxFlashTeam {
+      0% { box-shadow: 0 0 0 2px var(--team, var(--accent)), 0 0 18px color-mix(in srgb, var(--team, var(--accent)) 45%, transparent); }
+      100% { box-shadow: none; }
+    }
+
+    /* 간소 모드 및 OS 모션 축소 존중 */
+    html[data-fx="lite"] *,
+    html[data-fx="lite"] *::before,
+    html[data-fx="lite"] *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .fx-overlay, .fx-card, .fx-card-shine, .fx-stamp, .brand-emblem,
+      .fx-flash-good, .fx-flash-bad, .fx-flash-team {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -3351,6 +3583,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
         <span class="badge-dot" id="notifCount" hidden>0</span>
       </button>
+      <button type="button" class="icon-btn" id="btnFxSound" aria-label="효과음 켜기/끄기" aria-pressed="true" data-sound="on" title="효과음 켜짐 (클릭해 끄기)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        <span class="fx-sound-label">음향</span>
+      </button>
       <button type="button" class="icon-btn" id="btnQuickAutoSave" aria-label="저장" title="현재 게임을 저장합니다 (키보드: S)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
         <span>저장</span>
@@ -3364,6 +3600,7 @@
           <div class="menu-label">게임</div>
           <button type="button" role="menuitem" data-main-tab="storage">저장 · 불러오기</button>
           <button type="button" role="menuitem" id="btnThemeToggle">어두운 화면</button>
+          <button type="button" role="menuitem" id="btnFxIntensity">연출 강도: 기본 (FC 스타일)</button>
           <button type="button" role="menuitem" id="btnReplayTutorial">튜토리얼 다시 보기</button>
           <button type="button" role="menuitem" id="btnOpenGuideInGame">게임 설명</button>
           <button type="button" role="menuitem" id="btnHelpGuide">도움말 · 야구 용어사전</button>
@@ -4377,6 +4614,11 @@
   </div>
 
   <div id="gmToast" role="status" aria-live="polite"></div>
+  <!-- [FC26 게임 이펙트] 핵심 순간 워크아웃·리빌 카드 오버레이 & 컨페티 -->
+  <div id="fxRevealOverlay" class="fx-overlay" role="dialog" aria-modal="false" aria-live="polite" hidden>
+    <canvas id="fxConfettiCanvas" aria-hidden="true"></canvas>
+    <div id="fxRevealCard" class="fx-card fx-tier-team"></div>
+  </div>
   <div id="simOverlay" hidden>
     <div class="ball" aria-hidden="true"></div>
     <div class="sim-text" id="simOverlayText">일정 진행 중…</div>
