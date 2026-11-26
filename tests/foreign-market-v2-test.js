@@ -115,5 +115,100 @@ check("T2 0→1→2단계 스카우팅 안개 해제 + KBO_VET 즉시 공개", (
   assert.strictEqual(vVet.adaptTrait, "PROVEN");
 });
 
+check("T3 멀티라운드 협상: 바이아웃 차등 · 인센티브 성향 · 역제안→타결 · 캡/슬롯 차단 · 결렬 30일 쿨다운", () => {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const team = ctx.getTeam("KIA");
+  // 기존 외국인 투수 1명 방출해 투수 슬롯 1개 확보
+  const curForeignP = team.getAllPlayers().find((p) => p.nationality !== "KOR" && !p.isAsianQuarter && p.type === "pitcher");
+  assert(curForeignP, "KIA 기존 외국인 투수 누락");
+  GM.Setup.releaseForeignPlayer(ctx, "KIA", curForeignP.id);
+
+  // 1) 유상 바이아웃 후보 테스트: 바이아웃 85% 미만 거절 → 역제안 → 상향 제시 타결
+  const cand1 = ctx.npbPool.find((p) => !p.isAsianQuarter && p.type === "pitcher");
+  assert(cand1, "해외 투수 후보 누락");
+  GM.Offseason.ensureForeignProfile(cand1);
+  cand1.salary = 80000;
+  cand1.foreignProfile.contractStatus = "MINOR_OPT";
+  cand1.foreignProfile.buyoutRate = 0.15;
+  cand1.foreignProfile.agentStyle = "INCENTIVE";
+  cand1.foreignProfile.competingClub = null;
+
+  const s1 = GM.Offseason.startForeignNegotiation(ctx, "KIA", cand1.id);
+  assert.strictEqual(s1.ok, true, `협상 시작 실패: ${s1.reason}`);
+  assert(s1.session.askBuyout > 0, "MINOR_OPT 후보는 askBuyout > 0 이어야 함");
+
+  // 1-a) 외국인 캡 초과 제안은 라운드 소모 없이 차단
+  const capRes = GM.Offseason.submitForeignNegotiationOffer(ctx, "KIA", cand1.id, {
+    salaryManwon: 600000,
+    incentiveManwon: 0,
+    buyoutManwon: s1.session.askBuyout
+  });
+  assert.strictEqual(capRes.ok, false, "외국인 3인 캡 초과 제안은 차단되어야 함");
+  assert.strictEqual(s1.session.round, 0, "캡 초과 차단 시 라운드가 소모되면 안 됨");
+
+  // 1-b) 바이아웃 85% 미만 제시 시 원소속팀 거절(COUNTER)
+  const r1 = GM.Offseason.submitForeignNegotiationOffer(ctx, "KIA", cand1.id, {
+    salaryManwon: s1.session.askSalary,
+    incentiveManwon: s1.session.askIncentive,
+    buyoutManwon: Math.round(s1.session.askBuyout * 0.5)
+  });
+  assert.strictEqual(r1.ok, true);
+  assert.strictEqual(r1.outcome, "COUNTER", `바이아웃 50% 제시는 원소속팀 거절(COUNTER)이어야 함 (실제 ${r1.outcome})`);
+  assert.strictEqual(r1.session.round, 1);
+
+  // 1-c) 2라운드에서 적정 연봉 + 인센티브(INCENTIVE 성향 0.85 가중) + 바이아웃 100% 제시 → SIGNED
+  const budgetBefore = team.budget;
+  const r2 = GM.Offseason.submitForeignNegotiationOffer(ctx, "KIA", cand1.id, {
+    salaryManwon: r1.session.askSalary,
+    incentiveManwon: r1.session.askIncentive,
+    buyoutManwon: r1.session.askBuyout
+  });
+  assert.strictEqual(r2.ok, true, `2라운드 타결 실패: ${r2.reason}`);
+  assert.strictEqual(r2.outcome, "SIGNED", `요구액 충족 시 SIGNED여야 함 (실제 ${r2.outcome})`);
+  assert.strictEqual(team.budget, budgetBefore - r1.session.askBuyout, "타결 시 예산에서 바이아웃이 차감되어야 함");
+  assert(!ctx.npbPool.some((p) => p.id === cand1.id), "영입 완료 후 npbPool에서 제거되어야 함");
+  assert(team.getAllPlayers().some((p) => p.id === cand1.id), "영입 완료 후 구단 로스터에 합류해야 함");
+
+  // 2) 투수 2명 가득 찬 상태에서 추가 투수 영입 시도 차단
+  const cand2 = ctx.npbPool.find((p) => !p.isAsianQuarter && p.type === "pitcher");
+  GM.Offseason.ensureForeignProfile(cand2);
+  cand2.foreignProfile.contractStatus = "FA";
+  cand2.foreignProfile.buyoutRate = 0;
+  const s2 = GM.Offseason.startForeignNegotiation(ctx, "KIA", cand2.id);
+  const slotRes = GM.Offseason.submitForeignNegotiationOffer(ctx, "KIA", cand2.id, {
+    salaryManwon: s2.session.askSalary,
+    incentiveManwon: 0,
+    buyoutManwon: 0
+  });
+  assert.strictEqual(slotRes.ok, false, "외국인 투수 2명 만석 상태에서 추가 투수 영입은 차단되어야 함");
+
+  // 3) 결렬(WALKOUT) 및 30일 쿨다운 검증 (야수 슬롯 비운 뒤)
+  const curForeignB = team.getAllPlayers().find((p) => p.nationality !== "KOR" && !p.isAsianQuarter && p.type === "batter");
+  if (curForeignB) GM.Setup.releaseForeignPlayer(ctx, "KIA", curForeignB.id);
+  const cand3 = ctx.npbPool.find((p) => !p.isAsianQuarter && p.type === "batter");
+  GM.Offseason.ensureForeignProfile(cand3);
+  cand3.salary = 90000;
+  cand3.foreignProfile.contractStatus = "FA";
+  cand3.foreignProfile.buyoutRate = 0;
+  const s3 = GM.Offseason.startForeignNegotiation(ctx, "KIA", cand3.id);
+  const lowRes = GM.Offseason.submitForeignNegotiationOffer(ctx, "KIA", cand3.id, {
+    salaryManwon: 30000,
+    incentiveManwon: 0,
+    buyoutManwon: 0
+  });
+  assert.strictEqual(lowRes.ok, true);
+  assert.strictEqual(lowRes.outcome, "WALKOUT", `요구액 88% 미만 저가 제시는 WALKOUT이어야 함 (실제 ${lowRes.outcome})`);
+  assert(lowRes.session.cooldownUntil, "WALKOUT 시 cooldownUntil이 설정되어야 함");
+
+  // 쿨다운 중 재협상 차단
+  const retryEarly = GM.Offseason.startForeignNegotiation(ctx, "KIA", cand3.id);
+  assert.strictEqual(retryEarly.ok, false, "쿨다운 중 재협상은 차단되어야 함");
+
+  // 30일 경과 후 재협상 허용
+  ctx.currentDate = GM.Offseason.addDaysToDate(lowRes.session.cooldownUntil, 1);
+  const retryAfter = GM.Offseason.startForeignNegotiation(ctx, "KIA", cand3.id);
+  assert.strictEqual(retryAfter.ok, true, `쿨다운 종료 후 재협상이 허용되어야 함: ${retryAfter.reason}`);
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);
