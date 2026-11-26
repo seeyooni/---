@@ -369,10 +369,13 @@
       };
     });
 
+    const overseasReport = settleOffseasonOverseasTraining(context, { rng });
+
     return {
       year: context.currentYear,
       teamCampReports,
-      userCampReport: teamCampReports[context.userTeamId] || null
+      userCampReport: teamCampReports[context.userTeamId] || null,
+      overseasReport
     };
   }
 
@@ -1412,6 +1415,9 @@
     const completedYear = context.currentYear || 2026;
     const nextYear = completedYear + 1;
 
+    // [해외 유학 안전망] 시즌 전환 시 미귀국 시즌 중 파견자가 남아 있으면 강제 귀국 정산
+    processDailyOverseasReturns(context, { forceAll: true, rng });
+
     // [요청] 부임 전 시즌(팬텀 시즌) 장부 마감 — 2024-11-01 시작이면 12/31→1/1 연말 이관이 게임 시작 2개월 만에
     //  오지만, 2024 시즌은 게임 밖에서 이미 치러졌고 생성 로스터(이름 시드·나이·계약)는 '2025 시즌 기준'이다.
     //  팬텀 시즌에 전환(성장·노쇠·나이 +1·은퇴 롤)을 한 번 더 적용하면 로스터가 1년 더 나이 들어 기준선이 무너진다
@@ -1968,8 +1974,686 @@
     };
   }
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [신규] 해외 유학·연수 프로그램 (일본 NPB 교육리그 · 호주 ABL · 미국 드라이브라인)
+   *  - 비시즌 파견(최대 4명, 스프링캠프 시 일괄 정산) + 시즌 중 단기 파견(2군/육성군 최대 3명, 42일)
+   *  - 감독·코치 추천안 제시(focusTrain 최우선) + 단장 원클릭 채택/직접 지정
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const OVERSEAS_OFFSEASON_MAX = 4;
+  const OVERSEAS_MIDSEASON_MAX = 3;
+  const OVERSEAS_MIDSEASON_DAYS = 42;
+
+  const OVERSEAS_PROGRAMS = {
+    JAPAN_NPB: {
+      id: "JAPAN_NPB",
+      name: "일본 연수 (NPB 교육리그)",
+      shortName: "일본 연수",
+      offseasonCost: 3000,
+      midseasonCost: 2100,
+      injuryRisk: 0.02,
+      fatigueAdd: 4,
+      pitcherKeys: ["control", "movement"],
+      batterKeys: ["contact", "eye", "defense"],
+      gainMin: 2,
+      gainMax: 4,
+      newPitchBonusOff: 0.18,
+      newPitchBonusMid: 0.12,
+      adaptCreditOff: { pa: 0, ip: 0 },
+      adaptCreditMid: { pa: 0, ip: 0 },
+      breakoutChanceOff: 0,
+      breakoutChanceMid: 0,
+      stallChance: 0,
+      summary: "제구·수비·선구안·신구종 습득 특화 · 저위험 안정 성장"
+    },
+    AUSTRALIA_ABL: {
+      id: "AUSTRALIA_ABL",
+      name: "호주리그 (ABL 윈터리그)",
+      shortName: "호주 ABL",
+      offseasonCost: 5000,
+      midseasonCost: 3500,
+      injuryRisk: 0.06,
+      fatigueAdd: 12,
+      pitcherKeys: ["velo", "stamina", "control"],
+      batterKeys: ["power", "contact", "speed"],
+      gainMin: 2,
+      gainMax: 5,
+      newPitchBonusOff: 0.05,
+      newPitchBonusMid: 0.03,
+      adaptCreditOff: { pa: 25, ip: 15 },
+      adaptCreditMid: { pa: 18, ip: 10 },
+      breakoutChanceOff: 0.04,
+      breakoutChanceMid: 0.02,
+      stallChance: 0,
+      summary: "실전 경기력·파워/구속 + 1군 조기 적응 경험치 보너스"
+    },
+    USA_DRIVELINE: {
+      id: "USA_DRIVELINE",
+      name: "미국 드라이브라인 (Driveline)",
+      shortName: "드라이브라인",
+      offseasonCost: 8000,
+      midseasonCost: 5600,
+      injuryRisk: 0.07,
+      fatigueAdd: 8,
+      pitcherKeys: ["velo", "stuff"],
+      batterKeys: ["power", "contact"],
+      gainMin: 3,
+      gainMax: 7,
+      newPitchBonusOff: 0.08,
+      newPitchBonusMid: 0.05,
+      adaptCreditOff: { pa: 0, ip: 0 },
+      adaptCreditMid: { pa: 0, ip: 0 },
+      breakoutChanceOff: 0.15,
+      breakoutChanceMid: 0.10,
+      stallChance: 0.18,
+      summary: "구속·구위/파워 고점 돌파 + 25세 이하 잠재력 돌파 (고비용·정체 위험)"
+    }
+  };
+
+  function ensureOverseasState(context) {
+    if (!context) return null;
+    const yr = Number(context.currentYear) || 2025;
+    if (!context.overseasTraining || typeof context.overseasTraining !== "object") {
+      context.overseasTraining = {
+        seasonYear: yr,
+        offseasonQueue: [],
+        activeDispatches: [],
+        midseasonUsedCount: 0,
+        lastReport: null,
+        history: []
+      };
+    }
+    const st = context.overseasTraining;
+    if (!Array.isArray(st.offseasonQueue)) st.offseasonQueue = [];
+    if (!Array.isArray(st.activeDispatches)) st.activeDispatches = [];
+    if (!Array.isArray(st.history)) st.history = [];
+    if (typeof st.midseasonUsedCount !== "number") st.midseasonUsedCount = 0;
+    if (st.seasonYear !== yr) {
+      st.seasonYear = yr;
+      st.midseasonUsedCount = 0;
+    }
+    return st;
+  }
+
+  function isPlayerMilitaryLocked(player) {
+    return Boolean(player && (player.militaryService || player.status === "MILITARY"));
+  }
+
+  function getPlayerFirstTeamExp(player) {
+    const isPitcher = player && player.type === "pitcher";
+    let exp = 0;
+    ((player && player.career) || []).forEach((c) => {
+      const r = (c && c.rec) || {};
+      exp += Number(isPitcher ? r.ip : r.pa) || 0;
+    });
+    const cur = Number((player && player.rec && (isPitcher ? player.rec.ip : player.rec.pa)) || 0) || 0;
+    const credit = Number((player && player.overseasAdaptCredit && (isPitcher ? player.overseasAdaptCredit.ip : player.overseasAdaptCredit.pa)) || 0) || 0;
+    return exp + cur + credit;
+  }
+
+  function evaluateOverseasFit(player, mode) {
+    const isPitcher = player.type === "pitcher";
+    const ovr = typeof player.getTrueOvr === "function" ? player.getTrueOvr() : 65;
+    const pot = Number(player.potential) || 75;
+    const age = Number(player.age) || 24;
+    const st = player.st || {};
+
+    let baseScore = 0;
+    if (player.focusTrain) baseScore += 25;
+    if (age <= 24) baseScore += 18;
+    else if (age <= 27) baseScore += 10;
+    else if (age <= 30) baseScore += 2;
+    else baseScore -= 12;
+    baseScore += Math.max(0, pot - ovr) * 1.5;
+
+    // 3개 프로그램별 적합도 가산점 & 사유
+    const exp = getPlayerFirstTeamExp(player);
+    const adaptThreshold = isPitcher ? 30 : 50;
+    const needsAdapt = !player.kboAdapted && exp < adaptThreshold;
+
+    let jpFit = 4;
+    if (isPitcher && ((Number(st.control) || 60) < ovr || (Array.isArray(player.pitches) && player.pitches.length < 3))) {
+      jpFit += 12;
+    } else if (!isPitcher && ((Number(st.eye) || 60) < ovr || (Number(st.defense) || 60) < ovr)) {
+      jpFit += 10;
+    }
+
+    let ablFit = 4;
+    if (needsAdapt) ablFit += 14;
+    if (player.status === "2GUN" && ovr >= 64) ablFit += 6;
+
+    let dlFit = 3;
+    if (age <= 25 && pot >= 76) dlFit += 15;
+    if (isPitcher && (Number(st.velo) || 60) >= 68) dlFit += 5;
+    if (!isPitcher && (Number(st.power) || 60) >= 68) dlFit += 5;
+
+    let bestId = "JAPAN_NPB";
+    let bestFit = jpFit;
+    if (dlFit > bestFit) {
+      bestId = "USA_DRIVELINE";
+      bestFit = dlFit;
+    }
+    if (ablFit > bestFit) {
+      bestId = "AUSTRALIA_ABL";
+      bestFit = ablFit;
+    }
+
+    const prog = OVERSEAS_PROGRAMS[bestId];
+    const reasons = [];
+    if (player.focusTrain) reasons.push("집중육성 지정");
+    if (bestId === "USA_DRIVELINE") {
+      reasons.push(`고잠재력(${pot}) ${isPitcher ? "구속·구위" : "장타"} 고점 돌파 최적`);
+    } else if (bestId === "AUSTRALIA_ABL") {
+      reasons.push(needsAdapt ? `1군 적응 잔여 ${Math.max(1, Math.round(adaptThreshold - exp))}${isPitcher ? "이닝" : "타석"} 조기 해소` : "실전 경기력 강화");
+    } else {
+      reasons.push(isPitcher ? "제구 안정화·신구종 연마 적합" : "컨택·선구안·수비 기본기 강화");
+    }
+
+    return {
+      programId: bestId,
+      programName: prog.name,
+      cost: mode === "MIDSEASON" ? prog.midseasonCost : prog.offseasonCost,
+      score: +(baseScore + bestFit).toFixed(2),
+      rationale: reasons.join(" · ")
+    };
+  }
+
+  /**
+   * 감독·코치진의 해외 유학연수 추천 명단 생성 (focusTrain 최우선)
+   */
+  function getOverseasRecommendations(context, teamId, mode = "OFFSEASON", limit = 4) {
+    if (!context) return [];
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : context.getUserTeam();
+    if (!team) return [];
+    const st = ensureOverseasState(context);
+    const queuedIds = new Set([
+      ...(st.offseasonQueue || []).filter((x) => x.teamId === team.id).map((x) => x.playerId),
+      ...(st.activeDispatches || []).filter((x) => x.teamId === team.id).map((x) => x.playerId)
+    ]);
+
+    const pool =
+      mode === "MIDSEASON"
+        ? [...(team.roster2G || []), ...(team.rosterDev || [])]
+        : team.getAllPlayers();
+
+    const eligible = pool.filter((p) => {
+      if (!p || p.nationality !== "KOR") return false;
+      if (p.injury && p.injury.active) return false;
+      if (p.discipline && p.discipline.active) return false;
+      if (isPlayerMilitaryLocked(p)) return false;
+      if (p.overseasDispatch && p.overseasDispatch.active) return false;
+      if (queuedIds.has(p.id)) return false;
+      return true;
+    });
+
+    const scored = eligible.map((p) => {
+      const fit = evaluateOverseasFit(p, mode);
+      return {
+        playerId: p.id,
+        name: p.name,
+        pos: p.pos,
+        type: p.type,
+        age: p.age,
+        status: p.status,
+        ovr: typeof p.getTrueOvr === "function" ? p.getTrueOvr() : 65,
+        potential: Number(p.potential) || 75,
+        focusTrain: Boolean(p.focusTrain),
+        programId: fit.programId,
+        programName: fit.programName,
+        cost: fit.cost,
+        score: fit.score,
+        rationale: fit.rationale
+      };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    const maxCnt = Math.max(1, Number(limit) || (mode === "MIDSEASON" ? OVERSEAS_MIDSEASON_MAX : OVERSEAS_OFFSEASON_MAX));
+    return scored.slice(0, maxCnt);
+  }
+
+  function addDaysIsoLocal(isoDate, addDays) {
+    if (KBO_GM && KBO_GM.Offseason && typeof KBO_GM.Offseason.addDaysToDate === "function") {
+      return KBO_GM.Offseason.addDaysToDate(isoDate, addDays);
+    }
+    const base = new Date(`${isoDate || "2025-04-01"}T00:00:00Z`);
+    base.setUTCDate(base.getUTCDate() + (Number(addDays) || 0));
+    return base.toISOString().slice(0, 10);
+  }
+
+  /**
+   * 비시즌(또는 향후 시즌 중) 해외 유학연수 신청
+   */
+  function applyOverseasTraining(context, teamId, playerId, programId, options = {}) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : context.getUserTeam();
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const prog = OVERSEAS_PROGRAMS[programId];
+    if (!prog) return { ok: false, reason: "유효하지 않은 해외 연수 프로그램입니다." };
+
+    const mode = (options.mode || "OFFSEASON").toUpperCase();
+    if (mode !== "OFFSEASON" && mode !== "MIDSEASON") {
+      return { ok: false, reason: "지원하지 않는 파견 모드입니다." };
+    }
+
+    const player = team.getAllPlayers().find((p) => p.id === playerId);
+    if (!player) return { ok: false, reason: "해당 선수를 찾을 수 없습니다." };
+    if (player.nationality !== "KOR") return { ok: false, reason: "해외 유학연수는 국내 선수만 신청할 수 있습니다." };
+    if (player.injury && player.injury.active) return { ok: false, reason: "부상 중인 선수는 유학연수에 파견할 수 없습니다." };
+    if (player.discipline && player.discipline.active) return { ok: false, reason: "징계 중인 선수는 유학연수에 파견할 수 없습니다." };
+    if (isPlayerMilitaryLocked(player)) return { ok: false, reason: "군 복무(상무) 중인 선수는 파견할 수 없습니다." };
+    if (player.overseasDispatch && player.overseasDispatch.active) return { ok: false, reason: "이미 해외 파견 중인 선수입니다." };
+
+    const st = ensureOverseasState(context);
+    if (mode === "MIDSEASON") {
+      const isFutures = player.status === "2GUN" || player.status === "YUKSEONG";
+      if (!isFutures) {
+        return { ok: false, reason: "시즌 중 단기 파견은 2군 또는 육성군 선수만 보낼 수 있습니다." };
+      }
+      const curMonth = Number(String(context.currentDate || "2025-05-01").slice(5, 7)) || 5;
+      if (curMonth < 4 || curMonth > 8) {
+        return { ok: false, reason: "시즌 중 단기 파견은 4월~8월 사이에만 신청할 수 있습니다." };
+      }
+      if (st.midseasonUsedCount >= OVERSEAS_MIDSEASON_MAX || st.activeDispatches.filter((x) => x.teamId === team.id).length >= OVERSEAS_MIDSEASON_MAX) {
+        return { ok: false, reason: `시즌 중 단기 파견은 시즌당 최대 ${OVERSEAS_MIDSEASON_MAX}명까지 가능합니다.` };
+      }
+      const cost = prog.midseasonCost;
+      const avail = typeof team.getAvailableBudget === "function" ? team.getAvailableBudget() : team.budget;
+      if (avail < cost) {
+        return { ok: false, reason: `여유 예산(${avail}만원)이 단기 파견 비용(${cost}만원)보다 부족합니다.` };
+      }
+      team.budget = clamp((team.budget || 3000000) - cost, -7500000, 10000000);
+      const startDate = context.currentDate || `${st.seasonYear}-05-01`;
+      const returnDate = addDaysIsoLocal(startDate, OVERSEAS_MIDSEASON_DAYS);
+      const dispatch = {
+        id: `OVSM_${st.seasonYear}_${player.id}_${Date.now()}`,
+        playerId: player.id,
+        playerName: player.name,
+        pos: player.pos,
+        type: player.type,
+        teamId: team.id,
+        programId: prog.id,
+        programName: prog.name,
+        mode: "MIDSEASON",
+        cost,
+        startDate,
+        returnDate,
+        source: options.source || "GM_MANUAL"
+      };
+      st.activeDispatches.push(dispatch);
+      st.midseasonUsedCount += 1;
+      player.overseasDispatch = {
+        active: true,
+        mode: "MIDSEASON",
+        programId: prog.id,
+        programName: prog.name,
+        startDate,
+        returnDate,
+        teamId: team.id
+      };
+      return {
+        ok: true,
+        entry: dispatch,
+        cost,
+        summary: `[시즌 중 해외 파견] ${player.name}(${player.pos}) → ${prog.name} (${cost}만원 · ${returnDate} 귀국 예정)`
+      };
+    }
+
+    // 비시즌 유학연수 기간 및 스프링캠프 완료 여부 검증 (11~2월, 당해 스프링캠프 완료 전)
+    const offMonth = Number(String(context.currentDate || "2025-11-15").slice(5, 7)) || 11;
+    const isOffMonth = offMonth === 11 || offMonth === 12 || offMonth === 1 || offMonth === 2;
+    const campDone =
+      context.activeSpringCamp &&
+      Number(context.activeSpringCamp.year) === Number(context.currentYear) &&
+      context.activeSpringCamp.status === "COMPLETED";
+    if (!isOffMonth || campDone) {
+      return {
+        ok: false,
+        reason: campDone
+          ? "이미 이번 시즌 스프링캠프가 완료되어 비시즌 유학연수를 신청할 수 없습니다."
+          : "비시즌 해외 유학연수는 비시즌(11~2월, 스프링캠프 완료 전)에만 신청할 수 있습니다."
+      };
+    }
+
+    const teamQueue = st.offseasonQueue.filter((x) => x.teamId === team.id);
+    if (teamQueue.some((x) => x.playerId === player.id)) {
+      return { ok: false, reason: "이미 비시즌 해외 유학연수 명단에 등록된 선수입니다." };
+    }
+    if (teamQueue.length >= OVERSEAS_OFFSEASON_MAX) {
+      return { ok: false, reason: `비시즌 유학연수는 시즌당 최대 ${OVERSEAS_OFFSEASON_MAX}명까지 신청할 수 있습니다.` };
+    }
+
+    const cost = prog.offseasonCost;
+    const avail = typeof team.getAvailableBudget === "function" ? team.getAvailableBudget() : team.budget;
+    if (avail < cost) {
+      return { ok: false, reason: `여유 예산(${avail}만원)이 연수 비용(${cost}만원)보다 부족합니다.` };
+    }
+
+    team.budget = clamp((team.budget || 3000000) - cost, -7500000, 10000000);
+    const entry = {
+      id: `OVS_${st.seasonYear}_${player.id}_${Date.now()}`,
+      playerId: player.id,
+      playerName: player.name,
+      pos: player.pos,
+      type: player.type,
+      teamId: team.id,
+      programId: prog.id,
+      programName: prog.name,
+      mode: "OFFSEASON",
+      cost,
+      appliedDate: context.currentDate || `${st.seasonYear}-11-15`,
+      source: options.source || "GM_MANUAL"
+    };
+    st.offseasonQueue.push(entry);
+    return { ok: true, entry, cost, summary: `[해외 유학 신청] ${player.name}(${player.pos}) → ${prog.name} (${cost}만원)` };
+  }
+
+  /**
+   * 비시즌 유학연수 신청 취소 (정산 전 100% 환불)
+   */
+  function cancelOverseasTraining(context, teamId, playerId) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : context.getUserTeam();
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const st = ensureOverseasState(context);
+    const idx = st.offseasonQueue.findIndex((x) => x.teamId === team.id && x.playerId === playerId);
+    if (idx === -1) return { ok: false, reason: "취소할 비시즌 유학 신청 내역이 없습니다." };
+
+    const [removed] = st.offseasonQueue.splice(idx, 1);
+    const refund = Number(removed.cost) || 0;
+    team.budget = clamp((team.budget || 3000000) + refund, -7500000, 10000000);
+    return {
+      ok: true,
+      refunded: refund,
+      removed,
+      summary: `[해외 유학 취소] ${removed.playerName} — ${removed.programName} 취소 (${refund}만원 환불)`
+    };
+  }
+
+  /**
+   * 감독·코치 추천안 원클릭 일괄 채택
+   */
+  function applyRecommendedOverseasPlan(context, teamId, mode = "OFFSEASON") {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다.", applied: [], skipped: [], totalCost: 0 };
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : context.getUserTeam();
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다.", applied: [], skipped: [], totalCost: 0 };
+
+    const st = ensureOverseasState(context);
+    const normMode = String(mode || "OFFSEASON").toUpperCase();
+    const limit =
+      normMode === "MIDSEASON"
+        ? Math.max(0, OVERSEAS_MIDSEASON_MAX - st.midseasonUsedCount)
+        : Math.max(0, OVERSEAS_OFFSEASON_MAX - st.offseasonQueue.filter((x) => x.teamId === team.id).length);
+    if (limit <= 0) {
+      return { ok: false, reason: "이미 이번 기간 파견 정원이 가득 찼습니다.", applied: [], skipped: [], totalCost: 0 };
+    }
+
+    const recs = getOverseasRecommendations(context, team.id, normMode, limit);
+    const applied = [];
+    const skipped = [];
+    let totalCost = 0;
+
+    recs.forEach((rec) => {
+      const res = applyOverseasTraining(context, team.id, rec.playerId, rec.programId, {
+        mode: normMode,
+        source: "COACH_REC"
+      });
+      if (res.ok) {
+        applied.push({ ...rec, entry: res.entry });
+        totalCost += Number(res.cost) || 0;
+      } else {
+        skipped.push({ ...rec, reason: res.reason });
+      }
+    });
+
+    if (applied.length === 0) {
+      return {
+        ok: false,
+        reason: (skipped[0] && skipped[0].reason) || "추천 선수를 신청할 수 없습니다.",
+        applied,
+        skipped,
+        totalCost
+      };
+    }
+
+    return {
+      ok: true,
+      applied,
+      skipped,
+      totalCost,
+      summary: `[코치 추천안 채택] ${applied.length}명 해외 유학연수 확정 (총 ${totalCost}만원)`
+    };
+  }
+
+  /**
+   * 단일 해외 유학연수 정산 (비시즌/시즌 중 공용)
+   */
+  function settleSingleOverseasEntry(context, entry, options = {}) {
+    const rng = options.rng || Math.random;
+    const team = context.getTeam ? context.getTeam(entry.teamId) : null;
+    const player = team ? team.getAllPlayers().find((p) => p.id === entry.playerId) : null;
+    const prog = OVERSEAS_PROGRAMS[entry.programId] || OVERSEAS_PROGRAMS.JAPAN_NPB;
+    const isMid = entry.mode === "MIDSEASON";
+    const scale = isMid ? 0.7 : 1.0;
+
+    if (!player) {
+      return {
+        playerId: entry.playerId,
+        playerName: entry.playerName,
+        pos: entry.pos,
+        programId: prog.id,
+        programName: prog.name,
+        mode: entry.mode,
+        outcome: "SKIPPED",
+        note: "구단 이탈로 정산 생략"
+      };
+    }
+
+    const beforeOvr = typeof player.getTrueOvr === "function" ? player.getTrueOvr() : 65;
+
+    // 1) 부상 판정
+    let injProb = prog.injuryRisk;
+    if (player.iron) injProb *= 0.45;
+    if (rng() < injProb) {
+      const weeks = randInt(2, 5, rng);
+      const label = player.type === "pitcher" ? "어깨·팔꿈치 미세 염좌(해외 연수)" : "햄스트링·근육 긴장(해외 연수)";
+      if (!(player.injury && player.injury.active)) {
+        player.injury = { active: true, label, weeksLeft: weeks, severity: weeks >= 4 ? "MODERATE" : "MINOR" };
+      }
+      return {
+        playerId: player.id,
+        playerName: player.name,
+        pos: player.pos,
+        programId: prog.id,
+        programName: prog.name,
+        mode: entry.mode,
+        outcome: "INJURED",
+        statDiffs: {},
+        beforeOvr,
+        afterOvr: beforeOvr,
+        note: `연수 중 부상(${label}, ${weeks}주)`
+      };
+    }
+
+    // 2) 드라이브라인 정체(성과 절반) 판정
+    const stalled = prog.stallChance > 0 && rng() < prog.stallChance;
+    const stallMul = stalled ? 0.5 : 1.0;
+
+    // 3) 핵심 능력치 성장
+    const targetKeys = player.type === "pitcher" ? prog.pitcherKeys : prog.batterKeys;
+    const statDiffs = {};
+    let totalGain = 0;
+    const capMax = Math.min(108, (Number(player.potential) || 80) + 4);
+    player.st = player.st || {};
+
+    targetKeys.forEach((k) => {
+      const raw = (prog.gainMin + rng() * (prog.gainMax - prog.gainMin)) * scale * stallMul;
+      const add = Math.max(1, Math.round(raw));
+      const prev = Number(player.st[k]) || 50;
+      const next = clamp(Math.min(capMax, prev + add), 20, 110);
+      if (next > prev) {
+        player.st[k] = next;
+        statDiffs[k] = next - prev;
+        totalGain += next - prev;
+      }
+    });
+
+    // 4) 피로도 반영 (호주 ABL 등 실전 리그)
+    if (prog.fatigueAdd > 0) {
+      player.fatigue = clamp((Number(player.fatigue) || 0) + Math.round(prog.fatigueAdd * scale), 0, 100);
+    }
+
+    // 5) 프로그램별 특화 부가 효과
+    const bonuses = [];
+    // 5-a) 투수 신구종 습득 & 구종 숙련도 (일본 연수 특화)
+    if (player.type === "pitcher" && Array.isArray(player.pitches)) {
+      if (prog.id === "JAPAN_NPB") {
+        player.pitches.forEach((pt) => {
+          pt.m = clamp((Number(pt.m) || 50) + randInt(3, 6, rng), 20, 100);
+        });
+        bonuses.push("구종 숙련도 상승");
+      }
+      const npChance = isMid ? prog.newPitchBonusMid : prog.newPitchBonusOff;
+      if (player.pitches.length < 4 && (Number(player.age) || 25) <= 29 && rng() < npChance) {
+        const owned = new Set(player.pitches.map((x) => x.k));
+        const availPitches = LEARNABLE_PITCHES.filter((pk) => !owned.has(pk));
+        if (availPitches.length > 0) {
+          const newKey = pick(availPitches, rng);
+          const initM = clamp(randInt(48, 64, rng), 40, 70);
+          player.pitches.push({ k: newKey, m: initM });
+          bonuses.push(`신구종 ${newKey} 습득`);
+        }
+      }
+    }
+
+    // 5-b) 호주 ABL 1군 조기 적응 크레딧
+    const adaptSpec = isMid ? prog.adaptCreditMid : prog.adaptCreditOff;
+    if (adaptSpec && (adaptSpec.pa > 0 || adaptSpec.ip > 0)) {
+      player.overseasAdaptCredit = player.overseasAdaptCredit || { pa: 0, ip: 0 };
+      if (player.type === "pitcher") {
+        player.overseasAdaptCredit.ip = (Number(player.overseasAdaptCredit.ip) || 0) + adaptSpec.ip;
+        bonuses.push(`1군 적응 +${adaptSpec.ip}이닝`);
+      } else {
+        player.overseasAdaptCredit.pa = (Number(player.overseasAdaptCredit.pa) || 0) + adaptSpec.pa;
+        bonuses.push(`1군 적응 +${adaptSpec.pa}타석`);
+      }
+    }
+
+    // 5-c) 미국 드라이브라인 25세 이하 잠재력 돌파
+    const brChance = isMid ? prog.breakoutChanceMid : prog.breakoutChanceOff;
+    if (!stalled && brChance > 0 && (Number(player.age) || 26) <= 25 && rng() < brChance) {
+      const potAdd = randInt(2, 4, rng);
+      player.potential = clamp((Number(player.potential) || 75) + potAdd, 40, 99);
+      bonuses.push(`잠재력 돌파 +${potAdd}`);
+    }
+
+    if (typeof player.updateScoutingReport === "function") {
+      player.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId);
+    }
+
+    const afterOvr = typeof player.getTrueOvr === "function" ? player.getTrueOvr() : beforeOvr;
+    const diffStr = Object.entries(statDiffs)
+      .map(([k, v]) => `${k}+${v}`)
+      .join(", ");
+    const noteParts = [];
+    if (stalled) noteParts.push("적응 정체(절반 성과)");
+    if (diffStr) noteParts.push(diffStr);
+    if (bonuses.length) noteParts.push(bonuses.join(" · "));
+
+    return {
+      playerId: player.id,
+      playerName: player.name,
+      pos: player.pos,
+      programId: prog.id,
+      programName: prog.name,
+      mode: entry.mode,
+      outcome: stalled ? "STALLED" : "SUCCESS",
+      statDiffs,
+      totalGain,
+      bonuses,
+      beforeOvr,
+      afterOvr,
+      settledDate: context.currentDate || `${context.currentYear || 2025}-02-15`,
+      note: noteParts.join(" | ") || "기량 점검 완료"
+    };
+  }
+
+  /**
+   * 비시즌 해외 유학연수 일괄 정산 (runSpringCamp에서 자동 호출)
+   */
+  function settleOffseasonOverseasTraining(context, options = {}) {
+    const st = ensureOverseasState(context);
+    if (!st || st.offseasonQueue.length === 0) {
+      return { settledCount: 0, results: [], summary: "비시즌 해외 유학 파견자 없음" };
+    }
+    const queue = st.offseasonQueue.splice(0, st.offseasonQueue.length);
+    const results = queue.map((entry) => settleSingleOverseasEntry(context, entry, options));
+    st.history = [...results, ...(st.history || [])].slice(0, 60);
+    const report = {
+      year: context.currentYear,
+      settledCount: results.length,
+      results,
+      summary: `[비시즌 해외 유학 정산] ${results.length}명 귀국 완료 (성공 ${results.filter((r) => r.outcome === "SUCCESS").length} · 정체 ${results.filter((r) => r.outcome === "STALLED").length} · 부상 ${results.filter((r) => r.outcome === "INJURED").length})`
+    };
+    st.lastReport = report;
+    return report;
+  }
+
+  /**
+   * 시즌 중 단기 파견 일일 자동 귀국 체크 및 정산 (advanceDays 및 시즌 전환 안전망에서 호출)
+   */
+  function processDailyOverseasReturns(context, options = {}) {
+    if (!context || !context.overseasTraining || !Array.isArray(context.overseasTraining.activeDispatches)) {
+      return { returnedCount: 0, results: [] };
+    }
+    const st = context.overseasTraining;
+    if (st.activeDispatches.length === 0) return { returnedCount: 0, results: [] };
+
+    const today = String(context.currentDate || "");
+    const forceAll = Boolean(options.forceAll);
+    const stillActive = [];
+    const due = [];
+
+    st.activeDispatches.forEach((d) => {
+      if (forceAll || (today && d.returnDate && today >= String(d.returnDate))) {
+        due.push(d);
+      } else {
+        stillActive.push(d);
+      }
+    });
+
+    if (due.length === 0) return { returnedCount: 0, results: [] };
+
+    st.activeDispatches = stillActive;
+    const results = due.map((entry) => {
+      const team = context.getTeam ? context.getTeam(entry.teamId) : null;
+      let player = team ? team.getAllPlayers().find((p) => p.id === entry.playerId) : null;
+      if (!player && Array.isArray(context.kboTeams)) {
+        for (let i = 0; i < context.kboTeams.length; i += 1) {
+          const found = context.kboTeams[i].getAllPlayers().find((p) => p.id === entry.playerId);
+          if (found) {
+            player = found;
+            break;
+          }
+        }
+      }
+      if (player) player.overseasDispatch = null;
+      return settleSingleOverseasEntry(context, entry, options);
+    });
+    st.history = [...results, ...(st.history || [])].slice(0, 60);
+    return { returnedCount: results.length, results };
+  }
+
   return {
     CAMP_LOCATIONS,
+    OVERSEAS_PROGRAMS,
+    OVERSEAS_OFFSEASON_MAX,
+    OVERSEAS_MIDSEASON_MAX,
+    ensureOverseasState,
+    getOverseasRecommendations,
+    applyOverseasTraining,
+    cancelOverseasTraining,
+    applyRecommendedOverseasPlan,
+    settleOffseasonOverseasTraining,
+    processDailyOverseasReturns,
     MANAGER_STYLES,
     MANAGER_CANDIDATES,
     retiredLeaderCandidates,

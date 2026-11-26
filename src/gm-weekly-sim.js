@@ -597,6 +597,7 @@
             !(cand.injury && cand.injury.active) &&
             !cand.ilActive &&
             !cand.inRehab &&
+            !(cand.overseasDispatch && cand.overseasDispatch.active) &&
             (!cand.joinDate || String(cand.joinDate) <= String(context.currentDate)) &&
             cand.type === injP.type;
           const replacement = team.roster2G

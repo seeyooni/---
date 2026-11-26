@@ -43,7 +43,8 @@
     const available = (p) =>
       !(p.injury && p.injury.active) &&
       !(p.discipline && p.discipline.active) && // [규약 §151]
-      !(p.joinDate && todayISO && String(p.joinDate) > todayISO);
+      !(p.joinDate && todayISO && String(p.joinDate) > todayISO) &&
+      !(p.overseasDispatch && p.overseasDispatch.active);
     let roster = (team.roster1G && team.roster1G.length ? team.roster1G : team.getAllPlayers()).filter(available);
 
     // 장기 세이브에서 1군 가용 투수가 0명이 되면(부상·출장정지 누적) 선발이 undefined 가 되어 시뮬이 멈춘다.
@@ -229,7 +230,8 @@
     });
     if (exp >= threshold) return 1; // 이미 1군 적응 완료
     const cur = Number((player.rec && (isPitcher ? player.rec.ip : player.rec.pa)) || 0) || 0;
-    return exp + cur < threshold ? (isPitcher ? 0.80 : 0.82) : 1;
+    const credit = Number((player.overseasAdaptCredit && (isPitcher ? player.overseasAdaptCredit.ip : player.overseasAdaptCredit.pa)) || 0) || 0;
+    return exp + cur + credit < threshold ? (isPitcher ? 0.80 : 0.82) : 1;
   }
 
   /**
