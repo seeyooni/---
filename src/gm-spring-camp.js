@@ -1738,9 +1738,19 @@
 
     // [T1 조각 2] 리그를 떠난 선수 아카이브 + 은퇴 소식 1줄 (발행 전용 — rng 0회·시뮬 무관).
     // 이 시점 career[]는 전환 헬퍼가 마감했고 rec는 리셋된 상태 = 통산(커리어)만 집계된다.
+    // 국내 미정착 방출(YOUNG_RELEASE)·로스터 정리(ROSTER_TRIM) 선수는 은퇴 아카이브 대신 자유계약(방출) 시장에 등재한다.
+    const isMarketRelease = (d) =>
+      d &&
+      d.player &&
+      (d.reason === "YOUNG_RELEASE" || d.reason === "ROSTER_TRIM") &&
+      (!d.player.nationality || d.player.nationality === "KOR") &&
+      !d.player.isAsianQuarter;
+    const marketReleasedDepartures = departures.filter(isMarketRelease);
+    const archivedDepartures = departures.filter((d) => !isMarketRelease(d));
+
     const retirementSummary =
       KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.archiveDepartures === "function"
-        ? KBO_GM.Legacy.archiveDepartures(context, departures)
+        ? KBO_GM.Legacy.archiveDepartures(context, archivedDepartures)
         : null;
     const retireNotice = retirementSummary ? KBO_GM.Legacy.buildRetirementNotice(context, retirementSummary) : null;
 
@@ -1754,6 +1764,41 @@
     //  ③나이 +1 영구 누락(영입 후에도 동료보다 1살 어림)이 생겼다. 계약 전이어도 마감·리셋·나이 증가는 필요하다.
     (context.faPool || []).forEach((p) => transitionPlayerToNewSeason(p, false, true));
     (context.releasedPool || []).forEach((p) => transitionPlayerToNewSeason(p, false, true));
+
+    // 신규 방출 선수는 이미 transitionPlayerToNewSeason이 완료된 상태이므로 기존 풀 이관 뒤에 합류시켜 이중 노화를 방지한다.
+    if (marketReleasedDepartures.length) {
+      if (!Array.isArray(context.releasedPool)) context.releasedPool = [];
+      const existingIds = new Set(context.releasedPool.map((p) => p.id));
+      let otherTeamAdded = 0;
+      marketReleasedDepartures.forEach((d) => {
+        const p = d.player;
+        if (!p || existingIds.has(p.id)) return;
+        p.teamId = null;
+        p.status = "RELEASED";
+        p.formerTeamId = d.teamId || null;
+        p.releasedDate = `${nextYear}-01-01`;
+        delete p.retiredYear;
+        context.releasedPool.push(p);
+        existingIds.add(p.id);
+        if (d.teamId && d.teamId !== context.userTeamId) otherTeamAdded += 1;
+      });
+      if (context.releasedPool.length > 80) {
+        const dropped = context.releasedPool.splice(0, context.releasedPool.length - 80);
+        if (KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.archiveDepartures === "function" && dropped.length) {
+          KBO_GM.Legacy.archiveDepartures(
+            context,
+            dropped.map((p) => ({ player: p, teamId: p.formerTeamId || null, reason: "ROSTER_TRIM" }))
+          );
+        }
+      }
+      if (otherTeamAdded > 0) {
+        if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+        context.leagueNews.unshift(
+          `[방출 시장] 타 구단 방출 선수 ${otherTeamAdded}명이 자유계약(방출) 시장에 나왔습니다. (FA·비FA 시장에서 영입 가능)`
+        );
+        if (context.leagueNews.length > 60) context.leagueNews.length = 60;
+      }
+    }
 
     if (typeof genPlayerFn === "function") {
       while (context.npbPool.length < 300) {
