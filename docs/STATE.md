@@ -23,6 +23,8 @@
 | 협상 v2 단위·소크 | 12/12 PASS · 3시즌 조항 소크 PASS (`FA_OPT_OUT`·`TEAM_OPTION_*`·불변식 0) | `tests/negotiation-v2-test.js` |
 | 스카우팅·드래프트 v2 | 단위 6/6 PASS · 브라우저 스모크 8/8 PASS · uicheck 6케이스 변화 없음 | `tests/scouting-v2-test.js` |
 | 육성 플랜 & 코칭스태프 v2 | 단위 9/9 PASS · 셀프체크 3종 PASS · 브라우저 스모크 9/9 PASS · uicheck 6케이스 변화 없음 | `tests/dev-staff-v2-test.js` |
+| FA·비FA 세부 인센티브 조항 | 단위 6/6 PASS (투타 5종×최대 4조항·체감가치·시즌별 정산) | `tests/incentive-options-test.js` |
+| 타팀 방출 시장 + 10시즌 통합 소크 | 단위 3/3 PASS · `verify:fast` 기준선 9/9 OK · **KIA·키움 각 10시즌 소크 ALL PASS** (예외 0 · 불변식 위반 0) | `tests/released-market-test.js` |
 
 **검증 스위트가 흔들리는 이유:** 9개 항목의 목표 구간이 전부 경계값이라 각 항목이 사실상 동전던지기입니다.
 단일 실행의 통과 수로 판단하지 말고 분포로 판단하세요.
