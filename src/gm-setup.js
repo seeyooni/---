@@ -1406,7 +1406,69 @@
   }
 
   /**
-   * [시스템 6] 현역 외국인 선수 즉시 웨이버 방출 / 계약 해지 (시장에서 완전 제거)
+   * [외국인 시장 v2] 방출·재계약 불발된 36세 이하 외국인(비아시아쿼터)을 KBO 경력직(KBO_VET)으로 npbPool에 편입
+   * - npbPool.length === 300 불변식을 유지하기 위해 풀이 300명 이상이면 최하위 비-KBO_VET 후보 1명과 교체한다.
+   */
+  function registerKboVeteranToPool(context, player) {
+    if (!context || !Array.isArray(context.npbPool) || !player) {
+      return { ok: false, added: false, reason: "컨텍스트 또는 선수 누락" };
+    }
+    if (player.nationality === "KOR" || player.isAsianQuarter || player.isTempForeignReplacement) {
+      return { ok: true, added: false, reason: "대상 외 선수(국내/아시아쿼터/임시 대체)" };
+    }
+    if ((Number(player.age) || 30) > 36) {
+      return { ok: true, added: false, reason: "37세 이상 고령으로 해외 풀 재유입 제외" };
+    }
+    if (context.npbPool.some((p) => p.id === player.id)) {
+      return { ok: true, added: false, reason: "이미 해외 풀에 등재됨" };
+    }
+
+    let replacedId = null;
+    if (context.npbPool.length >= 300) {
+      let worstIdx = -1;
+      let worstOvr = Infinity;
+      for (let i = 0; i < context.npbPool.length; i += 1) {
+        const c = context.npbPool[i];
+        if (!c || c.isAsianQuarter) continue;
+        if (c.foreignProfile && c.foreignProfile.leagueTier === "KBO_VET") continue;
+        const ovr = typeof c.getTrueOvr === "function" ? c.getTrueOvr() : 65;
+        if (ovr < worstOvr) {
+          worstOvr = ovr;
+          worstIdx = i;
+        }
+      }
+      if (worstIdx !== -1) {
+        replacedId = context.npbPool[worstIdx].id;
+        context.npbPool.splice(worstIdx, 1);
+      }
+    }
+
+    const prevProf =
+      (KBO_GM.Offseason && typeof KBO_GM.Offseason.ensureForeignProfile === "function"
+        ? KBO_GM.Offseason.ensureForeignProfile(player)
+        : player.foreignProfile) || {};
+    player.teamId = null;
+    player.status = "KBO_VET_POOL"; // 시즌 전환 시 FOREIGN_RELEASED 정리 대상에서 보호
+    player.ilActive = false;
+    player.ilType = null;
+    player.ilStartDate = null;
+    player.ilRequiredDays = 0;
+    player.registeredOutDate = null;
+    player.scoutProgress = Math.max(40, Number(player.scoutProgress) || 40);
+    player.foreignProfile = {
+      ...prevProf,
+      leagueTier: "KBO_VET",
+      contractStatus: "FA",
+      buyoutRate: 0,
+      adaptTrait: "PROVEN",
+      kboVeteranYears: Math.max(1, (Number(prevProf.kboVeteranYears) || 0) + 1)
+    };
+    context.npbPool.push(player);
+    return { ok: true, added: true, replacedId };
+  }
+
+  /**
+   * [시스템 6] 현역 외국인 선수 즉시 웨이버 방출 / 계약 해지 (36세 이하 비아시아쿼터는 KBO 경력직 풀 재유입)
    */
   function releaseForeignPlayer(context, teamId, playerId) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
@@ -1425,7 +1487,7 @@
     team.rosterDev = team.rosterDev.filter((p) => p.id !== playerId);
     team.foreignRehabList = (team.foreignRehabList || []).filter((p) => p.id !== playerId);
 
-    // 시장(npbPool, faPool)에서도 완전 제거 및 상태를 FOREIGN_RELEASED로 고정
+    // 기존 풀 정리 후 아카이브 기록
     context.npbPool = (context.npbPool || []).filter((p) => p.id !== playerId);
     context.faPool = (context.faPool || []).filter((p) => p.id !== playerId);
 
@@ -1447,12 +1509,14 @@
       context.releasedForeignArchives = [];
     }
     context.releasedForeignArchives.push(archiveEntry);
-    archiveReleasedPoolExit(context, target, "FOREIGN_RELEASE", team.id); // [수정·감사] 통산 성적 스냅샷 보존(영구 퇴출)
+    archiveReleasedPoolExit(context, target, "FOREIGN_RELEASE", team.id); // [수정·감사] 통산 성적 스냅샷 보존
+    const vetPoolRes = registerKboVeteranToPool(context, target);
 
     return {
       ok: true,
       releasedPlayer: target,
-      archiveEntry
+      archiveEntry,
+      kboVetAdded: Boolean(vetPoolRes && vetPoolRes.added)
     };
   }
 
@@ -6540,6 +6604,7 @@
     IL_RULES,
     ilRemainingDays,
     releaseForeignPlayer,
+    registerKboVeteranToPool,
     getEligibleRehabForeignPlayers,
     signSixWeekReplacementForeigner,
     getEntryLimits,

@@ -186,10 +186,40 @@
   //  (목표 스탯 환산: 2군 성적 → 1군 OPS×0.81 / ERA×1.65. 계수는 2026-10-22 실측 튜닝 —
   //   300경기/계수 스윍으로 배율 확인: 타자 0.82 → OPS×0.81 · 투수 0.80 → ERA×1.66. 이전 0.85/0.72는
   //   타자 미작동(죽은 코드)+투수 과잉(×2.0)이었다)
+  const FOREIGN_ADAPT_CURVE = {
+    PROVEN: { pa: 0,   ip: 0,  low: 1.00, high: 1.00 },
+    FAST:   { pa: 25,  ip: 15, low: 0.90, high: 1.00 },
+    NORMAL: { pa: 50,  ip: 30, low: 0.84, high: 1.00 },
+    SLOW:   { pa: 90,  ip: 50, low: 0.78, high: 1.00 },
+    RISK:   { pa: 120, ip: 65, low: 0.74, high: 0.94 }
+  };
+
   function lgAdaptMul(player, type) {
     if (!player) return 1;
-    if (player.kboAdapted) return 1; // [R9] 원년 로스터 선적응 선수 — career 기록이 없어 기록 기반 판정을 쓸 수 없다
     const isPitcher = type === "pitcher";
+    const isForeign = Boolean(player.nationality && player.nationality !== "KOR" && !player.isAsianQuarter);
+    if (isForeign) {
+      if (player.kboAdapted) return 1;
+      const prof =
+        (player.foreignProfile && player.foreignProfile.adaptTrait)
+          ? player.foreignProfile
+          : (KBO_GM && KBO_GM.Offseason && typeof KBO_GM.Offseason.ensureForeignProfile === "function"
+              ? KBO_GM.Offseason.ensureForeignProfile(player)
+              : null);
+      const trait = (prof && prof.adaptTrait) || "NORMAL";
+      const spec = FOREIGN_ADAPT_CURVE[trait] || FOREIGN_ADAPT_CURVE.NORMAL;
+      const threshold = isPitcher ? spec.ip : spec.pa;
+      if (threshold <= 0) return spec.high;
+      let exp = 0;
+      (player.career || []).forEach((c) => {
+        const r = (c && c.rec) || {};
+        exp += Number(isPitcher ? r.ip : r.pa) || 0;
+      });
+      const cur = Number((player.rec && (isPitcher ? player.rec.ip : player.rec.pa)) || 0) || 0;
+      return exp + cur < threshold ? spec.low : spec.high;
+    }
+
+    if (player.kboAdapted) return 1; // [R9] 원년 로스터 선적응 선수 — career 기록이 없어 기록 기반 판정을 쓸 수 없다
     const threshold = isPitcher ? 30 : 50; // 30이닝 / 50타석
     // 커리어 시즌 기록은 career[].rec 안에 중첩 저장된다
     let exp = 0;
@@ -1006,6 +1036,7 @@
     WEATHER_PRESETS,
     buildMatchLineup,
     simulateMatch,
+    lgAdaptMul,
     posFamOf,
     applyPositionFamGrowth
   };
