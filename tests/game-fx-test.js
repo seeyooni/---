@@ -260,5 +260,87 @@ check("T5 연속 reveal 교체(큐 미적체), 예외 AudioContext 안전 no-op,
   assert.strictEqual(sandbox.GM.Fx.playSfx("sign"), false);
 });
 
+check("T6 computeStreakFromResults — 최근 전적 배열에서 정확한 연승/연패 산출", () => {
+  const { GM } = createMockUiEnv();
+  assert.strictEqual(GM.Fx.computeStreakFromResults([1, 1, 1]), 3);
+  assert.strictEqual(GM.Fx.computeStreakFromResults([0, 1, 1, 1, 1, 1]), 5);
+  assert.strictEqual(GM.Fx.computeStreakFromResults([1, 0, 0, 0, 0]), -4);
+  assert.strictEqual(GM.Fx.computeStreakFromResults([0, 1, 0, 1]), 1);
+  assert.strictEqual(GM.Fx.computeStreakFromResults([]), 0);
+  assert.strictEqual(GM.Fx.computeStreakFromResults(null), 0);
+});
+
+check("T7 extractMatchHighlight & getMatchCardTag — 완봉·대승·5연승·주간스윕 선별", () => {
+  const { GM } = createMockUiEnv();
+  const teamNames = { KIA: "광주 고양이즈", LG: "서울 쌍둥이즈", SSG: "인천 랜더스" };
+  const getName = (id) => teamNames[id] || id;
+
+  // 1) 완봉승
+  const hlShutout = GM.Fx.extractMatchHighlight(
+    [{ homeTeamId: "KIA", awayTeamId: "LG", homeScore: 4, awayScore: 0, winPitcher: { name: "네일", ip: 7 } }],
+    "KIA",
+    2,
+    getName
+  );
+  assert(hlShutout && hlShutout.type === "SHUTOUT", "완봉승 하이라이트가 추출되어야 함");
+  assert(hlShutout.reveal && hlShutout.title.includes("4:0"), "완봉승 스코어가 포함되어야 함");
+
+  // 2) 대승 (7점차 이상)
+  const hlBlowout = GM.Fx.extractMatchHighlight(
+    [{ homeTeamId: "LG", awayTeamId: "KIA", homeScore: 2, awayScore: 10 }],
+    "KIA",
+    1,
+    getName
+  );
+  assert(hlBlowout && hlBlowout.type === "BLOWOUT", "7점차 이상 대승 하이라이트가 추출되어야 함");
+
+  // 3) 5연승 돌파
+  const hlStreak = GM.Fx.extractMatchHighlight(
+    [{ homeTeamId: "KIA", awayTeamId: "SSG", homeScore: 5, awayScore: 3 }],
+    "KIA",
+    5,
+    getName
+  );
+  assert(hlStreak && hlStreak.type === "STREAK", "5연승 이상 돌파 하이라이트가 추출되어야 함");
+
+  // 4) 평범한 패배는 null
+  const hlNone = GM.Fx.extractMatchHighlight(
+    [{ homeTeamId: "KIA", awayTeamId: "LG", homeScore: 2, awayScore: 4 }],
+    "KIA",
+    -1,
+    getName
+  );
+  assert.strictEqual(hlNone, null);
+
+  // 5) 경기 카드 태그
+  assert.strictEqual(GM.Fx.getMatchCardTag({ homeTeamId: "KIA", awayTeamId: "LG", homeScore: 3, awayScore: 0 }, "KIA"), "완봉");
+  assert.strictEqual(GM.Fx.getMatchCardTag({ homeTeamId: "KIA", awayTeamId: "LG", homeScore: 11, awayScore: 2 }, "KIA"), "대승");
+  assert.strictEqual(GM.Fx.getMatchCardTag({ homeTeamId: "KIA", awayTeamId: "LG", homeScore: 4, awayScore: 3 }, "KIA"), "1점차");
+  assert.strictEqual(GM.Fx.getMatchCardTag({ homeTeamId: "KIA", awayTeamId: "LG", homeScore: 2, awayScore: 5 }, "KIA"), null);
+});
+
+check("T8 buildPostseasonBracketHtml — 4단계 브래킷 구조, 유저 구단 강조, XSS 방어", () => {
+  const { GM } = createMockUiEnv();
+  const samplePs = {
+    year: 2025,
+    championTeamId: "KIA",
+    championTeamName: "광주 <script>alert(1)</script>고양이즈",
+    runnerUpTeamId: "LG",
+    runnerUpTeamName: "서울 쌍둥이즈",
+    series: {
+      wildCard: { higherSeed: { id: "SSG", name: "인천" }, lowerSeed: { id: "KT", name: "수원" }, higherWins: 1, lowerWins: 0, winnerId: "SSG", winnerName: "인천" },
+      semiPlayoff: { higherSeed: { id: "SAM", name: "대구" }, lowerSeed: { id: "SSG", name: "인천" }, higherWins: 3, lowerWins: 1, winnerId: "SAM", winnerName: "대구" },
+      playoff: { higherSeed: { id: "LG", name: "서울 쌍둥이즈" }, lowerSeed: { id: "SAM", name: "대구" }, higherWins: 3, lowerWins: 2, winnerId: "LG", winnerName: "서울 쌍둥이즈" },
+      koreanSeries: { higherSeed: { id: "KIA", name: "광주 <script>alert(1)</script>고양이즈" }, lowerSeed: { id: "LG", name: "서울 쌍둥이즈" }, higherWins: 4, lowerWins: 1, winnerId: "KIA", winnerName: "광주 <script>alert(1)</script>고양이즈" }
+    }
+  };
+  const html = GM.Fx.buildPostseasonBracketHtml(samplePs, "KIA");
+  assert(html.includes("ps-bracket-grid"), "브래킷 그리드 클래스가 포함되어야 함");
+  assert(html.includes("와일드카드") && html.includes("준플레이오프") && html.includes("플레이오프") && html.includes("한국시리즈"), "4단계 라운드명이 모두 포함되어야 함");
+  assert(html.includes("ps-is-user"), "유저 구단 강조 클래스가 포함되어야 함");
+  assert(html.includes("ps-is-winner"), "승자 강조 클래스가 포함되어야 함");
+  assert(!html.includes("<script>"), "XSS 스크립트 태그가 이스케이프되어야 함");
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);

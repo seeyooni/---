@@ -3314,6 +3314,144 @@
     .fx-flash-bad { animation: fxFlashBad 0.48s ease-out; }
     .fx-flash-team { animation: fxFlashTeam 0.48s ease-out; }
 
+    /* [FC26 연출 2단계] 경기 하이라이트 태그 & 포스트시즌 4단계 방송 브래킷 */
+    .match-badge-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .match-hl-tag {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--fx-gold) 18%, transparent);
+      color: var(--fx-gold);
+      border: 1px solid color-mix(in srgb, var(--fx-gold) 45%, transparent);
+      letter-spacing: 0.02em;
+    }
+    .ps-bracket-wrap {
+      display: grid;
+      gap: 12px;
+    }
+    .ps-champ-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--surface-2, rgba(148, 163, 184, 0.1));
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--fx-gold);
+    }
+    .ps-champ-banner.ps-champ-user {
+      background: linear-gradient(90deg, color-mix(in srgb, var(--fx-gold) 18%, var(--surface)) 0%, var(--surface) 100%);
+      border-color: var(--fx-gold);
+    }
+    .ps-champ-badge {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--fx-gold);
+      color: #111827;
+    }
+    .ps-champ-name {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--text-main);
+    }
+    .ps-champ-runner {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-left: auto;
+    }
+    .ps-bracket-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 900px) {
+      .ps-bracket-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 520px) {
+      .ps-bracket-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .ps-stage-card {
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2, rgba(148, 163, 184, 0.08));
+      padding: 10px 11px;
+      display: grid;
+      gap: 8px;
+    }
+    .ps-stage-card.ps-stage-final {
+      border-color: color-mix(in srgb, var(--fx-gold) 65%, var(--border));
+      box-shadow: inset 0 2px 0 var(--fx-gold);
+    }
+    .ps-stage-card.ps-stage-user {
+      border-left: 3px solid var(--team, var(--accent));
+    }
+    .ps-stage-head {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .ps-stage-label {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+    .ps-stage-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .ps-stage-body {
+      display: grid;
+      gap: 5px;
+    }
+    .ps-team-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      font-size: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .ps-team-row.ps-is-winner {
+      color: var(--text-main);
+      font-weight: 800;
+      border-color: color-mix(in srgb, var(--good) 45%, var(--border));
+    }
+    .ps-team-row.ps-is-user {
+      border-color: var(--team, var(--accent));
+    }
+    .ps-team-wins {
+      font-size: 14px;
+      font-weight: 900;
+      min-width: 18px;
+      text-align: right;
+    }
+    .ps-my-tag {
+      font-style: normal;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 4px;
+      margin-left: 4px;
+      background: var(--team, var(--accent));
+      color: #ffffff;
+    }
+
     @keyframes fxBackdropIn {
       from { opacity: 0; }
       to { opacity: 1; }

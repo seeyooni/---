@@ -434,6 +434,174 @@
       return true;
     }
 
+    /** 최근 전적 배열(1=승, 0=패)에서 현재 연승(+)/연패(-) 산출 */
+    function computeStreakFromResults(recentResults) {
+      if (!Array.isArray(recentResults) || !recentResults.length) return 0;
+      const last = recentResults[recentResults.length - 1] ? 1 : -1;
+      let n = 0;
+      for (let i = recentResults.length - 1; i >= 0; i -= 1) {
+        const cur = recentResults[i] ? 1 : -1;
+        if (cur === last) n += last;
+        else break;
+      }
+      return n;
+    }
+
+    /** 개별 경기 카드 하이라이트 태그 (완봉 · 대승 · 1점차) */
+    function getMatchCardTag(m, userTeamId) {
+      if (!m || !userTeamId) return null;
+      const isHome = m.homeTeamId === userTeamId;
+      const isAway = m.awayTeamId === userTeamId;
+      if (!isHome && !isAway) return null;
+      const myScore = Number(isHome ? m.homeScore : m.awayScore);
+      const oppScore = Number(isHome ? m.awayScore : m.homeScore);
+      if (!(myScore > oppScore)) return null;
+      if (oppScore === 0) return "완봉";
+      if (myScore - oppScore >= 7) return "대승";
+      if (myScore - oppScore === 1) return "1점차";
+      return null;
+    }
+
+    /** 주간/일간 경기에서 가장 임팩트 있는 단 1건의 하이라이트 선별 (노이즈 방지) */
+    function extractMatchHighlight(matches, userTeamId, streak = 0, getTeamName = (id) => id) {
+      if (!Array.isArray(matches) || !matches.length || !userTeamId) return null;
+      const mine = matches.filter((m) => m && (m.homeTeamId === userTeamId || m.awayTeamId === userTeamId));
+      if (!mine.length) return null;
+
+      let wins = 0;
+      let shutoutMatch = null;
+      let blowoutMatch = null;
+      let maxMargin = 0;
+
+      mine.forEach((m) => {
+        const isHome = m.homeTeamId === userTeamId;
+        const myScore = Number(isHome ? m.homeScore : m.awayScore);
+        const oppScore = Number(isHome ? m.awayScore : m.homeScore);
+        if (myScore > oppScore) {
+          wins += 1;
+          const margin = myScore - oppScore;
+          if (oppScore === 0 && !shutoutMatch) shutoutMatch = { m, myScore, oppScore, oppId: isHome ? m.awayTeamId : m.homeTeamId };
+          if (margin >= 7 && margin > maxMargin) {
+            maxMargin = margin;
+            blowoutMatch = { m, myScore, oppScore, margin, oppId: isHome ? m.awayTeamId : m.homeTeamId };
+          }
+        }
+      });
+
+      const sNum = Number(streak) || 0;
+      if (sNum >= 5) {
+        return {
+          type: "STREAK",
+          reveal: true,
+          kind: "HIGHLIGHT",
+          badge: "연승 질주 하이라이트",
+          stamp: `${sNum}연승 달성`,
+          title: `파죽의 ${sNum}연승!`,
+          subtitle: `팀 분위기 최고조 · 주간 ${wins}승 기록`,
+          chips: [`${sNum}연승`, `주간 ${wins}승/${mine.length}경기`],
+          sfx: "win"
+        };
+      }
+      if (shutoutMatch) {
+        const oppName = getTeamName(shutoutMatch.oppId);
+        const wp = shutoutMatch.m.winPitcher ? `${shutoutMatch.m.winPitcher.name}(${shutoutMatch.m.winPitcher.ip}이닝)` : "투수진 합작";
+        return {
+          type: "SHUTOUT",
+          reveal: true,
+          kind: "HIGHLIGHT",
+          badge: "경기 하이라이트 · 완봉승",
+          stamp: "SHUTOUT WIN",
+          title: `${oppName}전 ${shutoutMatch.myScore}:${shutoutMatch.oppScore} 완봉승`,
+          subtitle: `승리투수 ${wp} · 완벽한 마운드 봉쇄`,
+          chips: ["무실점 완봉", `주간 ${wins}승`],
+          sfx: "win"
+        };
+      }
+      if (blowoutMatch) {
+        const oppName = getTeamName(blowoutMatch.oppId);
+        return {
+          type: "BLOWOUT",
+          reveal: true,
+          kind: "HIGHLIGHT",
+          badge: "경기 하이라이트 · 화력 폭발",
+          stamp: `+${blowoutMatch.margin} RUNS`,
+          title: `${oppName}전 ${blowoutMatch.myScore}:${blowoutMatch.oppScore} 대승`,
+          subtitle: `${blowoutMatch.margin}점 차 화력전 완승`,
+          chips: [`${blowoutMatch.margin}점 차 대승`, `주간 ${wins}승`],
+          sfx: "win"
+        };
+      }
+      if (mine.length >= 5 && wins >= 5) {
+        return {
+          type: "WEEKLY_SURGE",
+          reveal: true,
+          kind: "HIGHLIGHT",
+          badge: "주간 하이라이트",
+          stamp: "HOT WEEK",
+          title: `주간 ${wins}승 ${mine.length - wins}패 대약진`,
+          subtitle: "압도적인 주간 위닝 시리즈 달성",
+          chips: [`주간 ${wins}승`, "팀 사기 상승"],
+          sfx: "win"
+        };
+      }
+      return null;
+    }
+
+    /** KBO 포스트시즌 4단계 계단식 방송 브래킷 HTML 생성 (모든 동적 텍스트 esc 적용) */
+    function buildPostseasonBracketHtml(psReport, userTeamId) {
+      if (!psReport || !psReport.series) return "";
+      const stages = [
+        { key: "wildCard", label: "와일드카드", sub: "4위 vs 5위" },
+        { key: "semiPlayoff", label: "준플레이오프", sub: "3위 vs WC승" },
+        { key: "playoff", label: "플레이오프", sub: "2위 vs 준PO승" },
+        { key: "koreanSeries", label: "한국시리즈", sub: "1위 vs PO승 · 7전4선승", isFinal: true }
+      ];
+      const renderRow = (seed, wins, winnerId) => {
+        if (!seed) return "";
+        const isWinner = seed.id === winnerId;
+        const isUser = Boolean(userTeamId && seed.id === userTeamId);
+        return `
+          <div class="ps-team-row ${isWinner ? "ps-is-winner" : ""} ${isUser ? "ps-is-user" : ""}">
+            <span class="ps-team-name">${esc(seed.name)}${isUser ? ' <em class="ps-my-tag">MY</em>' : ""}</span>
+            <span class="ps-team-wins tnum">${esc(wins)}</span>
+          </div>
+        `;
+      };
+      const cardsHtml = stages
+        .map((st) => {
+          const s = psReport.series[st.key];
+          if (!s) return "";
+          const userInStage = Boolean(
+            userTeamId && ((s.higherSeed && s.higherSeed.id === userTeamId) || (s.lowerSeed && s.lowerSeed.id === userTeamId))
+          );
+          return `
+            <div class="ps-stage-card ${st.isFinal ? "ps-stage-final" : ""} ${userInStage ? "ps-stage-user" : ""}">
+              <div class="ps-stage-head">
+                <span class="ps-stage-label">${esc(st.label)}</span>
+                <span class="ps-stage-sub">${esc(st.sub)}</span>
+              </div>
+              <div class="ps-stage-body">
+                ${renderRow(s.higherSeed, s.higherWins, s.winnerId)}
+                ${renderRow(s.lowerSeed, s.lowerWins, s.winnerId)}
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      const isUserChamp = Boolean(userTeamId && psReport.championTeamId === userTeamId);
+      return `
+        <div class="ps-bracket-wrap">
+          <div class="ps-champ-banner ${isUserChamp ? "ps-champ-user" : ""}">
+            <span class="ps-champ-badge">${esc(psReport.year)} KBO 통합 우승</span>
+            <strong class="ps-champ-name">${esc(psReport.championTeamName)}</strong>
+            <span class="ps-champ-runner">준우승: ${esc(psReport.runnerUpTeamName)}</span>
+          </div>
+          <div class="ps-bracket-grid">${cardsHtml}</div>
+        </div>
+      `;
+    }
+
     applyFxAttr();
     return {
       getPrefs,
@@ -448,6 +616,10 @@
       classifyRevealTier,
       getStreakMood,
       applyStreakMood,
+      computeStreakFromResults,
+      getMatchCardTag,
+      extractMatchHighlight,
+      buildPostseasonBracketHtml,
       buildRevealHtml,
       reveal,
       dismissReveal,
@@ -1639,21 +1811,8 @@
     const rankEl = $("hdrRank");
     if (rankEl) rankEl.textContent = `${rankNum}위 · ${rec.w}승 ${rec.l}패${rec.d ? ` ${rec.d}무` : ""}`;
 
-    // [FC26 게임 이펙트] 최근 경기 연승/연패 오라 반영
-    const userLogs = (ctx.matchLogs || []).filter((m) => m && (m.homeId === userTeam.id || m.awayId === userTeam.id));
-    let curStreak = 0;
-    for (let i = userLogs.length - 1; i >= 0; i -= 1) {
-      const m = userLogs[i];
-      const isHome = m.homeId === userTeam.id;
-      const myScore = isHome ? Number(m.homeScore) : Number(m.awayScore);
-      const oppScore = isHome ? Number(m.awayScore) : Number(m.homeScore);
-      if (myScore === oppScore) break;
-      const won = myScore > oppScore;
-      if (curStreak === 0) curStreak = won ? 1 : -1;
-      else if (curStreak > 0 && won) curStreak += 1;
-      else if (curStreak < 0 && !won) curStreak -= 1;
-      else break;
-    }
+    // [FC26 게임 이펙트] 최근 경기 연승/연패 오라 반영 (실제 시뮬레이션 _recentResults 기반)
+    const curStreak = Fx.computeStreakFromResults(userTeam._recentResults);
     Fx.applyStreakMood(curStreak);
     if (STATE._lastHdrWins != null && rec.w > STATE._lastHdrWins) {
       Fx.flashEl(rankEl, "good");
@@ -2293,11 +2452,12 @@
                 const resLabel = myScore > oppScore ? "승" : myScore < oppScore ? "패" : "무";
                 const resCls = myScore > oppScore ? "win" : myScore < oppScore ? "lose" : "draw";
                 const matchIndexInAll = rep.kbo.matchResults.indexOf(m);
+                const hlTag = Fx.getMatchCardTag(m, userTeam.id);
                 return `
                   <button type="button" class="match-result-card ${resCls}" data-match-idx="${matchIndexInAll}">
                     <div class="match-card-top">
                       <span>${m.series === "MIDWEEK" ? "주중" : "주말"} ${m.gameOfSeries}차전 (${isHome ? "홈" : "원정"})</span>
-                      <span class="match-badge ${resCls}">${resLabel}</span>
+                      <span class="match-badge-group">${hlTag ? `<span class="match-hl-tag">${esc(hlTag)}</span>` : ""}<span class="match-badge ${resCls}">${resLabel}</span></span>
                     </div>
                     <div class="match-score-line tnum">
                       <span>${esc(userTeam.name)} <strong>${myScore}</strong></span>
@@ -2466,20 +2626,7 @@
         </div>
         ${
           latestPs
-            ? `
-              <div class="report-box">
-                <div style="font-size:15px;margin-bottom:6px">
-                  <strong class="text-good">[${latestPs.year} KBO 한국시리즈 통합 우승: ${esc(latestPs.championTeamName)}]</strong>
-                  (준우승: ${esc(latestPs.runnerUpTeamName)})
-                </div>
-                <div class="tiny" style="display:grid;gap:4px">
-                  <div>· <strong>와일드카드 결정전(4위 vs 5위):</strong> ${esc(latestPs.series.wildCard.summaryText)}</div>
-                  <div>· <strong>준플레이오프(3위 vs WC승):</strong> ${esc(latestPs.series.semiPlayoff.summaryText)}</div>
-                  <div>· <strong>플레이오프(2위 vs 준PO승):</strong> ${esc(latestPs.series.playoff.summaryText)}</div>
-                  <div>· <strong>한국시리즈(1위 vs PO승 · 7전4선승):</strong> ${esc(latestPs.series.koreanSeries.summaryText)}</div>
-                </div>
-              </div>
-            `
+            ? Fx.buildPostseasonBracketHtml(latestPs, userTeam.id)
             : `<div class="empty-box">페넌트레이스 종료 후 <strong>10월 10일 가을야구 개막일</strong>이 도래하면 포스트시즌 토너먼트가 활성화됩니다.</div>`
         }
       `;
@@ -10286,7 +10433,18 @@ if (logEl) {
       const retroEvent = (res.dailyEvents || []).find((ev) => ev.type === "SEASON_RETRO");
       if (retroEvent) {
         STATE.recordsSubTab = "retro";
-        showToast(retroEvent.message, "good");
+        showToast(retroEvent.message, "good", { silent: true });
+        if (retroEvent.report) {
+          Fx.reveal({
+            kind: "POSTSEASON",
+            badge: `${ctx.currentYear} 시즌 결산 리포트`,
+            stamp: "SEASON REVIEW",
+            title: retroEvent.report.headline || `${ctx.currentYear} 시즌 회고 도착`,
+            subtitle: "데이터 기록실에서 구단 시즌 성적과 핵심 기록을 확인하세요.",
+            chips: [`${ctx.currentYear} 시즌 결산`],
+            durationMs: 2200
+          });
+        }
       } else if (res.draftWeekTriggered) {
         STATE.activeTab = "offseason";
         STATE.offseasonSubTab = "draft";
@@ -10322,6 +10480,29 @@ if (logEl) {
               : faClosedEvent
                 ? faDeadlineMomentPayload(faClosedEvent, ctx)
                 : null;
+      // [FC26 연출 2단계] 주간/일간 경기 하이라이트 리빌 또는 경량 승패 사운드 (정점 모먼트·회고 리빌과 비충돌)
+      if (!momentPayload && !retroEvent && res.latestWeeklyReport && res.latestWeeklyReport.kbo) {
+        const ut = ctx.getUserTeam ? ctx.getUserTeam() : null;
+        if (ut) {
+          const curStr = Fx.computeStreakFromResults(ut._recentResults);
+          const hl = Fx.extractMatchHighlight(
+            res.latestWeeklyReport.kbo.matchResults,
+            ut.id,
+            curStr,
+            (tid) => {
+              const t = ctx.getTeam ? ctx.getTeam(tid) : null;
+              return t ? t.name : tid;
+            }
+          );
+          if (hl && hl.reveal) {
+            Fx.reveal({ ...hl, durationMs: 1850 });
+          } else {
+            const delta = res.latestWeeklyReport.kbo.teamWeeklyDelta && res.latestWeeklyReport.kbo.teamWeeklyDelta[ut.id];
+            if (delta && delta.w > delta.l) Fx.playSfx("win");
+            else if (delta && delta.l > delta.w) Fx.playSfx("loss");
+          }
+        }
+      }
       // [수정·3b] 감독 기용 거부 딜레마(8주차 자동 트리거) — 진행 직후 자동 표시(기존: 코칭 탭 수동 버튼을 눌러야 드러남).
       //  같은 모달은 1회만 자동 표시(닫아도 미해결이면 수동 버튼·다음 트리거로 확인 가능).
       const pendingRefusal = (() => {
@@ -13446,9 +13627,22 @@ if (logEl) {
         const res = GM.Extensions.runPostseasonTournament(ctx);
         if (res && res.ok && res.report) {
           renderAll();
-          // 순간 톤-3 우승: 유저 구단이 챔피언이면 정점 조판, 아니면 기존 헤드라인 토스트
-          if (res.report.championTeamId === ctx.userTeamId) showMoment(championMomentPayload(res.report, ctx));
-          else showToast(res.report.headline, "good");
+          // 순간 톤-3 우승: 유저 구단이 챔피언이면 정점 조판, 아니면 가을야구 브로드캐스트 리빌 카드
+          if (res.report.championTeamId === ctx.userTeamId) {
+            showMoment(championMomentPayload(res.report, ctx));
+          } else {
+            showToast(res.report.headline, "good", { silent: true });
+            const isRunnerUp = res.report.runnerUpTeamId === ctx.userTeamId;
+            Fx.reveal({
+              kind: "POSTSEASON",
+              badge: `${res.report.year} KBO 가을야구 결산`,
+              stamp: isRunnerUp ? "RUNNER-UP" : "SERIES FINAL",
+              title: `한국시리즈 우승: ${res.report.championTeamName}`,
+              subtitle: `준우승: ${res.report.runnerUpTeamName}`,
+              chips: [isRunnerUp ? "한국시리즈 준우승" : "포스트시즌 종료", "브래킷 결과 확정"],
+              durationMs: 2400
+            });
+          }
         } else if (res) {
           showToast(res.reason || "포스트시즌 진행 실패", "bad");
         }
