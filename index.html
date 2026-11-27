@@ -3452,6 +3452,87 @@
       color: #ffffff;
     }
 
+    /* [스폰서·유니폼 마케팅 경영] */
+    .mkt-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .mkt-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 900px) {
+      .mkt-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .mkt-grid-3 { grid-template-columns: 1fr; }
+    }
+    .mkt-kpi-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2, rgba(148, 163, 184, 0.08));
+    }
+    .mkt-kpi-label {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .mkt-kpi-val {
+      font-size: 17px;
+      font-weight: 900;
+      margin-top: 2px;
+      color: var(--text-main);
+    }
+    .mkt-kpi-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+    .mkt-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 16px 0 8px;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+    .mkt-boost-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--good) 16%, transparent);
+      color: var(--good);
+      border: 1px solid color-mix(in srgb, var(--good) 40%, transparent);
+    }
+    .mkt-rank-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .mkt-rank-table th,
+    .mkt-rank-table td {
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    .mkt-rank-table th {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .mkt-rank-table td.num,
+    .mkt-rank-table th.num {
+      text-align: right;
+    }
+
     @keyframes fxBackdropIn {
       from { opacity: 0; }
       to { opacity: 1; }
@@ -4585,6 +4666,8 @@
         <!-- [§design ED 델타 뷰-3] 티켓 3단계 비교 — 세 정책을 한눈에 놓고 결정한다 (본체는 렌더) -->
         <div id="ticketPolicyCompare" class="grid-3col" style="margin-top:12px"></div>
       </div>
+      <!-- [스폰서·유니폼 마케팅 경영] 구단 직영 스토어 · 메인 스폰서 · 컬래버 유니폼 · 선수별 판매 TOP 5 -->
+      <div class="panel" id="marketingOpsPanel" style="margin-bottom:16px"></div>
       <div id="parkRemodelBox"></div>
       </div>
 

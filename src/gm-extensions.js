@@ -369,7 +369,10 @@
     // 배당금 반영 후 시즌 장부 마감: 이 시점의 여유 예산이 차기 시즌 이월금 기준 (KBO_GM.Economy)
     const economyMod = getGM() && getGM().Economy;
     if (economyMod && typeof economyMod.closeSeasonBooks === "function") {
-      economyMod.closeSeasonBooks(context);
+      economyMod.closeSeasonBooks(context, {
+        postseasonIds: [seed1.id, seed2.id, seed3.id, seed4.id, seed5.id],
+        championTeamId: ksChampion.id
+      });
     }
 
     // 한국시리즈 MVP 선정 (우승팀 내 최고 WAR/OVR 핵심 선수)

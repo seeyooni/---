@@ -3452,6 +3452,87 @@
       color: #ffffff;
     }
 
+    /* [스폰서·유니폼 마케팅 경영] */
+    .mkt-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .mkt-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 900px) {
+      .mkt-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .mkt-grid-3 { grid-template-columns: 1fr; }
+    }
+    .mkt-kpi-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2, rgba(148, 163, 184, 0.08));
+    }
+    .mkt-kpi-label {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .mkt-kpi-val {
+      font-size: 17px;
+      font-weight: 900;
+      margin-top: 2px;
+      color: var(--text-main);
+    }
+    .mkt-kpi-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+    .mkt-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 16px 0 8px;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+    .mkt-boost-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--good) 16%, transparent);
+      color: var(--good);
+      border: 1px solid color-mix(in srgb, var(--good) 40%, transparent);
+    }
+    .mkt-rank-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .mkt-rank-table th,
+    .mkt-rank-table td {
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    .mkt-rank-table th {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .mkt-rank-table td.num,
+    .mkt-rank-table th.num {
+      text-align: right;
+    }
+
     @keyframes fxBackdropIn {
       from { opacity: 0; }
       to { opacity: 1; }
@@ -4585,6 +4666,8 @@
         <!-- [§design ED 델타 뷰-3] 티켓 3단계 비교 — 세 정책을 한눈에 놓고 결정한다 (본체는 렌더) -->
         <div id="ticketPolicyCompare" class="grid-3col" style="margin-top:12px"></div>
       </div>
+      <!-- [스폰서·유니폼 마케팅 경영] 구단 직영 스토어 · 메인 스폰서 · 컬래버 유니폼 · 선수별 판매 TOP 5 -->
+      <div class="panel" id="marketingOpsPanel" style="margin-bottom:16px"></div>
       <div id="parkRemodelBox"></div>
       </div>
 
@@ -18640,7 +18723,10 @@
     // 배당금 반영 후 시즌 장부 마감: 이 시점의 여유 예산이 차기 시즌 이월금 기준 (KBO_GM.Economy)
     const economyMod = getGM() && getGM().Economy;
     if (economyMod && typeof economyMod.closeSeasonBooks === "function") {
-      economyMod.closeSeasonBooks(context);
+      economyMod.closeSeasonBooks(context, {
+        postseasonIds: [seed1.id, seed2.id, seed3.id, seed4.id, seed5.id],
+        championTeamId: ksChampion.id
+      });
     }
 
     // 한국시리즈 MVP 선정 (우승팀 내 최고 WAR/OVR 핵심 선수)
@@ -31926,7 +32012,92 @@
     const y = Number(year) || 2025;
     return y >= 2027 && (y - 2027) % 5 === 0;
   }
-  const MD_SEASON = 450000;          // MD·광고 45억
+  const MD_SEASON = 450000;          // (레거시 기준선 참고용) 기존 고정 MD·광고 45억 → 아래 동적 마케팅으로 대체
+  const BASE_AD_SEASON = 120000;     // 기본 구장 펜스·전광판 광고 연 12억 (24주 분할)
+
+  // [스폰서·유니폼 마케팅] 2024~2026 KBO 실측 반영:
+  //   어센틱(마킹 포함) 15.9만 원 · 레플리카(마킹 포함) 11.1만 원 → 혼합 평균 13.5만 원
+  //   위탁 판매 순수익률 15% · 구단 직영 스토어(3억 투자) 28% · 선수 마킹 로열티 5%
+  const UNIFORM_CONFIG = {
+    authenticMarkingPrice: 15.9,
+    replicaMarkingPrice: 11.1,
+    avgPrice: 13.5,
+    consignmentRate: 0.15,
+    directRate: 0.28,
+    royaltyRate: 0.05,
+    directUpgradeCost: 30000,        // 직영 스토어 전환 투자비 3억
+    maxSpecialsPerSeason: 2,
+    baseWeeklyUnits: 2290,           // 평년 기준 주당 ~2,290장 (24주 ≈ 5.5만 장)
+    maxWeeklyUnits: 9500             // 주당 상한 (흥행 폭발 시 시즌 최대 ~22만 장)
+  };
+
+  const SPONSOR_OFFERS = {
+    STABLE: {
+      key: "STABLE",
+      label: "안정형 메인 스폰서",
+      sector: "대기업 · 금융",
+      fixedSeason: 200000,           // 고정 20억 (24주 분할)
+      psBonus: 20000,                // 가을야구 +2억
+      ksBonus: 0,
+      popBonus: 0,
+      desc: "고정 계약금 최상(연 20억) · 가을야구 진출 시 +2억"
+    },
+    PERFORMANCE: {
+      key: "PERFORMANCE",
+      label: "성적 연동형 스폰서",
+      sector: "글로벌 · IT",
+      fixedSeason: 140000,           // 고정 14억
+      psBonus: 80000,                // 가을야구 +8억
+      ksBonus: 150000,               // 한국시리즈 우승 추가 +15억
+      popBonus: 0,
+      desc: "연 14억 기본 · 가을야구 +8억 · 한국시리즈 우승 시 추가 +15억"
+    },
+    POPULARITY: {
+      key: "POPULARITY",
+      label: "흥행 연동형 스폰서",
+      sector: "유통 · 식음료",
+      fixedSeason: 150000,           // 고정 15억
+      psBonus: 0,
+      ksBonus: 0,
+      popBonus: 100000,              // 유니폼 8만장 또는 홈 관중 90만명 달성 시 +10억
+      targetUnits: 80000,
+      targetAttendance: 900000,
+      desc: "연 15억 기본 · 유니폼 8만 장 또는 홈 관중 90만 명 돌파 시 +10억"
+    }
+  };
+
+  const SPECIAL_UNIFORMS = {
+    COLLAB: {
+      key: "COLLAB",
+      label: "캐릭터 컬래버 에디션",
+      cost: 20000,                   // 제작비 2억
+      weeks: 8,
+      boost: 0.30,
+      fanBonus: 2.0,
+      starFocus: false,
+      desc: "8주간 유니폼 판매량 +30% · 즉시 팬심 +2.0"
+    },
+    HERITAGE: {
+      key: "HERITAGE",
+      label: "연고지 헤리티지 에디션",
+      cost: 12000,                   // 제작비 1.2억
+      weeks: 8,
+      boost: 0.18,
+      fanBonus: 1.5,
+      starFocus: false,
+      desc: "8주간 유니폼 판매량 +18% · 즉시 팬심 +1.5"
+    },
+    STAR_MILESTONE: {
+      key: "STAR_MILESTONE",
+      label: "슈퍼스타 기념 에디션",
+      cost: 15000,                   // 제작비 1.5억
+      weeks: 6,
+      boost: 0.35,
+      fanBonus: 1.5,
+      starFocus: true,
+      desc: "6주간 판매량 +35% · 팀 1위 스타 마킹 집중 · 즉시 팬심 +1.5"
+    }
+  };
   const TICKET_PRICE = 14000;        // 평균 티켓 단가(원) — 표준 정책 기준값
 
   // [§3-14] 구장 운영 정책(티켓 3단계): 가격·관중·팬심의 상태 트레이드오프.
@@ -31984,6 +32155,325 @@
       };
     }
     return team.finance;
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════
+   * 1-B. 스폰서 · 유니폼 마케팅 상태 초기화 및 운영 API
+   *   - 구세이브 호환: team.marketing 이 없으면 ensureMarketing 이 자동 생성
+   *   - 직영 스토어(directStore)는 시즌이 바뀌어도 영구 유지
+   * ═══════════════════════════════════════════════════════════════════════ */
+  function ensureMarketing(team, year) {
+    const y = Number(year) || 2025;
+    const prev = team.marketing && typeof team.marketing === "object" ? team.marketing : null;
+    if (!prev || prev.year !== y) {
+      team.marketing = {
+        year: y,
+        directStore: Boolean(prev && prev.directStore),
+        sponsorKey: "STABLE",
+        sponsorLocked: false,
+        sponsorBonusSettled: false,
+        sponsorBonusPaid: 0,
+        seasonUnits: 0,
+        seasonGross: 0,
+        seasonNet: 0,
+        seasonRoyalty: 0,
+        seasonAttendance: 0,
+        seasonSponsorFixed: 0,
+        seasonBaseAd: 0,
+        specialLaunches: [],
+        activeBoosts: [],
+        playerSales: {},
+        lastWeek: null
+      };
+    }
+    if (!SPONSOR_OFFERS[team.marketing.sponsorKey]) team.marketing.sponsorKey = "STABLE";
+    if (!Array.isArray(team.marketing.specialLaunches)) team.marketing.specialLaunches = [];
+    if (!Array.isArray(team.marketing.activeBoosts)) team.marketing.activeBoosts = [];
+    if (!team.marketing.playerSales || typeof team.marketing.playerSales !== "object") team.marketing.playerSales = {};
+    return team.marketing;
+  }
+
+  /** 팬심(fanRatio 0~100) 기반 유니폼 판매 배율 — 팬심이 올라갈수록 구매력이 뚜렷하게 확대된다 */
+  function computeFanUniformMultiplier(fanRatio) {
+    const f = clamp(Number(fanRatio ?? 55), 0, 100);
+    // 팬심 30 → 0.75× · 55(기준) → 1.00× · 75 → 1.35× · 85 → 1.60× · 95 → 1.85× · 100 → 1.98×
+    return clamp(0.45 + (f / 55) * 0.55 + Math.max(0, f - 65) * 0.015, 0.45, 2.05);
+  }
+
+  function selectSponsor(context, team, sponsorKey) {
+    if (!context || !team) return { ok: false, message: "구단 정보가 없습니다." };
+    const offer = SPONSOR_OFFERS[sponsorKey];
+    if (!offer) return { ok: false, message: "유효하지 않은 스폰서 유형입니다." };
+    const mkt = ensureMarketing(team, context.currentYear || 2025);
+    if (mkt.sponsorLocked) {
+      return { ok: false, message: "이미 이번 시즌 메인 스폰서 계약이 체결되어 있습니다." };
+    }
+    if ((context.currentWeek || 0) > 4) {
+      return { ok: false, message: "정규시즌 4주차 이후에는 메인 스폰서를 변경할 수 없습니다." };
+    }
+    mkt.sponsorKey = offer.key;
+    mkt.sponsorLocked = true;
+    return { ok: true, offer, message: `'${offer.label}'(${offer.sector})과 시즌 메인 스폰서 계약을 체결했습니다.` };
+  }
+
+  function upgradeDirectStore(context, team) {
+    if (!context || !team) return { ok: false, message: "구단 정보가 없습니다." };
+    const mkt = ensureMarketing(team, context.currentYear || 2025);
+    if (mkt.directStore) return { ok: false, message: "이미 구단 직영 스토어를 운영 중입니다." };
+    const cost = UNIFORM_CONFIG.directUpgradeCost;
+    if (!canAfford(team, cost)) {
+      return { ok: false, message: `여유 예산이 부족합니다. (필요: ${(cost / 10000).toFixed(1)}억 원)` };
+    }
+    team.budget = clamp(Math.round((team.budget || 0) - cost), BUDGET_MIN, BUDGET_MAX);
+    mkt.directStore = true;
+    return {
+      ok: true,
+      cost,
+      message: "구단 직영 스토어를 개장했습니다! 이제 유니폼 구단 순수익률이 15% → 28%로 영구 상승합니다."
+    };
+  }
+
+  function launchSpecialUniform(context, team, specialKey) {
+    if (!context || !team) return { ok: false, message: "구단 정보가 없습니다." };
+    const spec = SPECIAL_UNIFORMS[specialKey];
+    if (!spec) return { ok: false, message: "유효하지 않은 스페셜 유니폼 유형입니다." };
+    const mkt = ensureMarketing(team, context.currentYear || 2025);
+    if (mkt.specialLaunches.length >= UNIFORM_CONFIG.maxSpecialsPerSeason) {
+      return { ok: false, message: `스페셜·컬래버 유니폼은 시즌 최대 ${UNIFORM_CONFIG.maxSpecialsPerSeason}회까지 출시할 수 있습니다.` };
+    }
+    if (mkt.activeBoosts.some((b) => b && b.key === spec.key)) {
+      return { ok: false, message: `'${spec.label}' 행사가 이미 진행 중입니다.` };
+    }
+    if (!canAfford(team, spec.cost)) {
+      return { ok: false, message: `제작비 여유 예산이 부족합니다. (필요: ${(spec.cost / 10000).toFixed(1)}억 원)` };
+    }
+    team.budget = clamp(Math.round((team.budget || 0) - spec.cost), BUDGET_MIN, BUDGET_MAX);
+    team.fanRatio = clamp((team.fanRatio || 55) + spec.fanBonus, 0, 100);
+    mkt.specialLaunches.push({ key: spec.key, label: spec.label, week: context.currentWeek || 0, date: context.currentDate || null });
+    mkt.activeBoosts.push({
+      key: spec.key,
+      label: spec.label,
+      boost: spec.boost,
+      starFocus: Boolean(spec.starFocus),
+      weeksLeft: spec.weeks
+    });
+    return {
+      ok: true,
+      spec,
+      message: `'${spec.label}' 출시! ${spec.weeks}주간 유니폼 판매량 +${Math.round(spec.boost * 100)}% · 팬심 +${spec.fanBonus}`
+    };
+  }
+
+  function playerUniformWeight(p, year) {
+    if (!p) return 1;
+    const ovr = typeof p.getTrueOvr === "function" ? Number(p.getTrueOvr()) || 65 : Number(p.ovr) || 65;
+    let w = Math.max(1, Math.pow(Math.max(1, ovr - 62), 1.65));
+    const age = Number(p.age) || 28;
+    if (age <= 25 && ovr >= 76) w *= 1.35;
+    else if (age <= 23 && ovr >= 72) w *= 1.15;
+    const st = p.stats || {};
+    if (p.type === "pitcher") {
+      if ((Number(st.w) || 0) >= 10) w *= 1.22;
+      else if ((Number(st.sv) || 0) >= 20) w *= 1.18;
+      if (Number(st.era) > 0 && Number(st.era) <= 3.0) w *= 1.12;
+    } else {
+      if ((Number(st.hr) || 0) >= 20) w *= 1.22;
+      if ((Number(st.ops) || 0) >= 0.90) w *= 1.18;
+    }
+    if (Number(p.acquiredYear) === Number(year)) w *= 1.20;
+    return w;
+  }
+
+  function settleWeeklyMarketing(context, team, year, metrics) {
+    const mkt = ensureMarketing(team, year);
+    const offer = SPONSOR_OFFERS[mkt.sponsorKey] || SPONSOR_OFFERS.STABLE;
+
+    // 1) 팬심 기반 판매 배율 (사용자 요청: 팬심이 올라갈수록 더 많이 구매)
+    const fanMul = computeFanUniformMultiplier(team.fanRatio);
+
+    // 2) 성적·순위·폼·관중·스타 파워 배율
+    const rank = metrics.rank || 5;
+    const rankMul = rank === 1 ? 1.18 : rank <= 3 ? 1.10 : rank <= 5 ? 1.02 : rank <= 7 ? 0.96 : 0.90;
+    const formMul = 1 + clamp((metrics.form - 0.5) * 0.28, -0.12, 0.16);
+    const occMul = clamp(0.82 + (metrics.occupancy || 0.55) * 0.36, 0.84, 1.20);
+    const roster = Array.isArray(team.roster1G) ? team.roster1G : [];
+    const stars85 = roster.filter((p) => typeof p.getTrueOvr === "function" && p.getTrueOvr() >= 85).length;
+    const youngStars = roster.filter((p) => (Number(p.age) || 30) <= 25 && typeof p.getTrueOvr === "function" && p.getTrueOvr() >= 78).length;
+    const starMul = 1 + Math.min(stars85, 4) * 0.055 + Math.min(youngStars, 3) * 0.035;
+
+    // 3) 활성 스페셜·컬래버 유니폼 부스트 합산
+    const activeBoosts = mkt.activeBoosts.filter((b) => b && (Number(b.weeksLeft) || 0) > 0);
+    const specialBoostSum = activeBoosts.reduce((s, b) => s + (Number(b.boost) || 0), 0);
+    const hasStarFocus = activeBoosts.some((b) => b.starFocus);
+    const specialMul = 1 + specialBoostSum;
+
+    const uniformUnits = clamp(
+      Math.round(UNIFORM_CONFIG.baseWeeklyUnits * fanMul * rankMul * formMul * occMul * starMul * specialMul),
+      400,
+      UNIFORM_CONFIG.maxWeeklyUnits
+    );
+    const uniformGross = Math.round(uniformUnits * UNIFORM_CONFIG.avgPrice); // 만원
+    const marginRate = mkt.directStore ? UNIFORM_CONFIG.directRate : UNIFORM_CONFIG.consignmentRate;
+    const uniformNet = Math.round(uniformGross * marginRate);
+    const uniformRoyalty = Math.round(uniformGross * UNIFORM_CONFIG.royaltyRate);
+
+    // 4) 선수별 유니폼 판매 배분 (1군 로스터 인기 가중치 기반)
+    if (roster.length > 0 && uniformUnits > 0) {
+      const scored = roster.map((p) => ({ p, w: playerUniformWeight(p, year) }));
+      scored.sort((a, b) => b.w - a.w);
+      if (hasStarFocus && scored[0]) scored[0].w *= 1.25;
+      const totalW = scored.reduce((s, x) => s + x.w, 0) || 1;
+      let assigned = 0;
+      scored.forEach((item, idx) => {
+        const p = item.p;
+        const pid = String(p.id || p.name || idx);
+        const u = idx === scored.length - 1 ? Math.max(0, uniformUnits - assigned) : Math.round((uniformUnits * item.w) / totalW);
+        assigned += u;
+        if (u <= 0) return;
+        const rev = Math.round(u * UNIFORM_CONFIG.avgPrice);
+        const roy = Math.round(rev * UNIFORM_CONFIG.royaltyRate);
+        const prev = mkt.playerSales[pid] || {
+          id: pid,
+          name: p.name || pid,
+          pos: p.pos || "-",
+          ovr: typeof p.getTrueOvr === "function" ? Math.round(p.getTrueOvr()) : Number(p.ovr) || 0,
+          units: 0,
+          revenueManwon: 0,
+          royaltyManwon: 0
+        };
+        prev.name = p.name || prev.name;
+        prev.pos = p.pos || prev.pos;
+        prev.ovr = typeof p.getTrueOvr === "function" ? Math.round(p.getTrueOvr()) : prev.ovr;
+        prev.units += u;
+        prev.revenueManwon += rev;
+        prev.royaltyManwon += roy;
+        mkt.playerSales[pid] = prev;
+      });
+    }
+
+    // 5) 활성 부스트 잔여 주차 차감
+    mkt.activeBoosts = activeBoosts
+      .map((b) => ({ ...b, weeksLeft: (Number(b.weeksLeft) || 1) - 1 }))
+      .filter((b) => b.weeksLeft > 0);
+
+    // 6) 기본 구장 광고 + 메인 스폰서 고정 주간금
+    const weeklyBaseAd = Math.round(BASE_AD_SEASON / WEEKS_REGULAR);
+    const weeklySponsorFixed = Math.round(offer.fixedSeason / WEEKS_REGULAR);
+    const marketingRaw = weeklyBaseAd + weeklySponsorFixed + uniformNet;
+
+    mkt.seasonUnits += uniformUnits;
+    mkt.seasonGross += uniformGross;
+    mkt.seasonNet += uniformNet;
+    mkt.seasonRoyalty += uniformRoyalty;
+    mkt.seasonAttendance += metrics.attendance || 0;
+    mkt.seasonSponsorFixed += weeklySponsorFixed;
+    mkt.seasonBaseAd += weeklyBaseAd;
+    mkt.lastWeek = {
+      uniformUnits,
+      uniformGross,
+      uniformNet,
+      uniformRoyalty,
+      fanMul: +fanMul.toFixed(2),
+      sponsorFixed: weeklySponsorFixed,
+      baseAd: weeklyBaseAd
+    };
+
+    return {
+      marketingRaw,
+      uniformUnits,
+      uniformGross,
+      uniformNet,
+      uniformRoyalty,
+      sponsorFixed: weeklySponsorFixed,
+      baseAd: weeklyBaseAd,
+      fanMul: +fanMul.toFixed(2)
+    };
+  }
+
+  function settleSeasonSponsorBonus(context, team, year, seasonOutcome) {
+    const mkt = ensureMarketing(team, year);
+    if (mkt.sponsorBonusSettled) return 0;
+    const offer = SPONSOR_OFFERS[mkt.sponsorKey] || SPONSOR_OFFERS.STABLE;
+    const psIds = seasonOutcome && Array.isArray(seasonOutcome.postseasonIds) ? seasonOutcome.postseasonIds : null;
+    let inPs = false;
+    let isChamp = false;
+    if (psIds) {
+      inPs = psIds.includes(team.id);
+      isChamp = seasonOutcome.championTeamId === team.id;
+    } else {
+      const psRec = (Array.isArray(context.postseasonHistory) ? context.postseasonHistory : []).find((h) => h && Number(h.year) === Number(year));
+      if (psRec) {
+        inPs = Array.isArray(psRec.seeds) && psRec.seeds.some((s) => s && s.teamId === team.id);
+        isChamp = psRec.championTeamId === team.id;
+      } else {
+        const stRow = (Array.isArray(context.standings) ? context.standings : []).find((r) => r && r.teamId === team.id);
+        inPs = Boolean(stRow && Number(stRow.rank) <= 5);
+      }
+    }
+    let bonus = 0;
+    if (inPs && offer.psBonus) bonus += offer.psBonus;
+    if (isChamp && offer.ksBonus) bonus += offer.ksBonus;
+    if (offer.popBonus && (mkt.seasonUnits >= (offer.targetUnits || 80000) || mkt.seasonAttendance >= (offer.targetAttendance || 900000))) {
+      bonus += offer.popBonus;
+    }
+    mkt.sponsorBonusSettled = true;
+    mkt.sponsorBonusPaid = bonus;
+    if (bonus > 0) {
+      const fin = ensureFinance(team, year);
+      team.budget = clamp(Math.round((team.budget || 0) + bonus), BUDGET_MIN, BUDGET_MAX);
+      fin.seasonRevenue += bonus;
+    }
+    return bonus;
+  }
+
+  function getUniformSalesRanking(team, limit = 5) {
+    if (!team || !team.marketing || !team.marketing.playerSales) return [];
+    const entries = Object.values(team.marketing.playerSales).filter((e) => e && (Number(e.units) || 0) > 0);
+    const total = entries.reduce((s, e) => s + (Number(e.units) || 0), 0) || 1;
+    return entries
+      .slice()
+      .sort((a, b) => (Number(b.units) || 0) - (Number(a.units) || 0))
+      .slice(0, Math.max(1, Number(limit) || 5))
+      .map((e, idx) => ({
+        rank: idx + 1,
+        id: e.id,
+        name: e.name,
+        pos: e.pos,
+        ovr: e.ovr,
+        units: Number(e.units) || 0,
+        sharePct: +(((Number(e.units) || 0) / total) * 100).toFixed(1),
+        revenueManwon: Number(e.revenueManwon) || 0,
+        royaltyManwon: Number(e.royaltyManwon) || 0
+      }));
+  }
+
+  function getMarketingSummary(context, team) {
+    if (!team) return null;
+    const year = (context && context.currentYear) || 2025;
+    const mkt = ensureMarketing(team, year);
+    const offer = SPONSOR_OFFERS[mkt.sponsorKey] || SPONSOR_OFFERS.STABLE;
+    return {
+      year,
+      directStore: mkt.directStore,
+      marginRate: mkt.directStore ? UNIFORM_CONFIG.directRate : UNIFORM_CONFIG.consignmentRate,
+      fanMul: +computeFanUniformMultiplier(team.fanRatio).toFixed(2),
+      sponsor: offer,
+      sponsorLocked: mkt.sponsorLocked,
+      canChangeSponsor: !mkt.sponsorLocked && ((context && context.currentWeek) || 0) <= 4,
+      sponsorBonusPaid: mkt.sponsorBonusPaid,
+      seasonUnits: mkt.seasonUnits,
+      seasonGross: mkt.seasonGross,
+      seasonNet: mkt.seasonNet,
+      seasonRoyalty: mkt.seasonRoyalty,
+      seasonAttendance: mkt.seasonAttendance,
+      seasonSponsorFixed: mkt.seasonSponsorFixed,
+      seasonBaseAd: mkt.seasonBaseAd,
+      specialLaunches: mkt.specialLaunches.slice(),
+      specialRemaining: Math.max(0, UNIFORM_CONFIG.maxSpecialsPerSeason - mkt.specialLaunches.length),
+      activeBoosts: mkt.activeBoosts.slice(),
+      lastWeek: mkt.lastWeek,
+      topPlayers: getUniformSalesRanking(team, 5)
+    };
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -32069,10 +32559,13 @@
     const gate = Math.round((attendance * policy.price) / 10000);
     // 티켓 정책의 팬심 압력(주간): 프리미엄 -0.35 · 할인 +0.15 — 평균 회귀(weekly-sim)와 함께 장기 트레이드오프를 만든다
     if (policy.fanAdj) team.fanRatio = clamp((team.fanRatio || 55) + policy.fanAdj, 0, 100);
-    // [티빙 조사 반영] 중계권은 4회 분할 입금(payMediaRightsInstallment)으로 분리 — 주간 수입은 MD·입장만.
+    // [스폰서·유니폼 마케팅] 기존 고정 MD(45억) → 기본 구장 광고(12억) + 메인 스폰서 + 팬심·스타 연동 유니폼 순수익
+    const mktRes = settleWeeklyMarketing(context, team, year, { attendance, occupancy, rank, form });
+    const marketingRevenue = Math.round(mktRes.marketingRaw * preset.revenueMul);
+    // [티빙 조사 반영] 중계권은 4회 분할 입금(payMediaRightsInstallment)으로 분리 — 주간 수입은 마케팅·입장만.
     //   현금 흐름: 분기 입금이 분기 운영비를 받치고, 사이 주간은 예산 완충으로 버티는 구조(조사 권고).
     const revenue =
-      Math.round((MD_SEASON / WEEKS_REGULAR) * preset.revenueMul) +
+      marketingRevenue +
       gate +
       // [조사 반영] 저연봉(6,500만원 미만) 1군 등록 선수 보전액: (6,500만 − 연봉) ÷ 300 × 등록일수(주 7일)
       (team.roster1G || []).reduce((s, p) => {
@@ -32084,7 +32577,22 @@
     team.budget = clamp(Math.round((team.budget || 0) + net), BUDGET_MIN, BUDGET_MAX);
     fin.seasonRevenue += revenue;
     fin.seasonOperatingCost += cost;
-    fin.lastWeek = { attendance, gate, net, policy: policy.key, policyLabel: policy.label, capacity: cap, occupancy, form: recent ? +form.toFixed(2) : null, season: +seasonWinPct.toFixed(3), rank, perfAdj: +perfAdj.toFixed(4) }; // [§3-14] 재정 요약 노출용 + [논문 반영] 폼 + [요청] 성적(승률·순위) 보정
+    fin.lastWeek = {
+      attendance,
+      gate,
+      net,
+      policy: policy.key,
+      policyLabel: policy.label,
+      capacity: cap,
+      occupancy,
+      form: recent ? +form.toFixed(2) : null,
+      season: +seasonWinPct.toFixed(3),
+      rank,
+      perfAdj: +perfAdj.toFixed(4),
+      marketingRevenue,
+      uniformUnits: mktRes.uniformUnits,
+      uniformNet: mktRes.uniformNet
+    }; // [§3-14] 재정 요약 노출용 + [논문 반영] 폼 + [요청] 성적(승률·순위) 보정 + [마케팅] 주간 유니폼 실적
     // [§design 3개월-4 재정 스파크라인] 사용자 구단의 주간 시계열(≤20주) — lastWeek 은 매주 덮어써서 이력이 없다.
     // 구세이브 호환: fin.weekly 가 없으면 여기서 처음 만든다.
     if (team.id === context.userTeamId) {
@@ -32108,7 +32616,21 @@
       audit.economyWeeklySettledCount = (audit.economyWeeklySettledCount || 0) + 1;
       if (trustPenalty > 0) audit.economyDeficitPenaltyCount = (audit.economyDeficitPenaltyCount || 0) + 1;
     }
-    return { revenue, cost, net, trustPenalty, attendance, gate, policy: policy.key };
+    return {
+      revenue,
+      cost,
+      net,
+      trustPenalty,
+      attendance,
+      gate,
+      policy: policy.key,
+      marketingRevenue,
+      uniformUnits: mktRes.uniformUnits,
+      uniformGross: mktRes.uniformGross,
+      uniformNet: mktRes.uniformNet,
+      uniformRoyalty: mktRes.uniformRoyalty,
+      sponsorFixed: mktRes.sponsorFixed
+    };
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -32174,17 +32696,19 @@
    * 5. 시즌 장부 마감 (포스트시즌 종료 후 11월 초, 스토브리그 개장 전)
    *    - 이 시점의 여유 예산이 차기 시즌 이월금의 기준이 된다.
    * ═══════════════════════════════════════════════════════════════════════ */
-  function closeSeasonBooks(context) {
+  function closeSeasonBooks(context, seasonOutcome) {
     if (!context || !Array.isArray(context.kboTeams)) return null;
     const year = context.currentYear || 2025;
     const closed = [];
     context.kboTeams.forEach((team) => {
       const fin = ensureFinance(team, year);
       if (fin.booksClosed) return;
+      // 장부 마감 직전 메인 스폰서 성적·흥행 결산 보너스 정산 (이월금 계산에 자연스럽게 반영)
+      const sponsorBonus = settleSeasonSponsorBonus(context, team, year, seasonOutcome);
       fin.booksClosed = true;
       fin.closingAvailable = availableBudget(team);
       fin.closingBudget = team.budget;
-      closed.push({ teamId: team.id, closingAvailable: fin.closingAvailable });
+      closed.push({ teamId: team.id, closingAvailable: fin.closingAvailable, sponsorBonus });
     });
     return { year, closed };
   }
@@ -32250,6 +32774,7 @@
       lastWeek: fin.lastWeek || null, // [§3-14] 지난주 관중·입장수입
       weekly: Array.isArray(fin.weekly) ? fin.weekly : [], // [§design 3개월-4] 주간 시계열(구세이브는 빈 배열)
       ticketPolicy: team.ticketPolicy || "normal",
+      marketing: getMarketingSummary(context, team),
       // [복잡도·감사6] 지원금 표 — 소비처(증액 모달)가 1·3·5·8·10위만 표시하므로 5개만 산출(기존 10회 호출)
       subsidyTable: [1, 3, 5, 8, 10].map((rank) => ({
         rank,
@@ -32431,6 +32956,10 @@
     STADIUM_CAPACITY,
     HOME_GAMES_PER_WEEK, // [복잡도·감사6] UI 티켓 예상수입이 같은 상수를 읽게 — 리터럴 3 이중 정의 제거
     TICKET_POLICY,
+    BASE_AD_SEASON,
+    UNIFORM_CONFIG,
+    SPONSOR_OFFERS,
+    SPECIAL_UNIFORMS,
     SUBSIDY_MULT_TOP,
     SUBSIDY_MULT_STEP,
     getLeagueAveragePayroll,
@@ -32442,6 +32971,13 @@
     availableBudget,
     canAfford,
     ensureFinance,
+    ensureMarketing,
+    computeFanUniformMultiplier,
+    selectSponsor,
+    upgradeDirectStore,
+    launchSpecialUniform,
+    getUniformSalesRanking,
+    getMarketingSummary,
     initDifficulty,
     computeSeasonSubsidy,
     settleWeeklyFinance,
@@ -43655,7 +44191,7 @@ if (logEl) {
           · 운영비 <strong class="text-bad">-${fmtMoney(fin.seasonOperatingCost)}</strong>
           · 연봉총액 <strong>${fmtMoney(fin.payroll)}</strong>
           · 여유 예산 <strong class="${fin.available < 0 ? "text-bad" : "text-good"}">${fmtMoney(fin.available)}</strong>
-          ${fin.lastWeek ? `<br>지난주 관중 <strong>${Number(fin.lastWeek.attendance).toLocaleString()}명</strong> · 입장수입 <strong>+${fmtMoney(fin.lastWeek.gate)}</strong> · 티켓 정책 <strong>${esc(fin.lastWeek.policyLabel || fin.ticketPolicy)}</strong>` : ""}
+          ${fin.lastWeek ? `<br>지난주 관중 <strong>${Number(fin.lastWeek.attendance).toLocaleString()}명</strong> · 입장수입 <strong>+${fmtMoney(fin.lastWeek.gate)}</strong>${fin.lastWeek.uniformUnits ? ` · 유니폼 <strong>${Number(fin.lastWeek.uniformUnits).toLocaleString()}장</strong>(+${fmtMoney(fin.lastWeek.uniformNet)})` : ""} · 티켓 정책 <strong>${esc(fin.lastWeek.policyLabel || fin.ticketPolicy)}</strong>` : ""}
           ${fin.deficitWeeks > 0 ? `<br><span class="text-bad">올해 적자 상태로 맞은 정산 ${fin.deficitWeeks}주 — 매주 구단주 신임도가 깎입니다.</span>` : ""}
         </div>
         ${financeSparkHtml(fin.weekly)}
@@ -46065,6 +46601,151 @@ if (logEl) {
           </div>`;
         })
         .join("");
+    }
+
+    // [스폰서·유니폼 마케팅 경영] 패널 렌더링
+    const mktEl = $("marketingOpsPanel");
+    if (mktEl && GM.Economy && typeof GM.Economy.getMarketingSummary === "function") {
+      const mkt = GM.Economy.getMarketingSummary(ctx, userTeam);
+      const cfg = GM.Economy.UNIFORM_CONFIG || {};
+      const sponsors = Object.values(GM.Economy.SPONSOR_OFFERS || {});
+      const specials = Object.values(GM.Economy.SPECIAL_UNIFORMS || {});
+      const availNow = GM.Economy.availableBudget(userTeam);
+      const storeBtnHtml = mkt.directStore
+        ? `<span class="mkt-boost-chip">구단 직영 스토어 운영 중 · 순수익률 ${Math.round(mkt.marginRate * 100)}%</span>`
+        : `<button type="button" class="btn-xs primary" data-mkt-action="upgrade-store" ${availNow < (cfg.directUpgradeCost || 30000) ? "disabled" : ""}>직영 스토어 전환 (${fmtMoney(cfg.directUpgradeCost || 30000)} · 순수익 15%→28%)</button>`;
+
+      const activeBoostHtml = mkt.activeBoosts.length
+        ? mkt.activeBoosts
+            .map((b) => `<span class="mkt-boost-chip">${esc(b.label)} +${Math.round((b.boost || 0) * 100)}% (${esc(b.weeksLeft)}주 남음)</span>`)
+            .join(" ")
+        : `<span class="tiny muted">진행 중인 컬래버 부스트 없음</span>`;
+
+      const sponsorCardsHtml = sponsors
+        .map((sp) => {
+          const isCur = mkt.sponsor && mkt.sponsor.key === sp.key;
+          const btnHtml = isCur
+            ? `<span class="scout-rank-tag">${mkt.sponsorLocked ? "계약 확정" : "현재 적용"}</span>`
+            : mkt.canChangeSponsor
+              ? `<button type="button" class="btn-xs primary" data-mkt-action="select-sponsor" data-mkt-key="${esc(sp.key)}">계약 체결</button>`
+              : `<span class="tiny muted">${mkt.sponsorLocked ? "시즌 고정" : "5주차 마감"}</span>`;
+          return `
+            <div class="scout-card ticket-cmp ${isCur ? "cur" : ""}">
+              <div class="scout-card-head">
+                <strong>${esc(sp.label)}</strong>
+                ${btnHtml}
+              </div>
+              <div class="tiny muted">${esc(sp.sector)}</div>
+              <div class="tc-price tnum">고정 ${fmtMoney(sp.fixedSeason)}</div>
+              <div class="tiny muted" style="margin-top:4px;line-height:1.5">${esc(sp.desc)}</div>
+            </div>
+          `;
+        })
+        .join("");
+
+      const specialCardsHtml = specials
+        .map((sp) => {
+          const isRunning = mkt.activeBoosts.some((b) => b && b.key === sp.key);
+          const canLaunch = !isRunning && mkt.specialRemaining > 0 && availNow >= sp.cost;
+          const btnLabel = isRunning
+            ? "진행 중"
+            : mkt.specialRemaining <= 0
+              ? "시즌 한도 소진"
+              : `출시 (${fmtMoney(sp.cost)})`;
+          return `
+            <div class="scout-card">
+              <div class="scout-card-head">
+                <strong>${esc(sp.label)}</strong>
+                <button type="button" class="btn-xs ${canLaunch ? "primary" : ""}" data-mkt-action="launch-special" data-mkt-key="${esc(sp.key)}" ${canLaunch ? "" : "disabled"}>${esc(btnLabel)}</button>
+              </div>
+              <div class="tiny muted" style="margin-top:4px;line-height:1.5">${esc(sp.desc)}</div>
+            </div>
+          `;
+        })
+        .join("");
+
+      const rankRowsHtml = mkt.topPlayers.length
+        ? `
+          <table class="mkt-rank-table tnum">
+            <thead>
+              <tr>
+                <th>순위</th>
+                <th>선수</th>
+                <th>포지션 · OVR</th>
+                <th class="num">누적 판매량</th>
+                <th class="num">점유율</th>
+                <th class="num">추정 매출</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${mkt.topPlayers
+                .map(
+                  (p) => `
+                <tr>
+                  <td><strong>${esc(p.rank)}위</strong></td>
+                  <td><strong>${esc(p.name)}</strong></td>
+                  <td class="muted">${esc(p.pos)} · ${esc(p.ovr)}</td>
+                  <td class="num">${Number(p.units).toLocaleString()}장</td>
+                  <td class="num">${Number(p.sharePct).toFixed(1)}%</td>
+                  <td class="num">${fmtMoney(p.revenueManwon)}</td>
+                </tr>
+              `
+                )
+                .join("")}
+            </tbody>
+          </table>
+        `
+        : `<div class="empty-box" style="margin-top:6px">정규시즌 주간 경기가 진행되면 1군 선수별 유니폼 판매 TOP 5 랭킹이 집계됩니다.</div>`;
+
+      mktEl.innerHTML = `
+        <div class="panel-head">
+          <div>
+            <h3 class="panel-title">스폰서 · 유니폼 마케팅 경영</h3>
+            <div class="tiny">어센틱(마킹 포함) ${cfg.authenticMarkingPrice || 15.9}만 · 레플리카 ${cfg.replicaMarkingPrice || 11.1}만 (혼합 평균 ${cfg.avgPrice || 13.5}만 원) · <strong>팬심(${Math.round(userTeam.fanRatio || 55)}%)이 오를수록 판매량 확대</strong></div>
+          </div>
+          <div>${storeBtnHtml}</div>
+        </div>
+        <div class="mkt-kpi-grid tnum">
+          <div class="mkt-kpi-card">
+            <div class="mkt-kpi-label">시즌 누적 유니폼 판매</div>
+            <div class="mkt-kpi-val">${Number(mkt.seasonUnits).toLocaleString()}장</div>
+            <div class="mkt-kpi-sub">팬심 판매 배율 <strong>×${Number(mkt.fanMul).toFixed(2)}</strong>${mkt.lastWeek ? ` · 지난주 ${Number(mkt.lastWeek.uniformUnits).toLocaleString()}장` : ""}</div>
+          </div>
+          <div class="mkt-kpi-card">
+            <div class="mkt-kpi-label">유니폼 추정 총 매출</div>
+            <div class="mkt-kpi-val">${fmtMoney(mkt.seasonGross)}</div>
+            <div class="mkt-kpi-sub">선수 마킹 로열티(5%) ${fmtMoney(mkt.seasonRoyalty)}</div>
+          </div>
+          <div class="mkt-kpi-card">
+            <div class="mkt-kpi-label">구단 유니폼 순수익</div>
+            <div class="mkt-kpi-val text-good">+${fmtMoney(mkt.seasonNet)}</div>
+            <div class="mkt-kpi-sub">${mkt.directStore ? "구단 직영 스토어 (28%)" : "공급사 위탁 판매 (15%)"}</div>
+          </div>
+          <div class="mkt-kpi-card">
+            <div class="mkt-kpi-label">스폰서 · 기본 구장 광고</div>
+            <div class="mkt-kpi-val text-good">+${fmtMoney(mkt.seasonSponsorFixed + mkt.seasonBaseAd + mkt.sponsorBonusPaid)}</div>
+            <div class="mkt-kpi-sub">${esc(mkt.sponsor.label)}${mkt.sponsorBonusPaid > 0 ? ` · 보너스 +${fmtMoney(mkt.sponsorBonusPaid)}` : ""}</div>
+          </div>
+        </div>
+
+        <div class="mkt-section-head">
+          <span>메인 스폰서 계약 (시즌 1종 · 정규시즌 4주차까지 선택 가능)</span>
+          <span class="tiny muted">${mkt.sponsorLocked ? "이번 시즌 계약 확정" : mkt.canChangeSponsor ? "계약 변경 가능" : "기본 계약 적용 중"}</span>
+        </div>
+        <div class="mkt-grid-3">${sponsorCardsHtml}</div>
+
+        <div class="mkt-section-head">
+          <span>스페셜 · 컬래버 유니폼 출시 (시즌 잔여 ${mkt.specialRemaining}/${cfg.maxSpecialsPerSeason || 2}회)</span>
+          <div>${activeBoostHtml}</div>
+        </div>
+        <div class="mkt-grid-3">${specialCardsHtml}</div>
+
+        <div class="mkt-section-head">
+          <span>구단 유니폼 판매 TOP 5 랭킹</span>
+          <span class="tiny muted">1군 OVR · 젊은 스타 · 시즌 활약 반영</span>
+        </div>
+        ${rankRowsHtml}
+      `;
     }
   }
 
@@ -48791,6 +49472,66 @@ if (logEl) {
         if (!team) return;
         team.ticketPolicy = ticketPolicySel.value;
         showToast(`티켓 정책을 '${ticketPolicySel.options[ticketPolicySel.selectedIndex].text}'(으)로 변경했습니다. 다음 주간 정산부터 반영됩니다.`, "good");
+        renderAll();
+      });
+    }
+
+    // [스폰서·유니폼 마케팅 경영] 버튼 이벤트 위임 (1회 배선)
+    const marketingPanel = $("marketingOpsPanel");
+    if (marketingPanel) {
+      marketingPanel.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-mkt-action]") : null;
+        if (!btn) return;
+        const ctx = STATE.ctx;
+        const team = ctx && ctx.getUserTeam ? ctx.getUserTeam() : null;
+        if (!team || !GM.Economy) return;
+        const action = btn.dataset.mktAction;
+        const key = btn.dataset.mktKey;
+        let res = null;
+        if (action === "upgrade-store") {
+          res = GM.Economy.upgradeDirectStore(ctx, team);
+          if (res && res.ok) {
+            showToast(res.message, "good", { silent: true });
+            Fx.reveal({
+              kind: "SIGN",
+              badge: "구단 마케팅 투자 완료",
+              stamp: "DIRECT STORE",
+              title: "구단 직영 팀스토어 개장",
+              subtitle: "유니폼 구단 순수익률 15% → 28% 영구 상승",
+              chips: ["순수익률 28%", "영구 유지"],
+              durationMs: 2100
+            });
+          }
+        } else if (action === "select-sponsor") {
+          res = GM.Economy.selectSponsor(ctx, team, key);
+          if (res && res.ok) {
+            showToast(res.message, "good", { silent: true });
+            Fx.reveal({
+              kind: "SIGN",
+              badge: `${ctx.currentYear} 시즌 메인 스폰서`,
+              stamp: "OFFICIAL SPONSOR",
+              title: res.offer.label,
+              subtitle: res.offer.desc,
+              chips: [res.offer.sector, `고정 ${fmtMoney(res.offer.fixedSeason)}`],
+              durationMs: 2100
+            });
+          }
+        } else if (action === "launch-special") {
+          res = GM.Economy.launchSpecialUniform(ctx, team, key);
+          if (res && res.ok) {
+            showToast(res.message, "good", { silent: true });
+            Fx.reveal({
+              kind: "HIGHLIGHT",
+              badge: "스페셜 유니폼 출시",
+              stamp: "SPECIAL EDITION",
+              title: res.spec.label,
+              subtitle: res.spec.desc,
+              chips: [`+${Math.round(res.spec.boost * 100)}% 판매`, `팬심 +${res.spec.fanBonus}`],
+              durationMs: 2000
+            });
+          }
+        }
+        if (res && !res.ok) showToast(res.message || "처리에 실패했습니다.", "bad");
         renderAll();
       });
     }
