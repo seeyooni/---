@@ -705,3 +705,330 @@
   };
 });
 
+/* 기자회견 코어 — 기존 18개 스크립트 구성을 유지하기 위해 같은 파일의 독립 네임스페이스로 둔다. */
+(function (root, factory) {
+  const pressModule = factory(root.KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM));
+  if (typeof globalThis !== "undefined") {
+    globalThis.KBO_GM = Object.assign(globalThis.KBO_GM || {}, { Press: pressModule });
+  }
+  if (typeof window !== "undefined") {
+    window.KBO_GM = Object.assign(window.KBO_GM || {}, { Press: pressModule });
+  }
+})(typeof globalThis !== "undefined" ? globalThis : typeof self !== "undefined" ? self : this, function (KBO_GM) {
+  "use strict";
+
+  function gm() {
+    return KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || {};
+  }
+
+  const TONES = {
+    CONFIDENT: { label: "자신감", description: "목표와 결과에 대한 자신감을 분명하게 밝힙니다." },
+    PROTECT: { label: "선수 보호", description: "선수와 코치진을 감싸며 회복과 준비를 강조합니다." },
+    VISION: { label: "장기 비전", description: "데이터와 육성, 장기적인 전력 방향을 설명합니다." },
+    PRINCIPLE: { label: "원칙", description: "구단의 원칙과 단장의 책임을 우선해 답합니다." }
+  };
+
+  const TRIGGER_DEFS = {
+    OPENING: {
+      title: "개막 미디어데이",
+      goal: "새 시즌 목표 달성을",
+      questions: [
+        "이번 시즌 구단의 목표를 무엇으로 설정했습니까?",
+        "현재 전력에서 가장 기대하는 부분과 보완할 점은 무엇입니까?",
+        "젊은 선수들의 1군 기용을 어느 정도로 확대할 계획입니까?"
+      ]
+    },
+    MIDSEASON: {
+      title: "올스타 브레이크 미디어데이",
+      goal: "후반기 전력 안정화를",
+      questions: [
+        "상반기 성적을 어떻게 평가하십니까?",
+        "하반기 순위 경쟁을 위한 핵심 전략은 무엇입니까?",
+        "남은 시즌에 필요한 전력 보강 방향은 무엇입니까?"
+      ]
+    },
+    DEADLINE: {
+      title: "트레이드 마감 기자회견",
+      goal: "구단의 전력 보강 방향을",
+      questions: [
+        "트레이드 마감까지 매수와 매도 중 어느 쪽에 무게를 두겠습니까?",
+        "추가 영입이 없다면 현재 전력으로 목표를 달성할 수 있습니까?"
+      ]
+    },
+    POSTSEASON: {
+      title: "포스트시즌 진출 기자회견",
+      goal: "가을야구 우승 도전을",
+      questions: [
+        "포스트시즌에서 가을야구 우승을 기대할 수 있습니까?",
+        "단기전 로스터와 투수 운용은 어떻게 준비하겠습니까?",
+        "베테랑과 유망주의 기용 원칙은 무엇입니까?"
+      ]
+    },
+    BIG_SIGNING: {
+      title: "대형 영입 브리핑",
+      goal: "새 전력의 빠른 적응을",
+      questions: [
+        "대형 영입이 팀 전력과 라인업 구조에 어떤 변화를 줄까요?",
+        "큰 투자에 걸맞은 성과를 기대할 수 있습니까?"
+      ]
+    },
+    WIN_STREAK: {
+      title: "연승 행진 브리핑",
+      goal: "현재의 상승세 유지를",
+      questions: [
+        "연승의 원동력을 무엇이라고 평가합니까?",
+        "상승세가 순위 목표에 대한 기대를 바꾸었습니까?"
+      ]
+    },
+    LOSE_STREAK: {
+      title: "연패 위기 브리핑",
+      goal: "연패 탈출과 경기력 회복을",
+      questions: [
+        "긴 연패에 대한 단장의 책임과 해결책은 무엇입니까?",
+        "선수단이 받을 압박과 비판을 어떻게 관리하겠습니까?"
+      ]
+    },
+    STAR_INJURY: {
+      title: "핵심 선수 부상 브리핑",
+      goal: "선수 보호와 공백 최소화를",
+      questions: [
+        "핵심 선수의 부상 공백을 어떻게 메울 계획입니까?",
+        "복귀 시점을 앞당기기보다 선수 보호가 우선입니까?"
+      ]
+    },
+    MANAGER_CONFLICT: {
+      title: "감독 갈등 관련 브리핑",
+      goal: "선수단 신뢰 회복을",
+      questions: [
+        "감독과 선수단의 불화설에 대한 구단의 입장은 무엇입니까?",
+        "갈등을 해결하지 못하면 단장이 책임지고 인사 변화를 단행합니까?"
+      ]
+    },
+    PROMISE_DEADLINE: {
+      title: "공개 공약 이행 브리핑",
+      goal: "팬과의 약속 이행을",
+      questions: [
+        "공개 공약의 기한이 다가오는데 목표를 달성할 수 있습니까?",
+        "공약을 지키지 못한다면 어떤 책임을 지겠습니까?"
+      ]
+    }
+  };
+
+  const BASE_EFFECTS = {
+    CONFIDENT: { fan: 4, media: 2, trust: 1, morale: 1 },
+    PROTECT: { fan: 0, media: 3, trust: -1, morale: 3 },
+    VISION: { fan: 1, media: 4, trust: 2, morale: 0 },
+    PRINCIPLE: { fan: -1, media: -2, trust: 4, morale: -1 }
+  };
+  const METRIC_KEYS = ["fan", "media", "trust", "morale"];
+  const OUTLETS = ["스포츠서울", "일간스포츠", "연합뉴스", "지역지", "야구 전문지"];
+  const REPORTERS = ["김민준", "이서연", "박지훈", "최수진", "정도현", "한지민"];
+  const AGGRESSION = [
+    { key: "MILD", ending: " 구단의 판단을 차분히 설명해 주십시오." },
+    { key: "DIRECT", ending: " 명확하고 솔직한 답변을 부탁드립니다." },
+    { key: "SHARP", ending: " 비판 여론이 납득할 구체적인 답이 필요하지 않겠습니까?" }
+  ];
+
+  function ensurePressState(team) {
+    if (!team || typeof team !== "object") return null;
+    if (!team.pressState || typeof team.pressState !== "object" || Array.isArray(team.pressState)) team.pressState = {};
+    const state = team.pressState;
+    if (state.version === undefined) state.version = 1;
+    if (state.lastEventDate === undefined) state.lastEventDate = null;
+    if (state.pendingBriefing === undefined) state.pendingBriefing = null;
+    if (state.queue === undefined) state.queue = [];
+    if (state.cooldowns === undefined) state.cooldowns = {};
+    if (state.promises === undefined) state.promises = [];
+    if (state.history === undefined) state.history = [];
+    if (state.mediaDayDone === undefined) state.mediaDayDone = {};
+    if (state.prDelegate === undefined) state.prDelegate = { enabled: false, style: "BALANCED" };
+    else if (state.prDelegate && typeof state.prDelegate === "object") {
+      if (state.prDelegate.enabled === undefined) state.prDelegate.enabled = false;
+      if (state.prDelegate.style === undefined) state.prDelegate.style = "BALANCED";
+    }
+    return state;
+  }
+
+  function roll(key) {
+    return gm().FrontOffice.seededRoll(key);
+  }
+
+  function situationFit(trigger, tone) {
+    const fit = { fan: 1, media: 1, trust: 1, morale: 1 };
+    if (trigger === "LOSE_STREAK") {
+      if (tone === "CONFIDENT") return { fan: 1.5, media: 0.75, trust: 0.75, morale: -1.5 };
+      if (tone === "PROTECT") return { ...fit, media: 1.25, morale: 1.25 };
+      if (tone === "PRINCIPLE") return { ...fit, media: 1.25, trust: 1.25 };
+    }
+    if (trigger === "STAR_INJURY") {
+      if (tone === "PROTECT") return { ...fit, media: 1.5, morale: 1.5 };
+      if (tone === "CONFIDENT") return { ...fit, media: 0.75, morale: 0.75 };
+      if (tone === "PRINCIPLE") return { ...fit, media: 1.25, trust: 1.25 };
+    }
+    if (trigger === "MANAGER_CONFLICT") {
+      if (tone === "PROTECT") return { ...fit, media: 1.25, morale: 1.5 };
+      if (tone === "PRINCIPLE") return { ...fit, media: 1.25, trust: 1.25 };
+    }
+    return fit;
+  }
+
+  function promiseFor(trigger, tone, questionIndex) {
+    if (questionIndex !== 0) return undefined;
+    const reward = { fan: 6, media: 8, trust: 4, morale: 5 };
+    const penalty = { fan: -8, media: -10, trust: -6, morale: -4 };
+    if (trigger === "LOSE_STREAK" && tone === "CONFIDENT") {
+      return { kind: "STREAK_END", label: "다음 7경기 내 연패 탈출", target: 1, weeks: 1, reward, penalty };
+    }
+    if (trigger === "MIDSEASON" && tone === "CONFIDENT") {
+      return { kind: "WIN_PCT", label: "4주 내 5할 승률 복귀", target: 0.5, weeks: 4, reward, penalty };
+    }
+    if (trigger === "OPENING" && tone === "CONFIDENT") {
+      return { kind: "POSTSEASON", label: "가을야구 진출", target: 5, weeks: 30, reward, penalty };
+    }
+    if (trigger === "OPENING" && tone === "VISION") {
+      return { kind: "YOUTH", label: "4주 내 유망주 1군 기용 확대", target: 0.3, weeks: 4, reward, penalty };
+    }
+    return undefined;
+  }
+
+  function answerText(def, tone) {
+    if (tone === "CONFIDENT") return `목표는 분명합니다. ${def.goal} 위해 결과로 답하겠습니다.`;
+    if (tone === "PROTECT") return `선수와 코치진을 믿습니다. 비난보다 ${def.goal} 위한 회복과 준비가 먼저입니다.`;
+    if (tone === "VISION") return `단기 결과에 흔들리지 않고 데이터와 육성을 바탕으로 ${def.goal} 준비하겠습니다.`;
+    return `구단의 원칙에 따라 ${def.goal} 위한 결정을 내리고 그 결과는 단장이 책임지겠습니다.`;
+  }
+
+  function buildBriefing(context, team, triggerKey) {
+    const def = TRIGGER_DEFS[triggerKey];
+    if (!def) return null;
+    const date = String((context && context.currentDate) || `${(context && context.currentYear) || "0000"}-01-01`);
+    const teamId = String((team && team.id) || "TEAM");
+    const id = `${date}:${teamId}:${triggerKey}`;
+    const questions = def.questions.map((questionText, index) => {
+      const outlet = OUTLETS[Math.floor(roll(`${id}:Q${index + 1}:outlet`) * OUTLETS.length)];
+      const reporter = REPORTERS[Math.floor(roll(`${id}:Q${index + 1}:reporter`) * REPORTERS.length)];
+      const aggression = AGGRESSION[Math.floor(roll(`${id}:Q${index + 1}:aggression`) * AGGRESSION.length)];
+      const options = Object.keys(TONES).map((tone) => {
+        const promise = promiseFor(triggerKey, tone, index);
+        const effects = { ...BASE_EFFECTS[tone] };
+        if (promise) {
+          effects.fan = Math.max(effects.fan, 4);
+          effects.media = Math.max(effects.media, 5);
+        }
+        const option = { tone, text: answerText(def, tone), effects };
+        if (promise) option.promise = promise;
+        return option;
+      });
+      return {
+        id: `${id}:Q${index + 1}`,
+        reporter,
+        outlet,
+        aggression: aggression.key,
+        text: `${questionText}${aggression.ending}`,
+        options
+      };
+    });
+    return { id, date, teamId, trigger: triggerKey, title: def.title, responses: {}, questions };
+  }
+
+  function clamp(value) {
+    return Math.max(0, Math.min(100, value));
+  }
+
+  function roundDelta(value) {
+    const rounded = Math.round(value * 100) / 100;
+    return Object.is(rounded, -0) ? 0 : rounded;
+  }
+
+  function numeric(value, fallback = 50) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : fallback;
+  }
+
+  function getMetrics(team) {
+    const roster = (team && Array.isArray(team.roster1G) ? team.roster1G : []).filter(Boolean);
+    const morale = roster.length ? roster.reduce((sum, player) => sum + numeric(player.morale), 0) / roster.length : 50;
+    return {
+      fan: numeric(team && team.fanRatio),
+      media: numeric(team && team.realisticGMState && team.realisticGMState.mediaSentiment),
+      trust: numeric(team && team.ownerTrust),
+      morale: roundDelta(morale)
+    };
+  }
+
+  function failedAnswer(reason) {
+    return { ok: false, reason, deltas: { fan: 0, media: 0, trust: 0, morale: 0 }, headline: "" };
+  }
+
+  function findBriefing(state, briefingId) {
+    if (state.pendingBriefing && state.pendingBriefing.id === briefingId) return state.pendingBriefing;
+    return (Array.isArray(state.queue) ? state.queue : []).find((briefing) => briefing && briefing.id === briefingId) || null;
+  }
+
+  function addDays(date, days) {
+    const parsed = new Date(`${date}T00:00:00Z`);
+    if (!Number.isFinite(parsed.getTime())) return null;
+    parsed.setUTCDate(parsed.getUTCDate() + days);
+    return parsed.toISOString().slice(0, 10);
+  }
+
+  function answerQuestion(context, team, briefingId, questionId, toneKey) {
+    const state = ensurePressState(team);
+    if (!state) return failedAnswer("구단 정보를 찾을 수 없습니다.");
+    const briefing = findBriefing(state, briefingId);
+    if (!briefing) return failedAnswer("진행 중인 기자회견을 찾을 수 없습니다.");
+    const question = (briefing.questions || []).find((item) => item.id === questionId);
+    const option = question && (question.options || []).find((item) => item.tone === toneKey);
+    if (!question || !option || !TONES[toneKey]) return failedAnswer("유효하지 않은 질문 또는 답변입니다.");
+    if (briefing.responses && briefing.responses[questionId]) return failedAnswer("이미 응답한 질문입니다.");
+
+    const fit = situationFit(briefing.trigger, toneKey);
+    const recent = Array.isArray(state.history) ? state.history.slice(-3) : [];
+    const repeated = recent.length === 3 && recent.every((item) => item.tone === toneKey);
+    const fitted = {};
+    METRIC_KEYS.forEach((key) => {
+      fitted[key] = roundDelta(numeric(option.effects[key], 0) * fit[key] * (repeated ? 0.5 : 1));
+    });
+
+    const before = getMetrics(team);
+    team.fanRatio = clamp(before.fan + fitted.fan);
+    team.ownerTrust = clamp(before.trust + fitted.trust);
+    if (!team.realisticGMState || typeof team.realisticGMState !== "object") team.realisticGMState = {};
+    team.realisticGMState.mediaSentiment = clamp(before.media + fitted.media);
+    const roster = Array.isArray(team.roster1G) ? team.roster1G : [];
+    roster.forEach((player) => {
+      player.morale = clamp(numeric(player.morale) + fitted.morale);
+      player.moraleReason = "단장 기자회견 발언";
+    });
+    const after = getMetrics(team);
+    const deltas = {
+      fan: roundDelta(after.fan - before.fan),
+      media: roundDelta(after.media - before.media),
+      trust: roundDelta(after.trust - before.trust),
+      morale: roundDelta(after.morale - before.morale)
+    };
+    const headline = `[기자회견] ${briefing.title} — ${TONES[toneKey].label}${repeated ? " · 형식적 답변" : ""}`;
+    const date = String((context && context.currentDate) || briefing.date || `${(context && context.currentYear) || "0000"}-01-01`);
+
+    let promise;
+    if (option.promise) {
+      promise = {
+        ...option.promise,
+        id: `${briefingId}:${questionId}:${toneKey}:PROMISE`,
+        deadline: addDays(date, numeric(option.promise.weeks, 0) * 7),
+        reward: { ...option.promise.reward },
+        penalty: { ...option.promise.penalty },
+        status: "ACTIVE"
+      };
+      state.promises.push(promise);
+    }
+    if (!briefing.responses || typeof briefing.responses !== "object") briefing.responses = {};
+    briefing.responses[questionId] = { tone: toneKey, deltas, headline, promise };
+    state.history.push({ date, trigger: briefing.trigger, tone: toneKey, summary: option.text, deltas });
+    if (state.history.length > 40) state.history = state.history.slice(-40);
+    return { ok: true, deltas, headline, promise };
+  }
+
+  return { ensurePressState, TONES, buildBriefing, answerQuestion, getMetrics };
+});
+
