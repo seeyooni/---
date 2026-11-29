@@ -46,6 +46,10 @@ function makeContext(overrides = {}) {
   };
 }
 
+function pressContext(team, overrides = {}) {
+  return makeContext({ ...overrides, getUserTeam: () => team });
+}
+
 let failures = 0;
 function check(name, fn) {
   try {
@@ -301,5 +305,150 @@ check("T10 정기 질문 선택지는 설계된 네 가지 공약 유형을 모�
   assert.deepStrictEqual([...kinds].sort(), ["POSTSEASON", "STREAK_END", "WIN_PCT", "YOUTH"]);
 });
 
-console.log(failures === 0 ? "ALL PASS (10/10)" : `${failures} FAIL`);
+check("T11 세 정기 미디어데이가 날짜에 한 번만 생성되고 7일 기한을 갖는다", () => {
+  const Press = loadPress();
+  assert.deepStrictEqual(plain(Press.MEDIA_DAYS), { OPENING: "03-22", MIDSEASON: "07-16", DEADLINE: "07-31" });
+  Object.entries(Press.MEDIA_DAYS).forEach(([trigger, monthDay]) => {
+    const team = makeTeam();
+    const context = pressContext(team, { currentDate: `2026-${monthDay}` });
+    const result = Press.processDaily(context);
+    assert.deepStrictEqual(plain(result.settled), []);
+    assert.strictEqual(result.created.length, 1);
+    assert.strictEqual(result.created[0].trigger, trigger);
+    assert.strictEqual(team.pressState.pendingBriefing, result.created[0]);
+    assert.strictEqual(team.pressState.pendingBriefing.deadline, `2026-${monthDay === "03-22" ? "03-29" : monthDay === "07-16" ? "07-23" : "08-07"}`);
+    assert.strictEqual(team.pressState.mediaDayDone[`2026:${trigger}`], true);
+    assert.deepStrictEqual(plain(Press.processDaily(context).created), []);
+    assert.strictEqual(team.pressState.pendingBriefing, result.created[0]);
+  });
+});
+
+check("T12 다른 브리핑이 있어도 정기 미디어데이를 대기시키고 중복 없이 승격한다", () => {
+  const Press = loadPress();
+  const team = makeTeam();
+  Press.ensurePressState(team).pendingBriefing = Press.buildBriefing(makeContext({ currentDate: "2026-03-20" }), team, "LOSE_STREAK");
+  const first = Press.processDaily(pressContext(team, { currentDate: "2026-03-22" }));
+  assert.strictEqual(first.created[0].trigger, "OPENING");
+  assert.strictEqual(team.pressState.pendingBriefing.trigger, "LOSE_STREAK");
+  assert.deepStrictEqual(plain(team.pressState.queue.map((item) => item.trigger)), ["OPENING"]);
+  assert.strictEqual(team.pressState.mediaDayDone["2026:OPENING"], true);
+
+  team.pressState.pendingBriefing = null;
+  const second = Press.processDaily(pressContext(team, { currentDate: "2026-03-23" }));
+  assert.deepStrictEqual(plain(second.created), []);
+  assert.strictEqual(team.pressState.pendingBriefing.trigger, "OPENING");
+  assert.strictEqual(team.pressState.pendingBriefing.deadline, "2026-03-30");
+  assert.deepStrictEqual(plain(team.pressState.queue), []);
+});
+
+check("T13 연승·연패·1위 탈환·스타 부상·감독 갈등·공약 임박을 감지한다", () => {
+  const Press = loadPress();
+  const cases = [
+    { trigger: "WIN_STREAK", team: makeTeam({ _recentResults: [0, 1, 1, 1, 1, 1] }) },
+    { trigger: "LOSE_STREAK", team: makeTeam({ _recentResults: [1, 0, 0, 0, 0, 0] }) },
+    { trigger: "WIN_STREAK", team: makeTeam(), context: { standings: [{ teamId: "KIA", rank: 1, previousRank: 2 }] } },
+    { trigger: "STAR_INJURY", team: makeTeam({ roster1G: [{ id: "STAR", ovr: 84, morale: 50, injury: { active: true, weeksLeft: 6 } }] }) },
+    { trigger: "MANAGER_CONFLICT", team: makeTeam({ managerConflictState: { crisisStage: 1, mediaLeakProb: 0.05 } }) },
+    { trigger: "MANAGER_CONFLICT", team: makeTeam({ managerConflict: { crisisStage: 0, mediaLeakProb: 0.25 } }) }
+  ];
+  const promiseTeam = makeTeam();
+  Press.ensurePressState(promiseTeam).promises.push({ id: "P", kind: "WIN_PCT", deadline: "2026-05-15", status: "ACTIVE" });
+  cases.push({ trigger: "PROMISE_DEADLINE", team: promiseTeam });
+
+  cases.forEach(({ trigger, team, context = {} }) => {
+    const result = Press.processDaily(pressContext(team, context));
+    assert.strictEqual(result.created.length, 1, `${trigger}: 생성 수`);
+    assert.strictEqual(team.pressState.pendingBriefing.trigger, trigger);
+  });
+});
+
+check("T14 빅사이닝은 10억 또는 OVR 82 기준을 적용한다", () => {
+  const Press = loadPress();
+  const smallTeam = makeTeam();
+  assert.strictEqual(Press.notifyBigSigning(pressContext(smallTeam), smallTeam, { salary: 99999, ovr: 81 }, "FA").ok, false);
+  assert.strictEqual(smallTeam.pressState.pendingBriefing, null);
+
+  const salaryTeam = makeTeam();
+  const salaryResult = Press.notifyBigSigning(pressContext(salaryTeam), salaryTeam, { id: "FA1", salary: 100000, ovr: 70 }, "FA");
+  assert.strictEqual(salaryResult.ok, true);
+  assert.strictEqual(salaryTeam.pressState.pendingBriefing.trigger, "BIG_SIGNING");
+
+  const ovrTeam = makeTeam();
+  const ovrResult = Press.notifyBigSigning(pressContext(ovrTeam), ovrTeam, { id: "T1", salary: 1000, getTrueOvr: () => 82 }, "TRADE");
+  assert.strictEqual(ovrResult.ok, true);
+  assert.strictEqual(ovrTeam.pressState.pendingBriefing.trigger, "BIG_SIGNING");
+});
+
+check("T15 전역 21일·트리거별 42일 쿨다운 경계를 지킨다", () => {
+  const Press = loadPress();
+  const globalTeam = makeTeam({ _recentResults: [0, 0, 0, 0, 0] });
+  Press.processDaily(pressContext(globalTeam, { currentDate: "2026-05-10" }));
+  globalTeam.pressState.pendingBriefing = null;
+  globalTeam._recentResults = [];
+  globalTeam.managerConflictState = { crisisStage: 1, mediaLeakProb: 0.05 };
+  assert.deepStrictEqual(plain(Press.processDaily(pressContext(globalTeam, { currentDate: "2026-05-30" })).created), []);
+  const globalAllowed = Press.processDaily(pressContext(globalTeam, { currentDate: "2026-05-31" }));
+  assert.strictEqual(globalAllowed.created[0].trigger, "MANAGER_CONFLICT");
+
+  const triggerTeam = makeTeam({ _recentResults: [0, 0, 0, 0, 0] });
+  Press.processDaily(pressContext(triggerTeam, { currentDate: "2026-05-10" }));
+  triggerTeam.pressState.pendingBriefing = null;
+  assert.deepStrictEqual(plain(Press.processDaily(pressContext(triggerTeam, { currentDate: "2026-06-20" })).created), []);
+  const triggerAllowed = Press.processDaily(pressContext(triggerTeam, { currentDate: "2026-06-21" }));
+  assert.strictEqual(triggerAllowed.created[0].trigger, "LOSE_STREAK");
+});
+
+check("T16 돌발 브리핑 대기열은 최대 2개이고 막힌 트리거는 쿨다운을 소비하지 않는다", () => {
+  const Press = loadPress();
+  const team = makeTeam();
+  Press.notifyBigSigning(pressContext(team, { currentDate: "2026-05-10" }), team, { ovr: 85 }, "FA");
+  team.pressState.pendingBriefing.deadline = "2026-12-31";
+  team.roster1G = [{ id: "STAR", ovr: 84, morale: 50, injury: { active: true, weeksLeft: 8 } }];
+  assert.strictEqual(Press.processDaily(pressContext(team, { currentDate: "2026-05-31" })).created[0].trigger, "STAR_INJURY");
+  team.roster1G[0].injury.active = false;
+  team.managerConflictState = { crisisStage: 1 };
+  assert.strictEqual(Press.processDaily(pressContext(team, { currentDate: "2026-06-21" })).created[0].trigger, "MANAGER_CONFLICT");
+  team.managerConflictState.crisisStage = 0;
+  team.managerConflictState.mediaLeakProb = 0;
+  team._recentResults = [1, 1, 1, 1, 1];
+  assert.deepStrictEqual(plain(Press.processDaily(pressContext(team, { currentDate: "2026-07-12" })).created), []);
+  assert.strictEqual(team.pressState.queue.length, 2);
+  assert.strictEqual(team.pressState.cooldowns.WIN_STREAK, undefined);
+  assert.strictEqual(Press.notifyBigSigning(pressContext(team, { currentDate: "2026-08-02" }), team, { ovr: 86 }, "FA").ok, false);
+  assert.strictEqual(team.pressState.queue.length, 2);
+});
+
+check("T17 미응답 브리핑은 7일에 묵묵히 준비로 한 번만 만료된다", () => {
+  const Press = loadPress();
+  const team = makeTeam();
+  Press.ensurePressState(team).prDelegate.enabled = true;
+  Press.processDaily(pressContext(team, { currentDate: "2026-03-22" }));
+  assert(team.pressState.pendingBriefing, "PR 위임 구현 전에는 브리핑을 유지해야 함");
+  const before = Press.getMetrics(team);
+  const result = Press.processDaily(pressContext(team, { currentDate: "2026-03-29" }));
+  assert.strictEqual(team.pressState.pendingBriefing, null);
+  assert.deepStrictEqual(plain(result.settled), []);
+  assert.deepStrictEqual(plain(Press.getMetrics(team)), { ...before, media: before.media - 1 });
+  const record = team.pressState.history.at(-1);
+  assert.strictEqual(record.tone, "묵묵히 준비");
+  assert.deepStrictEqual(plain(record.deltas), { fan: 0, media: -1, trust: 0, morale: 0 });
+  Press.processDaily(pressContext(team, { currentDate: "2026-03-30" }));
+  assert.strictEqual(Press.getMetrics(team).media, before.media - 1);
+});
+
+check("T18 포스트시즌 진출 확정 시에만 POSTSEASON 미디어데이를 만든다", () => {
+  const Press = loadPress();
+  const outsider = makeTeam();
+  assert.deepStrictEqual(plain(Press.processDaily(pressContext(outsider, { currentDate: "2026-10-01", postseasonIds: [] })).created), []);
+  assert.strictEqual(outsider.pressState.pendingBriefing, null);
+
+  const team = makeTeam();
+  const context = pressContext(team, { currentDate: "2026-10-01", postseasonIds: ["KIA"] });
+  const result = Press.processDaily(context);
+  assert.strictEqual(result.created[0].trigger, "POSTSEASON");
+  assert.strictEqual(team.pressState.mediaDayDone["2026:POSTSEASON"], true);
+  assert.deepStrictEqual(plain(Press.processDaily(context).created), []);
+});
+
+console.log(failures === 0 ? "ALL PASS (18/18)" : `${failures} FAIL`);
 process.exit(failures === 0 ? 0 : 1);

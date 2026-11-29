@@ -814,6 +814,8 @@
     }
   };
 
+  const MEDIA_DAYS = { OPENING: "03-22", MIDSEASON: "07-16", DEADLINE: "07-31" };
+
   const BASE_EFFECTS = {
     CONFIDENT: { fan: 4, media: 2, trust: 1, morale: 1 },
     PROTECT: { fan: 0, media: 3, trust: -1, morale: 3 },
@@ -972,6 +974,211 @@
     return parsed.toISOString().slice(0, 10);
   }
 
+  function daysBetween(fromDate, toDate) {
+    const from = new Date(`${fromDate}T00:00:00Z`).getTime();
+    const to = new Date(`${toDate}T00:00:00Z`).getTime();
+    return Number.isFinite(from) && Number.isFinite(to) ? Math.round((to - from) / 86400000) : NaN;
+  }
+
+  function playerOvr(player) {
+    if (player && typeof player.getTrueOvr === "function") return numeric(player.getTrueOvr(), 0);
+    return numeric(player && (player.ovr ?? player.trueOvr), 0);
+  }
+
+  function hasBriefing(state, triggerKey) {
+    if (state.pendingBriefing && state.pendingBriefing.trigger === triggerKey) return true;
+    return state.queue.some((briefing) => briefing && briefing.trigger === triggerKey);
+  }
+
+  function promoteNextBriefing(state, date) {
+    if (state.pendingBriefing || !state.queue.length) return;
+    const briefing = state.queue.shift();
+    if (!briefing) return promoteNextBriefing(state, date);
+    briefing.deadline = addDays(date, 7);
+    state.pendingBriefing = briefing;
+  }
+
+  function scheduleBriefing(context, team, triggerKey) {
+    const state = ensurePressState(team);
+    if (hasBriefing(state, triggerKey) || (state.pendingBriefing && state.queue.length >= 2)) return null;
+    const briefing = buildBriefing(context, team, triggerKey);
+    if (!briefing) return null;
+    if (state.pendingBriefing) state.queue.push(briefing);
+    else {
+      briefing.deadline = addDays(briefing.date, 7);
+      state.pendingBriefing = briefing;
+    }
+    return briefing;
+  }
+
+  function scheduleSuddenBriefing(context, team, triggerKey) {
+    const state = ensurePressState(team);
+    const date = String(context.currentDate || "");
+    if (hasBriefing(state, triggerKey)) return null;
+    if (state.lastEventDate && daysBetween(state.lastEventDate, date) < 21) return null;
+    if (state.cooldowns[triggerKey] && daysBetween(state.cooldowns[triggerKey], date) < 42) return null;
+    const briefing = scheduleBriefing(context, team, triggerKey);
+    if (!briefing) return null;
+    state.lastEventDate = date;
+    state.cooldowns[triggerKey] = date;
+    return briefing;
+  }
+
+  function expirePendingBriefing(context, team) {
+    const state = ensurePressState(team);
+    const briefing = state.pendingBriefing;
+    if (!briefing) return;
+    const date = String(context.currentDate || "");
+    const deadline = briefing.deadline || addDays(briefing.date, 7);
+    if (!deadline || date < deadline) return;
+    const responses = briefing.responses || {};
+    if ((briefing.questions || []).every((question) => responses[question.id])) return;
+
+    const before = getMetrics(team);
+    if (!team.realisticGMState || typeof team.realisticGMState !== "object") team.realisticGMState = {};
+    team.realisticGMState.mediaSentiment = clamp(before.media - 1);
+    const after = getMetrics(team);
+    const deltas = {
+      fan: roundDelta(after.fan - before.fan),
+      media: roundDelta(after.media - before.media),
+      trust: roundDelta(after.trust - before.trust),
+      morale: roundDelta(after.morale - before.morale)
+    };
+    state.pendingBriefing = null;
+    state.history.push({
+      date,
+      briefingId: briefing.id,
+      trigger: briefing.trigger,
+      tone: "묵묵히 준비",
+      summary: "묵묵히 준비",
+      deltas
+    });
+    if (state.history.length > 40) state.history = state.history.slice(-40);
+  }
+
+  function postseasonClinched(context, team) {
+    if (team.postseasonClinched || team.postseasonQualified || context.postseasonClinched) return true;
+    const ids = context.postseasonIds || (context.seasonOutcome && context.seasonOutcome.postseasonIds);
+    if (Array.isArray(ids) && ids.includes(team.id)) return true;
+    const report = (context.postseasonHistory || []).find((item) => item && Number(item.year) === Number(context.currentYear));
+    return Boolean(report && Array.isArray(report.postseasonIds) && report.postseasonIds.includes(team.id));
+  }
+
+  function processMediaDays(context, team, created) {
+    const state = ensurePressState(team);
+    const date = String(context.currentDate || "");
+    const year = String(context.currentYear || date.slice(0, 4));
+    Object.entries(MEDIA_DAYS).forEach(([triggerKey, monthDay]) => {
+      const eventDate = `${year}-${monthDay}`;
+      const doneKey = `${year}:${triggerKey}`;
+      if (state.mediaDayDone[doneKey] || date < eventDate || date > addDays(eventDate, 7)) return;
+      const briefing = scheduleBriefing(context, team, triggerKey);
+      if (!briefing) return;
+      state.mediaDayDone[doneKey] = true;
+      created.push(briefing);
+    });
+    const postseasonKey = `${year}:POSTSEASON`;
+    if (date.slice(5, 7) === "10" && !state.mediaDayDone[postseasonKey] && postseasonClinched(context, team)) {
+      const briefing = scheduleBriefing(context, team, "POSTSEASON");
+      if (briefing) {
+        state.mediaDayDone[postseasonKey] = true;
+        created.push(briefing);
+      }
+    }
+  }
+
+  function recentStreak(results, won) {
+    if (!Array.isArray(results) || results.length < 5) return false;
+    return results.slice(-5).every((result) => {
+      const value = result && typeof result === "object" ? result.result : result;
+      return won ? value === 1 || value === "W" || value === "WIN" || value === "승"
+        : value === 0 || value === "L" || value === "LOSS" || value === "패";
+    });
+  }
+
+  function currentRank(context, team) {
+    const row = (context.standings || []).find((item) => item && item.teamId === team.id);
+    return { row, rank: Number(row ? row.rank : team.rank) };
+  }
+
+  function processSuddenTriggers(context, team, created) {
+    const state = ensurePressState(team);
+    const date = String(context.currentDate || "");
+    const { row, rank } = currentRank(context, team);
+    const previousValue = state.lastRank != null
+      ? state.lastRank
+      : row && (row.previousRank ?? row.prevRank) != null
+        ? (row.previousRank ?? row.prevRank)
+        : team.previousRank ?? team.prevRank;
+    const previousRank = Number(previousValue);
+    const retookFirst = rank === 1 && previousRank > 1;
+    if (Number.isFinite(rank)) state.lastRank = rank;
+
+    const conflict = team.managerConflict || team.managerConflictState || {};
+    const starInjured = (team.roster1G || []).some((player) => {
+      const injury = player && player.injury;
+      if (!injury || !injury.active || playerOvr(player) < 82) return false;
+      return Math.max(numeric(injury.weeksLeft, 0), numeric(injury.totalWeeks, 0), numeric(injury.daysLeft, 0) / 7) >= 6;
+    });
+    const promiseDue = state.promises.some((promise) => {
+      const days = promise && promise.status === "ACTIVE" ? daysBetween(date, promise.deadline) : NaN;
+      return days >= 0 && days <= 7;
+    });
+    const triggers = [];
+    if (numeric(conflict.crisisStage, 0) >= 1 || numeric(conflict.mediaLeakProb, 0) >= 0.25) triggers.push("MANAGER_CONFLICT");
+    if (recentStreak(team._recentResults, false)) triggers.push("LOSE_STREAK");
+    if (starInjured) triggers.push("STAR_INJURY");
+    if (recentStreak(team._recentResults, true) || retookFirst) triggers.push("WIN_STREAK");
+    if (promiseDue) triggers.push("PROMISE_DEADLINE");
+
+    for (const triggerKey of triggers) {
+      const briefing = scheduleSuddenBriefing(context, team, triggerKey);
+      if (briefing) {
+        created.push(briefing);
+        break;
+      }
+    }
+  }
+
+  function processDaily(context) {
+    const result = { created: [], settled: [] };
+    if (!context) return result;
+    const team = typeof context.getUserTeam === "function"
+      ? context.getUserTeam()
+      : (context.kboTeams || []).find((item) => item && item.id === context.userTeamId);
+    if (!team) return result;
+    const state = ensurePressState(team);
+    const date = String(context.currentDate || "");
+
+    expirePendingBriefing(context, team);
+    promoteNextBriefing(state, date);
+    processMediaDays(context, team, result.created);
+    processSuddenTriggers(context, team, result.created);
+
+    if (typeof settlePromises === "function") {
+      const settlement = settlePromises(context, team);
+      if (settlement && Array.isArray(settlement.settled)) result.settled = settlement.settled;
+    }
+    if (state.prDelegate.enabled && state.pendingBriefing && typeof delegateBriefing === "function") {
+      delegateBriefing(context, team, state.pendingBriefing.id);
+    }
+    promoteNextBriefing(state, date);
+    return result;
+  }
+
+  function notifyBigSigning(context, team, player, kind) {
+    const state = ensurePressState(team);
+    if (!state || !context || !player) return { ok: false };
+    const salary = numeric(player.salary ?? player.annualSalaryManwon ?? (player.contract && player.contract.annualSalaryManwon), 0);
+    if (salary < 100000 && playerOvr(player) < 82) return { ok: false };
+    const briefing = scheduleSuddenBriefing(context, team, "BIG_SIGNING");
+    if (!briefing) return { ok: false };
+    briefing.playerId = player.id || null;
+    briefing.playerName = player.name || null;
+    briefing.signingKind = kind || null;
+    return { ok: true, briefing };
+  }
+
   function answerQuestion(context, team, briefingId, questionId, toneKey) {
     const state = ensurePressState(team);
     if (!state) return failedAnswer("구단 정보를 찾을 수 없습니다.");
@@ -1029,6 +1236,6 @@
     return { ok: true, deltas, headline, promise };
   }
 
-  return { ensurePressState, TONES, buildBriefing, answerQuestion, getMetrics };
+  return { ensurePressState, TONES, MEDIA_DAYS, buildBriefing, answerQuestion, getMetrics, processDaily, notifyBigSigning };
 });
 
