@@ -264,6 +264,8 @@
         const trueOvr = p.getTrueOvr();
         const potHeadroom = Math.max(0, (p.potential || 75) - trueOvr);
         const ageFactor = p.age <= 24 ? 1.35 * mgrProfile.youthGrowthBonus : p.age <= 28 ? 1.0 : p.age <= 32 ? 0.55 : 0.25;
+        // [밸런스 보정] 최상위권(OVR 82+/84+) 선수의 캠프 TP 무한 누적 둔화 (부상 현실화 이후 26~30세 85+ 과잉 팽창 억제)
+        const eliteCampMul = trueOvr >= 84 ? 0.35 : trueOvr >= 82 ? 0.65 : 1.0;
         const coachMul = p.type === "pitcher" ? pitCoachBonus : hitCoachBonus;
 
         const keys = p.type === "pitcher"
@@ -285,7 +287,7 @@
           // 훈련 포인트(TP) 획득 및 능력치(st) 반영
           // [C-3] 퓨처스·전력군코치 — 1군 외(2군·육성) 선수 성장 +2%
           const devMul = p.status !== "1GUN" && team.getCoachEffect ? team.getCoachEffect("devGrowthMul") : 1.0;
-          const rawTpGain = (18 + Math.min(14, potHeadroom * 0.7)) * camp.statGainMul * ageFactor * coachMul * specMul * devMul * (0.65 + rng() * 0.7);
+          const rawTpGain = (18 + Math.min(14, potHeadroom * 0.7)) * camp.statGainMul * ageFactor * eliteCampMul * coachMul * specMul * devMul * (0.65 + rng() * 0.7);
           p.tp = p.tp || {};
           p.tp[k] = (p.tp[k] || 0) + Math.round(rawTpGain);
 
