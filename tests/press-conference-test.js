@@ -628,6 +628,7 @@ check("T24 주간 시뮬레이션(simulateKBOWeek)이 유저 구단에 applyWeek
   let resB = null;
   const origFn = GM.Press.applyWeeklyMediaInfluence;
   GM.Press.applyWeeklyMediaInfluence = function (c, t) {
+    t._recentResults = [];
     const out = origFn(c, t);
     if (c === ctxA && t === teamA) resA = out;
     if (c === ctxB && t === teamB) resB = out;
