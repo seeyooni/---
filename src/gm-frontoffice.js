@@ -1024,15 +1024,23 @@
     return briefing;
   }
 
+  function isBriefingComplete(briefing) {
+    const questions = (briefing && Array.isArray(briefing.questions)) ? briefing.questions : [];
+    const responses = (briefing && briefing.responses) || {};
+    return questions.length > 0 && questions.every((question) => Boolean(responses[question.id]));
+  }
+
   function expirePendingBriefing(context, team) {
     const state = ensurePressState(team);
     const briefing = state.pendingBriefing;
     if (!briefing) return;
+    if (isBriefingComplete(briefing)) {
+      state.pendingBriefing = null;
+      return;
+    }
     const date = String(context.currentDate || "");
     const deadline = briefing.deadline || addDays(briefing.date, 7);
     if (!deadline || date < deadline) return;
-    const responses = briefing.responses || {};
-    if ((briefing.questions || []).every((question) => responses[question.id])) return;
 
     const before = getMetrics(team);
     if (!team.realisticGMState || typeof team.realisticGMState !== "object") team.realisticGMState = {};
@@ -1061,6 +1069,7 @@
     const ids = context.postseasonIds || (context.seasonOutcome && context.seasonOutcome.postseasonIds);
     if (Array.isArray(ids) && ids.includes(team.id)) return true;
     const report = (context.postseasonHistory || []).find((item) => item && Number(item.year) === Number(context.currentYear));
+    if (report && Array.isArray(report.seeds) && report.seeds.some((seed) => seed && seed.teamId === team.id)) return true;
     return Boolean(report && Array.isArray(report.postseasonIds) && report.postseasonIds.includes(team.id));
   }
 
@@ -1231,6 +1240,10 @@
     }
     if (!briefing.responses || typeof briefing.responses !== "object") briefing.responses = {};
     briefing.responses[questionId] = { tone: toneKey, deltas, headline, promise };
+    if (isBriefingComplete(briefing)) {
+      if (state.pendingBriefing === briefing) state.pendingBriefing = null;
+      else state.queue = state.queue.filter((item) => item !== briefing);
+    }
     state.history.push({ date, trigger: briefing.trigger, tone: toneKey, summary: option.text, deltas });
     if (state.history.length > 40) state.history = state.history.slice(-40);
     return { ok: true, deltas, headline, promise };

@@ -443,12 +443,36 @@ check("T18 포스트시즌 진출 확정 시에만 POSTSEASON 미디어데이를
   assert.strictEqual(outsider.pressState.pendingBriefing, null);
 
   const team = makeTeam();
-  const context = pressContext(team, { currentDate: "2026-10-01", postseasonIds: ["KIA"] });
+  const context = pressContext(team, {
+    currentDate: "2026-10-01",
+    postseasonHistory: [{ year: 2026, seeds: [{ seed: 1, teamId: "KIA", teamName: "KIA 타이거즈" }] }]
+  });
   const result = Press.processDaily(context);
   assert.strictEqual(result.created[0].trigger, "POSTSEASON");
   assert.strictEqual(team.pressState.mediaDayDone["2026:POSTSEASON"], true);
   assert.deepStrictEqual(plain(Press.processDaily(context).created), []);
 });
 
-console.log(failures === 0 ? "ALL PASS (18/18)" : `${failures} FAIL`);
+check("T19 모든 질문에 답한 브리핑은 종료되고 다음 대기 브리핑이 승격된다", () => {
+  const Press = loadPress();
+  const team = makeTeam();
+  const state = Press.ensurePressState(team);
+  const context = pressContext(team);
+  const current = Press.buildBriefing(context, team, "DEADLINE");
+  current.deadline = "2026-05-17";
+  state.pendingBriefing = current;
+  state.queue.push(Press.buildBriefing(context, team, "WIN_STREAK"));
+
+  current.questions.forEach((question) => {
+    const result = Press.answerQuestion(context, team, current.id, question.id, question.options[0].tone);
+    assert.strictEqual(result.ok, true);
+  });
+  assert.strictEqual(state.pendingBriefing, null, "완료된 브리핑이 pending에 남으면 안 됨");
+  const mediaBefore = Press.getMetrics(team).media;
+  Press.processDaily(pressContext(team, { currentDate: "2026-05-17" }));
+  assert.strictEqual(state.pendingBriefing.trigger, "WIN_STREAK");
+  assert.strictEqual(Press.getMetrics(team).media, mediaBefore, "완료 브리핑에 미응답 페널티가 적용되면 안 됨");
+});
+
+console.log(failures === 0 ? "ALL PASS (19/19)" : `${failures} FAIL`);
 process.exit(failures === 0 ? 0 : 1);
