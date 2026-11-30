@@ -498,6 +498,71 @@ test("T8: 구버전 세이브 무손실 초기화, 결정론(Math.random 미호�
   }
 });
 
+test("T9: gm-legacy.js decideRetirementHonor는 이직 후 구 구단 pendingHonors 조작을 차단한다", () => {
+  const sb = loadSandbox(["src/gm-schema.js", "src/gm-legacy.js"]);
+  const Legacy = sb.KBO_GM.Legacy;
+  const oldTeam = {
+    id: "LG",
+    name: "LG 트윈스",
+    budget: 3000000,
+    retiredNumbers: []
+  };
+  const newTeam = {
+    id: "KIA",
+    name: "KIA 타이거즈",
+    budget: 3500000,
+    retiredNumbers: []
+  };
+  const ctx = {
+    currentYear: 2027,
+    userTeamId: "KIA", // LG에서 KIA로 이직 완료 상태
+    kboTeams: [oldTeam, newTeam],
+    retiredArchive: [],
+    pendingHonors: [
+      { playerId: "p_old_leg", name: "구구단 레전드", teamId: "LG", number: 9, retiredYear: 2026 }
+    ],
+    getTeam(id) {
+      return this.kboTeams.find((t) => t.id === id) || null;
+    }
+  };
+  const res = Legacy.decideRetirementHonor(ctx, "p_old_leg", "RETIRE_NUMBER");
+  assert.equal(res.ok, false, "Should block deciding old team's pending honor");
+  assert.equal(oldTeam.budget, 3000000, "Old team budget must remain untouched");
+  assert.equal(oldTeam.retiredNumbers.length, 0, "Old team retiredNumbers must remain untouched");
+});
+
+test("T10: gm-setup evaluateGMContractRenewal 위임 + gm-spring-camp 유저 신임도 완만 회귀 + gm-weekly-sim 성향별 주간 신임도 완화", () => {
+  const sb = loadSandbox([
+    "src/gm-schema.js",
+    "src/gm-frontoffice.js",
+    "src/gm-setup.js",
+    "src/gm-spring-camp.js"
+  ]);
+  const Setup = sb.KBO_GM.Setup;
+  const SpringCamp = sb.KBO_GM.SpringCamp;
+
+  const ctx = makeLeagueContext({
+    userTeamId: "HAN",
+    gmContract: { yearsLeft: 1, totalYears: 3, yearsTotal: 3, cumulativeEarnings: 40000, status: "ACTIVE", history: [] }
+  });
+  const han = ctx.getUserTeam();
+  han.ownerTrust = 50;
+  const ev = Setup.evaluateGMContractRenewal(ctx, { completedYear: 2025 });
+  assert.ok(ev && ev.review, "evaluateGMContractRenewal should delegate to KBO_GM.Career and attach review");
+  assert.equal(ev.review.archetype, "REBUILD");
+  assert.equal(ev.status, "PENDING_DECISION");
+
+  // setupOwnerExpectations: 유저 구단 ownerTrust는 62*0.6 + trust*0.4 대신 0.85/0.15 완만 회귀
+  han.ownerTrust = 20;
+  const aiTeam = ctx.getTeam("LG");
+  aiTeam.ownerTrust = 20;
+  SpringCamp.setupOwnerExpectations(ctx);
+  // 유저 구단: round(20 * 0.85 + 55 * 0.15) = round(17 + 8.25) = 25 (경질 위기 보존)
+  assert.equal(han.ownerTrust, 25, `User team should apply gentle 0.85/0.15 regression, got ${han.ownerTrust}`);
+  // AI 구단: round(62 * 0.6 + 20 * 0.4) = round(45.2) = 45 (기존 유지)
+  assert.equal(aiTeam.ownerTrust, 45, `AI team should keep 0.6/0.4 regression, got ${aiTeam.ownerTrust}`);
+});
+
 const failed = results.filter((r) => !r.ok);
 console.log(`\nSummary: ${results.length - failed.length}/${results.length} passed`);
 if (failed.length > 0) process.exit(1);

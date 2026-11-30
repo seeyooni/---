@@ -927,7 +927,15 @@
     context.kboTeams.forEach((team) => {
       const d = teamWeeklyDelta[team.id];
       const netWins = d.w - d.l;
-      team.ownerTrust = clamp(Math.round(team.ownerTrust + netWins * 1.2), 0, 100);
+      let trustMult = 1.2;
+      if (team.id === context.userTeamId) {
+        const rawArch = team.ownerExpectation && team.ownerExpectation.archetype;
+        const normArch = (KBO_GM.Career && typeof KBO_GM.Career.normalizeArchetype === "function")
+          ? KBO_GM.Career.normalizeArchetype(rawArch)
+          : (rawArch === "PRESTIGE" ? "PRESTIGE" : (rawArch === "REBUILD" || rawArch === "REBUILDING") ? "REBUILD" : "MONEYBALL");
+        trustMult = normArch === "PRESTIGE" ? 0.50 : normArch === "REBUILD" ? 0.20 : 0.35;
+      }
+      team.ownerTrust = clamp(Math.round(team.ownerTrust + netWins * trustMult), 0, 100);
       // 팬 민심: 주간 성적 + 팀 고유 팬 베이스로의 완만한 회귀 — [논문 반영] 팀별 동원력은 지속된다(회귀 목표가 55 고정이면
       //   수 시즌 만에 전 구단이 55로 수렴해 팀 개성이 사라진다). 구세이브는 FAN_BASE_BY_TEAM 폴백(gm-setup › getFanRatioTarget).
       const fanTarget = KBO_GM.Setup && typeof KBO_GM.Setup.getFanRatioTarget === "function"

@@ -2018,11 +2018,17 @@
         const curTrust = Number.isFinite(Number(oldTeam.ownerTrust)) ? Number(oldTeam.ownerTrust) : 60;
         oldTeam.ownerTrust = clamp(Math.round(55 + (curTrust - 55) * 0.5), 40, 80);
       }
+      const startYr = Number(context.currentYear) || (pending.year + 1);
       context.gmContract.yearsLeft = offer.years;
       context.gmContract.totalYears = offer.years;
+      context.gmContract.yearsTotal = offer.years;
+      context.gmContract.startYear = startYr;
+      context.gmContract.endYear = startYr + offer.years - 1;
       context.gmContract.signingBonus = offer.signingBonus;
       context.gmContract.annualSalary = offer.annualSalary;
       context.gmContract.totalAmount = offer.totalAmount;
+      context.gmContract.cumulativeEarnings = (Number(context.gmContract.cumulativeEarnings) || 0) + offer.signingBonus + offer.annualSalary;
+      context.gmContract.summaryText = offer.summaryText;
       context.gmContract.status = "ACTIVE";
       context.gmContract.history.push({
         year: pending.year,
@@ -2053,11 +2059,12 @@
         endYear: pending.year,
         endReason
       });
+      const startYr = Number(context.currentYear) || (pending.year + 1);
       context.userTeamId = offer.teamId;
       career.currentStint = {
         teamId: offer.teamId,
         teamName: newTeam.name || offer.teamName,
-        startYear: Number(context.currentYear) || (pending.year + 1),
+        startYear: startYr,
         seasons: 0,
         wins: 0,
         losses: 0,
@@ -2070,9 +2077,14 @@
 
       context.gmContract.yearsLeft = offer.years;
       context.gmContract.totalYears = offer.years;
+      context.gmContract.yearsTotal = offer.years;
+      context.gmContract.startYear = startYr;
+      context.gmContract.endYear = startYr + offer.years - 1;
       context.gmContract.signingBonus = offer.signingBonus;
       context.gmContract.annualSalary = offer.annualSalary;
       context.gmContract.totalAmount = offer.totalAmount;
+      context.gmContract.cumulativeEarnings = (Number(context.gmContract.cumulativeEarnings) || 0) + offer.signingBonus + offer.annualSalary;
+      context.gmContract.summaryText = offer.summaryText;
       context.gmContract.status = "ACTIVE";
       context.gmContract.history.push({
         year: pending.year,

@@ -1376,10 +1376,14 @@
 
       team.budget = nextBudget;
 
-      // 3) 새 시즌 구단주 신임도 초기화 (기본 62점 + 기존 신임도 관성 40% 반영)
-      // [수정] 가중 0.7/0.3·하한 45 로는 신임이 바닥(0)이어도 43.4 로 수렴해 AI 감독 경질 조건(≤42)이 영원히
-      //  성립하지 않았다(경질이 버튼 종속으로 죽어 있던 구조적 원인) → 0.6/0.4·하한 30 으로 완화.
-      team.ownerTrust = clamp(Math.round(62 * 0.6 + (team.ownerTrust || 60) * 0.4), 30, 85);
+      // 3) 새 시즌 구단주 신임도 초기화
+      // 유저 구단은 연말 종합 평가 결과를 존중해 완만한 회귀(0.85/0.15)만 적용, AI 구단은 기존 0.6/0.4 유지
+      if (team.id === context.userTeamId) {
+        const curTrust = Number.isFinite(Number(team.ownerTrust)) ? Number(team.ownerTrust) : 60;
+        team.ownerTrust = clamp(Math.round(curTrust * 0.85 + 55 * 0.15), 0, 100);
+      } else {
+        team.ownerTrust = clamp(Math.round(62 * 0.6 + (team.ownerTrust || 60) * 0.4), 30, 85);
+      }
 
       team.ownerExpectation = {
         year: context.currentYear,
@@ -1918,7 +1922,7 @@
       context.gmContract &&
       context.gmContract._lastEvaluatedSeason !== completedYear
     ) {
-      gmContractEvaluation = KBO_GM.Setup.evaluateGMContractRenewal(context);
+      gmContractEvaluation = KBO_GM.Setup.evaluateGMContractRenewal(context, { completedYear });
       context.gmContract._lastEvaluatedSeason = completedYear;
     }
 

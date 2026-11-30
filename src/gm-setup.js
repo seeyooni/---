@@ -338,6 +338,11 @@
    */
   function evaluateGMContractRenewal(context, options = {}) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const gm = (typeof globalThis !== "undefined" && globalThis.KBO_GM) || KBO_GM;
+    if (gm && gm.Career && typeof gm.Career.evaluateSeasonEnd === "function") {
+      if (!context.gmContract) context.gmContract = createInitialGMContract(context.startYear || 2025);
+      return gm.Career.evaluateSeasonEnd(context, options);
+    }
     const userTeam = context.getUserTeam();
     const contract = context.gmContract || createInitialGMContract(context.startYear || 2025);
     const trust = userTeam ? (userTeam.ownerTrust ?? 60) : 60;
@@ -4180,7 +4185,7 @@
             });
           }
         } else if (context.gmContract && context.gmContract._lastEvaluatedSeason !== prevYear) {
-          const gmEval = evaluateGMContractRenewal(context);
+          const gmEval = evaluateGMContractRenewal(context, { completedYear: prevYear });
           context.gmContract._lastEvaluatedSeason = prevYear;
           if (gmEval) {
             dailyEvents.push({
@@ -6331,6 +6336,9 @@
             if (ev.type === "GM_CONTRACT_EVALUATED" && prevYearBeforeStep === 2027) {
               auditFlags.gmContract2027Triggered = true;
               auditFlags.gmContract2027Status = ev.evaluation ? ev.evaluation.status : null;
+              if (gm && gm.Career && typeof gm.Career.hasPendingDecision === "function" && gm.Career.hasPendingDecision(ctx)) {
+                gm.Career.autoResolvePendingDecision(ctx, { keepTeamOnHeadless: true });
+              }
               auditFlags.gmContract2027Detail = `${prevYearBeforeStep}년 말 3년 임기 만료 심사 실행 -> status=${auditFlags.gmContract2027Status}, 등급=${(ev.evaluation && ev.evaluation.evalGrade) || "-"}, 신임계약=${ctx.gmContract.summaryText}`;
             }
           });

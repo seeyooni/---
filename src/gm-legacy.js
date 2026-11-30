@@ -894,6 +894,9 @@
     }
 
     const item = context.pendingHonors[idx];
+    if (context.userTeamId && item.teamId && item.teamId !== context.userTeamId) {
+      return { ok: false, message: "현재 소속 구단의 은퇴 선수만 예우를 결정할 수 있습니다." };
+    }
     const team = typeof context.getTeam === "function" ? context.getTeam(item.teamId) : null;
     if (!team) return { ok: false, message: "소속 구단을 찾을 수 없습니다." };
     if (!Array.isArray(team.retiredNumbers)) team.retiredNumbers = [];
