@@ -1011,11 +1011,25 @@
     return briefing;
   }
 
+  const CRISIS_TRIGGERS = { LOSE_STREAK: true, STAR_INJURY: true, MANAGER_CONFLICT: true };
+
+  function previewOptionEffects(triggerKey, option) {
+    if (!option || !option.effects) return { fan: 0, media: 0, trust: 0, morale: 0 };
+    const fit = situationFit(triggerKey, option.tone);
+    const out = {};
+    METRIC_KEYS.forEach((key) => {
+      out[key] = roundDelta(numeric(option.effects[key], 0) * fit[key]);
+    });
+    return out;
+  }
+
   function scheduleSuddenBriefing(context, team, triggerKey) {
     const state = ensurePressState(team);
     const date = String(context.currentDate || "");
     if (hasBriefing(state, triggerKey)) return null;
-    if (state.lastEventDate && daysBetween(state.lastEventDate, date) < 21) return null;
+    const media = numeric(team && team.realisticGMState && team.realisticGMState.mediaSentiment, 50);
+    const globalCooldown = CRISIS_TRIGGERS[triggerKey] ? (media <= 35 ? 14 : media >= 70 ? 28 : 21) : 21;
+    if (state.lastEventDate && daysBetween(state.lastEventDate, date) < globalCooldown) return null;
     if (state.cooldowns[triggerKey] && daysBetween(state.cooldowns[triggerKey], date) < 42) return null;
     const briefing = scheduleBriefing(context, team, triggerKey);
     if (!briefing) return null;
@@ -1426,7 +1440,8 @@
     notifyBigSigning,
     settlePromises,
     delegateBriefing,
-    applyWeeklyMediaInfluence
+    applyWeeklyMediaInfluence,
+    previewOptionEffects
   };
 });
 

@@ -1862,6 +1862,10 @@
       if (AIGM && typeof AIGM.registerUserActionReaction === "function") {
         AIGM.registerUserActionReaction(context, AIGM.reactionEventFromPlayers([myPlayer], [targetPlayer]));
       }
+      const pressMod = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Press) || (KBO_GM && KBO_GM.Press);
+      if (pressMod && typeof pressMod.notifyBigSigning === "function") {
+        [targetPlayer, myPlayer].some((p) => pressMod.notifyBigSigning(context, userTeam, p, "TRADE").ok);
+      }
     }
 
     return {

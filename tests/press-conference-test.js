@@ -665,5 +665,50 @@ check("T25 홍보실 UI와 기자회견 모달이 존재하고 동적 문자열�
   assert.ok(!xss2.includes("<img") && xss2.includes("&lt;img"));
 });
 
-console.log(failures === 0 ? "ALL PASS (25/25)" : `${failures} FAIL`);
+check("T26 previewOptionEffects는 상황 적합도를 반영해 연패+자신감의 사기 하락을 정확히 표시한다", () => {
+  const Press = loadPress();
+  const team = makeTeam();
+  const briefing = Press.buildBriefing(pressContext(team), team, "LOSE_STREAK");
+  const opt = briefing.questions[0].options.find((o) => o.tone === "CONFIDENT");
+  const preview = Press.previewOptionEffects("LOSE_STREAK", opt);
+  assert.ok(preview.fan > 0, "연패+자신감 팬심은 양수여야 함");
+  assert.ok(preview.morale < 0, "연패+자신감 사기 미리보기는 음수여야 함");
+});
+
+check("T27 여론(mediaSentiment)이 낮으면(<=35) 위기 돌발 브리핑 쿨다운이 14일로 단축되고 높으면(>=70) 28일로 늘어난다", () => {
+  const Press = loadPress();
+  const hostile = makeTeam({
+    realisticGMState: { mediaSentiment: 25 },
+    _recentResults: [0, 0, 0, 0, 0]
+  });
+  const hState = Press.ensurePressState(hostile);
+  hState.lastEventDate = "2026-05-01";
+  const rHostile = Press.processDaily(pressContext(hostile, { currentDate: "2026-05-15" }));
+  assert.strictEqual(rHostile.created.length, 1, "여론 25에서는 14일 만에 위기 브리핑이 재발해야 함");
+  assert.strictEqual(rHostile.created[0].trigger, "LOSE_STREAK");
+
+  const calm = makeTeam({
+    realisticGMState: { mediaSentiment: 80 },
+    _recentResults: [0, 0, 0, 0, 0]
+  });
+  const cState = Press.ensurePressState(calm);
+  cState.lastEventDate = "2026-05-01";
+  const rCalmEarly = Press.processDaily(pressContext(calm, { currentDate: "2026-05-22" }));
+  assert.strictEqual(rCalmEarly.created.length, 0, "여론 80에서는 21일 시점에 위기 브리핑이 억제되어야 함");
+  const rCalmReady = Press.processDaily(pressContext(calm, { currentDate: "2026-05-29" }));
+  assert.strictEqual(rCalmReady.created.length, 1, "여론 80에서는 28일 경과 후 위기 브리핑이 발생해야 함");
+});
+
+check("T28 구형 1:1 트레이드(gm-setup)와 AI 오퍼 수락(gm-ai-gm)도 빅사이닝 알림을 호출한다", () => {
+  const ROOT = path.join(__dirname, "..");
+  const setupSrc = fs.readFileSync(path.join(ROOT, "src", "gm-setup.js"), "utf8");
+  const aigmSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ai-gm.js"), "utf8");
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  const oneToOneBlock = setupSrc.slice(setupSrc.indexOf("function executePlayerTrade("), setupSrc.indexOf("const BUDGET_REQUEST_TIERS"));
+  assert.ok(oneToOneBlock.includes("notifyBigSigning("), "executePlayerTrade에 notifyBigSigning 훅이 있어야 함");
+  assert.ok(aigmSrc.includes("notifyBigSigning("), "gm-ai-gm 오퍼 수락에 notifyBigSigning 훅이 있어야 함");
+  assert.ok(uiSrc.includes("previewOptionEffects("), "openPressConf가 previewOptionEffects를 사용해야 함");
+});
+
+console.log(failures === 0 ? "ALL PASS (28/28)" : `${failures} FAIL`);
 process.exit(failures === 0 ? 0 : 1);

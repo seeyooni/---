@@ -2426,7 +2426,7 @@
               data-tone="${esc(opt.tone)}">
               <div class="press-opt-head">
                 <span>${esc(toneInfo.label)}</span>
-                <span class="press-hints">${formatPressHintChips(opt.effects)}</span>
+                <span class="press-hints">${formatPressHintChips(Press.previewOptionEffects ? Press.previewOptionEffects(briefing.trigger, opt) : opt.effects)}</span>
               </div>
               <div>"${esc(opt.text || "")}"</div>
               ${promiseTag ? `<div>${promiseTag}</div>` : ""}

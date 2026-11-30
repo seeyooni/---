@@ -454,6 +454,9 @@
     }
     // §구 트랙 B R1(2026-10-28): 유저가 AI 오퍼를 수락한 트레이드도 반응 트리거(수락 = 유저 행동)
     registerUserActionReaction(context, reactionEventFromPlayers([want], give ? [give] : []));
+    if (KBO_GM && KBO_GM.Press && typeof KBO_GM.Press.notifyBigSigning === "function") {
+      [give, want].filter(Boolean).some((p) => KBO_GM.Press.notifyBigSigning(context, userTeam, p, "TRADE").ok);
+    }
     offer.resolved = true;
     return {
       ok: true,
