@@ -26,6 +26,19 @@
   const RETIRE_HISTORY_CAP = 200;  // 뉴스 피드용 이력 상한
   const LEGEND_WAR = 25;           // [초기값 — 실측 후 조정] 통산 WAR 레전드 기준
 
+  // ── 영구결번 · 명예의 전당 상수 ──
+  const HOF_USER_THRESHOLD = 60;
+  const HOF_AI_THRESHOLD = 65;
+  const HONOR_QUAL_WAR = 12;
+  const HONOR_QUAL_TEAM_SEASONS = 7;
+  const HONOR_COSTS = {
+    RETIRE_NUMBER: 30000, // 3억 (영구결번 + 성대한 은퇴식)
+    CEREMONY_ONLY: 10000, // 1억 (은퇴식만 개최)
+    DEFER: 0,             // 0원 (보류)
+    HOF_INDUCT: 20000,    // 2억 (명예의 전당 헌액식)
+    POSTHUMOUS: 30000     // 3억 (사후 영구결번 지정)
+  };
+
   // ── 시즌 어워드 (KBO 표창규정 — docs/리서치요약_KBO시상제도.md) ──
   const QUAL_PA = 446; // 규정타석 (144경기 × 3.1 = 446.4 → 446)
   const QUAL_IP = 144; // 규정이닝 (144경기 × 1.0)
@@ -203,6 +216,8 @@
     if (!Array.isArray(context.awardsHistory)) context.awardsHistory = [];
     if (!Array.isArray(context.milestoneHistory)) context.milestoneHistory = [];
     if (!Array.isArray(context.renameHistory)) context.renameHistory = [];
+    if (!Array.isArray(context.hallOfFame)) context.hallOfFame = [];
+    if (!Array.isArray(context.pendingHonors)) context.pendingHonors = [];
     return context;
   }
 
@@ -598,20 +613,146 @@
    *   실적(110이닝)이 있어도 아카이브에서 통째로 빠지던 문제(감사9 N1·N2) 수정.
    * @returns {{ total, archived, entries }} — entries 는 이번에 보관된 아카이브 항목
    */
+  function clampNum(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function isValidJerseyNumber(n) {
+    return Number.isInteger(n) && n >= 0 && n <= 99;
+  }
+
+  function countTeamSeasons(player, teamId, midSeason) {
+    if (!player || !teamId) return 0;
+    let count = 0;
+    (Array.isArray(player.career) ? player.career : []).forEach((c) => {
+      if (c && c.teamId === teamId) count += 1;
+    });
+    if (midSeason && player.teamId === teamId && hasActivity(player.rec)) count += 1;
+    return count;
+  }
+
+  function isOneClubMan(player, teamId, seasons) {
+    if (!player || !teamId || (Number(seasons) || 0) < 8) return false;
+    const career = Array.isArray(player.career) ? player.career : [];
+    const teamIds = career.map((c) => c && c.teamId).filter(Boolean);
+    if (!teamIds.length) return false;
+    return teamIds.every((id) => id === teamId);
+  }
+
+  function hasMajorAward(awards) {
+    if (!Array.isArray(awards) || !awards.length) return false;
+    return awards.some((a) => {
+      const lbl = String((a && a.label) || "");
+      return lbl && !lbl.startsWith("KBO 수비상");
+    });
+  }
+
+  function computeHofScore(entry) {
+    const e = entry || {};
+    const warPts = Math.round(Math.max(0, Number(e.war) || 0) * 1.8);
+    let awardPts = 0;
+    (Array.isArray(e.awards) ? e.awards : []).forEach((a) => {
+      const lbl = String((a && a.label) || "");
+      if (!lbl) return;
+      if (lbl === "MVP") awardPts += 12;
+      else if (lbl.startsWith("골든글러브")) awardPts += 5;
+      else if (lbl === "신인왕") awardPts += 4;
+      else if (lbl.startsWith("KBO 수비상")) awardPts += 3;
+      else awardPts += 4;
+    });
+    const loyaltyPts = (e.oneClubMan ? 10 : 0) + ((Number(e.teamSeasons) || 0) >= 10 ? 5 : 0);
+    const hasRetiredNum = e.retiredNumber !== null && e.retiredNumber !== undefined && e.retiredNumber !== false;
+    const retiredPts = hasRetiredNum ? 8 : 0;
+    const score = warPts + awardPts + loyaltyPts + retiredPts;
+    return { score, breakdown: { warPts, awardPts, loyaltyPts, retiredPts } };
+  }
+
+  function buildTribute(entry) {
+    const e = entry || {};
+    const parts = [];
+    if (e.oneClubMan) parts.push("원클럽맨 프랜차이즈 스타");
+    else if ((Number(e.teamSeasons) || 0) >= 10) parts.push(`${e.teamSeasons}시즌 헌신한 구단의 상징`);
+    else parts.push("구단 역사를 빛낸 레전드");
+
+    const awards = Array.isArray(e.awards) ? e.awards : [];
+    const mvpCnt = awards.filter((a) => a && a.label === "MVP").length;
+    const ggCnt = awards.filter((a) => a && String(a.label || "").startsWith("골든글러브")).length;
+    if (mvpCnt > 0) parts.push(`MVP ${mvpCnt}회`);
+    else if (ggCnt > 0) parts.push(`골든글러브 ${ggCnt}회`);
+
+    if (e.type === "pitcher" && e.pit) {
+      if ((e.pit.sv || 0) >= 100) parts.push(`통산 ${e.pit.sv}세이브`);
+      else if ((e.pit.w || 0) >= 50) parts.push(`통산 ${e.pit.w}승`);
+      else parts.push(`통산 ${e.pit.k || 0}탈삼진`);
+    } else if (e.bat) {
+      if ((e.bat.hr || 0) >= 150) parts.push(`통산 ${e.bat.hr}홈런`);
+      else if ((e.bat.h || 0) >= 1000) parts.push(`통산 ${e.bat.h}안타`);
+      else parts.push(`통산 타율 ${(Number(e.bat.avg) || 0).toFixed(3)}`);
+    }
+    parts.push(`WAR ${(Number(e.war) || 0).toFixed(1)}`);
+    return parts.join(" · ");
+  }
+
+  function mergeHonorBoost(prev, next) {
+    if (!prev || (Number(prev.weeksLeft) || 0) <= 0) return { ...next };
+    return {
+      weeksLeft: Math.max(Number(prev.weeksLeft) || 0, Number(next.weeksLeft) || 0),
+      attBonus: Math.max(Number(prev.attBonus) || 0, Number(next.attBonus) || 0),
+      uniformBoost: Math.max(Number(prev.uniformBoost) || 0, Number(next.uniformBoost) || 0),
+      label: next.label || prev.label
+    };
+  }
+
+  function buildHofEntry(entry, inductedYear) {
+    const hof = computeHofScore(entry);
+    const hasRetiredNum = entry.retiredNumber !== null && entry.retiredNumber !== undefined && entry.retiredNumber !== false;
+    return {
+      playerId: entry.id,
+      name: entry.name,
+      pos: entry.pos,
+      type: entry.type,
+      teamId: entry.teamId || null,
+      teamName: entry.teamName || null,
+      number: isValidJerseyNumber(entry.number) ? entry.number : (isValidJerseyNumber(entry.retiredNumber) ? entry.retiredNumber : null),
+      firstYear: entry.firstYear || null,
+      lastYear: entry.lastYear || null,
+      retiredYear: entry.retiredYear || null,
+      inductedYear: inductedYear || entry.retiredYear || null,
+      seasons: entry.seasons || 0,
+      teamSeasons: entry.teamSeasons || 0,
+      oneClubMan: Boolean(entry.oneClubMan),
+      war: Number(entry.war) || 0,
+      hofScore: hof.score,
+      hofBreakdown: hof.breakdown,
+      retiredNumber: hasRetiredNum,
+      bat: entry.bat ? { ...entry.bat } : null,
+      pit: entry.pit ? { ...entry.pit } : null,
+      awards: Array.isArray(entry.awards) ? entry.awards.map((a) => ({ ...a })) : [],
+      tribute: buildTribute(entry)
+    };
+  }
+
   function archiveDepartures(context, departures, options = {}) {
     ensureLegacyState(context);
     const midSeason = Boolean(options.midSeason);
     const summary = { total: Array.isArray(departures) ? departures.length : 0, archived: 0, entries: [] };
     if (!Array.isArray(departures) || !departures.length) return summary;
 
+    const existingIds = new Set(context.retiredArchive.map((e) => e && e.id));
     departures.forEach((d) => {
       const p = d && d.player;
-      if (!p) return;
+      if (!p || existingIds.has(p.id)) return;
+      existingIds.add(p.id);
       const tot = careerTotals(p, { includeCurrent: midSeason });
       const hasRecord = tot.type === "pitcher" ? (tot.pit.ip || 0) > 0 : (tot.bat.pa || 0) > 0;
       if (!hasRecord) return;
 
       const team = typeof context.getTeam === "function" ? context.getTeam(d.teamId) : null;
+      const awards = awardsSummaryOf(context, p.id);
+      const teamSeasons = countTeamSeasons(p, d.teamId, midSeason);
+      const oneClubMan = isOneClubMan(p, d.teamId, tot.seasonsCount);
+      const jerseyNum = isValidJerseyNumber(p.number) ? p.number : null;
+
       const entry = {
         id: p.id,
         name: p.name,
@@ -621,12 +762,15 @@
         age: Math.max(0, (Number(p.age) || 0) - (midSeason ? 0 : 1)), // [감사3] 즉시 호출은 현재 나이 — 기존 -1은 최종화(+1) 경로 전제였다(감사9 N2)
         teamId: d.teamId || null,
         teamName: team ? team.name : null,
+        number: jerseyNum,
         // [수정] 지명 정보·평가 스냅샷 보존 — 리그를 떠난 뒤에도 드래프트 클래스 성적(gm-retro buildDraftClassSummary)에 남는다
         draftInfo: p.draftInfo ? { ...p.draftInfo } : null,
         trueOvr: typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr) || null,
         firstYear: tot.firstYear,
         lastYear: tot.lastYear,
         seasons: tot.seasonsCount,
+        teamSeasons,
+        oneClubMan,
         war: tot.war,
         legend: tot.war >= LEGEND_WAR,
         retiredYear: context.currentYear || null,
@@ -637,17 +781,76 @@
         pit: tot.pit
           ? { g: tot.pit.g, ip: tot.pit.ip, w: tot.pit.w, l: tot.pit.l, sv: tot.pit.sv, k: tot.pit.k, era: tot.pit.era }
           : null,
-        awards: awardsSummaryOf(context, p.id) // 수상 스냅샷 (awardsHistory 스캔 — 조각 4)
+        awards,
+        retiredNumber: null,
+        honorDecision: null,
+        hofInducted: false,
+        hofScore: 0
       };
-      // [T2 조각 5] 레전드 은퇴 = 배번 영구결번 등록 (번호 보유 선수만 · 구단 내 번호 중복 가드)
-      entry.retiredNumber = null;
-      if (entry.legend && Number.isInteger(p.number) && team) {
-        if (!Array.isArray(team.retiredNumbers)) team.retiredNumbers = [];
-        if (!team.retiredNumbers.some((r) => r && r.number === p.number)) {
-          team.retiredNumbers.push({ number: p.number, playerId: p.id, name: p.name, year: entry.retiredYear });
-          entry.retiredNumber = p.number;
+      entry.hofScore = computeHofScore(entry).score;
+
+      if (entry.reason === "RETIRE" && team) {
+        const isUserTeam = Boolean(context.userTeamId) && d.teamId === context.userTeamId;
+        if (isUserTeam) {
+          const qualifies =
+            entry.war >= HONOR_QUAL_WAR ||
+            entry.teamSeasons >= HONOR_QUAL_TEAM_SEASONS ||
+            hasMajorAward(entry.awards);
+          if (qualifies) {
+            entry.honorDecision = "PENDING";
+            if (!context.pendingHonors.some((h) => h && h.playerId === entry.id)) {
+              context.pendingHonors.push({
+                playerId: entry.id,
+                name: entry.name,
+                pos: entry.pos,
+                type: entry.type,
+                teamId: entry.teamId,
+                number: entry.number,
+                age: entry.age,
+                firstYear: entry.firstYear,
+                lastYear: entry.lastYear,
+                retiredYear: entry.retiredYear,
+                seasons: entry.seasons,
+                teamSeasons: entry.teamSeasons,
+                oneClubMan: entry.oneClubMan,
+                war: entry.war,
+                hofScore: entry.hofScore,
+                hofEligible: entry.hofScore >= HOF_USER_THRESHOLD,
+                bat: entry.bat ? { ...entry.bat } : null,
+                pit: entry.pit ? { ...entry.pit } : null,
+                awards: entry.awards.map((a) => ({ ...a }))
+              });
+            }
+          }
+        } else {
+          if (entry.legend && isValidJerseyNumber(entry.number)) {
+            if (!Array.isArray(team.retiredNumbers)) team.retiredNumbers = [];
+            if (!team.retiredNumbers.some((r) => r && r.number === entry.number)) {
+              team.retiredNumbers.push({
+                number: entry.number,
+                playerId: p.id,
+                name: p.name,
+                pos: p.pos,
+                year: entry.retiredYear,
+                retiredYear: entry.retiredYear,
+                seasons: entry.seasons,
+                war: entry.war,
+                oneClubMan: entry.oneClubMan,
+                ceremonyType: "AUTO_AI",
+                tribute: buildTribute(entry)
+              });
+              entry.retiredNumber = entry.number;
+              entry.honorDecision = "AUTO_AI";
+              entry.hofScore = computeHofScore(entry).score;
+            }
+          }
+          if (entry.hofScore >= HOF_AI_THRESHOLD && !context.hallOfFame.some((h) => h && h.playerId === entry.id)) {
+            context.hallOfFame.push(buildHofEntry(entry, entry.retiredYear));
+            entry.hofInducted = true;
+          }
         }
       }
+
       context.retiredArchive.push(entry);
       context.retireHistory.push({
         year: entry.retiredYear,
@@ -667,15 +870,258 @@
       summary.entries.push(entry);
     });
 
-    // 캡 — 최근성 우선, 레전드 예외 보존
+    // 캡 — 최근성 우선, 레전드·영구결번·전당 헌액자·대기열 보존
     while (context.retiredArchive.length > RETIRED_ARCHIVE_CAP) {
-      const idx = context.retiredArchive.findIndex((e) => !e.legend);
+      const idx = context.retiredArchive.findIndex(
+        (e) => e && !e.legend && e.retiredNumber == null && !e.hofInducted && e.honorDecision !== "PENDING"
+      );
       context.retiredArchive.splice(idx === -1 ? 0 : idx, 1);
     }
     if (context.retireHistory.length > RETIRE_HISTORY_CAP) {
       context.retireHistory.splice(0, context.retireHistory.length - RETIRE_HISTORY_CAP);
     }
     return summary;
+  }
+
+  /** 단장 은퇴 예우 결정: RETIRE_NUMBER | CEREMONY_ONLY | DEFER */
+  function decideRetirementHonor(context, playerId, decision) {
+    ensureLegacyState(context);
+    if (!context || !playerId) return { ok: false, message: "유효하지 않은 요청입니다." };
+    const idx = context.pendingHonors.findIndex((h) => h && h.playerId === playerId);
+    if (idx === -1) return { ok: false, message: "은퇴 예우 대기 중인 선수가 아닙니다." };
+    if (decision !== "RETIRE_NUMBER" && decision !== "CEREMONY_ONLY" && decision !== "DEFER") {
+      return { ok: false, message: "유효하지 않은 예우 결정입니다." };
+    }
+
+    const item = context.pendingHonors[idx];
+    const team = typeof context.getTeam === "function" ? context.getTeam(item.teamId) : null;
+    if (!team) return { ok: false, message: "소속 구단을 찾을 수 없습니다." };
+    if (!Array.isArray(team.retiredNumbers)) team.retiredNumbers = [];
+
+    const cost = HONOR_COSTS[decision] || 0;
+    if (cost > 0 && (Number(team.budget) || 0) < cost) {
+      return { ok: false, message: `구단 예산이 부족합니다. (필요: ${(cost / 10000).toFixed(0)}억)` };
+    }
+
+    if (decision === "RETIRE_NUMBER") {
+      if (!isValidJerseyNumber(item.number)) {
+        return { ok: false, message: "유효한 배번이 없어 영구결번을 지정할 수 없습니다." };
+      }
+      if (team.retiredNumbers.some((r) => r && r.number === item.number)) {
+        return { ok: false, message: `등번호 ${item.number}번은 이미 영구결번으로 지정되어 있습니다.` };
+      }
+    }
+
+    const arc = context.retiredArchive.find((e) => e && e.id === playerId) || null;
+    if (cost > 0) team.budget = Math.round((Number(team.budget) || 0) - cost);
+
+    let message = "";
+    if (decision === "RETIRE_NUMBER") {
+      const tribute = buildTribute(arc || item);
+      team.retiredNumbers.push({
+        number: item.number,
+        playerId: item.playerId,
+        name: item.name,
+        pos: item.pos,
+        year: context.currentYear || item.retiredYear,
+        retiredYear: item.retiredYear,
+        seasons: item.seasons,
+        war: item.war,
+        oneClubMan: Boolean(item.oneClubMan),
+        ceremonyType: "RETIRE_NUMBER",
+        tribute
+      });
+      const fanDelta = item.oneClubMan ? 4.5 : 3.0;
+      team.fanRatio = clampNum((Number(team.fanRatio) || 55) + fanDelta, 0, 100);
+      team.honorBoost = mergeHonorBoost(team.honorBoost, {
+        weeksLeft: 6,
+        attBonus: 0.06,
+        uniformBoost: 0.20,
+        label: `${item.name}(#${item.number}) 영구결번·은퇴식`
+      });
+      if (arc) {
+        arc.retiredNumber = item.number;
+        arc.honorDecision = "RETIRE_NUMBER";
+        arc.hofScore = computeHofScore(arc).score;
+      }
+      message = `${item.name}(#${item.number}) 선수의 영구결번 지정 및 은퇴식을 개최했습니다! (팬심 +${fanDelta.toFixed(1)})`;
+    } else if (decision === "CEREMONY_ONLY") {
+      team.fanRatio = clampNum((Number(team.fanRatio) || 55) + 1.5, 0, 100);
+      team.honorBoost = mergeHonorBoost(team.honorBoost, {
+        weeksLeft: 4,
+        attBonus: 0.03,
+        uniformBoost: 0.10,
+        label: `${item.name} 은퇴식 기념`
+      });
+      if (arc) arc.honorDecision = "CEREMONY_ONLY";
+      message = `${item.name} 선수의 은퇴식을 개최했습니다. (팬심 +1.5, 배번 계승)`;
+    } else {
+      const isLegend = (Number(item.war) || 0) >= LEGEND_WAR;
+      if (isLegend) team.fanRatio = clampNum((Number(team.fanRatio) || 55) - 2.0, 0, 100);
+      if (arc) arc.honorDecision = "DEFER";
+      message = isLegend
+        ? `${item.name} 선수의 예우를 보류했습니다. 레전드 보류에 일부 팬심이 흔들렸습니다. (팬심 -2.0)`
+        : `${item.name} 선수의 예우를 보류했습니다. 추후 사후 영구결번 지정이 가능합니다.`;
+    }
+
+    context.pendingHonors.splice(idx, 1);
+    return { ok: true, message, entry: arc || item };
+  }
+
+  /** 사후 영구결번 지정 (보류·구버전 은퇴 선수 대상) */
+  function retireNumberRetroactively(context, playerId) {
+    ensureLegacyState(context);
+    if (!context || !playerId) return { ok: false, message: "유효하지 않은 요청입니다." };
+    if (context.pendingHonors.some((h) => h && h.playerId === playerId)) {
+      return { ok: false, message: "현재 은퇴 예우 대기열에 있는 선수입니다. 대기열에서 결정해 주세요." };
+    }
+    const arc = context.retiredArchive.find((e) => e && e.id === playerId);
+    if (!arc) return { ok: false, message: "은퇴 선수 기록을 찾을 수 없습니다." };
+    if (arc.teamId !== context.userTeamId) {
+      return { ok: false, message: "우리 구단 소속 은퇴 선수만 사후 영구결번을 지정할 수 있습니다." };
+    }
+    if (arc.retiredNumber !== null && arc.retiredNumber !== undefined) {
+      return { ok: false, message: "이미 영구결번으로 지정된 선수입니다." };
+    }
+    const team = typeof context.getTeam === "function" ? context.getTeam(arc.teamId) : null;
+    if (!team) return { ok: false, message: "소속 구단을 찾을 수 없습니다." };
+    if (!Array.isArray(team.retiredNumbers)) team.retiredNumbers = [];
+    if (!isValidJerseyNumber(arc.number)) {
+      return { ok: false, message: "유효한 배번 기록이 없어 영구결번을 지정할 수 없습니다." };
+    }
+    if (team.retiredNumbers.some((r) => r && r.number === arc.number)) {
+      return { ok: false, message: `등번호 ${arc.number}번은 이미 영구결번으로 지정되어 있습니다.` };
+    }
+    const cost = HONOR_COSTS.POSTHUMOUS;
+    if ((Number(team.budget) || 0) < cost) {
+      return { ok: false, message: `구단 예산이 부족합니다. (필요: ${(cost / 10000).toFixed(0)}억)` };
+    }
+
+    team.budget = Math.round((Number(team.budget) || 0) - cost);
+    team.fanRatio = clampNum((Number(team.fanRatio) || 55) + 2.0, 0, 100);
+    arc.retiredNumber = arc.number;
+    arc.honorDecision = "RETIRE_NUMBER";
+    arc.hofScore = computeHofScore(arc).score;
+    team.retiredNumbers.push({
+      number: arc.number,
+      playerId: arc.id,
+      name: arc.name,
+      pos: arc.pos,
+      year: context.currentYear || arc.retiredYear,
+      retiredYear: arc.retiredYear,
+      seasons: arc.seasons,
+      war: arc.war,
+      oneClubMan: Boolean(arc.oneClubMan),
+      ceremonyType: "POSTHUMOUS",
+      tribute: buildTribute(arc)
+    });
+
+    const hofEntry = context.hallOfFame.find((h) => h && h.playerId === arc.id);
+    if (hofEntry) {
+      const recalculated = computeHofScore(arc);
+      hofEntry.retiredNumber = true;
+      hofEntry.hofScore = recalculated.score;
+      hofEntry.hofBreakdown = recalculated.breakdown;
+    }
+
+    return { ok: true, message: `${arc.name}(#${arc.number}) 선수를 사후 영구결번으로 지정했습니다! (팬심 +2.0)`, entry: arc };
+  }
+
+  /** 유저 구단 레전드 명예의 전당 수동 헌액 */
+  function inductToHallOfFame(context, playerId) {
+    ensureLegacyState(context);
+    if (!context || !playerId) return { ok: false, message: "유효하지 않은 요청입니다." };
+    if (context.hallOfFame.some((h) => h && h.playerId === playerId)) {
+      return { ok: false, message: "이미 명예의 전당에 헌액된 선수입니다." };
+    }
+    const arc = context.retiredArchive.find((e) => e && e.id === playerId);
+    if (!arc) return { ok: false, message: "은퇴 선수 기록을 찾을 수 없습니다." };
+    if (arc.teamId !== context.userTeamId) {
+      return { ok: false, message: "우리 구단 소속 은퇴 선수만 직접 헌액할 수 있습니다." };
+    }
+    const hof = computeHofScore(arc);
+    arc.hofScore = hof.score;
+    if (hof.score < HOF_USER_THRESHOLD) {
+      return { ok: false, message: `명예의 전당 기준 점수(${HOF_USER_THRESHOLD}점)에 미달합니다. (현재 ${hof.score}점)` };
+    }
+    const team = typeof context.getTeam === "function" ? context.getTeam(arc.teamId) : null;
+    if (!team) return { ok: false, message: "소속 구단을 찾을 수 없습니다." };
+    const cost = HONOR_COSTS.HOF_INDUCT;
+    if ((Number(team.budget) || 0) < cost) {
+      return { ok: false, message: `구단 예산이 부족합니다. (필요: ${(cost / 10000).toFixed(0)}억)` };
+    }
+
+    team.budget = Math.round((Number(team.budget) || 0) - cost);
+    team.fanRatio = clampNum((Number(team.fanRatio) || 55) + 2.5, 0, 100);
+    const hofEntry = buildHofEntry(arc, context.currentYear || arc.retiredYear);
+    context.hallOfFame.push(hofEntry);
+    arc.hofInducted = true;
+    return { ok: true, message: `${arc.name} 선수가 구단 명예의 전당에 헌액되었습니다! (팬심 +2.5)`, hofEntry };
+  }
+
+  /** 2시즌 경과 미결정 대기열 자동 정리 (팬심 페널티 없음) */
+  function cleanupExpiredPendingHonors(context) {
+    ensureLegacyState(context);
+    if (!context) return 0;
+    const year = Number(context.currentYear) || 0;
+    if (!year) return 0;
+    let removed = 0;
+    context.pendingHonors = context.pendingHonors.filter((item) => {
+      if (!item) return false;
+      const ageYears = year - (Number(item.retiredYear) || year);
+      if (ageYears >= 2) {
+        const arc = context.retiredArchive.find((e) => e && e.id === item.playerId);
+        if (arc && arc.honorDecision === "PENDING") arc.honorDecision = "DEFER";
+        removed += 1;
+        return false;
+      }
+      return true;
+    });
+    return removed;
+  }
+
+  /** 구단 프레스티지 보너스 산출 (gm-economy.js 및 UI 공용, 읽기 전용) */
+  function getClubPrestigeBonus(context, team) {
+    const t = team || null;
+    const retiredCount = t && Array.isArray(t.retiredNumbers) ? t.retiredNumbers.filter((r) => r && Number.isInteger(r.number)).length : 0;
+    const hofArr = context && Array.isArray(context.hallOfFame) ? context.hallOfFame : [];
+    const hofCount = t ? hofArr.filter((h) => h && h.teamId === t.id).length : 0;
+    const uniformBonus = +Math.min(0.25, retiredCount * 0.03 + hofCount * 0.04).toFixed(4);
+    const attBonus = +Math.min(0.05, retiredCount * 0.005 + hofCount * 0.008).toFixed(4);
+    const fanFloorBonus = Math.min(10, Math.round(retiredCount * 1 + hofCount * 1.5));
+    const activeBoost = t && t.honorBoost && (Number(t.honorBoost.weeksLeft) || 0) > 0 ? t.honorBoost : null;
+    return { retiredCount, hofCount, uniformBonus, attBonus, fanFloorBonus, activeBoost };
+  }
+
+  /** 유저 구단 명예의 전당 헌액 가능 후보 및 사후 영구결번 후보 목록 */
+  function getHofCandidates(context, teamId) {
+    ensureLegacyState(context);
+    const tid = teamId || (context && context.userTeamId);
+    const pendingSet = new Set((context.pendingHonors || []).map((h) => h && h.playerId));
+    const hofSet = new Set((context.hallOfFame || []).map((h) => h && h.playerId));
+    const inductable = [];
+    const posthumousEligible = [];
+
+    (context.retiredArchive || []).forEach((e) => {
+      if (!e || e.teamId !== tid) return;
+      const score = computeHofScore(e).score;
+      e.hofScore = score;
+      if (!hofSet.has(e.id) && !e.hofInducted && score >= HOF_USER_THRESHOLD) {
+        inductable.push(e);
+      }
+      if (
+        !pendingSet.has(e.id) &&
+        e.retiredNumber == null &&
+        isValidJerseyNumber(e.number) &&
+        ((Number(e.war) || 0) >= HONOR_QUAL_WAR || (Number(e.teamSeasons) || 0) >= HONOR_QUAL_TEAM_SEASONS || hasMajorAward(e.awards))
+      ) {
+        posthumousEligible.push(e);
+      }
+    });
+
+    inductable.sort((a, b) => (b.hofScore || 0) - (a.hofScore || 0) || (b.war || 0) - (a.war || 0));
+    posthumousEligible.sort((a, b) => (b.war || 0) - (a.war || 0));
+    return { inductable, posthumousEligible };
   }
 
   /**
@@ -786,6 +1232,17 @@
     AWARD_TITLES,
     checkMilestones,
     MILESTONE_CATALOG,
-    maybeRenamePlayers
+    maybeRenamePlayers,
+    HOF_USER_THRESHOLD,
+    HOF_AI_THRESHOLD,
+    HONOR_COSTS,
+    computeHofScore,
+    buildTribute,
+    decideRetirementHonor,
+    retireNumberRetroactively,
+    inductToHallOfFame,
+    cleanupExpiredPendingHonors,
+    getClubPrestigeBonus,
+    getHofCandidates
   };
 });
