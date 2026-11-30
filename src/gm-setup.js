@@ -3079,6 +3079,11 @@
       ...(cash < 0 ? [`현금 ${(Math.abs(cash) / 10000).toFixed(1)}억`] : [])
     ].join(" + ") || "현금/조건";
 
+    const pressGm = (typeof globalThis !== "undefined" && globalThis.KBO_GM) || KBO_GM;
+    if (pressGm && pressGm.Press && typeof pressGm.Press.notifyBigSigning === "function") {
+      [...(ev.targetPlayers || []), ...(ev.myPlayers || [])].some((p) => pressGm.Press.notifyBigSigning(context, userTeam, p, "TRADE").ok);
+    }
+
     const tradeRecord = {
       date: context.currentDate,
       fromTeamId: userTeam.id,
@@ -3394,6 +3399,21 @@
         const discRes = gm.FrontOffice.processDailyDiscipline(context);
         (discRes.incidents || []).forEach((ev) => dailyEvents.push({ date: context.currentDate, ...ev }));
         (discRes.expired || []).forEach((ev) => dailyEvents.push({ date: context.currentDate, ...ev }));
+      }
+      // 기자회견·여론 브리핑 일일 스케줄러 및 공약 정산
+      if (gm && gm.Press && typeof gm.Press.processDaily === "function") {
+        const pressRes = gm.Press.processDaily(context);
+        (pressRes.created || []).forEach((b) => dailyEvents.push({
+          date: context.currentDate,
+          type: "PRESS_BRIEFING",
+          briefingId: b.id,
+          message: `[기자회견] ${b.title} — 홍보실에서 답변을 기다립니다.`
+        }));
+        (pressRes.settled || []).forEach((s) => dailyEvents.push({
+          date: context.currentDate,
+          type: "PRESS_PROMISE",
+          message: s.headline
+        }));
       }
       // [규약 제62조 ④] 군보류수당 — 매월 말일 지급
       if (nextDateObj.getUTCDate() === 1 && gm && gm.Offseason && typeof gm.Offseason.processMonthlyAllowances === "function") {

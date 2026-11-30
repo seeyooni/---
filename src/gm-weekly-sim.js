@@ -948,6 +948,10 @@
         const finRes = economy.settleWeeklyFinance(context, team, d);
         if (finRes && finRes.trustPenalty > 0) userDeficitTrustPenalty += finRes.trustPenalty;
       }
+      // 주간 여론 → 팬심 자연 회복 및 위기 완충 (KBO_GM.Press)
+      if (team.id === context.userTeamId && gmRoot && gmRoot.Press && typeof gmRoot.Press.applyWeeklyMediaInfluence === "function") {
+        gmRoot.Press.applyWeeklyMediaInfluence(context, team);
+      }
 
       // [요청 23] 외국인 신규 영입: 합류 예정일이 지나면 등록 완료 처리
       team.getAllPlayers().forEach((p) => {

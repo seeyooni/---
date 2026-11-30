@@ -2443,6 +2443,9 @@
       } else if (prof.faGrade === "B") {
         userTeam.fanRatio = clamp((userTeam.fanRatio || 50) + 3, 0, 100);
       }
+      if (KBO_GM && KBO_GM.Press && typeof KBO_GM.Press.notifyBigSigning === "function") {
+        KBO_GM.Press.notifyBigSigning(context, userTeam, faPlayer, "FA");
+      }
 
       const signedRecord = {
         playerId: faPlayer.id,

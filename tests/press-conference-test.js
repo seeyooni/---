@@ -584,5 +584,61 @@ check("T22 applyWeeklyMediaInfluence는 여론 기반 팬심 회복과 위기 �
   assert.ok(rHigh.fanDelta > rMid.fanDelta && rMid.fanDelta > rLow.fanDelta);
 });
 
-console.log(failures === 0 ? "ALL PASS (22/22)" : `${failures} FAIL`);
+function loadFullGame() {
+  const ROOT = path.join(__dirname, "..");
+  const sandbox = {
+    console, Math, Date, Number, String, Array, Object, Map, Set, JSON, Boolean, isNaN, isFinite,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} }
+  };
+  sandbox.window = sandbox;
+  sandbox.self = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.document = undefined;
+  const idx = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  for (const m of idx.matchAll(/<script src="src\/(gm-[a-z0-9-]+\.js)"><\/script>/g)) {
+    if (m[1] === "gm-ui.js") continue;
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, "src", m[1]), "utf8"), sandbox, { filename: m[1] });
+  }
+  return sandbox.KBO_GM;
+}
+
+check("T23 advanceDays 일일 훅이 개막 미디어데이 브리핑과 [기자회견] dailyEvents를 생성한다", () => {
+  const GM = loadFullGame();
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const team = ctx.getUserTeam();
+  const year = ctx.currentYear;
+  ctx.currentDate = `${year}-03-21`;
+  const res = GM.Setup.advanceDays(ctx, 1, { autoSave: false });
+  const pressEvents = (res.dailyEvents || []).filter((ev) => ev && String(ev.message || "").includes("[기자회견]"));
+  assert.ok(pressEvents.length >= 1, "개막일에 [기자회견] 일일 이벤트가 생성되어야 함");
+  assert.strictEqual(team.pressState && team.pressState.pendingBriefing && team.pressState.pendingBriefing.trigger, "OPENING");
+});
+
+check("T24 주간 시뮬레이션(simulateKBOWeek)이 유저 구단에 applyWeeklyMediaInfluence를 적용한다", () => {
+  const GM = loadFullGame();
+  const ctxA = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const ctxB = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const teamA = ctxA.getUserTeam();
+  const teamB = ctxB.getUserTeam();
+  teamA.fanRatio = 50;
+  teamB.fanRatio = 50;
+  teamA.realisticGMState = { ...(teamA.realisticGMState || {}), mediaSentiment: 95 };
+  teamB.realisticGMState = { ...(teamB.realisticGMState || {}), mediaSentiment: 5 };
+  let calledA = 0;
+  const origFn = GM.Press.applyWeeklyMediaInfluence;
+  GM.Press.applyWeeklyMediaInfluence = function (c, t) {
+    if (c === ctxA && t === teamA) calledA += 1;
+    return origFn(c, t);
+  };
+  try {
+    GM.WeeklySim.runKBOWeeklySim(ctxA, { seed: 42, fastSimMode: true });
+    GM.WeeklySim.runKBOWeeklySim(ctxB, { seed: 42, fastSimMode: true });
+  } finally {
+    GM.Press.applyWeeklyMediaInfluence = origFn;
+  }
+  assert.strictEqual(calledA, 1, "simulateKBOWeek가 유저 구단에 applyWeeklyMediaInfluence를 1회 호출해야 함");
+  assert.ok(teamA.fanRatio > teamB.fanRatio, `고여론(${teamA.fanRatio})이 저여론(${teamB.fanRatio})보다 팬심이 높아야 함`);
+});
+
+console.log(failures === 0 ? "ALL PASS (24/24)" : `${failures} FAIL`);
 process.exit(failures === 0 ? 0 : 1);
