@@ -3600,6 +3600,118 @@
     .press-hint-up { color: #4ade80; }
     .press-hint-down { color: #f87171; }
     .press-promise-tag { display: inline-block; padding: 1px 7px; border-radius: 999px; background: rgba(250,204,21,0.16); color: #fde047; font-size: 11px; font-weight: 700; }
+    /* ── 영구결번 · 명예의 전당 (Hall of Fame & Retired Numbers) ── */
+    .honor-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(217, 119, 6, 0.35);
+      background: linear-gradient(90deg, rgba(254, 243, 199, 0.72), rgba(255, 251, 235, 0.9));
+      font-size: 13px;
+    }
+    .hof-prestige-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .hof-prestige-kpi {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border, #e2e8f0);
+      background: var(--surface, #fff);
+    }
+    .hof-prestige-kpi .k { font-size: 11.5px; color: var(--muted, #64748b); }
+    .hof-prestige-kpi .v { font-size: 16px; font-weight: 800; margin-top: 2px; }
+    .hof-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 18px 0 10px;
+    }
+    .hof-section-head h3 { margin: 0; font-size: 15px; font-weight: 800; }
+    .hof-pending-list { display: grid; gap: 10px; margin-bottom: 14px; }
+    .hof-pending-card {
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(217, 119, 6, 0.4);
+      background: rgba(255, 251, 235, 0.6);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .hof-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .retired-wall-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .retired-jersey-card {
+      padding: 14px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+      color: #f8fafc;
+      text-align: center;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+    }
+    .retired-jersey-num {
+      font-size: 36px;
+      font-weight: 900;
+      line-height: 1.05;
+      color: #fbbf24;
+      letter-spacing: -1px;
+      font-variant-numeric: tabular-nums;
+    }
+    .retired-jersey-name { font-size: 15px; font-weight: 800; margin-top: 6px; }
+    .retired-jersey-meta { font-size: 11.5px; color: #cbd5e1; margin-top: 3px; }
+    .retired-jersey-tribute { font-size: 11px; color: #e2e8f0; margin-top: 8px; line-height: 1.4; }
+    .hof-gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .hof-card {
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(180, 83, 9, 0.28);
+      background: var(--surface, #fff);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .hof-card-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .hof-score-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(217, 119, 6, 0.14);
+      color: #92400e;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .hof-chip-row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .hof-chip {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(100, 116, 139, 0.12);
+    }
+    .hof-chip-gold {
+      background: rgba(245, 158, 11, 0.18);
+      color: #92400e;
+      font-weight: 700;
+    }
   </style>
 </head>
 <body>
@@ -3964,6 +4076,7 @@
       </div>
 
       <div id="pennantPanel_home">
+        <div id="honorNoticeBanner" class="honor-banner" hidden></div>
         <!-- [복잡도 2차-5] 결정 대기함·비서 추천이 최상단(스크롤 아래로 밀려 있던 것을 올림 — 아래 나만의 사무실·보고서는 유지) -->
         <div class="fo-grid">
           <div>
@@ -4738,6 +4851,7 @@
             <button type="button" class="subtab-btn" data-rec-sub="career">통산 기록</button>
             <button type="button" class="subtab-btn" data-rec-sub="history">역대 시즌 결산</button>
             <button type="button" class="subtab-btn" data-rec-sub="retro">시즌 회고 리포트</button>
+            <button type="button" class="subtab-btn" data-rec-sub="hall">명예의 전당</button>
           </div>
         </div>
 
