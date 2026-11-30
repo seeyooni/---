@@ -1249,6 +1249,184 @@
     return { ok: true, deltas, headline, promise };
   }
 
-  return { ensurePressState, TONES, MEDIA_DAYS, buildBriefing, answerQuestion, getMetrics, processDaily, notifyBigSigning };
+  const PR_STYLE_TONE_ORDER = {
+    BALANCED: ["VISION", "PROTECT", "PRINCIPLE", "CONFIDENT"],
+    FRIENDLY: ["PROTECT", "CONFIDENT", "VISION", "PRINCIPLE"],
+    STRICT: ["PRINCIPLE", "VISION", "CONFIDENT", "PROTECT"]
+  };
+  const DEFAULT_PROMISE_REWARD = { fan: 6, media: 8, trust: 4, morale: 5 };
+  const DEFAULT_PROMISE_PENALTY = { fan: -8, media: -10, trust: -6, morale: -4 };
+
+  function isWinResult(result) {
+    const value = result && typeof result === "object" ? (result.result ?? result.win) : result;
+    return value === true || value === 1 || value === "W" || value === "WIN" || value === "승";
+  }
+
+  function isLossResult(result) {
+    const value = result && typeof result === "object" ? (result.result ?? result.win) : result;
+    return value === false || value === 0 || value === "L" || value === "LOSS" || value === "패";
+  }
+
+  function hasStreak(results, won, length) {
+    if (!Array.isArray(results) || results.length < length) return false;
+    return results.slice(-length).every((item) => (won ? isWinResult(item) : isLossResult(item)));
+  }
+
+  function applyMetricDeltas(team, deltas, moraleReason) {
+    const before = getMetrics(team);
+    team.fanRatio = clamp(before.fan + numeric(deltas.fan, 0));
+    team.ownerTrust = clamp(before.trust + numeric(deltas.trust, 0));
+    if (!team.realisticGMState || typeof team.realisticGMState !== "object") team.realisticGMState = {};
+    team.realisticGMState.mediaSentiment = clamp(before.media + numeric(deltas.media, 0));
+    const moraleDelta = numeric(deltas.morale, 0);
+    if (moraleDelta !== 0) {
+      const roster = Array.isArray(team.roster1G) ? team.roster1G : [];
+      roster.forEach((player) => {
+        player.morale = clamp(numeric(player.morale) + moraleDelta);
+        if (moraleReason) player.moraleReason = moraleReason;
+      });
+    }
+    const after = getMetrics(team);
+    return {
+      fan: roundDelta(after.fan - before.fan),
+      media: roundDelta(after.media - before.media),
+      trust: roundDelta(after.trust - before.trust),
+      morale: roundDelta(after.morale - before.morale)
+    };
+  }
+
+  function pushLeagueNews(context, date, headline, type) {
+    if (!context || !Array.isArray(context.leagueNews)) return;
+    context.leagueNews.unshift({ date, type: type || "PRESS", headline, text: headline });
+    if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+  }
+
+  function evaluatePromise(context, team, promise) {
+    const { row, rank } = currentRank(context, team);
+    const target = Number(promise.target);
+    if (promise.kind === "WIN_PCT") {
+      const wins = numeric(team.wins, 0);
+      const losses = numeric(team.losses, 0);
+      const winPct = row && Number.isFinite(Number(row.winPct))
+        ? Number(row.winPct)
+        : (wins + losses > 0 ? wins / (wins + losses) : 0);
+      return winPct >= (Number.isFinite(target) && target > 0 ? target : 0.5);
+    }
+    if (promise.kind === "POSTSEASON") {
+      if (postseasonClinched(context, team)) return true;
+      return Number.isFinite(rank) && rank > 0 && rank <= (Number.isFinite(target) && target > 0 ? target : 5);
+    }
+    if (promise.kind === "YOUTH") {
+      const roster = (Array.isArray(team.roster1G) ? team.roster1G : []).filter(Boolean);
+      const u25Count = roster.filter((p) => Number(p.age) > 0 && Number(p.age) <= 25).length;
+      const ratio = roster.length ? u25Count / roster.length : 0;
+      return ratio >= (Number.isFinite(target) && target > 0 ? target : 0.25);
+    }
+    if (promise.kind === "STREAK_END") {
+      const recent = Array.isArray(team._recentResults) ? team._recentResults.slice(-7) : [];
+      return recent.some((item) => isWinResult(item));
+    }
+    return false;
+  }
+
+  function settlePromises(context, team) {
+    const result = { settled: [] };
+    if (!context || !team) return result;
+    const state = ensurePressState(team);
+    const date = String(context.currentDate || "");
+    if (!date) return result;
+
+    state.promises.forEach((promise) => {
+      if (!promise || promise.status !== "ACTIVE") return;
+      if (!promise.deadline || date < promise.deadline) return;
+      const ok = evaluatePromise(context, team, promise);
+      const base = ok ? (promise.reward || DEFAULT_PROMISE_REWARD) : (promise.penalty || DEFAULT_PROMISE_PENALTY);
+      const deltas = applyMetricDeltas(team, base, ok ? "단장 공개 공약 달성" : "단장 공개 공약 실패");
+      promise.status = ok ? "FULFILLED" : "FAILED";
+      promise.settledDate = date;
+      const headline = ok
+        ? `[기자회견] 공개 공약 달성 — ${promise.label}`
+        : `[기자회견] 공개 공약 실패 역풍 — ${promise.label}`;
+      state.history.push({ date, trigger: "PROMISE_SETTLED", tone: ok ? "FULFILLED" : "FAILED", summary: headline, deltas });
+      if (state.history.length > 40) state.history = state.history.slice(-40);
+      pushLeagueNews(context, date, headline, "PRESS_PROMISE");
+      result.settled.push({ id: promise.id, ok, deltas, headline });
+    });
+    return result;
+  }
+
+  function delegateBriefing(context, team, briefingId) {
+    const state = ensurePressState(team);
+    if (!state) return failedAnswer("구단 정보를 찾을 수 없습니다.");
+    const briefing = findBriefing(state, briefingId);
+    if (!briefing) return failedAnswer("진행 중인 기자회견을 찾을 수 없습니다.");
+    const style = PR_STYLE_TONE_ORDER[state.prDelegate && state.prDelegate.style] ? state.prDelegate.style : "BALANCED";
+    const order = PR_STYLE_TONE_ORDER[style];
+    const date = String((context && context.currentDate) || briefing.date || "");
+    if (!briefing.responses || typeof briefing.responses !== "object") briefing.responses = {};
+
+    const totalRaw = { fan: 0, media: 0, trust: 0, morale: 0 };
+    let answeredCount = 0;
+    (briefing.questions || []).forEach((question) => {
+      if (!question || briefing.responses[question.id]) return;
+      const options = Array.isArray(question.options) ? question.options : [];
+      if (!options.length) return;
+      let chosen = null;
+      for (const toneKey of order) {
+        chosen = options.find((opt) => opt.tone === toneKey);
+        if (chosen) break;
+      }
+      if (!chosen) chosen = options[0];
+      const fit = situationFit(briefing.trigger, chosen.tone);
+      const qDelta = {};
+      METRIC_KEYS.forEach((key) => {
+        const val = roundDelta(numeric(chosen.effects[key], 0) * fit[key] * 0.6);
+        qDelta[key] = val;
+        totalRaw[key] = roundDelta(totalRaw[key] + val);
+      });
+      briefing.responses[question.id] = { tone: chosen.tone, delegated: true, deltas: qDelta };
+      answeredCount += 1;
+    });
+    if (!answeredCount) return failedAnswer("이미 완료된 기자회견입니다.");
+
+    const deltas = applyMetricDeltas(team, totalRaw, "홍보팀장 대리 브리핑");
+    if (isBriefingComplete(briefing)) {
+      if (state.pendingBriefing === briefing) state.pendingBriefing = null;
+      else state.queue = state.queue.filter((item) => item !== briefing);
+    }
+    const headline = `[기자회견] 홍보팀장 대리 브리핑 (${style}) — ${briefing.title}`;
+    state.history.push({ date, trigger: briefing.trigger, tone: `PR:${style}`, summary: headline, deltas });
+    if (state.history.length > 40) state.history = state.history.slice(-40);
+    pushLeagueNews(context, date, headline, "PRESS_DELEGATE");
+    return { ok: true, deltas, headline };
+  }
+
+  function applyWeeklyMediaInfluence(context, team) {
+    if (!team) return { fanDelta: 0, crisisMultiplier: 1 };
+    const media = numeric(team.realisticGMState && team.realisticGMState.mediaSentiment, 50);
+    const baseDelta = ((media - 50) / 100) * 0.4;
+    const conflict = team.managerConflict || team.managerConflictState || {};
+    const inCrisis = hasStreak(team._recentResults, false, 3) || numeric(conflict.crisisStage, 0) >= 1;
+    const crisisMultiplier = !inCrisis ? 1 : (media >= 70 ? 0.7 : media <= 35 ? 1.3 : 1);
+    const crisisDrag = inCrisis ? -1 * crisisMultiplier : 0;
+    const totalDelta = roundDelta(baseDelta + crisisDrag);
+    const before = numeric(team.fanRatio, 50);
+    team.fanRatio = roundDelta(clamp(before + totalDelta));
+    return { fanDelta: roundDelta(team.fanRatio - before), crisisMultiplier };
+  }
+
+  return {
+    ensurePressState,
+    TONES,
+    MEDIA_DAYS,
+    buildBriefing,
+    answerQuestion,
+    getMetrics,
+    processDaily,
+    notifyBigSigning,
+    settlePromises,
+    delegateBriefing,
+    applyWeeklyMediaInfluence
+  };
 });
 

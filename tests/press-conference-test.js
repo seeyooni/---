@@ -421,9 +421,9 @@ check("T16 돌발 브리핑 대기열은 최대 2개이고 막힌 트리거는 �
 check("T17 미응답 브리핑은 7일에 묵묵히 준비로 한 번만 만료된다", () => {
   const Press = loadPress();
   const team = makeTeam();
-  Press.ensurePressState(team).prDelegate.enabled = true;
+  Press.ensurePressState(team).prDelegate.enabled = false;
   Press.processDaily(pressContext(team, { currentDate: "2026-03-22" }));
-  assert(team.pressState.pendingBriefing, "PR 위임 구현 전에는 브리핑을 유지해야 함");
+  assert(team.pressState.pendingBriefing, "직접 응답 모드에서는 브리핑을 유지해야 함");
   const before = Press.getMetrics(team);
   const result = Press.processDaily(pressContext(team, { currentDate: "2026-03-29" }));
   assert.strictEqual(team.pressState.pendingBriefing, null);
@@ -474,5 +474,115 @@ check("T19 모든 질문에 답한 브리핑은 종료되고 다음 대기 브�
   assert.strictEqual(Press.getMetrics(team).media, mediaBefore, "완료 브리핑에 미응답 페널티가 적용되면 안 됨");
 });
 
-console.log(failures === 0 ? "ALL PASS (19/19)" : `${failures} FAIL`);
+check("T20 공개 공약 4종(WIN_PCT/POSTSEASON/YOUTH/STREAK_END) 성공·실패 정산 및 보상/역풍 적용", () => {
+  const Press = loadPress();
+  const team = makeTeam({
+    wins: 30,
+    losses: 20,
+    _recentResults: [false, false, true],
+    roster1G: [
+      { id: "P1", name: "신인1", age: 21, morale: 50 },
+      { id: "P2", name: "신인2", age: 23, morale: 50 },
+      { id: "P3", name: "베테랑", age: 31, morale: 50 }
+    ]
+  });
+  const state = Press.ensurePressState(team);
+  state.promises.push(
+    { id: "PR1", kind: "WIN_PCT", label: "5할 복귀", target: 0.5, deadline: "2026-06-01", reward: { fan: 6, media: 8, trust: 4, morale: 5 }, penalty: { fan: -8, media: -10, trust: -6, morale: -4 }, status: "ACTIVE" },
+    { id: "PR2", kind: "POSTSEASON", label: "가을야구 진출", target: 5, deadline: "2026-06-01", reward: { fan: 6, media: 8, trust: 4, morale: 5 }, penalty: { fan: -8, media: -10, trust: -6, morale: -4 }, status: "ACTIVE" },
+    { id: "PR3", kind: "YOUTH", label: "유망주 1군 기용", target: 0.3, deadline: "2026-06-01", reward: { fan: 6, media: 8, trust: 4, morale: 5 }, penalty: { fan: -8, media: -10, trust: -6, morale: -4 }, status: "ACTIVE" },
+    { id: "PR4", kind: "STREAK_END", label: "연패 탈출", target: 1, deadline: "2026-06-01", reward: { fan: 6, media: 8, trust: 4, morale: 5 }, penalty: { fan: -8, media: -10, trust: -6, morale: -4 }, status: "ACTIVE" }
+  );
+  const ctx = pressContext(team, {
+    currentDate: "2026-06-01",
+    standings: [{ teamId: "KIA", rank: 3, winPct: 0.6 }],
+    leagueNews: []
+  });
+  const res = Press.settlePromises(ctx, team);
+  assert.strictEqual(res.settled.length, 4);
+  assert.strictEqual(res.settled.every((item) => item.ok === true), true);
+  assert.strictEqual(state.promises.every((p) => p.status === "FULFILLED"), true);
+  assert.strictEqual(ctx.leagueNews.length, 4);
+
+  // 실패 케이스 검증
+  const failTeam = makeTeam({
+    wins: 10,
+    losses: 30,
+    _recentResults: [false, false, false],
+    roster1G: [{ id: "V1", name: "베테랑", age: 33, morale: 50 }]
+  });
+  const failState = Press.ensurePressState(failTeam);
+  failState.promises.push(
+    { id: "PF1", kind: "WIN_PCT", label: "5할 복귀", target: 0.5, deadline: "2026-06-01", reward: { fan: 6, media: 8, trust: 4, morale: 5 }, penalty: { fan: -8, media: -10, trust: -6, morale: -4 }, status: "ACTIVE" }
+  );
+  const failCtx = pressContext(failTeam, { currentDate: "2026-06-01", leagueNews: [] });
+  const failRes = Press.settlePromises(failCtx, failTeam);
+  assert.strictEqual(failRes.settled.length, 1);
+  assert.strictEqual(failRes.settled[0].ok, false);
+  assert.deepStrictEqual(plain(failRes.settled[0].deltas), { fan: -8, media: -10, trust: -6, morale: -4 });
+  assert.strictEqual(failState.promises[0].status, "FAILED");
+  assert.strictEqual(failCtx.leagueNews.length, 1);
+});
+
+check("T21 PR 위임(delegateBriefing)은 효과 60%만 적용하고 공약은 설정하지 않는다", () => {
+  const Press = loadPress();
+  const team = makeTeam();
+  const state = Press.ensurePressState(team);
+  state.prDelegate = { enabled: true, style: "FRIENDLY" };
+  const ctx = pressContext(team, { currentDate: "2026-03-22", leagueNews: [] });
+  const briefing = Press.buildBriefing(ctx, team, "OPENING");
+  state.pendingBriefing = briefing;
+  const res = Press.delegateBriefing(ctx, team, briefing.id);
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(state.pendingBriefing, null);
+  assert.strictEqual(state.promises.length, 0, "PR 위임은 공약을 걸면 안 됨");
+  assert.ok(res.headline.includes("[기자회견]"));
+  assert.ok(ctx.leagueNews.length >= 1);
+
+  // 직접 응답 대비 60% 스케일 확인 (단일 질문 기준)
+  const directTeam = makeTeam();
+  const delegateTeam = makeTeam();
+  const dCtx = pressContext(directTeam, { currentDate: "2026-05-10" });
+  const gCtx = pressContext(delegateTeam, { currentDate: "2026-05-10" });
+  const bDirect = Press.buildBriefing(dCtx, directTeam, "DEADLINE");
+  const bDel = Press.buildBriefing(gCtx, delegateTeam, "DEADLINE");
+  bDirect.questions = [bDirect.questions[0]];
+  bDel.questions = [bDel.questions[0]];
+  Press.ensurePressState(directTeam).pendingBriefing = bDirect;
+  const delState = Press.ensurePressState(delegateTeam);
+  delState.prDelegate = { enabled: true, style: "STRICT" };
+  delState.pendingBriefing = bDel;
+
+  const preferredTone = bDirect.questions[0].options.some((o) => o.tone === "PRINCIPLE") ? "PRINCIPLE" : bDirect.questions[0].options[0].tone;
+  const rDirect = Press.answerQuestion(dCtx, directTeam, bDirect.id, bDirect.questions[0].id, preferredTone);
+  const rDel = Press.delegateBriefing(gCtx, delegateTeam, bDel.id);
+  assert.strictEqual(rDel.deltas.fan, Math.round(rDirect.deltas.fan * 0.6 * 100) / 100);
+  assert.strictEqual(rDel.deltas.trust, Math.round(rDirect.deltas.trust * 0.6 * 100) / 100);
+});
+
+check("T22 applyWeeklyMediaInfluence는 여론 기반 팬심 회복과 위기 완충(0.7x/1.3x)을 적용한다", () => {
+  const Press = loadPress();
+  const goodTeam = makeTeam({ fanRatio: 50, realisticGMState: { mediaSentiment: 80 } });
+  const goodRes = Press.applyWeeklyMediaInfluence(pressContext(goodTeam), goodTeam);
+  assert.strictEqual(goodRes.fanDelta, 0.12);
+  assert.strictEqual(goodTeam.fanRatio, 50.12);
+
+  const badTeam = makeTeam({ fanRatio: 50, realisticGMState: { mediaSentiment: 20 } });
+  const badRes = Press.applyWeeklyMediaInfluence(pressContext(badTeam), badTeam);
+  assert.strictEqual(badRes.fanDelta, -0.12);
+  assert.strictEqual(badTeam.fanRatio, 49.88);
+
+  const crisisHigh = makeTeam({ fanRatio: 50, realisticGMState: { mediaSentiment: 75 }, _recentResults: [false, false, false] });
+  const crisisMid = makeTeam({ fanRatio: 50, realisticGMState: { mediaSentiment: 50 }, _recentResults: [false, false, false] });
+  const crisisLow = makeTeam({ fanRatio: 50, realisticGMState: { mediaSentiment: 30 }, _recentResults: [false, false, false] });
+  const rHigh = Press.applyWeeklyMediaInfluence(pressContext(crisisHigh), crisisHigh);
+  const rMid = Press.applyWeeklyMediaInfluence(pressContext(crisisMid), crisisMid);
+  const rLow = Press.applyWeeklyMediaInfluence(pressContext(crisisLow), crisisLow);
+  assert.strictEqual(rHigh.crisisMultiplier, 0.7);
+  assert.strictEqual(rMid.crisisMultiplier, 1);
+  assert.strictEqual(rLow.crisisMultiplier, 1.3);
+  assert.ok(rHigh.fanDelta > rMid.fanDelta && rMid.fanDelta > rLow.fanDelta);
+});
+
+console.log(failures === 0 ? "ALL PASS (22/22)" : `${failures} FAIL`);
 process.exit(failures === 0 ? 0 : 1);
