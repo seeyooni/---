@@ -2318,7 +2318,7 @@
   }
 
   // [T3 조각 1] 단장실 5면 서브탭 — 패널 표시·버튼 활성만 담당(블록 이동만, 데이터 렌더는 기존 렌더러)
-  const PENNANT_SUBS = ["home", "heads", "week", "schedule", "status", "rank"];
+  const PENNANT_SUBS = ["home", "heads", "week", "schedule", "status", "rank", "press"];
   function applyPennantSub() {
     const sub = PENNANT_SUBS.includes(STATE.pennantSubTab) ? STATE.pennantSubTab : "home";
     STATE.pennantSubTab = sub;
@@ -2335,6 +2335,220 @@
     return sub;
   }
 
+  function formatPressHintChips(effects) {
+    const labels = [
+      ["fan", "팬심"],
+      ["media", "여론"],
+      ["trust", "구단주"],
+      ["morale", "사기"]
+    ];
+    return labels
+      .filter(([k]) => Number(effects && effects[k]) !== 0)
+      .map(([k, label]) => {
+        const v = Number(effects[k]);
+        const cls = v > 0 ? "press-hint-up" : "press-hint-down";
+        return `<span class="${cls}">${esc(label)} ${v > 0 ? "↑" : "↓"}</span>`;
+      })
+      .join("");
+  }
+
+  function formatPressDeltaChips(deltas) {
+    const labels = [
+      ["fan", "팬심"],
+      ["media", "여론"],
+      ["trust", "구단주"],
+      ["morale", "사기"]
+    ];
+    return labels
+      .filter(([k]) => Number(deltas && deltas[k]) !== 0)
+      .map(([k, label]) => {
+        const v = Number(deltas[k]);
+        return `${label} ${v > 0 ? "+" : ""}${v}`;
+      });
+  }
+
+  function closePressConf() {
+    const modal = $("pressConfModal");
+    if (modal) modal.hidden = true;
+  }
+
+  function openPressConf(briefingId) {
+    const ctx = STATE.ctx;
+    const Press = GM && GM.Press;
+    if (!ctx || !Press) return;
+    const team = ctx.getUserTeam();
+    const state = Press.ensurePressState(team);
+    const all = [state.pendingBriefing, ...(state.queue || [])].filter(Boolean);
+    const briefing = briefingId ? all.find((b) => b.id === briefingId) : state.pendingBriefing || all[0];
+    const modal = $("pressConfModal");
+    const titleEl = $("pressConfTitle");
+    const bodyEl = $("pressConfBody");
+    if (!modal || !bodyEl) return;
+    if (!briefing) {
+      closePressConf();
+      showToast("진행 중인 기자회견이 없습니다.", "info");
+      return;
+    }
+    const responses = briefing.responses || {};
+    const questions = Array.isArray(briefing.questions) ? briefing.questions : [];
+    const nextIdx = questions.findIndex((q) => !responses[q.id]);
+    if (nextIdx < 0) {
+      closePressConf();
+      renderPressRoom();
+      return;
+    }
+    const q = questions[nextIdx];
+    const tones = Press.TONES || {};
+    if (titleEl) titleEl.textContent = `${team.name} · ${briefing.title}`;
+    bodyEl.innerHTML = `
+      <div class="tiny muted" style="display:flex;justify-content:space-between;margin-bottom:6px;">
+        <span>질문 ${nextIdx + 1} / ${questions.length}</span>
+        <span>응답 마감: ${esc(briefing.deadline || "-")}</span>
+      </div>
+      <div class="press-q-card">
+        <div class="press-q-meta">
+          <strong>${esc(q.outlet || "취재진")} · ${esc(q.reporter || "기자")}</strong>
+          <span>${esc(briefing.date || ctx.currentDate || "")}</span>
+        </div>
+        <div class="press-q-text">"${esc(q.text || "")}"</div>
+      </div>
+      <div class="press-opt-list">
+        ${(q.options || []).map((opt) => {
+          const toneInfo = tones[opt.tone] || { label: opt.tone };
+          const promiseTag = opt.promise
+            ? `<span class="press-promise-tag">공개 공약: ${esc(opt.promise.label || "")}</span>`
+            : "";
+          return `
+            <button type="button" class="press-opt-btn"
+              data-press-answer="1"
+              data-briefing-id="${esc(briefing.id)}"
+              data-question-id="${esc(q.id)}"
+              data-tone="${esc(opt.tone)}">
+              <div class="press-opt-head">
+                <span>${esc(toneInfo.label)}</span>
+                <span class="press-hints">${formatPressHintChips(opt.effects)}</span>
+              </div>
+              <div>"${esc(opt.text || "")}"</div>
+              ${promiseTag ? `<div>${promiseTag}</div>` : ""}
+            </button>
+          `;
+        }).join("")}
+      </div>
+    `;
+    modal.hidden = false;
+  }
+
+  function renderPressRoom() {
+    const el = $("pressRoomBody");
+    const ctx = STATE.ctx;
+    const Press = GM && GM.Press;
+    if (!el || !ctx || !Press) return;
+    const team = ctx.getUserTeam();
+    const state = Press.ensurePressState(team);
+    const metrics = Press.getMetrics(team);
+    const pending = state.pendingBriefing;
+    const queue = Array.isArray(state.queue) ? state.queue : [];
+    const activePromises = (state.promises || []).filter((p) => p && p.status === "ACTIVE");
+    const history = (state.history || []).slice().reverse().slice(0, 12);
+    const pr = state.prDelegate || { enabled: false, style: "BALANCED" };
+
+    const metricCards = [
+      { label: "팬심 (관중·유니폼 연동)", value: metrics.fan },
+      { label: "언론 여론 (회복·위기 완충)", value: metrics.media },
+      { label: "구단주 신임도", value: metrics.trust },
+      { label: "1군 선수단 사기", value: metrics.morale }
+    ].map((m) => `
+      <div class="press-metric-card">
+        <div class="press-metric-head">
+          <span>${esc(m.label)}</span>
+          <strong class="tnum">${esc(String(m.value))} / 100</strong>
+        </div>
+        <div class="press-bar"><span style="width:${Math.max(0, Math.min(100, Number(m.value) || 0))}%"></span></div>
+      </div>
+    `).join("");
+
+    const pendingHtml = pending ? `
+      <section class="fo-card card-important" style="margin-bottom:14px;">
+        <div class="fo-card-head">
+          <h3 class="fo-card-title"><span class="press-live-badge" style="margin-right:6px;">대기 중</span>${esc(pending.title)}</h3>
+          <span class="fo-card-note">마감 ${esc(pending.deadline || "-")} · 질문 ${(pending.questions || []).length}개</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;">
+          <button type="button" class="btn-primary" data-press-open="${esc(pending.id)}">기자회견장 입장</button>
+          <button type="button" class="btn-xs" data-press-delegate="${esc(pending.id)}">홍보팀장 위임 (효과 60% · 공약 없음)</button>
+          ${queue.length ? `<span class="tiny muted">추가 대기 브리핑 ${queue.length}건</span>` : ""}
+        </div>
+      </section>
+    ` : `
+      <section class="fo-card card-muted" style="margin-bottom:14px;">
+        <div class="fo-card-head">
+          <h3 class="fo-card-title">대기 중인 기자회견 없음</h3>
+          <span class="fo-card-note">정기 미디어데이(개막·올스타·마감·PS) 및 돌발 이슈 발생 시 자동 소집</span>
+        </div>
+      </section>
+    `;
+
+    const promiseHtml = activePromises.length ? activePromises.map((p) => `
+      <div class="press-metric-card" style="margin-bottom:8px;">
+        <div class="press-metric-head">
+          <strong>${esc(p.label || p.kind)}</strong>
+          <span class="tiny muted">기한 ${esc(p.deadline || "-")}</span>
+        </div>
+        <div class="tiny muted">달성 시 팬심/여론 보너스 · 실패 시 역풍 발생</div>
+      </div>
+    `).join("") : `<div class="tiny muted">진행 중인 공개 공약이 없습니다.</div>`;
+
+    const historyRows = history.length ? history.map((h) => `
+      <tr>
+        <td class="tnum">${esc(h.date || "-")}</td>
+        <td>${esc(h.tone || "-")}</td>
+        <td>${esc(h.summary || "")}</td>
+        <td class="tnum tiny">${esc(formatPressDeltaChips(h.deltas).join(" · ") || "변동 없음")}</td>
+      </tr>
+    `).join("") : `<tr><td colspan="4" class="tiny muted">아직 기자회견 기록이 없습니다.</td></tr>`;
+
+    el.innerHTML = `
+      <div class="press-grid">${metricCards}</div>
+      ${pendingHtml}
+      <div class="fo-grid" style="margin-bottom:14px;">
+        <section class="fo-card">
+          <div class="fo-card-head">
+            <h3 class="fo-card-title">진행 중인 공개 공약 (${activePromises.length})</h3>
+          </div>
+          ${promiseHtml}
+        </section>
+        <section class="fo-card">
+          <div class="fo-card-head">
+            <h3 class="fo-card-title">홍보팀장(PR) 자동 위임 설정</h3>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;cursor:pointer;">
+            <input type="checkbox" id="pressDelegateToggle" ${pr.enabled ? "checked" : ""}>
+            <span>기자회견 자동 위임 (직접 응답 대비 효과 60%, 공약 미설정)</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;">
+            <span class="tiny muted">위임 성향</span>
+            <select id="pressDelegateStyle">
+              <option value="BALANCED" ${pr.style === "BALANCED" ? "selected" : ""}>균형형 (비전·데이터 우선)</option>
+              <option value="FRIENDLY" ${pr.style === "FRIENDLY" ? "selected" : ""}>친화형 (선수 보호·유화 우선)</option>
+              <option value="STRICT" ${pr.style === "STRICT" ? "selected" : ""}>원칙형 (구단주·원칙 우선)</option>
+            </select>
+          </label>
+        </section>
+      </div>
+      <section class="fo-card">
+        <div class="fo-card-head">
+          <h3 class="fo-card-title">최근 기자회견 기록</h3>
+        </div>
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead><tr><th>날짜</th><th>톤</th><th>발언 요약</th><th>지표 변동</th></tr></thead>
+            <tbody>${historyRows}</tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
   function renderPennantTab() {
     const ctx = STATE.ctx;
     if (!ctx) return;
@@ -2347,6 +2561,7 @@
       renderDeptReportStrip(); // [부서 팀장] 부서 보고 스트립
     }
     if (sub === "heads") renderDeptHeadsPanel(); // [부서 팀장] 단장실 › 프런트 부서장 면
+    if (sub === "press") renderPressRoom(); // [기자회견·여론] 단장실 › 홍보실 면
     const userTeam = ctx.getUserTeam();
     const standings = ctx.standings && ctx.standings.length ? ctx.standings : GM.calculateKBOStandings(ctx);
 
@@ -11035,11 +11250,18 @@ if (logEl) {
           if (menuBtn) menuBtn.focus();
           return;
         }
+        const pressBd = $("pressConfModal");
+        if (pressBd && !pressBd.hidden) {
+          closePressConf();
+          return;
+        }
         const bd = $("gmModalBackdrop");
         if (bd && !bd.hidden) bd.hidden = true;
         return;
       }
       if (e.target && e.target.tagName === "INPUT") return; // 입력 중에는 단축키 무효
+      const pressBd = $("pressConfModal");
+      if (pressBd && !pressBd.hidden) return;
       const bd = $("gmModalBackdrop");
       if (bd && !bd.hidden) return; // 모달 열려 있으면 단축키 무효
       if (e.key === "1") { $("btnNextDay")?.click(); return; }
@@ -12077,6 +12299,56 @@ if (logEl) {
         STATE.pennantSubTab = pennantSubBtn.dataset.pennantSub;
         applyPennantSub();
         renderPennantTab(); // 활성 면만 렌더하므로 전환 시 새 면을 채운다
+        return;
+      }
+      // 기자회견·홍보실 인터랙션
+      const pressOpenBtn = e.target.closest("[data-press-open]");
+      if (pressOpenBtn) {
+        openPressConf(pressOpenBtn.dataset.pressOpen);
+        return;
+      }
+      const pressDelegateBtn = e.target.closest("[data-press-delegate]");
+      if (pressDelegateBtn && STATE.ctx && GM && GM.Press) {
+        const team = STATE.ctx.getUserTeam();
+        const res = GM.Press.delegateBriefing(STATE.ctx, team, pressDelegateBtn.dataset.pressDelegate);
+        if (res && res.ok) {
+          showToast(res.headline, "info");
+          if (typeof Fx !== "undefined" && Fx && typeof Fx.reveal === "function") {
+            Fx.reveal({ kind: "SIGN", badge: "홍보팀장 위임 완료", title: res.headline, chips: formatPressDeltaChips(res.deltas) });
+          }
+          renderAll();
+        }
+        return;
+      }
+      const pressAnsBtn = e.target.closest("[data-press-answer]");
+      if (pressAnsBtn && STATE.ctx && GM && GM.Press) {
+        const team = STATE.ctx.getUserTeam();
+        const briefingId = pressAnsBtn.dataset.briefingId;
+        const questionId = pressAnsBtn.dataset.questionId;
+        const tone = pressAnsBtn.dataset.tone;
+        const res = GM.Press.answerQuestion(STATE.ctx, team, briefingId, questionId, tone);
+        if (res && res.ok) {
+          if (Array.isArray(STATE.ctx.leagueNews)) {
+            STATE.ctx.leagueNews.unshift({ date: STATE.ctx.currentDate, type: "PRESS", headline: res.headline, text: res.headline });
+          }
+          const state = GM.Press.ensurePressState(team);
+          const stillActive = state.pendingBriefing && state.pendingBriefing.id === briefingId;
+          if (stillActive) {
+            openPressConf(briefingId);
+          } else {
+            closePressConf();
+            if (typeof Fx !== "undefined" && Fx && typeof Fx.reveal === "function") {
+              Fx.reveal({ kind: "SIGN", badge: "기자회견 완료", title: res.headline, chips: formatPressDeltaChips(res.deltas) });
+            }
+          }
+          renderAll();
+        } else if (res && res.reason) {
+          showToast(res.reason, "warn");
+        }
+        return;
+      }
+      if (e.target.closest("#pressConfClose") || e.target === $("pressConfModal")) {
+        closePressConf();
         return;
       }
       // 신인 드래프트 3면 서브탭 [T3 조각 2]
@@ -14573,6 +14845,16 @@ if (logEl) {
 
     // 연봉 수동 입력 & 트레이드 협상 테이블 선택 위임
     document.addEventListener("change", (e) => {
+      if (e.target && (e.target.id === "pressDelegateToggle" || e.target.id === "pressDelegateStyle")) {
+        if (STATE.ctx && GM && GM.Press) {
+          const team = STATE.ctx.getUserTeam();
+          const st = GM.Press.ensurePressState(team);
+          if (e.target.id === "pressDelegateToggle") st.prDelegate.enabled = Boolean(e.target.checked);
+          if (e.target.id === "pressDelegateStyle") st.prDelegate.style = e.target.value || "BALANCED";
+          showToast("홍보팀장 위임 설정이 저장되었습니다.", "info");
+        }
+        return;
+      }
       const salInput = e.target.closest("[data-salary-input]");
       if (salInput) {
         const pid = salInput.dataset.salaryInput;

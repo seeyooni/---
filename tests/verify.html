@@ -3581,6 +3581,26 @@
         transition: none !important;
       }
     }
+    /* 기자회견·홍보실 (방송 스타일 모달 & 지표 바) */
+    .press-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .press-metric-card { background: var(--surface-2, #1a2130); border: 1px solid var(--border, #2a3448); border-radius: 10px; padding: 10px 12px; }
+    .press-metric-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
+    .press-bar { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .press-bar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #22c55e); transition: width 0.25s ease; }
+    .press-live-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; }
+    .press-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #fff; }
+    .press-modal-card { max-width: 680px; width: min(94vw, 680px); border-top: 4px solid #dc2626; }
+    .press-q-card { background: rgba(15,23,42,0.75); border: 1px solid rgba(148,163,184,0.22); border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
+    .press-q-meta { font-size: 12px; color: var(--muted, #94a3b8); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
+    .press-q-text { font-size: 15px; line-height: 1.55; font-weight: 600; }
+    .press-opt-list { display: grid; gap: 9px; margin-top: 12px; }
+    .press-opt-btn { text-align: left; padding: 11px 13px; border-radius: 9px; border: 1px solid rgba(148,163,184,0.25); background: rgba(30,41,59,0.7); color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 5px; }
+    .press-opt-btn:hover { border-color: #38bdf8; background: rgba(30,41,59,0.95); }
+    .press-opt-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
+    .press-hints { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; }
+    .press-hint-up { color: #4ade80; }
+    .press-hint-down { color: #f87171; }
+    .press-promise-tag { display: inline-block; padding: 1px 7px; border-radius: 999px; background: rgba(250,204,21,0.16); color: #fde047; font-size: 11px; font-weight: 700; }
   </style>
 </head>
 <body>
@@ -3941,6 +3961,7 @@
         <button type="button" class="subtab-btn" data-pennant-sub="schedule">일정·지표</button>
         <button type="button" class="subtab-btn" data-pennant-sub="status">현황</button>
         <button type="button" class="subtab-btn" data-pennant-sub="rank">순위</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="press">홍보실</button>
       </div>
 
       <div id="pennantPanel_home">
@@ -4204,6 +4225,10 @@
         </div>
 
         <div id="pennantPostseasonPanel" class="panel"></div>
+      </div>
+
+      <div id="pennantPanel_press" hidden>
+        <div id="pressRoomBody"></div>
       </div>
     </section>
 
@@ -4831,6 +4856,20 @@
         <button type="button" class="btn-xs" id="gmModalClose">닫기</button>
       </div>
       <div id="gmModalBody"></div>
+    </div>
+  </div>
+
+  <!-- 방송 스타일 기자회견장 모달 -->
+  <div id="pressConfModal" class="modal-backdrop" hidden="">
+    <div class="modal-card press-modal-card" role="dialog" aria-modal="true" aria-labelledby="pressConfTitle">
+      <div class="panel-head">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="press-live-badge"><span class="press-live-dot"></span>LIVE</span>
+          <h3 id="pressConfTitle" class="panel-title">기자회견장</h3>
+        </div>
+        <button type="button" class="btn-xs" id="pressConfClose">나중에 응답</button>
+      </div>
+      <div id="pressConfBody"></div>
     </div>
   </div>
 

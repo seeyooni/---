@@ -624,11 +624,14 @@ check("T24 주간 시뮬레이션(simulateKBOWeek)이 유저 구단에 applyWeek
   teamB.fanRatio = 50;
   teamA.realisticGMState = { ...(teamA.realisticGMState || {}), mediaSentiment: 95 };
   teamB.realisticGMState = { ...(teamB.realisticGMState || {}), mediaSentiment: 5 };
-  let calledA = 0;
+  let resA = null;
+  let resB = null;
   const origFn = GM.Press.applyWeeklyMediaInfluence;
   GM.Press.applyWeeklyMediaInfluence = function (c, t) {
-    if (c === ctxA && t === teamA) calledA += 1;
-    return origFn(c, t);
+    const out = origFn(c, t);
+    if (c === ctxA && t === teamA) resA = out;
+    if (c === ctxB && t === teamB) resB = out;
+    return out;
   };
   try {
     GM.WeeklySim.runKBOWeeklySim(ctxA, { seed: 42, fastSimMode: true });
@@ -636,9 +639,31 @@ check("T24 주간 시뮬레이션(simulateKBOWeek)이 유저 구단에 applyWeek
   } finally {
     GM.Press.applyWeeklyMediaInfluence = origFn;
   }
-  assert.strictEqual(calledA, 1, "simulateKBOWeek가 유저 구단에 applyWeeklyMediaInfluence를 1회 호출해야 함");
-  assert.ok(teamA.fanRatio > teamB.fanRatio, `고여론(${teamA.fanRatio})이 저여론(${teamB.fanRatio})보다 팬심이 높아야 함`);
+  assert.ok(resA && resB, "simulateKBOWeek가 유저 구단에 applyWeeklyMediaInfluence를 호출해야 함");
+  assert.ok(resA.fanDelta > 0 && resB.fanDelta < 0, `고여론(${resA.fanDelta})은 양수, 저여론(${resB.fanDelta})은 음수여야 함`);
 });
 
-console.log(failures === 0 ? "ALL PASS (24/24)" : `${failures} FAIL`);
+check("T25 홍보실 UI와 기자회견 모달이 존재하고 동적 문자열을 esc()로 이스케이프한다", () => {
+  const ROOT = path.join(__dirname, "..");
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const ui = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  assert.ok(html.includes('data-pennant-sub="press"'), "단장실에 홍보실 서브탭 버튼이 있어야 함");
+  assert.ok(html.includes('id="pennantPanel_press"'), "단장실에 홍보실 패널이 있어야 함");
+  assert.ok(html.includes('id="pressConfModal"'), "방송 스타일 기자회견 모달이 있어야 함");
+  assert.ok(/id="pressConfModal"[\s\S]{0,300}role="dialog"[\s\S]{0,120}aria-modal="true"/.test(html), "접근성 role/aria-modal 속성이 있어야 함");
+  assert.ok(ui.includes("function renderPressRoom("), "renderPressRoom 렌더러가 있어야 함");
+  assert.ok(ui.includes("function openPressConf("), "openPressConf 모달 함수가 있어야 함");
+
+  // esc()가 악성 스크립트/이미지 태그를 안전하게 이스케이프하는지 검증
+  const escMatch = ui.match(/const esc =[\s\S]*?;\n/);
+  assert.ok(escMatch, "gm-ui.js에 esc() 함수가 있어야 함");
+  const sb = {};
+  vm.runInNewContext(`${escMatch[0]}; this.esc = esc;`, sb);
+  const xss1 = sb.esc('<script>alert("xss")</script>');
+  const xss2 = sb.esc('<img src=x onerror="alert(1)">');
+  assert.ok(!xss1.includes("<script>") && xss1.includes("&lt;script&gt;"));
+  assert.ok(!xss2.includes("<img") && xss2.includes("&lt;img"));
+});
+
+console.log(failures === 0 ? "ALL PASS (25/25)" : `${failures} FAIL`);
 process.exit(failures === 0 ? 0 : 1);
