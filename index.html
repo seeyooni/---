@@ -3712,6 +3712,121 @@
       color: #92400e;
       font-weight: 700;
     }
+
+    /* ── 구단주 연말 평가 · 단장 재계약 / 경질 · 타 구단 이직 (GM 커리어) ── */
+    .career-global-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      margin-bottom: 12px;
+      border-radius: 12px;
+      background: linear-gradient(90deg, rgba(220, 38, 38, 0.14), rgba(245, 158, 11, 0.14));
+      border: 1px solid rgba(220, 38, 38, 0.35);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .career-global-bar[hidden] { display: none; }
+    .career-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border-radius: 12px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      font-size: 13px;
+    }
+    .career-banner[hidden] { display: none; }
+    .career-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .career-kpi-card {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--surface-2, rgba(148, 163, 184, 0.08));
+      border: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+    }
+    .career-kpi-label { font-size: 11px; opacity: 0.75; margin-bottom: 4px; }
+    .career-kpi-val { font-size: 18px; font-weight: 800; }
+    .career-offer-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .career-offer-card {
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+      background: var(--surface, rgba(15, 23, 42, 0.03));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .career-offer-card.is-renewal {
+      border-color: rgba(16, 185, 129, 0.55);
+      background: rgba(16, 185, 129, 0.07);
+    }
+    .career-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .career-badge-renew { background: rgba(16, 185, 129, 0.18); color: #047857; }
+    .career-badge-transfer { background: rgba(59, 130, 246, 0.18); color: #1d4ed8; }
+    .career-badge-rehire { background: rgba(245, 158, 11, 0.2); color: #92400e; }
+    .career-grade-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      font-size: 26px;
+      font-weight: 900;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .career-grade-S { background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .career-grade-A { background: linear-gradient(135deg, #10b981, #059669); }
+    .career-grade-B { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+    .career-grade-C { background: linear-gradient(135deg, #64748b, #475569); }
+    .career-grade-D { background: linear-gradient(135deg, #f97316, #ea580c); }
+    .career-grade-F { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+    .career-bar-row { display: grid; grid-template-columns: 92px 1fr 68px; align-items: center; gap: 10px; margin: 6px 0; font-size: 12px; }
+    .career-bar-track { height: 8px; border-radius: 999px; background: rgba(148, 163, 184, 0.22); overflow: hidden; }
+    .career-bar-fill { height: 100%; border-radius: 999px; background: var(--team, #2563eb); }
+    .career-retire-zone {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border, rgba(148, 163, 184, 0.3));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .subtab-badge-dot {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #dc2626;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      vertical-align: middle;
+    }
   </style>
 </head>
 <body>
@@ -4053,6 +4168,7 @@
     <!-- 주간 메아리: 진행 결과 ≤3줄 + 외 N건 — 클릭하면 원인 화면으로 이동, 다음 진행까지 잔류 -->
     <div id="weeklyEchoStrip" class="echo-strip" role="status" hidden></div>
 
+    <div id="careerGlobalBar" class="career-global-bar" hidden></div>
     <div class="page-head" id="mainContent" tabindex="-1">
       <h1 class="page-title" id="areaPageTitle">단장실</h1>
       <span class="page-desc" id="areaPageDesc"></span>
@@ -4068,6 +4184,7 @@
       <div class="subtab-bar" role="group" aria-label="단장실 화면 전환">
         <button type="button" class="subtab-btn active" data-pennant-sub="home">홈</button>
         <button type="button" class="subtab-btn" data-pennant-sub="heads">프런트 부서장</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="career">구단주·커리어</button>
         <button type="button" class="subtab-btn" data-pennant-sub="week">이번 주</button>
         <button type="button" class="subtab-btn" data-pennant-sub="schedule">일정·지표</button>
         <button type="button" class="subtab-btn" data-pennant-sub="status">현황</button>
@@ -4076,6 +4193,7 @@
       </div>
 
       <div id="pennantPanel_home">
+        <div id="careerNoticeBanner" class="career-banner" hidden></div>
         <div id="honorNoticeBanner" class="honor-banner" hidden></div>
         <!-- [복잡도 2차-5] 결정 대기함·비서 추천이 최상단(스크롤 아래로 밀려 있던 것을 올림 — 아래 나만의 사무실·보고서는 유지) -->
         <div class="fo-grid">
@@ -4229,6 +4347,11 @@
       <!-- [부서 팀장] 프런트 부서장 면 — 인선·교체·위임 현황 (코칭스태프가 아니라 단장실 업무) -->
       <div id="pennantPanel_heads" hidden>
         <div id="deptHeadsBox"></div>
+      </div>
+
+      <!-- [구단주·커리어] 연말 종합 평가 · 재계약 협상 · 재취업 시장 · 역대 재임 이력 -->
+      <div id="pennantPanel_career" hidden>
+        <div id="gmCareerBox"></div>
       </div>
 
       <div id="pennantPanel_week" hidden>
