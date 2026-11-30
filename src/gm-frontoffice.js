@@ -1445,3 +1445,921 @@
   };
 });
 
+/* 구단주 연말 평가 · 단장 재계약 / 경질 · 타 구단 이직 (GM 커리어) 코어 — 18모듈 계약 유지를 위해 동일 파일에 독립 네임스페이스로 배치. */
+(function (root, factory) {
+  const careerModule = factory(root.KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM));
+  if (typeof globalThis !== "undefined") {
+    globalThis.KBO_GM = Object.assign(globalThis.KBO_GM || {}, { Career: careerModule });
+  }
+  if (typeof window !== "undefined") {
+    window.KBO_GM = Object.assign(window.KBO_GM || {}, { Career: careerModule });
+  }
+})(typeof globalThis !== "undefined" ? globalThis : typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const ARCHETYPE_WEIGHTS = {
+    PRESTIGE: { performance: 45, finance: 15, popularity: 20, development: 10, pledge: 10 },
+    MONEYBALL: { performance: 30, finance: 35, popularity: 15, development: 10, pledge: 10 },
+    REBUILD: { performance: 20, finance: 20, popularity: 15, development: 35, pledge: 10 }
+  };
+
+  const ARCHETYPE_LABELS = {
+    PRESTIGE: "명문 구단",
+    MONEYBALL: "가성비 구단",
+    REBUILD: "리빌딩 구단"
+  };
+
+  const BASE_SALARY_BY_ARCHETYPE = {
+    PRESTIGE: 30000,
+    MONEYBALL: 22000,
+    REBUILD: 20000
+  };
+
+  const GRADE_TABLE = [
+    { grade: "S", minScore: 84, trustDelta: 14, repDelta: 8 },
+    { grade: "A", minScore: 70, trustDelta: 8, repDelta: 5 },
+    { grade: "B", minScore: 55, trustDelta: 2, repDelta: 1 },
+    { grade: "C", minScore: 40, trustDelta: -6, repDelta: -4 },
+    { grade: "D", minScore: 28, trustDelta: -14, repDelta: -9 },
+    { grade: "F", minScore: 0, trustDelta: -22, repDelta: -15 }
+  ];
+
+  function clamp(v, lo, hi) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return lo;
+    return Math.max(lo, Math.min(hi, n));
+  }
+
+  function round1000(v) {
+    return Math.max(10000, Math.round((Number(v) || 0) / 1000) * 1000);
+  }
+
+  function hashCode(str) {
+    let h = 2166136261;
+    const s = String(str || "");
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function normalizeArchetype(raw) {
+    const key = String(raw || "").trim().toUpperCase();
+    if (key === "PRESTIGE") return "PRESTIGE";
+    if (key === "REBUILD" || key === "REBUILDING") return "REBUILD";
+    return "MONEYBALL";
+  }
+
+  function getArchetypeLabel(archetype) {
+    return ARCHETYPE_LABELS[normalizeArchetype(archetype)] || "가성비 구단";
+  }
+
+  function getTeamById(context, teamId) {
+    if (!context || !teamId) return null;
+    if (typeof context.getTeam === "function") return context.getTeam(teamId);
+    const teams = Array.isArray(context.kboTeams) ? context.kboTeams : [];
+    return teams.find((t) => t && t.id === teamId) || null;
+  }
+
+  function getUserTeam(context) {
+    if (!context) return null;
+    if (typeof context.getUserTeam === "function") return context.getUserTeam();
+    return getTeamById(context, context.userTeamId);
+  }
+
+  function ensureCareerState(context) {
+    if (!context) return null;
+    const team = getUserTeam(context);
+    const teamId = (team && team.id) || context.userTeamId || "LG";
+    const teamName = (team && team.name) || teamId;
+    const startYear = Number(context.currentYear) || 2025;
+
+    if (!context.gmCareer || typeof context.gmCareer !== "object") {
+      context.gmCareer = {};
+    }
+    const c = context.gmCareer;
+    if (!Number.isFinite(Number(c.reputation))) c.reputation = 50;
+    c.reputation = clamp(Math.round(Number(c.reputation)), 0, 100);
+    if (!c.status) c.status = "ACTIVE";
+    if (!Number.isFinite(Number(c.consecutiveF))) c.consecutiveF = 0;
+    if (!Number.isFinite(Number(c.totalWins))) c.totalWins = 0;
+    if (!Number.isFinite(Number(c.totalLosses))) c.totalLosses = 0;
+    if (!Number.isFinite(Number(c.totalDraws))) c.totalDraws = 0;
+    if (!Number.isFinite(Number(c.championships))) c.championships = 0;
+    if (!Number.isFinite(Number(c.postseasons))) c.postseasons = 0;
+    if (!c.currentStint || typeof c.currentStint !== "object") {
+      c.currentStint = {
+        teamId,
+        teamName,
+        startYear,
+        seasons: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        championships: 0,
+        bestRank: null
+      };
+    }
+    if (!Array.isArray(c.stints)) c.stints = [];
+    if (!Array.isArray(c.reviews)) c.reviews = [];
+    if (c.pendingDecision === undefined) c.pendingDecision = null;
+    if (!Array.isArray(c.careerNews)) c.careerNews = [];
+    return c;
+  }
+
+  function hasPendingDecision(context) {
+    const c = context && context.gmCareer;
+    return Boolean(c && c.pendingDecision && Array.isArray(c.pendingDecision.offers) && c.pendingDecision.offers.length > 0);
+  }
+
+  function getTeamStanding(context, teamId) {
+    const list = Array.isArray(context && context.standings) ? context.standings : [];
+    const idx = list.findIndex((r) => r && r.teamId === teamId);
+    if (idx >= 0) {
+      const row = list[idx];
+      return {
+        rank: Number(row.rank) || idx + 1,
+        wins: Number(row.w ?? row.wins ?? 0) || 0,
+        losses: Number(row.l ?? row.losses ?? 0) || 0,
+        draws: Number(row.d ?? row.draws ?? 0) || 0
+      };
+    }
+    const team = getTeamById(context, teamId);
+    const rec = (team && team.record) || {};
+    return {
+      rank: 5,
+      wins: Number(rec.w) || 0,
+      losses: Number(rec.l) || 0,
+      draws: Number(rec.d) || 0
+    };
+  }
+
+  function isChampionForYear(context, teamId, year) {
+    const hist = Array.isArray(context && context.postseasonHistory) ? context.postseasonHistory : [];
+    return hist.some((h) => h && Number(h.year) === Number(year) && h.championTeamId === teamId);
+  }
+
+  function getPlayerOvr(p) {
+    if (!p) return 0;
+    if (typeof p.getTrueOvr === "function") return Number(p.getTrueOvr()) || 0;
+    return Number(p.ovr) || 0;
+  }
+
+  function getTeamPlayers(team) {
+    if (!team) return [];
+    if (typeof team.getAllPlayers === "function") return team.getAllPlayers() || [];
+    return [...(team.roster1G || []), ...(team.roster2G || []), ...(team.rosterDev || [])];
+  }
+
+  function getTeamPayroll(team) {
+    if (!team) return 0;
+    if (typeof team.getTotalPayroll === "function") return Number(team.getTotalPayroll()) || 0;
+    return getTeamPlayers(team).reduce((acc, p) => acc + (Number(p && p.salary) || 0), 0);
+  }
+
+  function getLeagueAvgPayroll(context) {
+    const teams = Array.isArray(context && context.kboTeams) ? context.kboTeams : [];
+    if (!teams.length) return 3000000;
+    const sum = teams.reduce((acc, t) => acc + getTeamPayroll(t), 0);
+    return sum > 0 ? sum / teams.length : 3000000;
+  }
+
+  function getTeamScoutingSnapshot(team) {
+    const r1 = Array.isArray(team && team.roster1G) ? team.roster1G : [];
+    const avgOvr1G = r1.length
+      ? Math.round((r1.reduce((acc, p) => acc + getPlayerOvr(p), 0) / r1.length) * 10) / 10
+      : 0;
+    const all = getTeamPlayers(team);
+    const youngCoreCount = all.filter((p) => (Number(p && p.age) || 99) <= 25 && getPlayerOvr(p) >= 72).length;
+    const payroll = getTeamPayroll(team);
+    const estimatedBudget = Number(team && team.budget) || 0;
+    const availableBudget = typeof (team && team.getAvailableBudget) === "function"
+      ? Number(team.getAvailableBudget()) || 0
+      : estimatedBudget - payroll;
+    return { avgOvr1G, youngCoreCount, estimatedBudget, availableBudget };
+  }
+
+  function computeFinanceRatio(team, year, wins, losses, leagueAvgPayroll) {
+    const payroll = getTeamPayroll(team);
+    const fin = team && team.finance && Number(team.finance.year) === Number(year) && team.finance.booksClosed
+      ? team.finance
+      : null;
+    const avail = fin && Number.isFinite(Number(fin.closingAvailable))
+      ? Number(fin.closingAvailable)
+      : (typeof (team && team.getAvailableBudget) === "function"
+        ? Number(team.getAvailableBudget()) || 0
+        : (Number(team && team.budget) || 0) - payroll);
+
+    let budgetScore;
+    if (avail <= -300000) budgetScore = 0.0;
+    else if (avail < 0) budgetScore = ((avail + 300000) / 300000) * 0.40;
+    else if (avail < 250000) budgetScore = 0.40 + (avail / 250000) * 0.35;
+    else if (avail < 500000) budgetScore = 0.75 + ((avail - 250000) / 250000) * 0.25;
+    else budgetScore = 1.0;
+
+    const winPct = wins / Math.max(1, wins + losses);
+    const payRatio = payroll / Math.max(1, leagueAvgPayroll);
+    const efficiency = clamp(0.55 + (winPct - 0.5) * 1.2 + (1 - payRatio) * 0.50, 0.0, 1.0);
+    return clamp(budgetScore * 0.6 + efficiency * 0.4, 0.0, 1.0);
+  }
+
+  function computeDevelopmentRatio(team, completedYear) {
+    const players = getTeamPlayers(team);
+    let youngActive = 0;
+    let youngCore = 0;
+    for (const p of players) {
+      if (!p) continue;
+      const careerEntry = Array.isArray(p.career)
+        ? p.career.find((x) => x && Number(x.year) === Number(completedYear))
+        : null;
+      const age = careerEntry && Number.isFinite(Number(careerEntry.age))
+        ? Number(careerEntry.age)
+        : Number(p.age) || 99;
+      if (age > 25) continue;
+
+      const rec = (careerEntry && careerEntry.rec) || p.rec || {};
+      const g = Number(rec.g) || 0;
+      const pa = Number(rec.pa) || 0;
+      const ip = Number(rec.ip) || 0;
+      if (g >= 20 || pa >= 80 || ip >= 50) {
+        youngActive += 1;
+      }
+      if (getPlayerOvr(p) >= 72) {
+        youngCore += 1;
+      }
+    }
+    const youngActiveRatio = Math.min(1, youngActive / 5);
+    const youngCoreRatio = Math.min(1, youngCore / 4);
+    return clamp(youngActiveRatio * 0.55 + youngCoreRatio * 0.45, 0.0, 1.0);
+  }
+
+  function computePledgeStats(team, completedYear) {
+    const promises = (team && team.pressState && Array.isArray(team.pressState.promises))
+      ? team.pressState.promises
+      : [];
+    const yrPrefix = String(completedYear);
+    const settled = promises.filter((p) => {
+      if (!p || (p.status !== "FULFILLED" && p.status !== "FAILED")) return false;
+      const dateStr = String(p.settledDate || p.deadline || "");
+      return dateStr.startsWith(yrPrefix);
+    });
+    const total = settled.length;
+    const fulfilled = settled.filter((p) => p.status === "FULFILLED").length;
+    return { total, fulfilled, ratio: total > 0 ? clamp(fulfilled / total, 0.0, 1.0) : null };
+  }
+
+  function gradeFromScore(score) {
+    for (const row of GRADE_TABLE) {
+      if (score >= row.minScore) return row;
+    }
+    return GRADE_TABLE[GRADE_TABLE.length - 1];
+  }
+
+  function buildReviewComment(archetype, grade, champion, rank, targetRank) {
+    if (champion) return "한국시리즈 우승이라는 최고의 결실을 맺었습니다. 구단주와 팬 모두가 찬사를 보냅니다.";
+    if (grade === "S") return `기대치를 훌쩍 뛰어넘는 시즌(${rank}위)으로 ${getArchetypeLabel(archetype)}의 모범을 보였습니다.`;
+    if (grade === "A") return `목표(${targetRank}위)를 안정적으로 완수하며 구단 운영 능력을 확실히 입증했습니다.`;
+    if (grade === "B") return `무난한 시즌(${rank}위)을 보냈습니다. 다음 시즌 한 단계 도약을 기대합니다.`;
+    if (grade === "C") return `아쉬움이 남는 시즌(${rank}위)입니다. 구단주 요구에 맞는 개선이 필요합니다.`;
+    if (grade === "D") return `목표(${targetRank}위)에서 크게 벗어난 부진(${rank}위)으로 구단주의 불만이 커졌습니다.`;
+    return `총체적 부진(${rank}위)으로 구단주의 신뢰가 심각하게 훼손되었습니다.`;
+  }
+
+  function computeAnnualReview(context, completedYear) {
+    const career = ensureCareerState(context);
+    const team = getUserTeam(context);
+    const year = Number(completedYear) || ((Number(context.currentYear) || 2026) - 1);
+    const rawArch = team && team.ownerExpectation && team.ownerExpectation.archetype;
+    const archetype = normalizeArchetype(rawArch);
+    const weights = ARCHETYPE_WEIGHTS[archetype];
+    const targetRank = Number(team && team.ownerExpectation && team.ownerExpectation.targetRank) || 5;
+
+    const standing = getTeamStanding(context, team ? team.id : context.userTeamId);
+    const rank = standing.rank;
+    const wins = standing.wins;
+    const losses = standing.losses;
+    const draws = standing.draws;
+    const champion = isChampionForYear(context, team ? team.id : context.userTeamId, year);
+    const postseason = champion || rank <= 5;
+
+    // 1) 성적·목표
+    const diff = targetRank - rank;
+    let perfRatio = clamp(0.65 + diff * 0.14, 0.0, 0.95);
+    if (rank === 1) perfRatio = Math.max(perfRatio, 0.85);
+    if (rank <= 5) perfRatio = Math.min(0.95, perfRatio + 0.08);
+    if (champion) perfRatio = 1.0;
+    if (rank >= 10) {
+      const cap10 = archetype === "PRESTIGE" ? 0.10 : archetype === "MONEYBALL" ? 0.20 : 0.30;
+      perfRatio = Math.min(perfRatio, cap10);
+    }
+
+    // 2) 재정·효율
+    const finRatio = computeFinanceRatio(team, year, wins, losses, getLeagueAvgPayroll(context));
+
+    // 3) 팬심·여론
+    const fanVal = team && Number.isFinite(Number(team.fanRatio)) ? Number(team.fanRatio) : 55;
+    const mediaVal = team && team.realisticGMState && Number.isFinite(Number(team.realisticGMState.mediaSentiment))
+      ? Number(team.realisticGMState.mediaSentiment)
+      : 50;
+    const fanNorm = clamp((fanVal - 25) / 65, 0.0, 1.0);
+    const mediaNorm = clamp((mediaVal - 20) / 70, 0.0, 1.0);
+    const popRatio = clamp(fanNorm * 0.65 + mediaNorm * 0.35, 0.0, 1.0);
+
+    // 4) 육성·미래
+    const devRatio = computeDevelopmentRatio(team, year);
+
+    // 5) 공약·신뢰
+    const pledgeStats = computePledgeStats(team, year);
+
+    const perfScore = Math.round(perfRatio * weights.performance);
+    const finScore = Math.round(finRatio * weights.finance);
+    const popScore = Math.round(popRatio * weights.popularity);
+    const devScore = Math.round(devRatio * weights.development);
+    const pledgeScore = pledgeStats.total > 0 ? Math.round(pledgeStats.ratio * weights.pledge) : null;
+
+    const sum4 = perfScore + finScore + popScore + devScore;
+    let totalScore = pledgeStats.total > 0
+      ? clamp(sum4 + pledgeScore, 0, 100)
+      : clamp(Math.round((sum4 / 90) * 100), 0, 100);
+
+    if (champion) {
+      totalScore = clamp(Math.max(85, totalScore + 6), 0, 100);
+    }
+
+    const gradeInfo = gradeFromScore(totalScore);
+    const trustBefore = clamp(Math.round(Number(team && team.ownerTrust !== undefined ? team.ownerTrust : 60)), 0, 100);
+    const trustDelta = gradeInfo.trustDelta;
+    const trustAfter = clamp(trustBefore + trustDelta, 0, 100);
+
+    const repBefore = career.reputation;
+    let repDelta = gradeInfo.repDelta;
+    if (repDelta > 0) {
+      repDelta = Math.max(1, Math.round(repDelta * (1 - repBefore / 140)));
+    }
+    if (champion) {
+      repDelta += Math.max(1, Math.round(5 * (1 - repBefore / 140)));
+    }
+    const repAfter = clamp(repBefore + repDelta, 0, 100);
+
+    return {
+      year,
+      teamId: (team && team.id) || context.userTeamId,
+      teamName: (team && team.name) || context.userTeamId,
+      archetype,
+      archetypeLabel: getArchetypeLabel(archetype),
+      rank,
+      targetRank,
+      wins,
+      losses,
+      draws,
+      champion,
+      postseason,
+      pledgeCount: pledgeStats.total,
+      scores: {
+        performance: perfScore,
+        finance: finScore,
+        popularity: popScore,
+        development: devScore,
+        pledge: pledgeScore
+      },
+      weights: { ...weights },
+      totalScore,
+      grade: gradeInfo.grade,
+      trustBefore,
+      trustDelta,
+      trustAfter,
+      repBefore,
+      repDelta: repAfter - repBefore,
+      repAfter,
+      comment: buildReviewComment(archetype, gradeInfo.grade, champion, rank, targetRank)
+    };
+  }
+
+  function formatContractSummary(years, signingBonus, annualSalary, totalAmount) {
+    return `${years}년 총액 ${(totalAmount / 10000).toFixed(1)}억 원 (계약금 ${(signingBonus / 10000).toFixed(1)}억 · 연봉 ${(annualSalary / 10000).toFixed(1)}억)`;
+  }
+
+  function buildRenewalOffer(context, review, trustAfter, completedYear) {
+    const career = ensureCareerState(context);
+    const team = getUserTeam(context);
+    const year = Number(completedYear) || (review && review.year) || ((Number(context.currentYear) || 2026) - 1);
+    const arch = normalizeArchetype(team && team.ownerExpectation && team.ownerExpectation.archetype);
+    const baseSalary = BASE_SALARY_BY_ARCHETYPE[arch] || 22000;
+    const rep = career.reputation;
+    const years = trustAfter >= 80 ? 4 : trustAfter >= 60 ? 3 : trustAfter >= 40 ? 2 : 1;
+    const annualSalary = round1000(baseSalary * (0.85 + rep / 250) * (0.90 + trustAfter / 500));
+    const signingBonus = annualSalary;
+    const totalAmount = signingBonus + annualSalary * years;
+    const snap = getTeamScoutingSnapshot(team);
+    const st = getTeamStanding(context, team ? team.id : context.userTeamId);
+
+    return {
+      offerId: `offer_${year}_${team ? team.id : context.userTeamId}_RENEW`,
+      teamId: team ? team.id : context.userTeamId,
+      teamName: (team && team.name) || context.userTeamId,
+      isCurrentTeam: true,
+      offerType: "RENEWAL",
+      archetype: arch,
+      archetypeLabel: getArchetypeLabel(arch),
+      prevRank: st.rank,
+      targetRank: Number(team && team.ownerExpectation && team.ownerExpectation.targetRank) || 5,
+      estimatedBudget: snap.estimatedBudget,
+      availableBudget: snap.availableBudget,
+      avgOvr1G: snap.avgOvr1G,
+      youngCoreCount: snap.youngCoreCount,
+      years,
+      signingBonus,
+      annualSalary,
+      totalAmount,
+      summaryText: formatContractSummary(years, signingBonus, annualSalary, totalAmount),
+      pitch: trustAfter >= 70
+        ? `구단의 방향성을 성공적으로 이끌어 준 공로를 인정해 ${years}년 재계약을 제안합니다.`
+        : `안정적인 연속성을 바탕으로 다음 임기를 함께할 ${years}년 재계약을 제안합니다.`
+    };
+  }
+
+  function generateJobOffers(context, options = {}) {
+    const career = ensureCareerState(context);
+    const rep = career.reputation;
+    if (rep < 15) return [];
+
+    const mode = options.mode === "REHIRE" ? "REHIRE" : "TRANSFER";
+    const year = Number(options.year) || ((Number(context.currentYear) || 2026) - 1);
+    const maxOffers = rep >= 75 ? 3 : rep >= 55 ? 2 : rep >= 30 ? (mode === "REHIRE" ? 1 : 2) : 1;
+
+    const allOthers = (Array.isArray(context.kboTeams) ? context.kboTeams : [])
+      .filter((t) => t && t.id !== context.userTeamId);
+    if (!allOthers.length) return [];
+
+    const scoreTeam = (t) => {
+      const arch = normalizeArchetype(t.ownerExpectation && t.ownerExpectation.archetype);
+      const targetRank = Number(t.ownerExpectation && t.ownerExpectation.targetRank) || 5;
+      const st = getTeamStanding(context, t.id);
+      let demand = Math.max(0, st.rank - targetRank) * 15;
+      if (st.rank >= 7) demand += 20;
+      if (arch === "REBUILD") demand += 10;
+      if (mode === "TRANSFER" && rep >= 75 && arch === "PRESTIGE" && st.rank > targetRank) {
+        demand += 25;
+      }
+      if (rep < 30 && (arch === "REBUILD" || st.rank >= 8)) {
+        demand += 15;
+      }
+      const tieBreak = hashCode(`${year}_${t.id}`) % 7;
+      return { team: t, arch, targetRank, prevRank: st.rank, demand, tieBreak };
+    };
+
+    const scoredAll = allOthers.map(scoreTeam);
+    let pool = scoredAll;
+    if (mode === "REHIRE" && rep < 70) {
+      const filtered = scoredAll.filter((s) => !(s.arch === "PRESTIGE" && s.prevRank <= 4));
+      if (filtered.length > 0) pool = filtered;
+    }
+
+    pool.sort((a, b) => (b.demand - a.demand) || (b.tieBreak - a.tieBreak) || a.team.id.localeCompare(b.team.id));
+
+    const chosen = pool.slice(0, maxOffers);
+    // 고명성(75+) 이직 시장에서 목표 미달 명문 구단이 있다면 최소 1자리에 포함 보장
+    if (mode === "TRANSFER" && rep >= 75 && !chosen.some((c) => c.arch === "PRESTIGE")) {
+      const prestigeCandidate = pool.find((c) => c.arch === "PRESTIGE" && c.prevRank > c.targetRank);
+      if (prestigeCandidate && chosen.length > 0) {
+        chosen[chosen.length - 1] = prestigeCandidate;
+      }
+    }
+
+    return chosen.map((item) => {
+      const baseSalary = BASE_SALARY_BY_ARCHETYPE[item.arch] || 22000;
+      const years = (mode === "REHIRE" && rep < 35) ? 1 : rep >= 75 ? 4 : rep >= 55 ? 3 : 2;
+      const annualSalary = round1000(baseSalary * (0.85 + rep / 250));
+      const signingBonus = annualSalary;
+      const totalAmount = signingBonus + annualSalary * years;
+      const snap = getTeamScoutingSnapshot(item.team);
+
+      const pitch = mode === "REHIRE"
+        ? `경험 있는 단장의 재도약을 믿고 ${item.team.name}의 반등을 맡기고자 합니다.`
+        : item.arch === "PRESTIGE"
+          ? `우승 도전을 이끌 검증된 리더십이 필요합니다. ${item.team.name}의 새 단장으로 모시고 싶습니다.`
+          : item.arch === "REBUILD"
+            ? `젊은 전력의 잠재력을 터뜨려 줄 단장님을 찾고 있습니다. 장기적인 리빌딩을 함께해 주십시오.`
+            : `효율적인 전력 구성으로 가을야구 도약을 노리는 ${item.team.name}에서 새 도전을 제안합니다.`;
+
+      return {
+        offerId: `offer_${year}_${item.team.id}_${mode}`,
+        teamId: item.team.id,
+        teamName: item.team.name || item.team.id,
+        isCurrentTeam: false,
+        offerType: mode === "REHIRE" ? "REHIRE" : "TRANSFER",
+        archetype: item.arch,
+        archetypeLabel: getArchetypeLabel(item.arch),
+        prevRank: item.prevRank,
+        targetRank: item.targetRank,
+        estimatedBudget: snap.estimatedBudget,
+        availableBudget: snap.availableBudget,
+        avgOvr1G: snap.avgOvr1G,
+        youngCoreCount: snap.youngCoreCount,
+        years,
+        signingBonus,
+        annualSalary,
+        totalAmount,
+        summaryText: formatContractSummary(years, signingBonus, annualSalary, totalAmount),
+        pitch
+      };
+    });
+  }
+
+  function pushCareerNews(career, entry) {
+    career.careerNews.push(entry);
+    if (career.careerNews.length > 40) {
+      career.careerNews = career.careerNews.slice(-40);
+    }
+  }
+
+  function syncTeamSwitchContext(context, oldTeamId, newTeam) {
+    const scoutHq = clamp(Number(newTeam && newTeam.facilities && newTeam.facilities.scoutHq) || 1, 1, 5);
+    context.scoutLevel = scoutHq;
+    if (context.scoutDispatch && typeof context.scoutDispatch === "object") {
+      context.scoutDispatch.maxScouts = scoutHq;
+    }
+    if (typeof context.refreshAllScoutingReports === "function") {
+      context.refreshAllScoutingReports();
+    }
+    context.deptDelegation = {};
+    context.deptEscalationRejects = {};
+    context.deptReports = [];
+    context.todaysBriefing = null;
+    if (Array.isArray(context.pendingEvents)) {
+      context.pendingEvents = context.pendingEvents.filter((ev) => !ev || !ev.teamId || ev.teamId !== oldTeamId);
+    }
+  }
+
+  function acceptJobOffer(context, offerId) {
+    const career = ensureCareerState(context);
+    const pending = career && career.pendingDecision;
+    if (!pending || !Array.isArray(pending.offers) || !pending.offers.length) {
+      return { ok: false, message: "현재 수락할 수 있는 계약 오퍼가 없습니다." };
+    }
+    const offer = pending.offers.find((o) => o && o.offerId === offerId);
+    if (!offer) {
+      return { ok: false, message: "유효하지 않은 오퍼입니다." };
+    }
+
+    const oldTeamId = context.userTeamId;
+    const oldTeam = getUserTeam(context);
+    if (!context.gmContract || typeof context.gmContract !== "object") {
+      context.gmContract = { yearsLeft: 0, totalYears: 3, history: [] };
+    }
+    if (!Array.isArray(context.gmContract.history)) context.gmContract.history = [];
+
+    const switchedTeam = !offer.isCurrentTeam && offer.teamId !== oldTeamId;
+
+    if (!switchedTeam) {
+      // 현 구단 재계약
+      if (oldTeam) {
+        const curTrust = Number.isFinite(Number(oldTeam.ownerTrust)) ? Number(oldTeam.ownerTrust) : 60;
+        oldTeam.ownerTrust = clamp(Math.round(55 + (curTrust - 55) * 0.5), 40, 80);
+      }
+      context.gmContract.yearsLeft = offer.years;
+      context.gmContract.totalYears = offer.years;
+      context.gmContract.signingBonus = offer.signingBonus;
+      context.gmContract.annualSalary = offer.annualSalary;
+      context.gmContract.totalAmount = offer.totalAmount;
+      context.gmContract.status = "ACTIVE";
+      context.gmContract.history.push({
+        year: pending.year,
+        type: "RENEWAL",
+        teamId: offer.teamId,
+        years: offer.years,
+        signingBonus: offer.signingBonus,
+        annualSalary: offer.annualSalary,
+        totalAmount: offer.totalAmount,
+        grade: pending.review ? pending.review.grade : "B"
+      });
+      pushCareerNews(career, {
+        year: pending.year,
+        type: "gm_renew",
+        teamId: offer.teamId,
+        fromTeamId: offer.teamId,
+        text: `${offer.teamName}, 현 단장과 ${offer.summaryText} 조건으로 재계약 체결`
+      });
+    } else {
+      // 타 구단 이직 / 재취업 — 원자적 전환
+      const newTeam = getTeamById(context, offer.teamId);
+      if (!newTeam) {
+        return { ok: false, message: "대상 구단을 찾을 수 없습니다." };
+      }
+      const endReason = pending.kind === "JOB_MARKET" ? "FIRED" : "EXPIRED_TRANSFER";
+      career.stints.push({
+        ...career.currentStint,
+        endYear: pending.year,
+        endReason
+      });
+      context.userTeamId = offer.teamId;
+      career.currentStint = {
+        teamId: offer.teamId,
+        teamName: newTeam.name || offer.teamName,
+        startYear: Number(context.currentYear) || (pending.year + 1),
+        seasons: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        championships: 0,
+        bestRank: null
+      };
+      career.consecutiveF = 0;
+      newTeam.ownerTrust = offer.offerType === "REHIRE" ? 52 : 62;
+
+      context.gmContract.yearsLeft = offer.years;
+      context.gmContract.totalYears = offer.years;
+      context.gmContract.signingBonus = offer.signingBonus;
+      context.gmContract.annualSalary = offer.annualSalary;
+      context.gmContract.totalAmount = offer.totalAmount;
+      context.gmContract.status = "ACTIVE";
+      context.gmContract.history.push({
+        year: pending.year,
+        type: offer.offerType,
+        teamId: offer.teamId,
+        fromTeamId: oldTeamId,
+        years: offer.years,
+        signingBonus: offer.signingBonus,
+        annualSalary: offer.annualSalary,
+        totalAmount: offer.totalAmount,
+        grade: pending.review ? pending.review.grade : "B"
+      });
+
+      syncTeamSwitchContext(context, oldTeamId, newTeam);
+
+      pushCareerNews(career, {
+        year: pending.year,
+        type: "gm_transfer",
+        teamId: offer.teamId,
+        fromTeamId: oldTeamId,
+        text: `${newTeam.name}, 전 ${(oldTeam && oldTeam.name) || oldTeamId} 단장 전격 선임 (${offer.summaryText})`
+      });
+    }
+
+    career.status = "ACTIVE";
+    career.pendingDecision = null;
+
+    return {
+      ok: true,
+      switchedTeam,
+      teamId: offer.teamId,
+      offer,
+      contract: context.gmContract,
+      message: switchedTeam
+        ? `${offer.teamName} 신임 단장으로 부임했습니다! (${offer.summaryText})`
+        : `${offer.teamName}과(와) 재계약을 체결했습니다! (${offer.summaryText})`
+    };
+  }
+
+  function retireGM(context) {
+    const career = ensureCareerState(context);
+    const endYear = (career.pendingDecision && career.pendingDecision.year) || ((Number(context.currentYear) || 2026) - 1);
+    if (career.currentStint && career.status !== "RETIRED") {
+      career.stints.push({
+        ...career.currentStint,
+        endYear,
+        endReason: "RETIRED"
+      });
+    }
+    career.status = "RETIRED";
+    career.pendingDecision = null;
+    if (context.gmContract) {
+      context.gmContract.status = "FIRED";
+    }
+    return {
+      ok: true,
+      status: "FIRED",
+      message: "단장직에서 은퇴하여 커리어를 마무리했습니다.",
+      summary: {
+        reputation: career.reputation,
+        totalWins: career.totalWins,
+        totalLosses: career.totalLosses,
+        totalDraws: career.totalDraws,
+        championships: career.championships,
+        postseasons: career.postseasons,
+        stintsCount: career.stints.length
+      }
+    };
+  }
+
+  function autoResolvePendingDecision(context, options = {}) {
+    const career = ensureCareerState(context);
+    if (!hasPendingDecision(context)) return null;
+    const offers = career.pendingDecision.offers;
+    const renewal = offers.find((o) => o && o.isCurrentTeam);
+    if (renewal) return acceptJobOffer(context, renewal.offerId);
+    if (options.keepTeamOnHeadless) {
+      // 헤드리스 5년 시뮬 등 구단 고정이 필요한 모드에서 현 구단 유지 안전망
+      const userTeam = getUserTeam(context);
+      if (userTeam) userTeam.ownerTrust = 55;
+      if (context.gmContract) {
+        context.gmContract.yearsLeft = 2;
+        context.gmContract.totalYears = 2;
+        context.gmContract.status = "ACTIVE";
+      }
+      career.status = "ACTIVE";
+      career.pendingDecision = null;
+      return { ok: true, switchedTeam: false, teamId: context.userTeamId };
+    }
+    return acceptJobOffer(context, offers[0].offerId);
+  }
+
+  function evaluateSeasonEnd(context, options = {}) {
+    const career = ensureCareerState(context);
+    if (hasPendingDecision(context)) {
+      autoResolvePendingDecision(context, options);
+    }
+
+    const team = getUserTeam(context);
+    const completedYear = Number(options.completedYear) || ((Number(context.currentYear) || 2026) - 1);
+    const review = computeAnnualReview(context, completedYear);
+
+    // 신임도·명성·통산/재임 누적 갱신
+    if (team) team.ownerTrust = review.trustAfter;
+    career.reputation = review.repAfter;
+    career.consecutiveF = review.grade === "F" ? (career.consecutiveF + 1) : 0;
+
+    career.totalWins += review.wins;
+    career.totalLosses += review.losses;
+    career.totalDraws += review.draws;
+    if (review.champion) career.championships += 1;
+    if (review.postseason) career.postseasons += 1;
+
+    const st = career.currentStint;
+    if (st) {
+      st.teamId = review.teamId;
+      st.teamName = review.teamName;
+      st.seasons += 1;
+      st.wins += review.wins;
+      st.losses += review.losses;
+      st.draws += review.draws;
+      if (review.champion) st.championships += 1;
+      if (st.bestRank === null || review.rank < st.bestRank) st.bestRank = review.rank;
+    }
+
+    career.reviews.push(review);
+    if (career.reviews.length > 40) {
+      career.reviews = career.reviews.slice(-40);
+    }
+
+    if (!context.gmContract || typeof context.gmContract !== "object") {
+      context.gmContract = {
+        yearsLeft: 3,
+        totalYears: 3,
+        signingBonus: 30000,
+        annualSalary: 30000,
+        totalAmount: 120000,
+        status: "ACTIVE",
+        history: []
+      };
+    }
+    if (options.decrementYear !== false) {
+      context.gmContract.yearsLeft = Math.max(0, (Number(context.gmContract.yearsLeft) || 0) - 1);
+    }
+
+    const yearsLeft = context.gmContract.yearsLeft;
+    const trustAfter = review.trustAfter;
+
+    // 1) 경질 판정 (우선 검사)
+    let firedReason = null;
+    if (trustAfter <= 0) {
+      firedReason = "구단주 신임도가 바닥으로 추락하여 단장직에서 해임되었습니다.";
+    } else if (career.consecutiveF >= 2) {
+      firedReason = "2시즌 연속 최하위 평가(F등급)로 단장직에서 해임되었습니다.";
+    } else if (yearsLeft <= 0 && trustAfter < 25) {
+      firedReason = "임기 만료 심사 결과 구단주 신임도 미달로 재계약이 불발(해임)되었습니다.";
+    }
+
+    if (firedReason) {
+      career.reputation = clamp(career.reputation - 12, 0, 100);
+      pushCareerNews(career, {
+        year: completedYear,
+        type: "gm_fired",
+        teamId: review.teamId,
+        fromTeamId: review.teamId,
+        text: `${review.teamName}, 시즌 성적 부진(${review.rank}위 · ${review.grade}등급)으로 단장 경질 결정`
+      });
+
+      const rehireOffers = generateJobOffers(context, { mode: "REHIRE", year: completedYear });
+      if (rehireOffers.length > 0) {
+        const pending = {
+          year: completedYear,
+          kind: "JOB_MARKET",
+          reason: firedReason,
+          review,
+          offers: rehireOffers
+        };
+        career.status = "JOB_MARKET";
+        career.pendingDecision = pending;
+        context.gmContract.status = "JOB_MARKET";
+        return {
+          ok: false,
+          status: "JOB_MARKET",
+          evalGrade: review.grade,
+          ownerTrust: trustAfter,
+          review,
+          pendingDecision: pending,
+          reason: firedReason,
+          message: firedReason
+        };
+      }
+
+      // 오퍼 0건 -> 커리어 종료
+      career.stints.push({
+        ...career.currentStint,
+        endYear: completedYear,
+        endReason: "FIRED"
+      });
+      career.status = "RETIRED";
+      career.pendingDecision = null;
+      context.gmContract.status = "FIRED";
+      return {
+        ok: false,
+        status: "FIRED",
+        evalGrade: review.grade,
+        ownerTrust: trustAfter,
+        review,
+        pendingDecision: null,
+        reason: `${firedReason} 타 구단의 영입 제안이 없어 단장 커리어가 종료되었습니다.`,
+        message: `${firedReason} 타 구단의 영입 제안이 없어 단장 커리어가 종료되었습니다.`
+      };
+    }
+
+    // 2) 계약 만료 판정
+    if (yearsLeft <= 0) {
+      const renewalOffer = buildRenewalOffer(context, review, trustAfter, completedYear);
+      const rivalOffers = generateJobOffers(context, { mode: "TRANSFER", year: completedYear });
+      const offers = [renewalOffer, ...rivalOffers];
+      const reason = "단장 계약 임기가 만료되었습니다. 현 구단 재계약 또는 타 구단 이직을 선택해 주세요.";
+      const pending = {
+        year: completedYear,
+        kind: "CONTRACT_EXPIRED",
+        reason,
+        review,
+        offers
+      };
+      career.status = "CONTRACT_EXPIRED";
+      career.pendingDecision = pending;
+      context.gmContract.status = "PENDING_DECISION";
+
+      if (options.autoResolve === true) {
+        const accepted = acceptJobOffer(context, renewalOffer.offerId);
+        return {
+          ok: true,
+          status: "RENEWED",
+          evalGrade: review.grade,
+          ownerTrust: team ? team.ownerTrust : trustAfter,
+          review,
+          pendingDecision: null,
+          contract: accepted.contract,
+          message: accepted.message
+        };
+      }
+
+      return {
+        ok: true,
+        status: "PENDING_DECISION",
+        evalGrade: review.grade,
+        ownerTrust: trustAfter,
+        review,
+        pendingDecision: pending,
+        message: reason
+      };
+    }
+
+    // 3) 임기 유지
+    career.status = "ACTIVE";
+    career.pendingDecision = null;
+    context.gmContract.status = "ACTIVE";
+    return {
+      ok: true,
+      status: "ACTIVE",
+      evalGrade: review.grade,
+      yearsLeft,
+      ownerTrust: trustAfter,
+      review,
+      pendingDecision: null,
+      message: `${completedYear}시즌 구단주 평가: ${review.grade}등급 (${review.totalScore}점) · 잔여 임기 ${yearsLeft}년`
+    };
+  }
+
+  return {
+    ARCHETYPE_WEIGHTS,
+    ARCHETYPE_LABELS,
+    GRADE_TABLE,
+    BASE_SALARY_BY_ARCHETYPE,
+    normalizeArchetype,
+    getArchetypeLabel,
+    ensureCareerState,
+    hasPendingDecision,
+    computeAnnualReview,
+    buildRenewalOffer,
+    generateJobOffers,
+    evaluateSeasonEnd,
+    acceptJobOffer,
+    retireGM,
+    autoResolvePendingDecision
+  };
+});
+
