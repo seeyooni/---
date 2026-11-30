@@ -387,4 +387,107 @@ test("T8: 프레스티지 보너스 상한 캡, 구버전 4필드 호환 및 gm-
   assert.ok(Number.isInteger(assigned) && !legacyRetired.some((r) => r.number === assigned), "영구결번 1~10번은 신규 배정에서 건너뛰어야 한다");
 });
 
+// T9: Economy integration — prestige boosts uniformUnits & attendance
+test("T9: 영구결번·전당 프레스티지 구단이 주간 유니폼 판매량·관중 수에서 명백한 보너스를 받는다", () => {
+  const sb = loadSandbox(["src/gm-schema.js", "src/gm-legacy.js", "src/gm-economy.js"]);
+  const Econ = sb.KBO_GM.Economy;
+  const makeEconTeam = (id, retiredNumbers) => ({
+    id,
+    name: id,
+    budget: 200000,
+    fanRatio: 60,
+    ticketPolicy: "normal",
+    record: { w: 20, l: 20 },
+    roster1G: [{ id: `${id}_p1`, name: "스타", pos: "3B", age: 27, salary: 20000, ovr: 82, getTrueOvr: () => 82, rec: { g: 20 } }],
+    roster2G: [],
+    rosterDev: [],
+    retiredNumbers
+  });
+  const baseTeam = makeEconTeam("KIA", []);
+  const prestigeTeam = makeEconTeam("KIA", [
+    { number: 10, playerId: "l1", name: "레전드1", year: 2028 },
+    { number: 21, playerId: "l2", name: "레전드2", year: 2029 },
+    { number: 33, playerId: "l3", name: "레전드3", year: 2030 }
+  ]);
+  const baseCtx = {
+    currentYear: 2032, currentWeek: 5, currentDate: "2032-05-10", userTeamId: "KIA",
+    difficulty: "NORMAL", standings: [{ teamId: "KIA", rank: 5 }], kboTeams: [baseTeam], hallOfFame: []
+  };
+  const presCtx = {
+    currentYear: 2032, currentWeek: 5, currentDate: "2032-05-10", userTeamId: "KIA",
+    difficulty: "NORMAL", standings: [{ teamId: "KIA", rank: 5 }], kboTeams: [prestigeTeam],
+    hallOfFame: [
+      { playerId: "l1", teamId: "KIA", name: "레전드1" },
+      { playerId: "l2", teamId: "KIA", name: "레전드2" }
+    ]
+  };
+  const rBase = Econ.settleWeeklyFinance(baseCtx, baseTeam, { w: 3, l: 3 });
+  const rPres = Econ.settleWeeklyFinance(presCtx, prestigeTeam, { w: 3, l: 3 });
+  assert.ok(rPres.uniformUnits > rBase.uniformUnits, `유니폼 판매량 증가 기대: ${rPres.uniformUnits} > ${rBase.uniformUnits}`);
+  assert.ok(rPres.attendance > rBase.attendance, `관중 수 증가 기대: ${rPres.attendance} > ${rBase.attendance}`);
+});
+
+// T10: honorBoost boosts weekly attendance/uniform and decrements weeksLeft to null
+test("T10: 은퇴식 단기 부스트(honorBoost)가 주간 정산에 반영되고 매주 차감 후 자동 해제된다", () => {
+  const sb = loadSandbox(["src/gm-schema.js", "src/gm-legacy.js", "src/gm-economy.js"]);
+  const Econ = sb.KBO_GM.Economy;
+  const makeT = (id, boost) => ({
+    id,
+    name: id,
+    budget: 200000,
+    fanRatio: 60,
+    ticketPolicy: "normal",
+    record: { w: 20, l: 20 },
+    roster1G: [{ id: `${id}_p1`, name: "스타", pos: "3B", age: 27, salary: 20000, ovr: 82, getTrueOvr: () => 82, rec: { g: 20 } }],
+    roster2G: [],
+    rosterDev: [],
+    retiredNumbers: [],
+    honorBoost: boost
+  });
+  const tPlain = makeT("SSG", null);
+  const tBoost = makeT("SSG", { weeksLeft: 2, attBonus: 0.06, uniformBoost: 0.20, label: "은퇴식" });
+  const ctx = {
+    currentYear: 2032,
+    currentWeek: 5,
+    currentDate: "2032-05-10",
+    userTeamId: "SSG",
+    difficulty: "NORMAL",
+    standings: [{ teamId: "SSG", rank: 5 }],
+    kboTeams: [tBoost],
+    hallOfFame: []
+  };
+  const rPlain = Econ.settleWeeklyFinance(ctx, tPlain, { w: 3, l: 3 });
+  const rW1 = Econ.settleWeeklyFinance(ctx, tBoost, { w: 3, l: 3 });
+  assert.ok(rW1.uniformUnits > rPlain.uniformUnits, "은퇴식 부스트로 유니폼 판매 증가");
+  assert.ok(rW1.attendance > rPlain.attendance, "은퇴식 부스트로 관중 수 증가");
+  assert.equal(tBoost.honorBoost.weeksLeft, 1, "1주 차감되어 1주 남음");
+
+  Econ.settleWeeklyFinance(ctx, tBoost, { w: 3, l: 3 });
+  assert.equal(tBoost.honorBoost, null, "남은 주차 0이 되면 null로 자동 해제");
+});
+
+// T11: fanFloorBonus protects prestige team without altering 0-prestige low-fan team (Review Focus #4)
+test("T11: 프레스티지 구단은 충성 팬 하한(25+bonus) 보호, 0-프레스티지 구단은 저팬심 미개입", () => {
+  const sb = loadSandbox(["src/gm-schema.js", "src/gm-legacy.js", "src/gm-economy.js"]);
+  const Econ = sb.KBO_GM.Economy;
+  const tZero = {
+    id: "LG", name: "LG", budget: 200000, fanRatio: 18, ticketPolicy: "normal",
+    record: { w: 10, l: 30 }, roster1G: [], roster2G: [], rosterDev: [], retiredNumbers: []
+  };
+  const tPres = {
+    id: "KIA", name: "KIA", budget: 200000, fanRatio: 18, ticketPolicy: "normal",
+    record: { w: 10, l: 30 }, roster1G: [], roster2G: [], rosterDev: [],
+    retiredNumbers: [{ number: 10, playerId: "l1", name: "레전드", year: 2029 }, { number: 21, playerId: "l2", name: "레전드2", year: 2030 }]
+  };
+  const ctx = {
+    currentYear: 2032, currentWeek: 5, currentDate: "2032-05-10", userTeamId: "LG",
+    difficulty: "NORMAL", standings: [], kboTeams: [tZero, tPres],
+    hallOfFame: [{ playerId: "l1", teamId: "KIA", name: "레전드" }] // fanFloorBonus = round(2*1 + 1*1.5) = 4 -> floor 29
+  };
+  Econ.settleWeeklyFinance(ctx, tZero, { w: 1, l: 5 });
+  Econ.settleWeeklyFinance(ctx, tPres, { w: 1, l: 5 });
+  assert.equal(tZero.fanRatio, 18, "프레스티지 0 구단은 기존 저팬심에 개입하지 않아야 한다");
+  assert.equal(tPres.fanRatio, 29, "프레스티지 구단은 25 + fanFloorBonus(4) = 29 하한 보호");
+});
+
 console.log(`Passed ${passed} tests.`);

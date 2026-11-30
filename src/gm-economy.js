@@ -382,9 +382,19 @@
     return w;
   }
 
+  /** [영구결번·명예의 전당] 구단 프레스티지 보너스 조회 (gm-legacy.js 미로드 시 0 폴백) */
+  function readClubPrestige(context, team) {
+    const leg = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Legacy) || null;
+    if (leg && typeof leg.getClubPrestigeBonus === "function") {
+      return leg.getClubPrestigeBonus(context, team);
+    }
+    return { retiredCount: 0, hofCount: 0, uniformBonus: 0, attBonus: 0, fanFloorBonus: 0, activeBoost: null };
+  }
+
   function settleWeeklyMarketing(context, team, year, metrics) {
     const mkt = ensureMarketing(team, year);
     const offer = SPONSOR_OFFERS[mkt.sponsorKey] || SPONSOR_OFFERS.STABLE;
+    const prestige = readClubPrestige(context, team);
 
     // 1) 팬심 기반 판매 배율 (사용자 요청: 팬심이 올라갈수록 더 많이 구매)
     const fanMul = computeFanUniformMultiplier(team.fanRatio);
@@ -399,14 +409,15 @@
     const youngStars = roster.filter((p) => (Number(p.age) || 30) <= 25 && typeof p.getTrueOvr === "function" && p.getTrueOvr() >= 78).length;
     const starMul = 1 + Math.min(stars85, 4) * 0.055 + Math.min(youngStars, 3) * 0.035;
 
-    // 3) 활성 스페셜·컬래버 유니폼 부스트 합산
+    // 3) 활성 스페셜·컬래버 유니폼 부스트 + 레전드 프레스티지·은퇴식 부스트 합산
     const activeBoosts = mkt.activeBoosts.filter((b) => b && (Number(b.weeksLeft) || 0) > 0);
     const specialBoostSum = activeBoosts.reduce((s, b) => s + (Number(b.boost) || 0), 0);
     const hasStarFocus = activeBoosts.some((b) => b.starFocus);
     const specialMul = 1 + specialBoostSum;
+    const legacyMul = 1 + (prestige.uniformBonus || 0) + (prestige.activeBoost ? Number(prestige.activeBoost.uniformBoost) || 0 : 0);
 
     const uniformUnits = clamp(
-      Math.round(UNIFORM_CONFIG.baseWeeklyUnits * fanMul * rankMul * formMul * occMul * starMul * specialMul),
+      Math.round(UNIFORM_CONFIG.baseWeeklyUnits * fanMul * rankMul * formMul * occMul * starMul * specialMul * legacyMul),
       400,
       UNIFORM_CONFIG.maxWeeklyUnits
     );
@@ -651,14 +662,25 @@
     const stRow = (Array.isArray(context.standings) ? context.standings : []).find((r) => r && r.teamId === team.id);
     const rank = stRow ? Number(stRow.rank) || 5 : 5; // 직전 주 순위표 기준(주 단위 지연 허용)
     const rankAdj = rank <= 1 ? 0.03 : rank <= 3 ? 0.02 : rank <= 5 ? 0.01 : rank <= 7 ? 0 : -0.015; // 상위권 동원 · 하위권 이탈
+    const prestige = readClubPrestige(context, team);
+    const prestigeAttBonus = (prestige.attBonus || 0) + (prestige.activeBoost ? Number(prestige.activeBoost.attBonus) || 0 : 0);
     const perfAdj = seasonAdj + rankAdj;
-    const occupancy = clamp((0.30 + (team.fanRatio || 55) / 100 * 0.45 + wins * 0.02 + occAdj + formAdj + perfAdj) * monthW, 0.10, 1.0);
+    const occupancy = clamp((0.30 + (team.fanRatio || 55) / 100 * 0.45 + wins * 0.02 + occAdj + formAdj + perfAdj + prestigeAttBonus) * monthW, 0.10, 1.0);
     const attendance = Math.round(cap * occupancy * HOME_GAMES_PER_WEEK);
     const gate = Math.round((attendance * policy.price) / 10000);
     // 티켓 정책의 팬심 압력(주간): 프리미엄 -0.35 · 할인 +0.15 — 평균 회귀(weekly-sim)와 함께 장기 트레이드오프를 만든다
     if (policy.fanAdj) team.fanRatio = clamp((team.fanRatio || 55) + policy.fanAdj, 0, 100);
+    // [영구결번·명예의 전당] 프레스티지 구단 충성 팬 하한선 보호 (0-프레스티지 구단은 미개입)
+    if (prestige.fanFloorBonus > 0) {
+      team.fanRatio = Math.max(Number(team.fanRatio) || 0, 25 + prestige.fanFloorBonus);
+    }
     // [스폰서·유니폼 마케팅] 기존 고정 MD(45억) → 기본 구장 광고(12억) + 메인 스폰서 + 팬심·스타 연동 유니폼 순수익
     const mktRes = settleWeeklyMarketing(context, team, year, { attendance, occupancy, rank, form });
+    // [영구결번·명예의 전당] 은퇴식 단기 부스트 주간 차감
+    if (team.honorBoost && (Number(team.honorBoost.weeksLeft) || 0) > 0) {
+      team.honorBoost.weeksLeft -= 1;
+      if (team.honorBoost.weeksLeft <= 0) team.honorBoost = null;
+    }
     const marketingRevenue = Math.round(mktRes.marketingRaw * preset.revenueMul);
     // [티빙 조사 반영] 중계권은 4회 분할 입금(payMediaRightsInstallment)으로 분리 — 주간 수입은 마케팅·입장만.
     //   현금 흐름: 분기 입금이 분기 운영비를 받치고, 사이 주간은 예산 완충으로 버티는 구조(조사 권고).

@@ -1761,6 +1761,9 @@
       KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.archiveDepartures === "function"
         ? KBO_GM.Legacy.archiveDepartures(context, archivedDepartures)
         : null;
+    if (KBO_GM && KBO_GM.Legacy && typeof KBO_GM.Legacy.cleanupExpiredPendingHonors === "function") {
+      KBO_GM.Legacy.cleanupExpiredPendingHonors(context);
+    }
     const retireNotice = retirementSummary ? KBO_GM.Legacy.buildRetirementNotice(context, retirementSummary) : null;
 
     // 3. 해외 풀(npbPool) 전환 및 300명 정원 보충
