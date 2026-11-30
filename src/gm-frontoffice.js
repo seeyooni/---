@@ -1305,8 +1305,8 @@
     const { row, rank } = currentRank(context, team);
     const target = Number(promise.target);
     if (promise.kind === "WIN_PCT") {
-      const wins = numeric(team.wins, 0);
-      const losses = numeric(team.losses, 0);
+      const wins = numeric(team.wins ?? (team.record && team.record.w), 0);
+      const losses = numeric(team.losses ?? (team.record && team.record.l), 0);
       const winPct = row && Number.isFinite(Number(row.winPct))
         ? Number(row.winPct)
         : (wins + losses > 0 ? wins / (wins + losses) : 0);
