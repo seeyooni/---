@@ -944,6 +944,13 @@
         arc.honorDecision = "RETIRE_NUMBER";
         arc.hofScore = computeHofScore(arc).score;
       }
+      const hofEntry = context.hallOfFame.find((h) => h && h.playerId === item.playerId);
+      if (hofEntry) {
+        const recalculated = computeHofScore(arc || { ...item, retiredNumber: item.number });
+        hofEntry.retiredNumber = true;
+        hofEntry.hofScore = recalculated.score;
+        hofEntry.hofBreakdown = recalculated.breakdown;
+      }
       message = `${item.name}(#${item.number}) 선수의 영구결번 지정 및 은퇴식을 개최했습니다! (팬심 +${fanDelta.toFixed(1)})`;
     } else if (decision === "CEREMONY_ONLY") {
       team.fanRatio = clampNum((Number(team.fanRatio) || 55) + 1.5, 0, 100);

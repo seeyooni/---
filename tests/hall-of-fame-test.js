@@ -490,4 +490,26 @@ test("T11: 프레스티지 구단은 충성 팬 하한(25+bonus) 보호, 0-프�
   assert.equal(tPres.fanRatio, 29, "프레스티지 구단은 25 + fanFloorBonus(4) = 29 하한 보호");
 });
 
+// T12: Inducting HoF before deciding RETIRE_NUMBER in pendingHonors syncs HoF entry
+test("T12: 대기열 영구결번 결정 전에 명예의 전당 먼저 헌액해도, 이후 영구결번 시 HoF 점수·배지 동기화", () => {
+  const sb = loadSandbox();
+  const Legacy = sb.KBO_GM.Legacy;
+  const ctx = makeContext(sb, { t1Budget: 100000, t1Fan: 60 });
+  const legend = makeBatter({ id: "p_order", name: "선헌액후결번", number: 11, seasons: 12, warPerSeason: 3.0 }); // WAR 36 -> 65 + 15 = 80
+  Legacy.archiveDepartures(ctx, [{ player: legend, teamId: "T1", reason: "RETIRE" }]);
+
+  // 1) Induct to HoF first while still in pendingHonors
+  const rInduct = Legacy.inductToHallOfFame(ctx, "p_order");
+  assert.equal(rInduct.ok, true);
+  assert.equal(ctx.hallOfFame[0].retiredNumber, false);
+  const scoreBefore = ctx.hallOfFame[0].hofScore;
+
+  // 2) Decide RETIRE_NUMBER from pendingHonors
+  const rRetire = Legacy.decideRetirementHonor(ctx, "p_order", "RETIRE_NUMBER");
+  assert.equal(rRetire.ok, true);
+  assert.equal(ctx.hallOfFame[0].retiredNumber, true, "기존 HoF 엔트리의 retiredNumber가 true로 동기화되어야 한다");
+  assert.equal(ctx.hallOfFame[0].hofScore, scoreBefore + 8, "기존 HoF 엔트리의 hofScore가 +8 동기화되어야 한다");
+  assert.equal(ctx.hallOfFame[0].hofBreakdown.retiredPts, 8);
+});
+
 console.log(`Passed ${passed} tests.`);
