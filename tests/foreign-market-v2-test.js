@@ -162,7 +162,7 @@ check("T3 멀티라운드 협상: 바이아웃 차등 · 인센티브 성향 · 
     salaryManwon: r1.session.askSalary,
     incentiveManwon: r1.session.askIncentive,
     buyoutManwon: r1.session.askBuyout
-  });
+  }, { skipMedical: true });
   assert.strictEqual(r2.ok, true, `2라운드 타결 실패: ${r2.reason}`);
   assert.strictEqual(r2.outcome, "SIGNED", `요구액 충족 시 SIGNED여야 함 (실제 ${r2.outcome})`);
   assert.strictEqual(team.budget, budgetBefore - r1.session.askBuyout, "타결 시 예산에서 바이아웃이 차감되어야 함");

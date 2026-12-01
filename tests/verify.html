@@ -4204,6 +4204,50 @@
       display: grid;
       gap: 5px;
     }
+    /* 외국인 스카우팅 v2: KBO 적응도 게이지 & 메디컬 보류 결정 카드 */
+    .foreign-adapt-wrap {
+      margin-top: 6px;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    .foreign-adapt-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11.5px;
+      margin-bottom: 4px;
+    }
+    .foreign-adapt-bar {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+    .foreign-adapt-fill {
+      display: block;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--warn, #f59e0b);
+      transition: width 0.25s ease;
+    }
+    .foreign-adapt-fill.is-adapted {
+      background: var(--good, #22c55e);
+    }
+    .foreign-adapt-fill.is-urgent {
+      background: var(--bad, #ef4444);
+    }
+    .foreign-med-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.1);
+      margin-bottom: 10px;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
   </style>
 </head>
 <body>

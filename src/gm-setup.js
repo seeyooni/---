@@ -3679,6 +3679,11 @@
             // 일간 진행에서는 신인 드래프트를 주간 시뮬이 자동 진행하지 않는다 (9/23 당일 단장 직접 지명 보장)
             // [수정] dailyTicked — 이 경로는 일일 루프가 7일을 각각 차감하므로 주간 시뮬은 부상 기본·상무 복무일을 건너뛴다(이중 시계 제거)
             latestWeeklyReport = gm.advanceOneWeek(context, { autoRunDraft: false, ...options, dailyTicked: true });
+            if (latestWeeklyReport && latestWeeklyReport.kbo && Array.isArray(latestWeeklyReport.kbo.foreignAdaptationEvents)) {
+              latestWeeklyReport.kbo.foreignAdaptationEvents.forEach((fEv) => {
+                dailyEvents.push(fEv);
+              });
+            }
             matchesSimulated += (latestWeeklyReport.kbo && latestWeeklyReport.kbo.matchResults.length) || 30;
             // [T1 조각 5] 주간 마일스톤 소식 1줄 — 메아리/알림함으로 (요약은 Legacy가 선별, 없으면 조용한 주)
             if (latestWeeklyReport.milestoneNotice) {
