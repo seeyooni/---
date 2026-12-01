@@ -378,5 +378,32 @@ test("10. Integration: weekly sim settles rivalries and 7/17 calendar advance ru
   assert(Array.isArray(realCtx.allStarHistory) && realCtx.allStarHistory.length === 1, "allStarHistory must contain 1 v2 entry");
 });
 
+test("11. All-Star Break (7/16-7/19) pauses regular-season games and resumes on 7/20", () => {
+  for (const d of ["2025-07-16", "2025-07-17", "2025-07-18", "2025-07-19"]) {
+    const ph = GM.Setup.getSeasonPhaseByDate(d);
+    assert(ph.code === "ALLSTAR_BREAK", `${d} must have code ALLSTAR_BREAK, got ${ph.code}`);
+    assert(ph.isRegularSeason === false, `${d} must have isRegularSeason === false`);
+    assert(ph.isAllStarBreak === true, `${d} must have isAllStarBreak === true`);
+    assert(ph.canTrade === true, `${d} must allow trades before 7/31 deadline`);
+  }
+  const resumePh = GM.Setup.getSeasonPhaseByDate("2025-07-20");
+  assert(resumePh.code === "REGULAR_SEASON" && resumePh.isRegularSeason === true, "7/20 must resume REGULAR_SEASON");
+
+  const ctx = GM.Setup.createNewGameContext({ userTeamId: "LG", year: 2025, seed: 77 });
+  ctx.currentYear = 2025;
+  ctx.currentDate = "2025-07-15";
+  ctx.currentWeek = 17;
+  ctx._regSeasonDayCounter = 6; // 1 day away from weekly sim — must NOT fire during 7/16~7/19
+
+  const brk = GM.Setup.advanceDays(ctx, 4); // 7/16, 7/17, 7/18, 7/19
+  assert(brk.matchesSimulated === 0, `No regular-season games may run during All-Star Break, got ${brk.matchesSimulated}`);
+  assert(ctx.currentWeek === 17, `currentWeek must stay 17 during All-Star Break, got ${ctx.currentWeek}`);
+  assert(ctx._regSeasonDayCounter === 6, `_regSeasonDayCounter must stay paused at 6, got ${ctx._regSeasonDayCounter}`);
+
+  const resume = GM.Setup.advanceDays(ctx, 1); // 7/20 second half opens
+  assert(resume.matchesSimulated > 0, `Regular-season games must resume on 7/20, got ${resume.matchesSimulated}`);
+  assert(ctx.currentWeek === 18, `currentWeek must advance to 18 on 7/20, got ${ctx.currentWeek}`);
+});
+
 console.log(`\nSummary: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
