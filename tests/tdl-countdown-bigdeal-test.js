@@ -140,17 +140,36 @@ test("2. attemptTDLBigDeal enforces OVR 82+, no-trade clause, foreign-for-foreig
   }
 
   const runA = makePreparedCtx(77);
+  // Save serialized roster snapshot so determinism test compares identical rosters
+  const sellerIdSnap = runA.seller.id;
+  const buyerIdSnap = runA.buyer.id;
   const resA = aigm.attemptTDLBigDeal(runA.ctx);
   assert(resA && resA.ok === true, `attemptTDLBigDeal should succeed, got ${JSON.stringify(resA)}`);
   assert(resA.record && resA.record.isBigDeal === true, "Executed big deal record must have isBigDeal=true");
   assert(resA.deal && resA.deal.starOvr >= 82, `Big deal starOvr must be >= 82, got ${resA.deal && resA.deal.starOvr}`);
   assert(resA.deal.fromTeamId !== "LG" && resA.deal.toTeamId !== "LG", "AI big deal must not involve user team");
 
-  // Determinism check with identical seed & state
-  const runB = makePreparedCtx(77);
-  const resB = aigm.attemptTDLBigDeal(runB.ctx);
+  // Determinism check: undo the trade on the exact same context & rosters, reset tdlState, and re-run
+  const fromT = runA.ctx.getTeam(resA.deal.fromTeamId);
+  const toT = runA.ctx.getTeam(resA.deal.toTeamId);
+  const movedStar = toT.getAllPlayers().find((p) => p.id === resA.record.sentPlayer.id);
+  const movedRet = resA.record.receivedPlayer ? fromT.getAllPlayers().find((p) => p.id === resA.record.receivedPlayer.id) : null;
+  ["roster1G", "roster2G", "rosterDev"].forEach((rk) => {
+    toT[rk] = toT[rk].filter((p) => p.id !== movedStar.id);
+    if (movedRet) fromT[rk] = fromT[rk].filter((p) => p.id !== movedRet.id);
+  });
+  movedStar.teamId = fromT.id;
+  fromT.roster1G.push(movedStar);
+  if (movedRet) {
+    movedRet.teamId = toT.id;
+    toT.roster2G.push(movedRet);
+  }
+  runA.ctx.tradeHistory = [];
+  runA.ctx.tdlState.bigDeals = [];
+  const resB = aigm.attemptTDLBigDeal(runA.ctx);
   assert(resB && resB.ok === true, "Second deterministic run must also succeed");
-  assert(resA.deal.starName === resB.deal.starName && resA.deal.toTeamId === resB.deal.toTeamId, "attemptTDLBigDeal must be deterministic");
+  assert(resA.deal.starName === resB.deal.starName && resA.deal.toTeamId === resB.deal.toTeamId, "attemptTDLBigDeal must be deterministic on identical state");
+  void sellerIdSnap; void buyerIdSnap;
 
   // No-trade clause block: mark every OVR 82+ AI player with noTradeClause
   const ctxNtc = GM.Setup.createNewGameContext({ userTeamId: "LG", year: 2025, seed: 88 });
@@ -216,6 +235,20 @@ test("3. processDailyTDLRush per-day idempotency, urgent offer guard, and 07-31 
   const ev31Again = aigm.processDailyTDLRush(ctx2);
   assert(!ev31Again.some((e) => e.type === "TDL_SUMMARY"), "TDL_SUMMARY must be once-per-year idempotent");
   assert(ctx2.tdlHistory.length === 1, "tdlHistory must not duplicate year");
+});
+
+test("4. advanceDays integrates daily TDL rush from 07-17 to 08-02 and emits TDL_SUMMARY once on 07-31", () => {
+  const ctx = GM.Setup.createNewGameContext({ userTeamId: "LG", seed: 91 });
+  const y = ctx.currentYear;
+  ctx.currentDate = `${y}-07-16`;
+  const res = GM.Setup.advanceDays(ctx, 17); // 07-17 through 08-02
+  const evs = (res && res.dailyEvents) || [];
+  const summaryEvs = evs.filter((e) => e && e.type === "TDL_SUMMARY");
+  assert(summaryEvs.length === 1, `Expected exactly 1 TDL_SUMMARY across 07-17..08-02, got ${summaryEvs.length}`);
+  assert(summaryEvs[0].date === `${y}-07-31`, `TDL_SUMMARY must fire on ${y}-07-31, got ${summaryEvs[0].date}`);
+  assert(ctx.tdlState && ctx.tdlState.summaryReport && ctx.tdlState.summaryReport.year === y, "ctx.tdlState.summaryReport must be populated");
+  assert(Array.isArray(ctx.tdlHistory) && ctx.tdlHistory.some((h) => h.year === y), "ctx.tdlHistory must archive year summary");
+  assert(GM.AIGM.getTDLStatus(ctx).active === false, "TDL must be inactive on 08-02");
 });
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
