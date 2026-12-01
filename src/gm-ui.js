@@ -2726,6 +2726,202 @@
     `;
   }
 
+  function hasNationalTeamPendingCallup(ctx) {
+    const nt = ctx && ctx.nationalTeam;
+    const pending = nt && nt.pendingCallup;
+    return Boolean(pending && !pending.decided && Array.isArray(pending.userPlayers) && pending.userPlayers.length > 0);
+  }
+
+  function renderNationalTeamGlobalBar() {
+    const bar = $("ntGlobalBar");
+    const ctx = STATE.ctx;
+    if (!bar) return;
+    if (!hasNationalTeamPendingCallup(ctx)) {
+      bar.hidden = true;
+      bar.innerHTML = "";
+      return;
+    }
+    const p = ctx.nationalTeam.pendingCallup;
+    const benefitNote = p.militaryBenefitRule === "MEDAL"
+      ? "동메달 이상 병역 특례"
+      : p.militaryBenefitRule === "GOLD"
+        ? "금메달 병역 특례"
+        : "FA 포상 포인트";
+    bar.hidden = false;
+    bar.innerHTML = `
+      <div><strong>[국가대표 차출 통보]</strong> ${esc(String(p.year))} ${esc(p.label)} (${esc(p.startDate)} 개막 · ${esc(benefitNote)}) — 우리 구단 ${p.userPlayers.length}명 협조/불참 결정 대기</div>
+      <button type="button" class="btn btn-sm btn-primary" data-open-nt-callup="1">차출 결정하기 →</button>
+    `;
+  }
+
+  function openNationalTeamCallupModal(ctx) {
+    if (!ctx || !hasNationalTeamPendingCallup(ctx)) return;
+    const pending = ctx.nationalTeam.pendingCallup;
+    const bd = $("gmModalBackdrop");
+    if (!bd) return;
+    const decisions = {};
+    pending.userPlayers.forEach((u) => {
+      decisions[u.playerId] = u.decision === "DECLINE" ? "DECLINE" : "ACCEPT";
+    });
+
+    const benefitBadge = pending.militaryBenefitRule === "MEDAL"
+      ? `<span class="inline-tag" style="background:var(--good-soft);color:var(--good)">동메달 이상 병역 특례</span>`
+      : pending.militaryBenefitRule === "GOLD"
+        ? `<span class="inline-tag" style="background:var(--good-soft);color:var(--good)">금메달 병역 특례</span>`
+        : `<span class="inline-tag">FA 포상 포인트</span>`;
+    const seasonBadge = pending.inSeason
+      ? `<span class="inline-tag" style="background:var(--bad-soft);color:var(--bad)">시즌 중 ${pending.days}일 이탈 (등록일수 보상)</span>`
+      : `<span class="inline-tag">비시즌 대회 (${pending.days}일)</span>`;
+
+    const renderBody = () => {
+      const rowsHtml = pending.userPlayers.map((u) => {
+        const dec = decisions[u.playerId] || "ACCEPT";
+        const isUnfulfilled = u.militaryStatus === "UNFULFILLED";
+        const milTag = isUnfulfilled
+          ? `<span class="inline-tag" style="background:var(--warn-soft,#fef3c7);color:var(--warn,#b45309)">병역 미필</span>`
+          : u.militaryStatus === "EXEMPT"
+            ? `<span class="inline-tag">병역 면제</span>`
+            : `<span class="inline-tag">군필</span>`;
+        const condNote = u.injured
+          ? `부상 중 (불참 시 정당한 사유 — 패널티 경감)`
+          : u.fatigue >= 65
+            ? `피로 ${u.fatigue} (불참 시 정당한 사유 — 패널티 경감)`
+            : `피로 ${u.fatigue} · 건강`;
+        const impactNote = dec === "ACCEPT"
+          ? (pending.inSeason ? `협조 시 ${pending.days}일간 1군 경기 제외 + 피로 누적 · 대회 성적에 따라 사기/포인트/특례 보상` : `협조 시 비시즌 대표팀 합류 · 피로 누적 · 대회 성적에 따라 사기/포인트 보상`)
+          : u.justified
+            ? `정당한 사유(부상/피로) 불참 요청: 선수 사기 -3, 여론/신뢰도 패널티 없음 · 타 구단 대체 발탁`
+            : (pending.militaryBenefit && isUnfulfilled
+              ? `건강한 미필 선수 불참 요청: 병역 특례 기회 상실로 사기 -25, 팬 여론 -4, 구단주 신뢰 -2`
+              : `건강한 주전 불참 요청: 선수 사기 -12, 팬 여론 -4, 구단주 신뢰 -2`);
+        return `
+          <div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--surface-2,transparent)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <div>
+                <strong>${esc(u.name)}</strong> <span class="tiny muted">${esc(u.pos)} · ${u.age}세 · OVR ${u.ovr}</span>
+                ${milTag}
+              </div>
+              <div style="display:flex;gap:6px">
+                <button type="button" class="btn-xs ${dec === "ACCEPT" ? "btn-primary" : "ghost"}" data-nt-choice="${esc(u.playerId)}" data-nt-val="ACCEPT">협조</button>
+                <button type="button" class="btn-xs ${dec === "DECLINE" ? "btn-danger" : "ghost"}" data-nt-choice="${esc(u.playerId)}" data-nt-val="DECLINE">불참 요청</button>
+              </div>
+            </div>
+            <div class="tiny muted" style="margin-top:6px">${esc(condNote)}</div>
+            <div class="tiny" style="margin-top:4px;color:${dec === "DECLINE" && !u.justified ? "var(--bad)" : "var(--text-2)"}">${esc(impactNote)}</div>
+          </div>
+        `;
+      }).join("");
+
+      $("gmModalTitle").textContent = `[국가대표 차출 통보] ${pending.year} ${pending.label}`;
+      $("gmModalBody").innerHTML = `
+        <div style="margin-bottom:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          ${benefitBadge} ${seasonBadge}
+          <span class="tiny muted">일정: ${esc(pending.startDate)} ~ ${esc(pending.endDate)}</span>
+        </div>
+        <p class="tiny muted" style="margin:0 0 12px">우리 구단 소속 선수 ${pending.userPlayers.length}명이 대한민국 대표팀 24인 명단에 선발되었습니다. 선수별 차출 협조 여부를 결정해 주세요. (미결정 시 개막일 자동 협조 처리)</p>
+        <div>${rowsHtml}</div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+          <button type="button" class="btn btn-sm ghost" id="btnNtCallupLater">나중에 결정</button>
+          <button type="button" class="btn btn-sm btn-primary" id="btnNtCallupConfirm">차출 결정 확정</button>
+        </div>
+      `;
+
+      $("gmModalBody").querySelectorAll("[data-nt-choice]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          decisions[btn.dataset.ntChoice] = btn.dataset.ntVal;
+          renderBody();
+        });
+      });
+      const laterBtn = $("btnNtCallupLater");
+      if (laterBtn) laterBtn.addEventListener("click", () => { bd.hidden = true; renderNationalTeamGlobalBar(); });
+      const confirmBtn = $("btnNtCallupConfirm");
+      if (confirmBtn) {
+        confirmBtn.addEventListener("click", () => {
+          const res = GM.Extensions.resolveNationalTeamCallup(ctx, decisions);
+          bd.hidden = true;
+          if (res && res.ok) {
+            pushNotif(res.message, "info");
+            showToast(res.message, "good");
+          }
+          renderAll();
+        });
+      }
+    };
+
+    renderBody();
+    bd.hidden = false;
+  }
+
+  function openNationalTeamResultModal(ctx, report) {
+    if (!report) return;
+    const bd = $("gmModalBackdrop");
+    if (!bd) return;
+    const userRows = Array.isArray(report.userReports) ? report.userReports : [];
+    const benefitBanner = (report.userBenefitedNames && report.userBenefitedNames.length)
+      ? `<div style="padding:10px 12px;border-radius:10px;background:var(--good-soft);color:var(--good);font-weight:700;margin-bottom:12px">병역 특례 확정: ${esc(report.userBenefitedNames.join(", "))} — 병역 면제 처리 (시장가치 상승 · 사기 대폭 상승)</div>`
+      : (report.benefitedNames && report.benefitedNames.length)
+        ? `<div class="tiny muted" style="margin-bottom:10px">리그 병역 특례 수혜자(${report.benefitedCount}명): ${esc(report.benefitedNames.join(", "))}</div>`
+        : "";
+    const tableHtml = userRows.length
+      ? `
+        <table class="gm-table" style="width:100%;font-size:12.5px">
+          <thead>
+            <tr><th>선수</th><th>포지션</th><th>활약</th><th>피로</th><th>보상</th></tr>
+          </thead>
+          <tbody>
+            ${userRows.map((u) => `
+              <tr>
+                <td><strong>${esc(u.name)}</strong></td>
+                <td>${esc(u.pos)}</td>
+                <td>${esc(u.performanceLabel || u.performance)}${u.injured ? ` <span class="text-bad">(경상 ${u.injuryDays}일)</span>` : ""}</td>
+                <td>+${u.fatigueAdd} (현재 ${u.fatigueAfter})</td>
+                <td>${u.militaryBenefit ? `<strong style="color:var(--good)">병역 면제 확정</strong>` : `FA 포인트 +${u.points}p`}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `
+      : `<div class="tiny muted">이번 대회에는 우리 구단 소속 차출 선수가 없었습니다.</div>`;
+
+    $("gmModalTitle").textContent = `[국가대표 결과] ${report.year} ${report.label} — ${report.resultLabel}`;
+    $("gmModalBody").innerHTML = `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+        <span class="inline-tag" style="background:var(--accent-soft,var(--good-soft));font-weight:700">최종 성적: ${esc(report.resultLabel)}</span>
+        <span class="inline-tag">대표팀 평균 OVR ${esc(String(report.avgOvr))}</span>
+        <span class="tiny muted">${esc(report.startDate)} ~ ${esc(report.endDate)}</span>
+      </div>
+      ${benefitBanner}
+      <div style="font-weight:700;font-size:13px;margin-bottom:6px">우리 구단 차출 선수 리포트 (${userRows.length}명)</div>
+      ${tableHtml}
+      <div style="display:flex;justify-content:flex-end;margin-top:14px">
+        <button type="button" class="btn btn-sm btn-primary" id="btnNtResultClose">확인</button>
+      </div>
+    `;
+    const closeBtn = $("btnNtResultClose");
+    if (closeBtn) closeBtn.addEventListener("click", () => { bd.hidden = true; });
+    bd.hidden = false;
+  }
+
+  function findUpcomingMajorCallupNoticeDays(ctx, days) {
+    if (!ctx || !ctx.currentDate || !GM.Extensions || !GM.Extensions.NATIONAL_TOURNAMENTS) return null;
+    const cur = String(ctx.currentDate);
+    const curMs = Date.parse(cur);
+    const year = Number(cur.slice(0, 4));
+    let earliest = null;
+    Object.keys(GM.Extensions.NATIONAL_TOURNAMENTS).forEach((key) => {
+      const t = GM.Extensions.NATIONAL_TOURNAMENTS[key];
+      if (!t || !t.major) return;
+      if (year < t.startYear || (year - t.startYear) % t.cycle !== 0) return;
+      const startMs = Date.parse(`${year}-${t.when}`);
+      const noticeMs = startMs - 7 * 86400000;
+      const diff = Math.round((noticeMs - curMs) / 86400000);
+      if (diff > 0 && diff < days) {
+        if (!earliest || diff < earliest.diff) earliest = { diff, key, label: t.label };
+      }
+    });
+    return earliest;
+  }
+
   function renderCareerNoticeBanner() {
     const el = $("careerNoticeBanner");
     const ctx = STATE.ctx;
@@ -3729,7 +3925,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         ? `<span class="status-text good" ${p.lastGrowthNote ? `title="${esc(String(p.lastGrowthNote).replace(/^\[.*?\]\s*/, ""))}"` : ""}>상무 복무중 (전역 D-${p.militaryDaysLeft || 0}일${p.lastGrowthNote ? " · 복무 성장 중" : ""})</span>`
         : p.injury && p.injury.active
           ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? " · 재활" : ""}</span>`
-          : `<span class="status-text good">피로 ${p.fatigue || 0}${ilBadge ? ` · ${ilBadge}` : ""}${regBadge}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.inRehab ? ` · <strong>재활</strong>` : ""}</span>`;
+          : `<span class="status-text good">피로 ${p.fatigue || 0}${p.nationalTeamDuty && p.nationalTeamDuty.active ? ` · <strong style="color:var(--accent,#2563eb)" title="${esc(p.nationalTeamDuty.label || "국가대표")} 차출 (${esc(p.nationalTeamDuty.endDate || "")}까지)">[국대]</strong>` : ""}${ilBadge ? ` · ${ilBadge}` : ""}${regBadge}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.inRehab ? ` · <strong>재활</strong>` : ""}</span>`;
     // [규약 §151] 품위손상 제재 배지 — 출장정지 잔여 경기 / 실격 기간
     const disc = p.discipline;
     const discBadge =
@@ -7389,6 +7585,7 @@ if (logEl) {
           !p.militaryService &&
           p.status !== "MILITARY" &&
           !(p.overseasDispatch && p.overseasDispatch.active) &&
+          !(p.nationalTeamDuty && p.nationalTeamDuty.active) &&
           !queuedSet.has(p.id)
       )
       .sort((a, b) => (b.focusTrain ? 1 : 0) - (a.focusTrain ? 1 : 0) || (b.potential || 0) - (a.potential || 0));
@@ -9329,6 +9526,9 @@ if (logEl) {
                     : "미필 (입단 후 상무 입대 대상)"] // 아마추어·풀 선수: 병역 미이행이 기본값
         : null,
       isDomestic && player.ntPoints ? ["국가대표 포인트", `${player.ntPoints}p (FA 등록일수 환산)`] : null,
+      isDomestic && Array.isArray(player.ntHistory) && player.ntHistory.length
+        ? ["국가대표 이력", player.ntHistory.slice(-3).reverse().map((h) => `${h.year} ${h.label} (${h.result}${h.performanceLabel ? ` · ${h.performanceLabel}` : ""}${h.militaryBenefit ? " · 병역특례" : ""})`).join(" / ")]
+        : null,
       nfc ? ["포스팅 조항", nfc.postingClause ? "허용" : "불허"] : null,
       nfc ? ["올해 보장 연봉", fmtMoney((nfc.schedule.find((x) => x.year === ctx.currentYear) || nfc.schedule[0]).salary)] : null
     ].filter(Boolean);
@@ -10951,6 +11151,7 @@ if (logEl) {
 
     renderAreaNav();
     renderCareerGlobalBar();
+    renderNationalTeamGlobalBar();
     renderEchoStrip();
     renderSimHints();
     renderStopPolicyPanel();
@@ -11429,6 +11630,12 @@ if (logEl) {
         showToast(`신인 드래프트 당일 — 자동 진행을 멈췄습니다 (${draftISO})`, "info");
         return;
       }
+      // [국가대표] 주요 대회 D-7 차출 통보일에는 자동 진행을 멈추고 단장 결정을 받는다
+      const upcomingNt = findUpcomingMajorCallupNoticeDays(ctx, days);
+      if (upcomingNt && upcomingNt.diff > 0 && upcomingNt.diff < days) {
+        advanceDaysUI(upcomingNt.diff);
+        return;
+      }
     }
 
     // [정지 조건] 7일 초과 진행에서 정책이 켜져 있으면 7일씩 끊어 진행하고, 조건이 서면 남은 일수를 멈춘다.
@@ -11584,7 +11791,22 @@ if (logEl) {
       const gmEval = gmEvalEvent ? gmEvalEvent.evaluation : null;
       const isFiredTerminal = Boolean(gmEval && gmEval.status === "FIRED");
       const isPendingCareer = Boolean(gmEval && (gmEval.status === "PENDING_DECISION" || gmEval.status === "JOB_MARKET"));
-      const effectiveAfterMoment = (isFiredTerminal || isPendingCareer) ? null : afterMoment;
+      const ntCallupEvent = (res.dailyEvents || []).find((ev) => ev && ev.type === "NATIONAL_TEAM_CALLUP");
+      const ntMajorResultEvent = (res.dailyEvents || []).find((ev) => ev && ev.type === "NATIONAL_TEAM_TOURNAMENT" && ev.report && ev.report.major);
+      const baseAfterMoment = (isFiredTerminal || isPendingCareer) ? null : afterMoment;
+      const effectiveAfterMoment = (isFiredTerminal || isPendingCareer)
+        ? null
+        : () => {
+            if (ntMajorResultEvent) {
+              openNationalTeamResultModal(ctx, ntMajorResultEvent.report);
+              return;
+            }
+            if (ntCallupEvent && hasNationalTeamPendingCallup(ctx)) {
+              openNationalTeamCallupModal(ctx);
+              return;
+            }
+            if (baseAfterMoment) baseAfterMoment();
+          };
 
       const queue = [];
       if (momentPayload) queue.push({ kind: "moment", payload: momentPayload });
@@ -13017,6 +13239,14 @@ if (logEl) {
     };
     const careerGlobalBar = $("careerGlobalBar");
     if (careerGlobalBar) careerGlobalBar.addEventListener("click", gotoCareerHandler);
+    const ntGlobalBar = $("ntGlobalBar");
+    if (ntGlobalBar) {
+      ntGlobalBar.addEventListener("click", (e) => {
+        if (e.target.closest("[data-open-nt-callup]") && STATE.ctx) {
+          openNationalTeamCallupModal(STATE.ctx);
+        }
+      });
+    }
     const careerNoticeBanner = $("careerNoticeBanner");
     if (careerNoticeBanner) careerNoticeBanner.addEventListener("click", gotoCareerHandler);
 
