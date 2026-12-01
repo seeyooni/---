@@ -171,20 +171,19 @@ test("2. attemptTDLBigDeal enforces OVR 82+, no-trade clause, foreign-for-foreig
   assert(resA.deal.starName === resB.deal.starName && resA.deal.toTeamId === resB.deal.toTeamId, "attemptTDLBigDeal must be deterministic on identical state");
   void sellerIdSnap; void buyerIdSnap;
 
-  // No-trade clause block: mark every OVR 82+ AI player with noTradeClause
+  // No-trade clause block: mark every OVR 82+ AI player with real Setup.hasNoTradeClause shape (faContract.clauses.noTrade)
   const ctxNtc = GM.Setup.createNewGameContext({ userTeamId: "LG", year: 2025, seed: 88 });
   ctxNtc.currentDate = "2025-07-28";
   ctxNtc.kboTeams.forEach((t) => {
     if (t.id === "LG") return;
     t.getAllPlayers().forEach((p) => {
       if (p.getTrueOvr() >= 82) {
-        p.contract = Object.assign(p.contract || {}, { noTradeClause: true });
-        p.noTradeClause = true;
+        p.faContract = { years: 3, signingBonus: 0, startSeason: ctxNtc.currentYear, clauses: { noTrade: true } };
       }
     });
   });
   const resNtc = aigm.attemptTDLBigDeal(ctxNtc);
-  assert(!resNtc.ok, "attemptTDLBigDeal must not move players with noTradeClause");
+  assert(!resNtc.ok, "attemptTDLBigDeal must not move players with faContract.clauses.noTrade");
 
   // Hard cap: max 2 big deals per season
   const st = aigm.ensureTDLState(runA.ctx);

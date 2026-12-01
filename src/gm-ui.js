@@ -9271,8 +9271,10 @@ if (logEl) {
 
   function openTDLSummaryModal(ctx, report) {
     const bd = $("gmModalBackdrop");
-    if (!bd || !report) return;
-    $("gmModalTitle").textContent = `${report.year || (ctx && ctx.currentYear) || ""} KBO 트레이드 마감 결산 (7/31)`;
+    const titleEl = $("gmModalTitle");
+    const bodyEl = $("gmModalBody");
+    if (!bd || !titleEl || !bodyEl || !report) return;
+    titleEl.textContent = `${report.year || (ctx && ctx.currentYear) || ""} KBO 트레이드 마감 결산 (7/31)`;
     const deals = Array.isArray(report.bigDeals) ? report.bigDeals : [];
     const userMoves = Array.isArray(report.userMoves) ? report.userMoves : [];
     const dealsHtml = deals.length
@@ -9286,7 +9288,7 @@ if (logEl) {
     const userHtml = userMoves.length
       ? userMoves.map((m) => `<li class="tiny">${esc(m.date || "")}: ${esc(m.fromTeamName || "")} ↔ ${esc(m.toTeamName || "")}</li>`).join("")
       : `<li class="tiny muted">우리 구단의 7월 트레이드 이동 없음</li>`;
-    $("gmModalBody").innerHTML = `
+    bodyEl.innerHTML = `
       <div style="margin-bottom:10px;font-weight:700">${esc(report.headline || "트레이드 마감 결산")}</div>
       <div class="tdl-summary-grid">
         <div class="tdl-summary-card">
