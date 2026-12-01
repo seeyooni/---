@@ -195,12 +195,13 @@ test("6. Determinism: identical contexts produce identical AI picks regardless o
       scoutError: p.scoutError ? { ...p.scoutError } : p.scoutError
     })
   );
-  // Align team rosters so analyzeTeamNeeds is identical
+  // Align team rosters and coaching staff so analyzeTeamNeeds & mgrStyle are identical
   ctxB.kboTeams.forEach((t, idx) => {
     const srcT = ctxA.kboTeams[idx];
-    for (const k of ["rosterFirst", "rosterSecond", "rosterDev", "roster1", "roster2"]) {
+    for (const k of ["roster1G", "roster2G", "rosterDev", "rosterRehab", "rosterMilitary"]) {
       if (Array.isArray(srcT[k])) t[k] = srcT[k].slice();
     }
+    if (srcT.coachingStaff) t.coachingStaff = JSON.parse(JSON.stringify(srcT.coachingStaff));
   });
 
   const origRandom = sandbox.Math.random;

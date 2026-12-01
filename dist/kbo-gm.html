@@ -4247,6 +4247,127 @@
       max-width: 100%;
       box-sizing: border-box;
     }
+
+    /* Live Rookie Draft War Room */
+    .draft-round-track {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0 10px;
+    }
+    .draft-slot-chip {
+      flex: 1 1 92px;
+      min-width: 84px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2, rgba(255, 255, 255, 0.03));
+      font-size: 11px;
+      line-height: 1.3;
+    }
+    .draft-slot-chip.is-done {
+      opacity: 0.78;
+      background: rgba(148, 163, 184, 0.08);
+    }
+    .draft-slot-chip.is-user {
+      border-color: var(--accent, #2563eb);
+      background: rgba(37, 99, 235, 0.09);
+    }
+    .draft-slot-chip.is-current {
+      border-color: var(--good, #16a34a);
+      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.25);
+      background: rgba(22, 163, 74, 0.12);
+    }
+    .draft-live-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2, rgba(255, 255, 255, 0.04));
+      margin-bottom: 12px;
+    }
+    .draft-live-bar.is-on-clock {
+      border-color: var(--good, #16a34a);
+      border-left: 4px solid var(--good, #16a34a);
+      background: rgba(22, 163, 74, 0.1);
+    }
+    .draft-live-bar.is-delegate {
+      border-color: var(--accent, #2563eb);
+      border-left: 4px solid var(--accent, #2563eb);
+      background: rgba(37, 99, 235, 0.08);
+    }
+    .draft-warroom-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 14px;
+      align-items: start;
+    }
+    .draft-warroom-col {
+      min-width: 0;
+    }
+    .draft-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .draft-toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .draft-live-feed {
+      max-height: 360px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: var(--surface-2, rgba(255, 255, 255, 0.02));
+    }
+    .draft-feed-row {
+      padding: 6px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .draft-feed-row:last-child {
+      border-bottom: none;
+    }
+    .draft-feed-row.is-user-pick {
+      background: rgba(37, 99, 235, 0.1);
+      border-radius: 4px;
+    }
+    .draft-feed-row.is-sniped {
+      background: rgba(217, 119, 6, 0.12);
+      border-left: 3px solid var(--warn, #d97706);
+      padding-left: 8px;
+      border-radius: 4px;
+    }
+    .draft-snipe-badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(217, 119, 6, 0.22);
+      color: var(--warn, #d97706);
+      margin-left: 4px;
+    }
+    @media (max-width: 960px) {
+      .draft-warroom-grid {
+        grid-template-columns: 1fr;
+      }
+      .draft-slot-chip {
+        flex: 1 1 78px;
+        min-width: 72px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -4984,14 +5105,13 @@
       </section>
       <!-- [복잡도 2차-12] 구 01~10 레거시 서브탭(display:none 죽은 DOM — 스테일 용어 포함) 삭제. 실제 이동은 areaSubNav 단일 경로. -->
 
-      <!-- (3-1) 신인 드래프트 패널 — 3면 서브탭 [T3 조각 2] 파견·조사 / 유망주 보드 / 드래프트 운영 (블록 이동만) -->
+      <!-- (3-1) 신인 드래프트 패널 — 2면 서브탭: 파견·조사 / 통합 드래프트 워룸 -->
       <div id="offPanel_draft" class="panel card-important">
         <div class="panel-head">
-          <h2 class="panel-title">신인 드래프트 <span class="tiny">1~3라운드 직접 지명 · 4라운드부터 스카우트팀 위임</span></h2>
+          <h2 class="panel-title">신인 드래프트 <span class="tiny">1~3라운드 직접 지명 · 4라운드부터 스카우트팀 위임(선택 연장 가능)</span></h2>
           <div class="subtab-bar" role="group" aria-label="드래프트 화면 전환">
             <button type="button" class="subtab-btn active" data-draft-face="dispatch">파견·조사</button>
-            <button type="button" class="subtab-btn" data-draft-face="board">유망주 보드</button>
-            <button type="button" class="subtab-btn" data-draft-face="ops">드래프트 운영</button>
+            <button type="button" class="subtab-btn" data-draft-face="warroom">드래프트 워룸</button>
           </div>
         </div>
 
@@ -5000,48 +5120,69 @@
           <div id="youthViewingBox"></div>
         </div>
 
-        <div id="draftFace_board" hidden>
-          <div id="myDraftBoardBox"></div>
-          <h3 style="font-size:15px;margin:14px 0 8px">스카우트 팀 추천 지명 후보 (출신 구분 없이 통합 추천 · BPA + 포지션 보강 · 최신 조사도 반영)</h3>
-          <div id="draftRecGrid" class="scout-grid"></div>
-
-          <h3 style="font-size:15px;margin:14px 0 8px">드래프트 참가 유망주 풀 (45명)</h3>
-          <div class="table-wrap">
-            <table class="gm-table compact">
-              <thead>
-                <tr>
-                  <th>순위</th>
-                  <th>포지션</th>
-                  <th>이름</th>
-                  <th>소속</th>
-                  <th>추정 OVR</th>
-                  <th>예상 라운드</th>
-                  <th class="num">동작</th>
-                </tr>
-              </thead>
-              <tbody id="draftPoolTableBody"></tbody>
-            </table>
-          </div>
-
-          <!-- [T3 조각 10] 기록실에서 스카우팅 › 유망주 보드로 승격 — 아마추어 랭킹 · 해외 스카우트 풀 (이동만) -->
-          <!-- [복잡도 2차-17·승인] 랭킹 제목은 buildAmateurRankingHtml의 details 요약으로 이동(기본 접힘 — 풀 표와 73% 중복 노출 해소) -->
-          <div id="boardAmateurBox"></div>
-
-          <h3 style="font-size:15px;margin:14px 0 8px">NPB / 해외 스카우트 풀 (상위 30명)</h3>
-          <div id="boardNpbBox"></div>
-        </div>
-
-        <div id="draftFace_ops" hidden>
+        <div id="draftFace_warroom" hidden>
           <div id="draftStatusBanner" class="weekly-summary-banner"></div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-            <button type="button" class="btn-primary" id="btnDraftAutoRound" title="스카우트 팀이 추천하는 유망주를 현재 라운드에 지명합니다">현재 라운드 스카우트 추천 지명</button>
-            <button type="button" class="btn-secondary" id="btnDraftPassRound">지명권 포기 (PASS)</button>
-            <button type="button" class="btn-secondary" id="btnDraftRunAll" title="1라운드부터 11라운드까지 전 구단의 지명을 자동으로 완료합니다">1~11R 전 구단 자동 완료</button>
+          <div id="draftLiveStage"></div>
+
+          <div class="draft-warroom-grid">
+            <div class="draft-warroom-col">
+              <div id="draftWarroomToolbar" class="draft-toolbar"></div>
+
+              <div id="draftView_pool">
+                <div class="table-wrap">
+                  <table class="gm-table compact">
+                    <thead>
+                      <tr>
+                        <th>순위</th>
+                        <th>포지션</th>
+                        <th>이름</th>
+                        <th>소속</th>
+                        <th>추정 OVR</th>
+                        <th>예상 라운드</th>
+                        <th class="num">동작</th>
+                      </tr>
+                    </thead>
+                    <tbody id="draftPoolTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div id="draftView_board" hidden>
+                <div id="myDraftBoardBox"></div>
+              </div>
+
+              <div id="draftView_rec" hidden>
+                <div id="draftRecGrid" class="scout-grid"></div>
+              </div>
+
+              <details class="report-box" style="margin-top:12px">
+                <summary style="cursor:pointer;font-weight:700">스카우트팀 위임 지명 방침 (4~11라운드)</summary>
+                <div id="draftPolicyBox" style="margin-top:8px"></div>
+              </details>
+
+              <div id="boardAmateurBox" style="margin-top:10px"></div>
+
+              <details class="report-box" style="margin-top:10px">
+                <summary style="cursor:pointer;font-weight:700">NPB / 해외 스카우트 풀 (상위 30명)</summary>
+                <div id="boardNpbBox" style="margin-top:8px"></div>
+              </details>
+            </div>
+
+            <aside class="draft-warroom-col">
+              <div class="report-box" style="margin-bottom:12px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
+                  <strong>실시간 전체 구단 지명 피드</strong>
+                  <span id="draftLiveFeedCount" class="tiny muted tnum">0픽</span>
+                </div>
+                <div id="draftLiveFeed" class="draft-live-feed"></div>
+              </div>
+
+              <div class="report-box">
+                <h3 style="font-size:14px;margin:0 0 8px">우리 구단 지명 결과</h3>
+                <div id="draftMyPicksLog"></div>
+              </div>
+            </aside>
           </div>
-          <div id="draftOpsBoardQuickBox"></div>
-          <div id="draftPolicyBox"></div>
-          <h3 style="font-size:15px;margin:14px 0 8px">우리 구단 지명 결과 리포트</h3>
-          <div id="draftMyPicksLog"></div>
         </div>
       </div>
 
@@ -11267,6 +11408,299 @@
   }
 
   /**
+   * 1픽 단위 라이브 드래프트용 결정론적 시드 PRNG (FNV-1a + Mulberry32, Math.random() 미사용)
+   */
+  function createDraftPickRng(year, round, overallPick) {
+    const key = `${Number(year) || 2025}:draft:r${Number(round) || 1}:p${Number(overallPick) || 1}`;
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < key.length; i++) {
+      h ^= key.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    let a = h >>> 0;
+    return function nextRoll() {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /**
+   * 1픽 단위 순수 라이브 진행 — 앞 순위 AI 지명을 한 픽씩 공개하고 유저 차례에서 정지
+   * @param {GMGameContext} context
+   * @param {string|Object|null} userChoice - playerId | "AUTO" | "PASS" | { pass: true } | null
+   * @param {Object} options - { rng, enableManualOverride, forceManual }
+   */
+  function stepSingleDraftPick(context, userChoice = null, options = {}) {
+    if (!context || !Array.isArray(context.kboTeams)) {
+      throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
+    }
+    if (!context.draftState || !Array.isArray(context.draftState.draftOrder)) {
+      initDraftSession(context, options);
+    }
+    const ds = context.draftState;
+    if (!Array.isArray(ds.completedRounds)) ds.completedRounds = [];
+    if (!Array.isArray(ds.allPicks)) ds.allPicks = [];
+
+    if (ds.isCompleted || ds.completedRounds.length >= TOTAL_ROUNDS) {
+      ds.isCompleted = true;
+      return {
+        ok: true,
+        status: "COMPLETED",
+        pick: null,
+        snipedFromUserBoard: false,
+        nextTurn: null,
+        roundCompleted: false,
+        isCompleted: true
+      };
+    }
+
+    const activePending = ds.pending && Number(ds.pending.round) >= 1 ? ds.pending : null;
+    const round = clamp(activePending ? activePending.round : ds.completedRounds.length + 1, 1, TOTAL_ROUNDS);
+    const index = activePending ? Number(activePending.index) || 0 : 0;
+    const roundPicks = activePending && Array.isArray(activePending.picks) ? activePending.picks.slice() : [];
+    const draftOrder =
+      round === 1 && Array.isArray(ds.round1Order) && ds.round1Order.length
+        ? ds.round1Order
+        : ds.draftOrder;
+
+    const buildTurnInfo = (rNum, idx) => {
+      if (rNum > TOTAL_ROUNDS) return null;
+      const ord = rNum === 1 && Array.isArray(ds.round1Order) && ds.round1Order.length ? ds.round1Order : ds.draftOrder;
+      if (!ord || idx < 0 || idx >= ord.length) return null;
+      const origId = ord[idx];
+      const ownerId = getPickOwnerTeamId(context, rNum, origId);
+      return {
+        round: rNum,
+        pickInRound: idx + 1,
+        overallPick: (rNum - 1) * ord.length + idx + 1,
+        teamId: ownerId,
+        originalTeamId: origId,
+        isTradedPick: ownerId !== origId,
+        isUserTurn: ownerId === context.userTeamId
+      };
+    };
+
+    if (options.enableManualOverride === true) {
+      ds.manualRoundsOverride = true;
+    }
+
+    // 4R+ 위임 경계: 수동 연장 미선택 시 4R 진입 지점에서 정지하여 위임/계속 지명 선택 제공
+    if (round >= DELEGATE_FROM_ROUND && !ds.manualRoundsOverride && options.forceManual !== true && userChoice == null) {
+      return {
+        ok: true,
+        status: "DELEGATE_READY",
+        pick: null,
+        snipedFromUserBoard: false,
+        nextTurn: buildTurnInfo(round, index),
+        roundCompleted: false,
+        isCompleted: false
+      };
+    }
+
+    const slotOriginalTeamId = draftOrder[index];
+    const teamId = getPickOwnerTeamId(context, round, slotOriginalTeamId);
+    const team = context.getTeam ? context.getTeam(teamId) : context.kboTeams.find((t) => t.id === teamId);
+    const pickInRound = index + 1;
+    const overallPick = (round - 1) * draftOrder.length + pickInRound;
+    const isUserSlot = teamId === context.userTeamId;
+
+    // 유저 차례인데 선택이 전달되지 않았으면 상태를 변경하지 않고 정지
+    if (isUserSlot && userChoice == null) {
+      ds.pending = { round, index, picks: roundPicks };
+      return {
+        ok: true,
+        status: "AWAITING_USER",
+        pick: null,
+        snipedFromUserBoard: false,
+        nextTurn: buildTurnInfo(round, index),
+        roundCompleted: false,
+        isCompleted: false
+      };
+    }
+
+    const rng = options.rng || createDraftPickRng(context.currentYear || ds.year || 2025, round, overallPick);
+    const pool = Array.isArray(context.draftPool) ? context.draftPool : [];
+    let chosenProspect = null;
+    let selectionMethod = "AI";
+    let isPass = false;
+
+    if (!team || !pool.length) {
+      isPass = true;
+      selectionMethod = isUserSlot ? "USER_PASS" : "EMPTY_POOL";
+    } else if (isUserSlot) {
+      const recs = getRecommendedPicks(context, team.id, 5, round);
+      if (userChoice === "PASS" || (userChoice && userChoice.pass === true)) {
+        isPass = true;
+        selectionMethod = "USER_PASS";
+      } else if (typeof userChoice === "string" && userChoice !== "AUTO") {
+        const manualCand = pool.find((p) => p && p.id === userChoice) || null;
+        if (manualCand && isProspectDraftEligible(manualCand)) {
+          chosenProspect = manualCand;
+          selectionMethod = "USER_MANUAL";
+        }
+      }
+      if (!isPass && !chosenProspect) {
+        const topRecId = recs[0] && recs[0].playerId;
+        chosenProspect = pool.find((p) => p && p.id === topRecId) || pool.find((p) => isProspectDraftEligible(p)) || null;
+        selectionMethod = "USER_AUTO";
+      }
+    } else {
+      const needs = analyzeTeamNeeds(team);
+      let bestScore = -Infinity;
+      for (let pIdx = 0; pIdx < pool.length; pIdx++) {
+        const cand = pool[pIdx];
+        if (!isProspectDraftEligible(cand)) continue;
+        const ev = evaluateProspectForTeam(team, cand, context, round, needs, rng);
+        if (ev.totalScore > bestScore) {
+          bestScore = ev.totalScore;
+          chosenProspect = cand;
+        }
+      }
+    }
+
+    const userBoardIds = Array.isArray(context.draftBoard)
+      ? context.draftBoard
+      : Array.isArray(context.myDraftBoard)
+        ? context.myDraftBoard
+        : [];
+    const snipedFromUserBoard = Boolean(!isUserSlot && chosenProspect && userBoardIds.includes(chosenProspect.id));
+
+    let pickRecord = null;
+    if (isPass || !chosenProspect) {
+      pickRecord = {
+        overallPick,
+        round,
+        pickInRound,
+        teamId,
+        teamName: team ? team.name : teamId,
+        passed: true,
+        selectionMethod,
+        signingBonus: 0
+      };
+    } else {
+      pickRecord = executeSinglePick(context, team, chosenProspect, round, pickInRound, overallPick, selectionMethod);
+    }
+
+    roundPicks.push(pickRecord);
+    ds.allPicks.push(pickRecord);
+
+    let roundCompleted = false;
+    let isCompleted = false;
+    let nextTurn = null;
+    if (index + 1 < draftOrder.length) {
+      ds.pending = { round, index: index + 1, picks: roundPicks };
+      nextTurn = buildTurnInfo(round, index + 1);
+    } else {
+      ds.pending = null;
+      if (!ds.completedRounds.includes(round)) ds.completedRounds.push(round);
+      roundCompleted = true;
+      if (round >= TOTAL_ROUNDS || ds.completedRounds.length >= TOTAL_ROUNDS) {
+        ds.isCompleted = true;
+        isCompleted = true;
+        context._lastDraftCompletedYear = context.currentYear || 2025;
+      } else {
+        nextTurn = buildTurnInfo(round + 1, 0);
+      }
+    }
+
+    return {
+      ok: true,
+      status: isCompleted ? "COMPLETED" : "PICKED",
+      pick: pickRecord,
+      snipedFromUserBoard,
+      nextTurn,
+      roundCompleted,
+      isCompleted
+    };
+  }
+
+  /**
+   * 라이브 드래프트 워룸용 읽기 전용 스냅샷 (컨텍스트 미변경 · 레거시 세이브 호환)
+   */
+  function getLiveDraftStatus(context) {
+    const ds = context && context.draftState ? context.draftState : null;
+    const completedRounds = ds && Array.isArray(ds.completedRounds) ? ds.completedRounds : [];
+    const allPicks = ds && Array.isArray(ds.allPicks) ? ds.allPicks.slice() : [];
+    const isCompleted = Boolean((ds && ds.isCompleted) || completedRounds.length >= TOTAL_ROUNDS);
+    const activePending = ds && ds.pending && Number(ds.pending.round) >= 1 ? ds.pending : null;
+    const currentRound = isCompleted
+      ? TOTAL_ROUNDS
+      : clamp(activePending ? activePending.round : completedRounds.length + 1, 1, TOTAL_ROUNDS);
+    const currentIndex = isCompleted ? -1 : activePending ? Number(activePending.index) || 0 : 0;
+    const manualRoundsOverride = Boolean(ds && ds.manualRoundsOverride);
+    const isDelegateBoundary = Boolean(!isCompleted && currentRound >= DELEGATE_FROM_ROUND && !manualRoundsOverride);
+
+    let order = null;
+    if (ds) {
+      order =
+        currentRound === 1 && Array.isArray(ds.round1Order) && ds.round1Order.length
+          ? ds.round1Order
+          : Array.isArray(ds.draftOrder) && ds.draftOrder.length
+            ? ds.draftOrder
+            : null;
+    }
+    if (!order) {
+      order = getDraftOrder(context, { round: currentRound });
+    }
+
+    const roundPicksBySlot = new Map();
+    for (let i = 0; i < allPicks.length; i++) {
+      const pk = allPicks[i];
+      if (pk && pk.round === currentRound && pk.pickInRound >= 1) {
+        roundPicksBySlot.set(pk.pickInRound, pk);
+      }
+    }
+
+    const slots = order.map((origId, idx) => {
+      const pickInRound = idx + 1;
+      const overallPick = (currentRound - 1) * order.length + pickInRound;
+      const teamId = getPickOwnerTeamId(context, currentRound, origId);
+      const existingPick = roundPicksBySlot.get(pickInRound) || null;
+      let state = "UPCOMING";
+      if (isCompleted || existingPick) state = "DONE";
+      else if (idx === currentIndex) state = "CURRENT";
+      return {
+        pickInRound,
+        overallPick,
+        teamId,
+        originalTeamId: origId,
+        isTradedPick: teamId !== origId,
+        isUserSlot: Boolean(context && teamId === context.userTeamId),
+        state,
+        pick: existingPick
+      };
+    });
+
+    const curSlot = slots.find((s) => s.state === "CURRENT") || null;
+    const currentTurn = curSlot
+      ? {
+          round: currentRound,
+          pickInRound: curSlot.pickInRound,
+          overallPick: curSlot.overallPick,
+          teamId: curSlot.teamId,
+          originalTeamId: curSlot.originalTeamId,
+          isTradedPick: curSlot.isTradedPick,
+          isUserTurn: curSlot.isUserSlot
+        }
+      : null;
+
+    return {
+      isCompleted,
+      currentRound,
+      delegateFromRound: DELEGATE_FROM_ROUND,
+      manualRoundsOverride,
+      isDelegateBoundary,
+      slots,
+      currentTurn,
+      isUserOnTheClock: Boolean(currentTurn && currentTurn.isUserTurn && !isDelegateBoundary),
+      allPicks,
+      totalPicksMade: allPicks.length
+    };
+  }
+
+  /**
    * 드래프트 종료 후 미지명 유망주 중 육성선수(신고선수, 계약금 0원 / 연봉 3,000만원) 추가 계약 헬퍼
    */
   function signUndraftedProspect(context, teamId, playerId) {
@@ -11928,6 +12362,8 @@
     isProspectDraftEligible,
     initDraftSession,
     runDraftRound,
+    stepSingleDraftPick,
+    getLiveDraftStatus,
     runFullDraft,
     signUndraftedProspect,
     // [요청] 육성선수(신고선수) 상시 영입 — 지망생 풀
@@ -47828,7 +48264,7 @@ if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function")
     return "";
   }
 
-  function renderMyDraftBoardHtml(ctx, { isDone, canPickNow, nextRound }) {
+  function renderMyDraftBoardHtml(ctx, { isDone, canPickNow, nextRound, isUserOnTheClock }) {
     const boxEl = $("myDraftBoardBox");
     if (!boxEl || !GM.Draft || typeof GM.Draft.getDraftBoard !== "function") return;
     const board = GM.Draft.getDraftBoard(ctx);
@@ -47839,12 +48275,12 @@ if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function")
 
     if (!board.length) {
       boxEl.innerHTML = `
-        <div class="report-box" style="margin:10px 0 14px">
+        <div class="report-box" style="margin:0 0 12px">
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
             <strong>내 드래프트 보드</strong>
             <span class="tiny muted tnum">${board.length} / ${maxBoard}명 · 잔여 워크아웃 ${ws.remaining}/${ws.limit}</span>
           </div>
-          <div class="tiny muted" style="margin-top:6px">유망주 목록의 ☆ 버튼 또는 스카우트 리포트에서 최대 20명까지 찜해두면 4~11R 위임 지명 시 우선 지명됩니다.</div>
+          <div class="tiny muted" style="margin-top:6px">유망주 목록의 ☆ 버튼 또는 스카우트 리포트에서 최대 20명까지 찜해두면, 라이브 드래프트 시 가로채기 알림 및 4~11R 위임 우선 지명에 활용됩니다.</div>
         </div>
       `;
       return;
@@ -47866,6 +48302,12 @@ if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function")
         const metaCell = showDraftMeta
           ? `<td>${[formatDraftAvailBadge(av), formatDraftValueBadge(vt)].filter(Boolean).join(" ") || '<span class="tiny muted">—</span>'}</td>`
           : "";
+        const pickBtnHtml =
+          canPickNow && !isDone
+            ? isUserOnTheClock
+              ? `<button type="button" class="btn-xs primary" data-draft-pick="${esc(p.id)}">${nextRound}R 지명</button> `
+              : `<button type="button" class="btn-xs" disabled title="우리 구단 차례가 되면 활성화됩니다">대기</button> `
+            : "";
         return `
           <tr>
             <td class="tnum">${idx + 1}</td>
@@ -47874,7 +48316,7 @@ if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function")
             <td class="tnum ${GM.isScoutExactRecord(se) ? "" : "est-val"}">${esc(ovrText)}</td>
             ${metaCell}
             <td class="action-cell">
-              <button type="button" class="btn-xs" data-draft-board-move="${esc(p.id)}:-1" aria-label="위로 이동"${idx === 0 ? " disabled" : ""}>↑</button>
+              ${pickBtnHtml}<button type="button" class="btn-xs" data-draft-board-move="${esc(p.id)}:-1" aria-label="위로 이동"${idx === 0 ? " disabled" : ""}>↑</button>
               <button type="button" class="btn-xs" data-draft-board-move="${esc(p.id)}:1" aria-label="아래로 이동"${idx === board.length - 1 ? " disabled" : ""}>↓</button>
               <button type="button" class="btn-xs" data-draft-board-toggle="${esc(p.id)}" aria-label="보드에서 제거">×</button>
             </td>
@@ -47908,75 +48350,88 @@ if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function")
     `;
   }
 
-  function renderDraftPoolTableHtml(ctx, { isDone, canPickNow, nextRound }) {
-const poolBody = $("draftPoolTableBody");
-if (poolBody) {
-  if (!ctx.draftPool || ctx.draftPool.length === 0) {
-    poolBody.innerHTML = `<tr><td colspan="7" class="empty-cell">아직 스카우트한 유망주가 없습니다. 좌측 '파견 · 조사' 면에서 스카우트를 보내 유망주를 조사하세요.</td></tr>`;
-  } else {
+  function matchesDraftPosFilter(p, posFilter) {
+    if (!posFilter || posFilter === "ALL") return true;
+    const pos = String((p && p.pos) || "").toUpperCase();
+    if (posFilter === "P") return p.type === "PITCHER" || pos === "SP" || pos === "RP" || pos === "CP" || pos === "P";
+    if (posFilter === "C") return pos === "C";
+    if (posFilter === "IF") return ["1B", "2B", "3B", "SS", "IF", "DH"].includes(pos);
+    if (posFilter === "OF") return ["LF", "CF", "RF", "OF"].includes(pos);
+    return true;
+  }
+
+  function renderDraftPoolTableHtml(ctx, { isDone, canPickNow, nextRound, isUserOnTheClock, posFilter }) {
+    const poolBody = $("draftPoolTableBody");
+    if (!poolBody) return;
+    if (!ctx.draftPool || ctx.draftPool.length === 0) {
+      poolBody.innerHTML = `<tr><td colspan="7" class="empty-cell">아직 스카우트한 유망주가 없습니다. 좌측 '파견 · 조사' 면에서 스카우트를 보내 유망주를 조사하세요.</td></tr>`;
+      return;
+    }
+    const filtered = ctx.draftPool.filter((p) => matchesDraftPosFilter(p, posFilter));
+    if (!filtered.length) {
+      poolBody.innerHTML = `<tr><td colspan="7" class="empty-cell">선택한 포지션 조건에 맞는 잔여 유망주가 없습니다.</td></tr>`;
+      return;
+    }
     const boardIdSet = new Set(
       GM.Draft && typeof GM.Draft.getDraftBoard === "function" ? GM.Draft.getDraftBoard(ctx).map((x) => x.id) : []
     );
     const workoutIdSet = new Set(
       GM.Draft && typeof GM.Draft.getWorkoutStatus === "function" ? GM.Draft.getWorkoutStatus(ctx).playerIds : []
     );
-    poolBody.innerHTML = ctx.draftPool
+    poolBody.innerHTML = filtered
       .slice(0, 45)
       .map((p, idx) => {
-      const se = p.scoutError || { ovrMin: 50, ovrMax: 65 };
-      const proj = p.draftProjection ? p.draftProjection.tierLabel : `${idx + 1}순위권 유망주`;
-      const grpText =
-        p.origin === "IND"
-          ? `<span style="color:var(--opinion);font-weight:700">독립(${esc(p.indClubName || "연천 미라클")}·${p.age}세)</span>`
-          : p.origin === "UNIV"
-            ? `대학(${p.gradeYear || 4}학년·${p.age}세)`
-            : `고교(${p.gradeYear || 3}학년·${p.age}세)`;
-      // [3b] 지명 자격 — 비자격(고1·2/대1·3)은 버튼 대신 안내(지명은 다음 해에)
-      const dEligible = GM.Draft && typeof GM.Draft.isProspectDraftEligible === "function" ? GM.Draft.isProspectDraftEligible(p) : true;
-      const progPct = Math.round(p.scoutProgress || 25);
-      // [요청] 조사도 스테일화 — 주가 급변으로 낡은 리포트가 된 선수는 배지로 재조사를 안내한다
-      const recheckBadge = p.needsRecheck ? ` <span class="text-bad" title="주가가 크게 변동했습니다 — 스카우트를 다시 파견해 조사하세요">재조사 필요</span>` : "";
-      const ovrText = `${GM.isScoutExactRecord(se) ? `${p.getTrueOvr()} (정밀 조사 완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`}${recheckBadge}`; // [복잡도 1차] 정밀 어휘 통일 · [복잡도·감사7] 기록 판정 단일 출처
-      const profile =
-        GM.Draft && typeof GM.Draft.getProspectScoutProfile === "function" ? GM.Draft.getProspectScoutProfile(p, ctx) : null;
-      const workoutBadge = workoutIdSet.has(p.id) ? ` <span class="it it-fact">워크아웃</span>` : "";
-      const splitBadge =
-        profile && profile.stage === "DEEP" && profile.opinion && profile.opinion.split
-          ? ` <span class="tiny text-bad" style="font-weight:700">의견충돌</span>`
-          : "";
-      const inBoard = boardIdSet.has(p.id);
-      const boardToggleBtn =
-        dEligible && !isDone
-          ? `<button type="button" class="btn-xs" data-draft-board-toggle="${esc(p.id)}" aria-label="내 드래프트 보드 토글" title="${inBoard ? "내 보드에서 제거" : "내 보드에 추가"}">${inBoard ? "★" : "☆"}</button> `
-          : "";
-      // 행을 누르면 스카우트 리포트, 버튼은 지금 할 수 있는 동작 하나만 (지명 기간 밖에는 버튼 없이 안내 글자)
-      return `
-        <tr class="player-row" data-player-modal="${esc(p.id)}" data-pool="draft" title="눌러서 스카우트 리포트 보기">
-          <td class="tnum">${idx + 1}</td>
-          <td><span class="pos-code pos-${esc(p.type)}">${esc(p.pos)}</span></td>
-          <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span>${workoutBadge}${splitBadge}</td>
-          <td>${grpText}</td>
-          <td class="tnum ${GM.isScoutExactRecord(se) ? "" : "est-val"}">${ovrText}</td>
-          <td>${esc(proj)}</td>
-          <td class="action-cell">
-            ${boardToggleBtn}${
-              !isDone
-                ? canPickNow
-                  ? dEligible
-                    ? `<button type="button" class="btn-xs primary" data-draft-pick="${esc(p.id)}">${nextRound}R 지명</button>`
-                    : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 올해 지명 대상입니다">올해 지명 대상 아님</span>`
-                  : `<span class="tiny muted">9/23부터</span>`
-                : dEligible
-                  ? `<button type="button" class="btn-xs" data-sign-undrafted="${esc(p.id)}">육성 영입</button>`
-                  : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 계약 가능합니다">영입 대상 아님</span>`
-            }
-          </td>
-        </tr>
-      `;
-    })
-    .join("");
-  }
-}
+        const se = p.scoutError || { ovrMin: 50, ovrMax: 65 };
+        const proj = p.draftProjection ? p.draftProjection.tierLabel : `${idx + 1}순위권 유망주`;
+        const grpText =
+          p.origin === "IND"
+            ? `<span style="color:var(--opinion);font-weight:700">독립(${esc(p.indClubName || "연천 미라클")}·${p.age}세)</span>`
+            : p.origin === "UNIV"
+              ? `대학(${p.gradeYear || 4}학년·${p.age}세)`
+              : `고교(${p.gradeYear || 3}학년·${p.age}세)`;
+        const dEligible = GM.Draft && typeof GM.Draft.isProspectDraftEligible === "function" ? GM.Draft.isProspectDraftEligible(p) : true;
+        const progPct = Math.round(p.scoutProgress || 25);
+        const recheckBadge = p.needsRecheck ? ` <span class="text-bad" title="주가가 크게 변동했습니다 — 스카우트를 다시 파견해 조사하세요">재조사 필요</span>` : "";
+        const ovrText = `${GM.isScoutExactRecord(se) ? `${p.getTrueOvr()} (정밀 조사 완료)` : `${se.ovrMin}~${se.ovrMax} (조사 ${progPct}%)`}${recheckBadge}`;
+        const profile =
+          GM.Draft && typeof GM.Draft.getProspectScoutProfile === "function" ? GM.Draft.getProspectScoutProfile(p, ctx) : null;
+        const workoutBadge = workoutIdSet.has(p.id) ? ` <span class="it it-fact">워크아웃</span>` : "";
+        const splitBadge =
+          profile && profile.stage === "DEEP" && profile.opinion && profile.opinion.split
+            ? ` <span class="tiny text-bad" style="font-weight:700">의견충돌</span>`
+            : "";
+        const inBoard = boardIdSet.has(p.id);
+        const boardToggleBtn =
+          dEligible && !isDone
+            ? `<button type="button" class="btn-xs" data-draft-board-toggle="${esc(p.id)}" aria-label="내 드래프트 보드 토글" title="${inBoard ? "내 보드에서 제거" : "내 보드에 추가"}">${inBoard ? "★" : "☆"}</button> `
+            : "";
+        return `
+          <tr class="player-row" data-player-modal="${esc(p.id)}" data-pool="draft" title="눌러서 스카우트 리포트 보기">
+            <td class="tnum">${idx + 1}</td>
+            <td><span class="pos-code pos-${esc(p.type)}">${esc(p.pos)}</span></td>
+            <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span>${workoutBadge}${splitBadge}</td>
+            <td>${grpText}</td>
+            <td class="tnum ${GM.isScoutExactRecord(se) ? "" : "est-val"}">${ovrText}</td>
+            <td>${esc(proj)}</td>
+            <td class="action-cell">
+              ${boardToggleBtn}${
+                !isDone
+                  ? canPickNow
+                    ? dEligible
+                      ? isUserOnTheClock
+                        ? `<button type="button" class="btn-xs primary" data-draft-pick="${esc(p.id)}">${nextRound}R 지명</button>`
+                        : `<button type="button" class="btn-xs" disabled title="우리 구단 차례가 되면 활성화됩니다">차례 대기</button>`
+                      : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 올해 지명 대상입니다">올해 지명 대상 아님</span>`
+                    : `<span class="tiny muted">9/23부터</span>`
+                  : dEligible
+                    ? `<button type="button" class="btn-xs" data-sign-undrafted="${esc(p.id)}">육성 영입</button>`
+                    : `<span class="tiny muted" title="고3·대2 얼리·대4·독립리그만 계약 가능합니다">영입 대상 아님</span>`
+              }
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
   }
 
   function renderDraftMyPicksLogHtml(ctx, state) {
@@ -48034,40 +48489,27 @@ if (logEl) {
         : { allowed: true, reason: "신인 드래프트 지명 가능" };
     const canPickNow = Boolean(canPickRes && canPickRes.allowed && !isDone);
 
-    // 직접 지명 라운드(1~3R): 앞 순번 구단 지명을 먼저 진행하고 단장 차례에서 멈춘다
-    let userTurnInfo = null;
-    if (canPickNow && GM.Draft && typeof GM.Draft.prepareUserDraftTurn === "function") {
-      userTurnInfo = GM.Draft.prepareUserDraftTurn(ctx);
-    }
-    const draftTurnBannerHtml =
-      userTurnInfo && userTurnInfo.picksBefore && userTurnInfo.picksBefore.length
-        ? `<div class="tiny" style="margin-top:6px"><strong>${userTurnInfo.round}라운드 앞 순번 지명 결과:</strong> ${userTurnInfo.picksBefore
-            .map((pk) => `${esc(pk.teamName || pk.teamId)} ${pk.passed ? "PASS" : `${esc(pk.playerName || "")}(${esc(pk.pos || "")})`}`)
-            .join(" · ")} — 이제 우리 차례입니다.</div>`
-        : "";
+    // 라이브 드래프트 워룸 읽기 전용 스냅샷 (렌더 중 AI 픽 자동 실행 없음)
+    const live =
+      GM.Draft && typeof GM.Draft.getLiveDraftStatus === "function"
+        ? GM.Draft.getLiveDraftStatus(ctx)
+        : {
+            isCompleted: isDone,
+            currentRound: nextRound,
+            delegateFromRound: Number(GM.Draft && GM.Draft.DELEGATE_FROM_ROUND) || 4,
+            manualRoundsOverride: false,
+            isDelegateBoundary: false,
+            slots: [],
+            currentTurn: null,
+            isUserOnTheClock: canPickNow,
+            allPicks: state.allPicks || [],
+            totalPicksMade: (state.allPicks || []).length
+          };
+    const activeRound = live.currentRound || nextRound;
+    const isUserOnTheClock = Boolean(canPickNow && live.isUserOnTheClock);
+    const totalRounds = Number(GM.Draft && GM.Draft.TOTAL_ROUNDS) || 11;
 
-    const btnAutoR = $("btnDraftAutoRound");
-    const btnPassR = $("btnDraftPassRound");
-    const btnRunAll = $("btnDraftRunAll");
-    if (btnAutoR) {
-      btnAutoR.disabled = !canPickNow;
-      btnAutoR.textContent = isDone
-        ? "전 라운드 지명 완료"
-        : canPickNow
-          ? `현재 ${nextRound}라운드 스카우트 추천 지명`
-          : "9월 23일 지명 오픈 (추천 지명)";
-    }
-    if (btnPassR) {
-      btnPassR.disabled = !canPickNow;
-      btnPassR.textContent = canPickNow ? "지명권 포기 (PASS)" : "9월 23일 오픈";
-    }
-    if (btnRunAll) {
-      btnRunAll.disabled = !canPickNow;
-      const trLabel = Number(GM.Draft.TOTAL_ROUNDS) || 11; // [수정] 엔진 정본 라운드 수(11R)와 문구 일치
-      btnRunAll.textContent = isDone ? `1~${trLabel}R 완료됨` : canPickNow ? `1~${trLabel}R 전 구단 자동 완료` : "9월 23일 일괄 지명 오픈";
-    }
-
-    // [수정] 드래프트 등급 리포트 — buildDraftSummaryReport 결과가 저장만 되고 표시가 0이던 피드백을 배너에 회수(위임 지명 경로도 생성)
+    // 드래프트 등급 리포트
     const gradeRep =
       ctx.lastDraftGradeReport && Number(ctx.lastDraftGradeReport.year) === Number(ctx.currentYear)
         ? ctx.lastDraftGradeReport
@@ -48086,83 +48528,178 @@ if (logEl) {
          </div>`
       : "";
 
-    // [요청 4-A] 신인드래프트 지명 순서 때 이름은 뒤의 마스코트 이름(표범즈 등)으로 표기 + 양도 지명권 반영
-    // [수정·감사6] 1라운드는 round1Order가 실제 집행 순서(CBT 페널티 지명 밀림 반영) — draftOrder 배너 불일치 해소
-    const shownDraftOrder = nextRound === 1 && Array.isArray(state.round1Order) && state.round1Order.length === state.draftOrder.length ? state.round1Order : state.draftOrder;
-    const orderMascotLabels = shownDraftOrder.map((origTid, i) => {
-      const mascot = fmtMascot(origTid);
-      const curOwnerTid =
-        GM.Draft && typeof GM.Draft.getPickOwnerTeamId === "function" && !isDone
-          ? GM.Draft.getPickOwnerTeamId(ctx, nextRound, origTid)
-          : origTid;
-      const isTraded = curOwnerTid !== origTid;
-      const ownerMascot = isTraded ? fmtMascot(curOwnerTid) : mascot;
-      const isMyTurn = curOwnerTid === userTeam.id;
-      const txt = isTraded ? `${i + 1}순위 ${ownerMascot}(←${mascot})` : `${i + 1}순위 ${mascot}`;
-      return isMyTurn ? `<strong class="text-good">${esc(txt)}[내구단]</strong>` : esc(txt);
-    });
-
     const dateStatusHtml = isDone
-      ? `<span class="text-good font-bold">금년도 전 라운드(1~${Number(GM.Draft.TOTAL_ROUNDS) || 11}R) 공식 지명 완료</span>`
+      ? `<span class="text-good font-bold">금년도 전 라운드(1~${totalRounds}R) 공식 지명 완료</span>`
       : canPickNow
-        ? `<span class="text-good font-bold">[드래프트 지명 진행 가능] 오늘(9월 23일 이후) 직접 지명 또는 라운드 자동 지명을 실행할 수 있습니다! (현재 ${nextRound}R 차례 · 잔여 ${ctx.draftPool.length}명)</span>`
-        : `<span style="color:var(--warn);font-weight:700">[사전 스카우팅 기간] 신인 드래프트 직접 지명은 매년 <strong>9월 23일</strong>에 오픈됩니다. 9월 23일 전까지는 아래에서 스카우트 팀을 파견하고 유망주 스카우트 리포트를 열람하세요!</span>`;
+        ? `<span class="text-good font-bold">[드래프트 개막] 현재 ${activeRound}라운드 진행 중 · 잔여 유망주 ${ctx.draftPool.length}명</span>`
+        : `<span style="color:var(--warn);font-weight:700">[사전 스카우팅 기간] 공식 지명은 매년 <strong>9월 23일</strong> 오픈됩니다. 아래 워룸에서 내 드래프트 보드를 미리 구성하세요.</span>`;
 
     $("draftStatusBanner").innerHTML = `
       <div>
-        <strong>${ctx.currentYear} KBO 신인 드래프트 (공식 지명일: 매년 9월 23일 · 고교/대학/독립야구단 참가)</strong>
+        <strong>${ctx.currentYear} KBO 신인 드래프트 워룸</strong>
         <span class="sep">·</span>
         ${dateStatusHtml}
       </div>
-      <div class="tnum" style="margin-top:4px">지명 순서(뒤 이름): ${orderMascotLabels.join(" → ")}</div>
-      <div class="tiny muted" style="margin-top:4px">1~3라운드는 단장이 직접 지명하고, 4~${Number(GM.Draft.TOTAL_ROUNDS) || 11}라운드는 스카우트팀이 스카우트 추정치로 지명합니다 (번복 불가). 9월 23일 당일 지명하지 않으면 스카우트팀이 마무리합니다.</div>
       ${gradeReportHtml}
-      ${draftTurnBannerHtml}
     `;
 
-    // 드래프트 운영 면: 내 보드 빠른 지명 카드 (1~3R 직접 지명 중, 보드 잔여 상위 5명)
-    const quickEl = $("draftOpsBoardQuickBox");
-    if (quickEl) {
-      const delegateFrom = Number(GM.Draft && GM.Draft.DELEGATE_FROM_ROUND) || 4;
-      const board = GM.Draft && typeof GM.Draft.getDraftBoard === "function" ? GM.Draft.getDraftBoard(ctx) : [];
-      if (canPickNow && !isDone && nextRound < delegateFrom && board.length > 0) {
-        const estOverallPick = getUserEstOverallPick(ctx, nextRound);
-        const topList = board.slice(0, 5);
-        const itemsHtml = topList
-          .map((p, idx) => {
-            const av =
-              typeof GM.Draft.estimatePickAvailability === "function"
-                ? GM.Draft.estimatePickAvailability(ctx, p.id, nextRound)
-                : null;
-            const vt =
-              estOverallPick && typeof GM.Draft.getDraftValueTag === "function"
-                ? GM.Draft.getDraftValueTag(p, estOverallPick)
-                : null;
-            return `
-              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--border)">
-                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
-                  <span class="tnum tiny muted">#${idx + 1}</span>
-                  <span class="pos-code pos-${esc(p.type)}">${esc(p.pos)}</span>
-                  <button type="button" class="btn-xs ghost" data-player-modal="${esc(p.id)}" data-pool="draft">${esc(p.name)}</button>
-                  ${formatDraftAvailBadge(av)}
-                  ${formatDraftValueBadge(vt)}
-                </div>
-                <button type="button" class="btn-xs primary" data-draft-pick="${esc(p.id)}">${nextRound}R 지명</button>
-              </div>
-            `;
-          })
-          .join("");
-        quickEl.innerHTML = `
-          <div class="report-box" style="margin:10px 0">
-            <div style="margin-bottom:4px">
-              <strong>내 보드 빠른 지명 (${nextRound}R)</strong>
-              <span class="tiny muted"> · 내 드래프트 보드 상위 ${topList.length}명</span>
+    // 상단 라이브 드래프트 스테이지 (10구단 라운드 픽 트랙 + ON THE CLOCK / 라이브 컨트롤)
+    const stageEl = $("draftLiveStage");
+    if (stageEl) {
+      const trackHtml = (live.slots || [])
+        .map((sl) => {
+          const cls = [
+            "draft-slot-chip",
+            sl.state === "DONE" ? "is-done" : "",
+            sl.state === "CURRENT" && canPickNow && !live.isDelegateBoundary ? "is-current" : "",
+            sl.isUserSlot ? "is-user" : ""
+          ]
+            .filter(Boolean)
+            .join(" ");
+          const teamLabel = sl.isTradedPick
+            ? `${fmtMascot(sl.teamId)}(←${fmtMascot(sl.originalTeamId)})`
+            : fmtMascot(sl.teamId);
+          const subLine =
+            sl.state === "DONE" && sl.pick
+              ? sl.pick.passed
+                ? `<span class="muted">PASS</span>`
+                : `<strong>${esc(sl.pick.playerName || "")}</strong> <span class="muted">${esc(sl.pick.pos || "")}</span>`
+              : sl.state === "CURRENT" && canPickNow && !live.isDelegateBoundary
+                ? sl.isUserSlot
+                  ? `<strong class="text-good">ON THE CLOCK</strong>`
+                  : `<span class="text-good">${STATE._draftLiveRunning ? "지명 중..." : "대기 중"}</span>`
+                : sl.isUserSlot
+                  ? `<span style="color:var(--accent);font-weight:700">우리 차례</span>`
+                  : `<span class="muted">대기</span>`;
+          return `
+            <div class="${cls}">
+              <div class="tnum muted">#${sl.overallPick} · ${esc(teamLabel)}</div>
+              <div>${subLine}</div>
             </div>
-            ${itemsHtml}
+          `;
+        })
+        .join("");
+
+      let barClass = "draft-live-bar";
+      let barBody = "";
+      if (isDone) {
+        barBody = `
+          <div><strong>${ctx.currentYear}년 신인 드래프트 종료</strong> <span class="tiny muted">· 총 ${live.totalPicksMade}픽 완료 · 미지명 유망주 육성 영입 가능</span></div>
+        `;
+      } else if (!canPickNow) {
+        barBody = `
+          <div class="tiny muted">9월 23일 드래프트 개막 시 이 자리에서 실시간 1픽 중계 및 직접 지명이 시작됩니다.</div>
+        `;
+      } else if (live.isDelegateBoundary) {
+        barClass += " is-delegate";
+        barBody = `
+          <div>
+            <strong>1~${live.delegateFromRound - 1}라운드 직접 지명 완료 — ${activeRound}~${totalRounds}R 스카우트팀 위임 구간</strong>
+            <div class="tiny muted">스카우트팀에 남은 라운드를 위임하거나, 원하시면 ${activeRound}라운드도 계속 직접 지명할 수 있습니다.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn-primary" id="btnDraftDelegateRest">${activeRound}~${totalRounds}R 스카우트팀 위임 완료</button>
+            <button type="button" class="btn-secondary" id="btnDraftContinueManual">${activeRound}R도 계속 직접 지명</button>
+          </div>
+        `;
+      } else if (isUserOnTheClock && live.currentTurn) {
+        barClass += " is-on-clock";
+        barBody = `
+          <div>
+            <strong class="text-good">ON THE CLOCK — ${live.currentTurn.round}라운드 전체 ${live.currentTurn.overallPick}순위 우리 구단 지명 차례!</strong>
+            <div class="tiny muted">아래 유망주 풀 · 내 보드 · 추천 카드에서 바로 지명 버튼을 눌러 호명하세요.</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn-primary" id="btnDraftAutoRound">스카우트 추천 1순위 지명</button>
+            <button type="button" class="btn-secondary" id="btnDraftPassRound">지명권 포기 (PASS)</button>
+            <button type="button" class="btn-secondary" id="btnDraftRunAll">남은 라운드 일괄 완료</button>
           </div>
         `;
       } else {
-        quickEl.innerHTML = "";
+        const curTeamLabel = live.currentTurn ? fmtMascot(live.currentTurn.teamId) : "";
+        const liveBtn = STATE._draftLiveRunning
+          ? `<button type="button" class="btn-secondary" id="btnDraftLivePause">일시정지</button>`
+          : `<button type="button" class="btn-primary" id="btnDraftLiveStart">${live.totalPicksMade === 0 ? "드래프트 라이브 입장" : "라이브 중계 재개"}</button>`;
+        barBody = `
+          <div>
+            <strong>${activeRound}라운드 실시간 지명 ${STATE._draftLiveRunning ? "진행 중" : "대기 중"}</strong>
+            ${live.currentTurn ? `<span class="sep">·</span><span class="tiny">현재 #${live.currentTurn.overallPick} ${esc(curTeamLabel)} 차례</span>` : ""}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${liveBtn}
+            <button type="button" class="btn-secondary" id="btnDraftSkipToTurn">내 차례까지 스킵</button>
+            <button type="button" class="btn-secondary" id="btnDraftRunAll">1~${totalRounds}R 일괄 완료</button>
+          </div>
+        `;
+      }
+
+      stageEl.innerHTML = `
+        <div class="tiny muted" style="margin-top:6px"><strong>${activeRound}라운드 지명 순서</strong> (1~10순위)</div>
+        <div class="draft-round-track">${trackHtml}</div>
+        <div class="${barClass}">${barBody}</div>
+      `;
+    }
+
+    // 워룸 툴바 (보기 전환: 유망주 풀 / 내 보드 / 스카우트 추천 + 포지션 필터)
+    const activeView = STATE.draftWarroomView || "pool";
+    const activePos = STATE.draftPosFilter || "ALL";
+    const myBoardCount = GM.Draft && typeof GM.Draft.getDraftBoard === "function" ? GM.Draft.getDraftBoard(ctx).length : 0;
+    const toolbarEl = $("draftWarroomToolbar");
+    if (toolbarEl) {
+      const views = [
+        { k: "pool", label: `유망주 풀 (${(ctx.draftPool || []).length})` },
+        { k: "board", label: `내 보드 (${myBoardCount})` },
+        { k: "rec", label: "스카우트 추천 TOP 6" }
+      ];
+      const posList = [
+        { k: "ALL", label: "전체" },
+        { k: "P", label: "투수" },
+        { k: "C", label: "포수" },
+        { k: "IF", label: "내야" },
+        { k: "OF", label: "외야" }
+      ];
+      toolbarEl.innerHTML = `
+        <div class="draft-toolbar-group" role="group" aria-label="워룸 보기 전환">
+          ${views.map((v) => `<button type="button" class="btn-xs ${activeView === v.k ? "primary" : ""}" data-draft-view="${v.k}">${esc(v.label)}</button>`).join("")}
+        </div>
+        ${
+          activeView === "pool"
+            ? `<div class="draft-toolbar-group" role="group" aria-label="포지션 필터">
+                 ${posList.map((pf) => `<button type="button" class="btn-xs ${activePos === pf.k ? "primary" : ""}" data-draft-pos="${pf.k}">${esc(pf.label)}</button>`).join("")}
+               </div>`
+            : ""
+        }
+      `;
+    }
+    const viewPoolEl = $("draftView_pool");
+    const viewBoardEl = $("draftView_board");
+    const viewRecEl = $("draftView_rec");
+    if (viewPoolEl) viewPoolEl.hidden = activeView !== "pool";
+    if (viewBoardEl) viewBoardEl.hidden = activeView !== "board";
+    if (viewRecEl) viewRecEl.hidden = activeView !== "rec";
+
+    // 실시간 전체 구단 지명 피드 (최신 픽 상단)
+    const feedEl = $("draftLiveFeed");
+    const feedCountEl = $("draftLiveFeedCount");
+    const snipedSet = new Set(Array.isArray(STATE._draftSnipedIds) ? STATE._draftSnipedIds : []);
+    if (feedCountEl) feedCountEl.textContent = `${live.totalPicksMade}픽`;
+    if (feedEl) {
+      const picksDesc = (live.allPicks || []).slice().reverse();
+      if (!picksDesc.length) {
+        feedEl.innerHTML = `<div class="tiny muted" style="padding:8px 4px">${canPickNow ? "아직 지명된 선수가 없습니다. 상단 '드래프트 라이브 입장'을 눌러 시작하세요." : "9월 23일 드래프트가 시작되면 전 구단의 지명이 실시간으로 여기에 기록됩니다."}</div>`;
+      } else {
+        feedEl.innerHTML = picksDesc
+          .map((pk) => {
+            const isUser = pk.teamId === userTeam.id;
+            const isSniped = Boolean(!isUser && pk.playerId && snipedSet.has(pk.playerId));
+            const rowCls = ["draft-feed-row", isUser ? "is-user-pick" : "", isSniped ? "is-sniped" : ""].filter(Boolean).join(" ");
+            const snipeTag = isSniped ? `<span class="draft-snipe-badge">내 보드 가로채기</span>` : "";
+            const detail = pk.passed
+              ? `<span class="muted">지명권 포기 (PASS)</span>`
+              : `<strong>${esc(pk.playerName || "")}</strong> <span class="muted">(${esc(pk.pos || "")})</span>${snipeTag}`;
+            return `<div class="${rowCls}"><span class="tnum muted">${pk.round}R #${pk.overallPick}</span> <strong>${esc(fmtMascot(pk.teamId))}</strong> — ${detail}</div>`;
+          })
+          .join("");
       }
     }
 
@@ -48264,11 +48801,11 @@ if (logEl) {
     }
 
     // 스카우트 추천 Top 6 유망주
-    const recs = isDone ? [] : GM.Draft.getRecommendedPicks(ctx, userTeam.id, 6, nextRound);
+    const recs = isDone ? [] : GM.Draft.getRecommendedPicks(ctx, userTeam.id, 6, activeRound);
     const recEl = $("draftRecGrid");
     if (recEl) {
       if (isDone) {
-        recEl.innerHTML = `<div class="empty-box">금년도 전 라운드(1~${Number(GM.Draft.TOTAL_ROUNDS) || 11}R) 공식 지명이 모두 완료되었습니다. 아래에서 미지명 육성선수를 추가 영입하거나 신인 입단 수만큼 기존 선수를 방출 정리하세요.</div>`;
+        recEl.innerHTML = `<div class="empty-box">금년도 전 라운드(1~${totalRounds}R) 공식 지명이 모두 완료되었습니다. 아래에서 미지명 육성선수를 추가 영입하거나 신인 입단 수만큼 기존 선수를 방출 정리하세요.</div>`;
       } else {
         recEl.innerHTML = recs
           .map((r, idx) => {
@@ -48298,10 +48835,12 @@ if (logEl) {
               <div class="scout-actions">
                 ${
                   canPickNow
-                    ? `<button type="button" class="btn-sm primary" data-draft-pick="${r.playerId}">${nextRound}라운드 직접 지명</button>`
+                    ? isUserOnTheClock
+                      ? `<button type="button" class="btn-sm primary" data-draft-pick="${esc(r.playerId)}">${activeRound}라운드 직접 지명</button>`
+                      : `<button type="button" class="btn-sm" disabled>우리 구단 차례 대기</button>`
                     : `<span class="tiny muted">9월 23일부터 지명 가능</span>`
                 }
-                <button type="button" class="btn-sm ghost" data-player-modal="${r.playerId}" data-pool="draft">스카우트 리포트</button>
+                <button type="button" class="btn-sm ghost" data-player-modal="${esc(r.playerId)}" data-pool="draft">스카우트 리포트</button>
               </div>
             </div>
           `;
@@ -48310,8 +48849,8 @@ if (logEl) {
       }
     }
 
-    renderMyDraftBoardHtml(ctx, { isDone, canPickNow, nextRound });
-    renderDraftPoolTableHtml(ctx, { isDone, canPickNow, nextRound });
+    renderMyDraftBoardHtml(ctx, { isDone, canPickNow, nextRound: activeRound, isUserOnTheClock });
+    renderDraftPoolTableHtml(ctx, { isDone, canPickNow, nextRound: activeRound, isUserOnTheClock, posFilter: activePos });
 
     // [T3 조각 10] 유망주 보드 — 기록실에서 승격된 아마추어 랭킹·해외 풀 (공용 빌더 재사용 — 마크업 중복 0)
     const boardAmEl = $("boardAmateurBox");
@@ -49575,7 +50114,12 @@ if (logEl) {
     ctx: null,
     activeTab: "pennant",       // 'pennant' | 'roster' | 'offseason' | 'records' | 'storage'
     pennantSubTab: "home",      // [T3 조각 1] 단장실 5면: 'home' | 'week' | 'schedule' | 'status' | 'rank'
-    draftFace: "dispatch",      // [T3 조각 2] 신인 드래프트 3면: 'dispatch' | 'board' | 'ops'
+    draftFace: "dispatch",      // 신인 드래프트 2면: 'dispatch' | 'warroom'
+    draftWarroomView: "pool",   // 워룸 보기: 'pool' | 'board' | 'rec'
+    draftPosFilter: "ALL",      // 워룸 포지션 필터: 'ALL' | 'P' | 'C' | 'IF' | 'OF'
+    _draftLiveRunning: false,   // 라이브 1픽 중계 타이머 활성 여부
+    _draftLiveTimer: null,      // setTimeout 핸들
+    _draftSnipedIds: [],        // AI에 가로채기 당한 내 보드 유망주 id 목록
     salaryFace: "summary",      // [T3 조각 7] 연봉 2면: 'summary'(재계약 요약) | 'policy'(정책·일괄)
     faFace: "market",           // [T3 조각 7] FA 3면: 'market'(시장) | 'negotiation'(협상함) | 'result'(결과)
     foreignFace: "contract",    // [T3 조각 7] 외국인 2면: 'contract'(계약) | 'pool'(스카우트 풀)
@@ -49780,7 +50324,7 @@ if (logEl) {
       FUTURES_DEV_ASSIGN: { tab: "roster2g", rosterSub: "2GUN" }, // 2군 육성은 선수단 2군으로
       FACILITY_INVEST_REC: { tab: "facilities", facFace: "rnd" }, // 시설 투자 추천 → R&D 면
       MORALE_TRADE_DEMAND: { tab: "manager", managerFace: "morale" }, // 사기 면담 → 사기 면
-      DRAFT_WEEK: { tab: "scouting", off: "draft", draftFace: "ops" }, // 지명일 → 드래프트 운영
+      DRAFT_WEEK: { tab: "scouting", off: "draft", draftFace: "warroom" }, // 지명일 → 드래프트 워룸
       SCOUT_DISPATCH_CHECK: { tab: "scouting", off: "draft", draftFace: "dispatch" }, // 파견 권장 → 파견·조사
       AI_TRADE_OFFER: { tab: "trade", off: "trade" }, // AI 트레이드 오퍼 → 협상실
       APPOINT_HEADS: { tab: "pennant", pennantSub: "heads" } // 부서장 인선 → 단장실 › 프런트 부서장 면
@@ -49812,6 +50356,7 @@ if (logEl) {
 
   function navigateTo(target, opts = {}) {
     if (!target) return;
+    stopDraftLiveLoop();
     const tab = target.tab || "pennant";
     STATE.activeTab = tab;
     if (target.off) STATE.offseasonSubTab = target.off;
@@ -50340,8 +50885,7 @@ if (logEl) {
     { label: "계약·연봉 · 보호명단", aliases: "보호명단 20인 25인 35인", target: { tab: "contracts", off: "protect" } },
     { label: "트레이드 협상실", aliases: "트레이드 현금 지명권 협상 교환", target: { tab: "trade", off: "trade" } },
     { label: "스카우팅 · 파견 · 조사", aliases: "스카우트 파견 조사 스카우팅 정밀", target: { tab: "scouting", off: "draft", draftFace: "dispatch" } },
-    { label: "스카우팅 · 유망주 보드", aliases: "유망주 보드 랭킹 아마추어", target: { tab: "scouting", off: "draft", draftFace: "board" } },
-    { label: "스카우팅 · 드래프트 운영 (신인 드래프트)", aliases: "드래프트 신인 지명 지명권 드래프트 운영", target: { tab: "scouting", off: "draft", draftFace: "ops" } },
+    { label: "스카우팅 · 드래프트 워룸 (유망주 보드 · 실시간 지명)", aliases: "드래프트 신인 지명 지명권 워룸 유망주 보드 랭킹 아마추어 드래프트 운영", target: { tab: "scouting", off: "draft", draftFace: "warroom" } },
     { label: "스카우팅 · 외국인 · 아시아쿼터", aliases: "외국인 아시아쿼터 용병 npb 해외", target: { tab: "scouting", off: "foreign" } },
     { label: "스카우팅 · 2차 드래프트", aliases: "2차 드래프트", target: { tab: "scouting", off: "draft2" } },
     { label: "스카우팅 · 육성선수 계약", aliases: "육성선수 신고선수 지망생 계약", target: { tab: "scouting", off: "dev" } },
@@ -52812,11 +53356,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     el.hidden = false;
   }
 
-  // [T3 조각 2] 신인 드래프트 3면 서브탭 — 파견·조사 / 유망주 보드 / 드래프트 운영 (블록 이동만)
-  const DRAFT_FACES = ["dispatch", "board", "ops"];
+  // 신인 드래프트 2면 서브탭 — 파견·조사 / 통합 드래프트 워룸 (레거시 board·ops 딥링크 자동 매핑)
+  const DRAFT_FACES = ["dispatch", "warroom"];
   function applyDraftFace() {
-    const f = DRAFT_FACES.includes(STATE.draftFace) ? STATE.draftFace : "dispatch";
+    const raw = STATE.draftFace === "board" || STATE.draftFace === "ops" ? "warroom" : STATE.draftFace;
+    const f = DRAFT_FACES.includes(raw) ? raw : "dispatch";
     STATE.draftFace = f;
+    if (f !== "warroom") stopDraftLiveLoop();
     DRAFT_FACES.forEach((k) => {
       const panel = $(`draftFace_${k}`);
       if (panel) panel.hidden = k !== f;
@@ -55117,6 +55663,193 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     return results;
   }
 
+  /** 라이브 드래프트 워룸 타이머 안전 정지 */
+  function stopDraftLiveLoop() {
+    if (STATE._draftLiveTimer) {
+      clearTimeout(STATE._draftLiveTimer);
+      STATE._draftLiveTimer = null;
+    }
+    STATE._draftLiveRunning = false;
+  }
+
+  function ensureDraftPickAllowed(ctx) {
+    if (!ctx) return false;
+    if (GM.Setup && typeof GM.Setup.canPickRookieDraftNow === "function") {
+      const chk = GM.Setup.canPickRookieDraftNow(ctx.currentDate, ctx);
+      if (!chk.allowed) {
+        showToast(chk.reason, "bad");
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function finalizeDraftReportIfCompleted(ctx) {
+    if (!ctx || !ctx.draftState || !GM.Draft) return false;
+    const totalR = Number(GM.Draft.TOTAL_ROUNDS) || 11;
+    if (ctx.draftState.isCompleted || (Array.isArray(ctx.draftState.completedRounds) && ctx.draftState.completedRounds.length >= totalR)) {
+      ctx.draftState.isCompleted = true;
+      STATE.lastDraftReport = GM.Draft.buildDraftSummaryReport(ctx);
+      ctx.lastDraftGradeReport = STATE.lastDraftReport;
+      return true;
+    }
+    return false;
+  }
+
+  function recordSnipedProspect(pick) {
+    if (!pick || !pick.playerId) return;
+    if (!Array.isArray(STATE._draftSnipedIds)) STATE._draftSnipedIds = [];
+    if (!STATE._draftSnipedIds.includes(pick.playerId)) {
+      STATE._draftSnipedIds.push(pick.playerId);
+    }
+  }
+
+  /** 실시간 1픽 중계 루프 시작 — AI 지명을 450ms 간격으로 공개하고 유저 차례/4R 경계에서 정지 */
+  function startDraftLiveLoop() {
+    const ctx = STATE.ctx;
+    if (!ensureDraftPickAllowed(ctx)) return;
+    if (!GM.Draft || typeof GM.Draft.stepSingleDraftPick !== "function") return;
+    stopDraftLiveLoop();
+    STATE._draftLiveRunning = true;
+    renderDraftSubPanel();
+
+    const tick = () => {
+      if (!STATE._draftLiveRunning || !STATE.ctx || STATE.draftFace !== "warroom") {
+        stopDraftLiveLoop();
+        return;
+      }
+      const res = GM.Draft.stepSingleDraftPick(STATE.ctx, null);
+      if (res && res.snipedFromUserBoard && res.pick) {
+        recordSnipedProspect(res.pick);
+        showToast(
+          `내 드래프트 보드 타겟 ${res.pick.playerName || ""}(${res.pick.pos || ""})이(가) ${fmtMascot(res.pick.teamId)}에 지명되었습니다!`,
+          "bad"
+        );
+      }
+      if (!res || res.status === "COMPLETED" || res.isCompleted) {
+        stopDraftLiveLoop();
+        finalizeDraftReportIfCompleted(STATE.ctx);
+        showToast("금년도 전 라운드 신인 드래프트가 완료되었습니다!", "good");
+        renderAll();
+        return;
+      }
+      if (res.status === "AWAITING_USER") {
+        stopDraftLiveLoop();
+        const nt = res.nextTurn;
+        showToast(
+          nt ? `ON THE CLOCK! ${nt.round}라운드 #${nt.overallPick} 우리 구단 지명 차례입니다.` : "우리 구단 지명 차례입니다!",
+          "good"
+        );
+        renderDraftSubPanel();
+        return;
+      }
+      if (res.status === "DELEGATE_READY") {
+        stopDraftLiveLoop();
+        showToast("1~3라운드 직접 지명 완료 — 4~11R 스카우트팀 위임 또는 계속 지명을 선택하세요.", "info");
+        renderDraftSubPanel();
+        return;
+      }
+      renderDraftSubPanel();
+      STATE._draftLiveTimer = setTimeout(tick, 450);
+    };
+
+    STATE._draftLiveTimer = setTimeout(tick, 220);
+  }
+
+  /** 유저 차례 또는 4R 경계/종료 시점까지 앞 순번 AI 지명을 즉시 스킵 */
+  function skipDraftToUserTurn() {
+    const ctx = STATE.ctx;
+    if (!ensureDraftPickAllowed(ctx)) return;
+    if (!GM.Draft || typeof GM.Draft.stepSingleDraftPick !== "function") return;
+    stopDraftLiveLoop();
+    const snipedNames = [];
+    let lastRes = null;
+    for (let i = 0; i < 120; i++) {
+      const res = GM.Draft.stepSingleDraftPick(ctx, null);
+      lastRes = res;
+      if (res && res.snipedFromUserBoard && res.pick) {
+        recordSnipedProspect(res.pick);
+        snipedNames.push(`${res.pick.playerName || ""}(${fmtMascot(res.pick.teamId)})`);
+      }
+      if (!res || res.status === "AWAITING_USER" || res.status === "DELEGATE_READY" || res.status === "COMPLETED" || res.isCompleted) {
+        break;
+      }
+    }
+    if (snipedNames.length) {
+      showToast(`내 보드 가로채기: ${snipedNames.slice(0, 3).join(", ")}${snipedNames.length > 3 ? ` 외 ${snipedNames.length - 3}명` : ""}`, "bad");
+    }
+    if (lastRes && (lastRes.status === "COMPLETED" || lastRes.isCompleted)) {
+      finalizeDraftReportIfCompleted(ctx);
+      showToast("금년도 전 라운드 신인 드래프트가 완료되었습니다!", "good");
+      renderAll();
+      return;
+    }
+    if (lastRes && lastRes.status === "AWAITING_USER" && lastRes.nextTurn) {
+      showToast(`ON THE CLOCK! ${lastRes.nextTurn.round}라운드 #${lastRes.nextTurn.overallPick} 우리 구단 차례입니다.`, "good");
+    } else if (lastRes && lastRes.status === "DELEGATE_READY") {
+      showToast("4~11라운드 스카우트팀 위임 구간에 도달했습니다.", "info");
+    }
+    renderDraftSubPanel();
+  }
+
+  /** 워룸 유저 지명 실행 (playerId | "AUTO" | "PASS") + 콜아웃 + 후속 AI 중계 자동 재개 */
+  function executeUserWarroomPick(choice) {
+    const ctx = STATE.ctx;
+    if (!ensureDraftPickAllowed(ctx)) return;
+    if (!GM.Draft || typeof GM.Draft.stepSingleDraftPick !== "function") return;
+    stopDraftLiveLoop();
+
+    let targetProspect = null;
+    if (typeof choice === "string" && choice !== "AUTO" && choice !== "PASS") {
+      targetProspect = (ctx.draftPool || []).find((p) => p.id === choice) || null;
+      if (
+        targetProspect &&
+        typeof GM.Draft.isProspectDraftEligible === "function" &&
+        !GM.Draft.isProspectDraftEligible(targetProspect)
+      ) {
+        showToast(`${targetProspect.name} 선수는 올해 지명 대상이 아닙니다 (고3·대2 얼리·대4·독립리그만 지명 가능).`, "bad");
+        return;
+      }
+    }
+
+    const res = GM.Draft.stepSingleDraftPick(ctx, choice);
+    if (!res || !res.ok) return;
+    const pk = res.pick;
+    if (pk) {
+      if (pk.passed) {
+        showToast(`${pk.round}라운드 지명권을 포기(PASS)했습니다.`, "info");
+      } else {
+        showToast(`${pk.round}라운드 #${pk.overallPick} 지명: ${pk.playerName || ""} (${pk.pos || ""})`, "good", {
+          silent: pk.round <= 3
+        });
+        if (pk.round <= 3 && typeof Fx !== "undefined" && Fx && typeof Fx.reveal === "function") {
+          Fx.reveal({
+            kind: "DRAFT",
+            round: pk.round,
+            badge: `신인 드래프트 제${pk.round}라운드 지명`,
+            stamp: pk.round === 1 ? "1ST ROUND PICK" : "DRAFTED",
+            title: pk.playerName || "신인 지명",
+            subtitle: `${pk.pos || ""} · ${ctx.getUserTeam() ? ctx.getUserTeam().name : ""} 합류`,
+            ovr: targetProspect && typeof targetProspect.getTrueOvr === "function" ? targetProspect.getTrueOvr() : null,
+            chips: [`${pk.round}라운드`, targetProspect && targetProspect.potential ? `잠재 ${targetProspect.potential}` : "신인 지명"]
+          });
+        }
+      }
+    }
+
+    if (res.isCompleted) {
+      finalizeDraftReportIfCompleted(ctx);
+      renderAll();
+      return;
+    }
+
+    renderAll();
+    const st = typeof GM.Draft.getLiveDraftStatus === "function" ? GM.Draft.getLiveDraftStatus(ctx) : null;
+    if (st && !st.isCompleted && !st.isDelegateBoundary && !st.isUserOnTheClock) {
+      startDraftLiveLoop();
+    }
+  }
+
   function runWiringAuditModal() {
     try {
       const rep =
@@ -55331,8 +56064,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     FOREIGN_REHAB_READY: { tab: "offseason", sub: "foreign" },
     SPRING_CAMP_START: { tab: "offseason", sub: "camp" }, // [수정] 2/1 자동 출발 알림 딥링크
     SPRING_CAMP_COMPLETED: { tab: "offseason", sub: "camp" },
-    ROOKIE_DRAFT: { tab: "offseason", sub: "draft", draftFace: "ops" },
-    ROOKIE_DRAFT_CLOSED: { tab: "offseason", sub: "draft", draftFace: "ops" },
+    ROOKIE_DRAFT: { tab: "offseason", sub: "draft", draftFace: "warroom" },
+    ROOKIE_DRAFT_CLOSED: { tab: "offseason", sub: "draft", draftFace: "warroom" },
     YOUTH_VIEWING_OPEN: { tab: "offseason", sub: "draft", draftFace: "dispatch" },
     EXHIBITION: { tab: "pennant", sub: "week" },
     OFFSEASON_TRANSITION: { tab: "pennant", sub: "rank" },
@@ -56947,66 +57680,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
 
     // [복잡도 2차-12] 구 legacy-subtabs 배선 삭제 — 이동은 areaSubNav(data-area-sub)·딥링크 단일 경로
 
-    // 드래프트 액션 버튼들 (9월 23일 지명 오픈 검증 적용)
-    const btnDraftAutoRound = $("btnDraftAutoRound");
-    if (btnDraftAutoRound) {
-      btnDraftAutoRound.addEventListener("click", () => {
-        const ctx = STATE.ctx;
-        if (GM.Setup && typeof GM.Setup.canPickRookieDraftNow === "function") {
-          const chk = GM.Setup.canPickRookieDraftNow(ctx.currentDate, ctx);
-          if (!chk.allowed) return showToast(chk.reason, "bad");
-        }
-        if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
-        const draftTotal = Number(GM.Draft.TOTAL_ROUNDS) || 11; // [수정] 엔진 정본(11R) — 경로별 라운드 수 불일치 제거
-        const nextR = ctx.draftState.completedRounds.length + 1;
-        if (nextR > draftTotal) return showToast("이미 전 라운드 지명이 모두 완료되었습니다.");
-        const res = GM.Draft.runDraftRound(ctx, nextR, null);
-        showToast(`${nextR}라운드 지명 완료: ${res.userPick ? res.userPick.playerName : "완료"}`, "good");
-        runDelegatedDraftIfReady(ctx);
-        renderAll();
-      });
-    }
-
-    const btnDraftPassRound = $("btnDraftPassRound");
-    if (btnDraftPassRound) {
-      btnDraftPassRound.addEventListener("click", () => {
-        if (!confirm("이 라운드의 지명권을 포기하시겠습니까? 한 번 포기하면 되돌릴 수 없습니다.")) return;
-        const ctx = STATE.ctx;
-        if (GM.Setup && typeof GM.Setup.canPickRookieDraftNow === "function") {
-          const chk = GM.Setup.canPickRookieDraftNow(ctx.currentDate, ctx);
-          if (!chk.allowed) return showToast(chk.reason, "bad");
-        }
-        if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
-        const draftTotalP = Number(GM.Draft.TOTAL_ROUNDS) || 11;
-        const nextR = ctx.draftState.completedRounds.length + 1;
-        if (nextR > draftTotalP) return;
-        GM.Draft.runDraftRound(ctx, nextR, "PASS");
-        showToast(`${nextR}라운드 지명권을 포기(PASS)했습니다.`);
-        runDelegatedDraftIfReady(ctx);
-        renderAll();
-      });
-    }
-
-    const btnDraftRunAll = $("btnDraftRunAll");
-    if (btnDraftRunAll) {
-      btnDraftRunAll.addEventListener("click", () => {
-        const ctx = STATE.ctx;
-        if (GM.Setup && typeof GM.Setup.canPickRookieDraftNow === "function") {
-          const chk = GM.Setup.canPickRookieDraftNow(ctx.currentDate, ctx);
-          if (!chk.allowed) return showToast(chk.reason, "bad");
-        }
-        if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
-        const draftTotalA = Number(GM.Draft.TOTAL_ROUNDS) || 11;
-        while (ctx.draftState.completedRounds.length < draftTotalA && ctx.draftPool.length > 0) {
-          const r = ctx.draftState.completedRounds.length + 1;
-          GM.Draft.runDraftRound(ctx, r, null);
-        }
-        STATE.lastDraftReport = GM.Draft.buildDraftSummaryReport(ctx);
-        ctx.lastDraftGradeReport = STATE.lastDraftReport; // [수정] 세이브 지속 저장 — 리로드 후에도 드래프트 패널 배너에서 등급 리포트 열람
-        showToast(`1~${draftTotalA}라운드 전 구단 신인 드래프트 완료! (내 구단 등급: ${STATE.lastDraftReport.userTeamSummary.grade})`, "good");
-        renderAll();
-      });
-    }
+    // [통합 드래프트 워룸] 드래프트 제어 버튼은 #draftLiveStage 동적 렌더이므로 문서 위임 핸들러에서 일괄 처리
 
     // 연봉협상 정책 & 실행 버튼
     document.querySelectorAll("[data-salary-policy]").forEach((btn) => {
@@ -57547,7 +58221,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         }
       });
     }
-    const boardSortBox = $("draftFace_board");
+    const boardSortBox = $("draftFace_warroom");
     if (boardSortBox) {
       boardSortBox.addEventListener("click", (e) => {
         const th = e.target.closest("[data-rec-sort]");
@@ -58483,62 +59157,87 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         return;
       }
 
+      const draftViewBtn = e.target.closest("[data-draft-view]");
+      if (draftViewBtn) {
+        STATE.draftWarroomView = draftViewBtn.dataset.draftView || "pool";
+        renderDraftSubPanel();
+        return;
+      }
+
+      const draftPosBtn = e.target.closest("[data-draft-pos]");
+      if (draftPosBtn) {
+        STATE.draftPosFilter = draftPosBtn.dataset.draftPos || "ALL";
+        renderDraftSubPanel();
+        return;
+      }
+
+      if (e.target.closest("#btnDraftLiveStart")) {
+        startDraftLiveLoop();
+        return;
+      }
+
+      if (e.target.closest("#btnDraftLivePause")) {
+        stopDraftLiveLoop();
+        renderDraftSubPanel();
+        return;
+      }
+
+      if (e.target.closest("#btnDraftSkipToTurn")) {
+        skipDraftToUserTurn();
+        return;
+      }
+
+      if (e.target.closest("#btnDraftDelegateRest")) {
+        stopDraftLiveLoop();
+        if (STATE.ctx && ensureDraftPickAllowed(STATE.ctx)) {
+          runDelegatedDraftIfReady(STATE.ctx);
+          renderAll();
+        }
+        return;
+      }
+
+      if (e.target.closest("#btnDraftContinueManual")) {
+        stopDraftLiveLoop();
+        if (STATE.ctx && ensureDraftPickAllowed(STATE.ctx)) {
+          if (!STATE.ctx.draftState) GM.Draft.initDraftSession(STATE.ctx);
+          STATE.ctx.draftState.manualRoundsOverride = true;
+          showToast("4라운드 이후에도 직접 지명을 계속 진행합니다.", "info");
+          startDraftLiveLoop();
+        }
+        return;
+      }
+
+      if (e.target.closest("#btnDraftAutoRound")) {
+        executeUserWarroomPick("AUTO");
+        return;
+      }
+
+      if (e.target.closest("#btnDraftPassRound")) {
+        if (!confirm("이 라운드의 지명권을 포기하시겠습니까? 한 번 포기하면 되돌릴 수 없습니다.")) return;
+        executeUserWarroomPick("PASS");
+        return;
+      }
+
+      if (e.target.closest("#btnDraftRunAll")) {
+        stopDraftLiveLoop();
+        const ctx = STATE.ctx;
+        if (!ensureDraftPickAllowed(ctx)) return;
+        if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
+        const draftTotalA = Number(GM.Draft.TOTAL_ROUNDS) || 11;
+        while (ctx.draftState.completedRounds.length < draftTotalA && ctx.draftPool.length > 0) {
+          const r = ctx.draftState.completedRounds.length + 1;
+          GM.Draft.runDraftRound(ctx, r, null);
+        }
+        finalizeDraftReportIfCompleted(ctx);
+        const grade = STATE.lastDraftReport && STATE.lastDraftReport.userTeamSummary ? STATE.lastDraftReport.userTeamSummary.grade : "-";
+        showToast(`1~${draftTotalA}라운드 전 구단 신인 드래프트 완료! (내 구단 등급: ${grade})`, "good");
+        renderAll();
+        return;
+      }
+
       const draftPickBtn = e.target.closest("[data-draft-pick]");
       if (draftPickBtn) {
-        const pid = draftPickBtn.dataset.draftPick;
-        const ctx = STATE.ctx;
-        if (GM.Setup && typeof GM.Setup.canPickRookieDraftNow === "function") {
-          const chk = GM.Setup.canPickRookieDraftNow(ctx.currentDate, ctx);
-          if (!chk.allowed) {
-            showToast(chk.reason, "bad");
-            return;
-          }
-        }
-        // [3b] 지명 자격 집행 — 고1·2/대1·3은 올해 지명 대상이 아니다 (추천 목록은 이미 제외, 전체 표 폴백 방어)
-        const targetProspect = (ctx.draftPool || []).find((p) => p.id === pid);
-        if (
-          targetProspect &&
-          GM.Draft &&
-          typeof GM.Draft.isProspectDraftEligible === "function" &&
-          !GM.Draft.isProspectDraftEligible(targetProspect)
-        ) {
-          showToast(`${targetProspect.name} 선수는 올해 지명 대상이 아닙니다 (고3·대2 얼리·대4·독립리그만 지명 가능).`, "bad");
-          return;
-        }
-        if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
-        const nextR = ctx.draftState.completedRounds.length + 1;
-        if (nextR > (Number(GM.Draft.TOTAL_ROUNDS) || 11)) return showToast("이미 전 라운드 지명이 모두 완료되었습니다.");
-        const res = GM.Draft.runDraftRound(ctx, nextR, pid, { stopBeforeUser: true });
-        // [수정·감사6] 같은 라운드 추가 지명권(1R 2장 등) — 둘째 픽이 무통지 자동(USER_AUTO) 지명되던 것.
-        //  픽마다 단장 차례로 재정지한다(엔진은 pending.index 재정지 지원 — 호출부만 stopBeforeUser 없이 불렀다).
-        if (res && res.paused) {
-          const justPicked = (res.picks || []).filter((p) => p && p.teamId === ctx.userTeamId && !p.passed).pop();
-          showToast(
-            `${nextR}라운드 ${justPicked ? `${justPicked.playerName} ` : ""}지명 완료 — 같은 라운드 추가 지명권이 남아 단장 차례에서 다시 멈췄습니다.`,
-            "info"
-          );
-          renderAll();
-          return;
-        }
-        showToast(
-          `${nextR}라운드 지명 완료: ${res.userPick ? `${res.userPick.playerName} (${res.userPick.pos})` : ""}`,
-          "good",
-          { silent: nextR <= 3 }
-        );
-        if (nextR <= 3 && res.userPick) {
-          Fx.reveal({
-            kind: "DRAFT",
-            round: nextR,
-            badge: `신인 드래프트 제${nextR}라운드 지명`,
-            stamp: nextR === 1 ? "1ST ROUND PICK" : "DRAFTED",
-            title: res.userPick.playerName || "신인 지명",
-            subtitle: `${res.userPick.pos || ""} · ${ctx.getUserTeam() ? ctx.getUserTeam().name : ""} 합류`,
-            ovr: targetProspect && typeof targetProspect.getTrueOvr === "function" ? targetProspect.getTrueOvr() : null,
-            chips: [`${nextR}라운드`, targetProspect && targetProspect.potential ? `잠재 ${targetProspect.potential}` : "신인 지명"]
-          });
-        }
-        runDelegatedDraftIfReady(ctx);
-        renderAll();
+        executeUserWarroomPick(draftPickBtn.dataset.draftPick);
         return;
       }
 
