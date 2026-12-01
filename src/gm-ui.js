@@ -6230,14 +6230,37 @@ if (logEl) {
                   GM.Offseason && typeof GM.Offseason.getForeignAdaptationStatus === "function"
                     ? GM.Offseason.getForeignAdaptationStatus(fp)
                     : null;
-                const adaptBadgeHtml = adaptInfo
-                  ? `<span class="tiny" style="margin-left:6px;padding:1px 6px;border-radius:4px;background:rgba(30,41,59,0.85);color:${
-                      adaptInfo.adapted ? "var(--good)" : "var(--warn)"
-                    }">${
-                      adaptInfo.adapted
-                        ? `적응 완료(${esc(adaptInfo.label)})`
-                        : `적응 중 ${Math.round(adaptInfo.currentExp)}/${adaptInfo.threshold}${adaptInfo.unit} · ${esc(adaptInfo.label)}`
-                    }</span>`
+                const adaptScore = adaptInfo ? Math.max(0, Math.min(100, Number(adaptInfo.adaptationScore) || 0)) : 100;
+                const adaptFillCls =
+                  adaptInfo && adaptInfo.replaceSignal === "URGENT"
+                    ? "is-urgent"
+                    : !adaptInfo || adaptInfo.adapted
+                      ? "is-adapted"
+                      : "";
+                const pressureMeta =
+                  adaptInfo && adaptInfo.replaceSignal === "URGENT"
+                    ? { label: "교체 압박", color: "var(--bad)" }
+                    : adaptInfo && adaptInfo.replaceSignal === "WATCH"
+                      ? { label: "관찰", color: "var(--warn)" }
+                      : { label: "안정", color: "var(--good)" };
+                const medWatchBadgeHtml =
+                  fp.medicalFlag === "MINOR_WATCH" || (adaptInfo && adaptInfo.medicalFlag === "MINOR_WATCH")
+                    ? `<span class="tiny" style="margin-left:6px;padding:1px 6px;border-radius:4px;background:rgba(245,158,11,0.18);color:var(--warn);font-weight:700">메디컬 관찰</span>`
+                    : "";
+                const adaptGaugeHtml = adaptInfo
+                  ? `
+                    <div class="foreign-adapt-wrap">
+                      <div class="foreign-adapt-head tnum">
+                        <span>KBO 적응도 <strong>${adaptScore}%</strong> · <span style="color:${
+                          adaptInfo.adapted ? "var(--good)" : "var(--warn)"
+                        }">${adaptInfo.adapted ? "적응 완료" : `적응 중 (${Math.round(adaptInfo.currentExp)}/${adaptInfo.threshold}${esc(adaptInfo.unit)})`}</span> <span class="muted">(${esc(adaptInfo.label)})</span></span>
+                        <span class="tiny" style="padding:1px 6px;border-radius:4px;background:rgba(30,41,59,0.85);color:${pressureMeta.color};font-weight:700">${pressureMeta.label}</span>
+                      </div>
+                      <div class="foreign-adapt-bar">
+                        <span class="foreign-adapt-fill ${adaptFillCls}" style="width:${adaptScore}%"></span>
+                      </div>
+                    </div>
+                  `
                   : "";
                 const replaceSignalHtml =
                   adaptInfo && adaptInfo.replaceSignal !== "OK"
@@ -6251,8 +6274,8 @@ if (logEl) {
                     <div class="scout-card-head">
                       <span class="pos-code">${esc(fp.pos)}</span>
                       <strong>${esc(fp.name)}</strong>
-                      <span class="muted">(${fp.nationality} · ${fp.age}세 · ${esc(fmtHand(fp))}${fp.isTempForeignReplacement ? " · 6주 대체외국인" : ""})</span>
-                      ${adaptBadgeHtml}
+                      <span class="muted">(${esc(fp.nationality)} · ${fp.age}세 · ${esc(fmtHand(fp))}${fp.isTempForeignReplacement ? " · 6주 대체외국인" : ""})</span>
+                      ${medWatchBadgeHtml}
                       <span class="scout-rank-tag">${keep ? "유지 대상" : "방출(교체) 예정"}</span>
                     </div>
                     <div class="scout-metrics tnum">
@@ -6262,6 +6285,7 @@ if (logEl) {
                       <span class="sep">·</span>
                       <span>현 연봉: <strong>${fmtMoney(fp.salary)}</strong></span>
                     </div>
+                    ${adaptGaugeHtml}
                     ${replaceSignalHtml}
                     <div class="tiny" style="margin:6px 0;padding:6px 8px;background:rgba(15,23,42,0.55);border-radius:6px">
                       <div>${statusBadge}</div>
@@ -6431,11 +6455,21 @@ if (logEl) {
               const tierTag = view
                 ? `<span class="tiny" style="padding:1px 5px;border-radius:4px;background:rgba(56,189,248,0.16);color:var(--est)">${esc(view.leagueTierLabel)}</span>`
                 : "";
+              const scoutPct = pObj ? Number(pObj.scoutProgress) || 0 : 0;
+              const medRisk =
+                scoutPct >= 60 && pObj && GM.Offseason && typeof GM.Offseason.getForeignMedicalRisk === "function"
+                  ? GM.Offseason.getForeignMedicalRisk(pObj)
+                  : null;
+              const medRiskBadge = medRisk
+                ? `<span class="tiny" style="padding:1px 5px;border-radius:4px;background:rgba(30,41,59,0.9);color:${
+                    medRisk.level === "HIGH" ? "var(--bad)" : medRisk.level === "MEDIUM" ? "var(--warn)" : "var(--good)"
+                  };font-weight:700">메디컬 ${esc(medRisk.label)}</span>`
+                : `<span class="tiny muted">메디컬 미확인</span>`;
               const fogSummary = view
-                ? `<div class="tiny muted" style="margin-top:3px">적응: <strong>${esc(view.adaptTraitLabel)}</strong> · 내구: <strong>${esc(view.durabilityDisplay)}</strong> · 성향: ${esc(view.agentStyleDisplay)}${
+                ? `<div class="tiny muted" style="margin-top:3px">적응: <strong>${esc(view.adaptTraitLabel)}</strong> · 내구: <strong>${esc(view.durabilityDisplay)}</strong> · 성향: ${esc(view.agentStyleDisplay)} · ${medRiskBadge}${
                     view.competingKnown && view.competingClub ? ` · <span class="text-bad">경쟁: ${esc(view.competingClub)}</span>` : ""
                   }</div>`
-                : "";
+                : `<div class="tiny muted" style="margin-top:3px">${medRiskBadge}</div>`;
               const buyoutHtml = view
                 ? view.buyoutKnown
                   ? `<div class="tiny muted">${esc(view.contractStatusLabel)}${
@@ -6444,11 +6478,13 @@ if (logEl) {
                   : `<div class="tiny muted">바이아웃: <strong>???</strong> (현장 조사로 확인)</div>`
                 : "";
               const negBadge =
-                negSt && negSt.status === "COUNTER"
-                  ? `<span class="tiny" style="color:var(--warn)">협상 ${negSt.round}/${negSt.maxRounds}R</span>`
-                  : negSt && negSt.status === "WALKOUT"
-                    ? `<span class="tiny text-bad">결렬(~${esc(negSt.cooldownUntil || "")})</span>`
-                    : "";
+                negSt && negSt.status === "MEDICAL_HOLD"
+                  ? `<span class="tiny" style="color:var(--warn);font-weight:700">메디컬 보류</span>`
+                  : negSt && negSt.status === "COUNTER"
+                    ? `<span class="tiny" style="color:var(--warn)">협상 ${negSt.round}/${negSt.maxRounds}R</span>`
+                    : negSt && negSt.status === "WALKOUT"
+                      ? `<span class="tiny text-bad">결렬(~${esc(negSt.cooldownUntil || "")})</span>`
+                      : "";
 
               return `
                 <tr>
@@ -6513,23 +6549,30 @@ if (logEl) {
                 .join("")
             : `<div class="tiny muted">아직 제안 기록이 없습니다. 연봉·인센티브·바이아웃을 설정해 1라운드 오퍼를 보내세요.</div>`;
 
-        modalSlot.innerHTML = `
-          <div style="position:fixed;inset:0;background:rgba(2,6,23,0.78);z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px" role="dialog" aria-modal="true" aria-label="신규 외국인 멀티라운드 협상">
-            <div style="background:var(--panel-bg,#0f172a);border:1px solid rgba(56,189,248,0.45);border-radius:12px;max-width:560px;width:100%;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.55)">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
-                <div>
-                  <span class="pos-code pos-${candObj.type}">${esc(candObj.pos)}</span>
-                  <strong style="font-size:16px">${esc(candObj.name)}</strong>
-                  <span class="tiny muted">(${esc(view.leagueTierLabel)} · ${candObj.age}세 · 추정 OVR ${esc(view.ovrRange)})</span>
-                </div>
-                <button type="button" class="btn-xs ghost" data-foreign-neg-close="1" aria-label="협상창 닫기">✕</button>
+        const isMedHold = Boolean(neg && neg.status === "MEDICAL_HOLD" && neg.pendingDeal);
+        const medFindingText = (neg && neg.medicalResult && neg.medicalResult.finding) || "경미한 메디컬 소견이 발견되었습니다.";
+        const medHoldCardHtml = isMedHold
+          ? `
+            <div class="foreign-med-card">
+              <div style="font-weight:700;color:var(--warn);margin-bottom:4px">메디컬 테스트 경미 소견 — 조건부 영입 결정 필요</div>
+              <div class="tiny" style="margin-bottom:6px">${esc(medFindingText)}</div>
+              <div class="tiny tnum" style="margin-bottom:8px">
+                기존 연봉 <strong>${fmtMoney(neg.pendingDeal.salary)}</strong> →
+                -15% 할인 연봉 <strong class="text-good">${fmtMoney(neg.pendingDeal.discountedSalary)}</strong>
+                ${neg.pendingDeal.incentive > 0 ? ` · 인센티브 ${fmtMoney(neg.pendingDeal.incentive)}` : ""}
+                ${neg.pendingDeal.buyout > 0 ? ` · 바이아웃 ${fmtMoney(neg.pendingDeal.buyout)}` : ""}
               </div>
-              <div class="tiny tnum" style="padding:8px 10px;background:rgba(30,41,59,0.65);border-radius:8px;margin-bottom:10px">
-                <div>계약 상태: <strong>${esc(view.contractStatusLabel)}</strong> · 적응: <strong>${esc(view.adaptTraitLabel)}</strong> · 내구: <strong>${esc(view.durabilityDisplay)}</strong> · 성향: <strong>${esc(view.agentStyleDisplay)}</strong></div>
-                <div style="margin-top:4px">에이전트 요구: 연봉 <strong>${fmtMoney(askSal)}</strong> · 인센티브 <strong>${fmtMoney(askInc)}</strong> · 바이아웃 <strong>${fmtMoney(askBuy)}</strong></div>
-                <div style="margin-top:4px">잔여 외국인 캡: <strong class="${capRemain < askSal + askInc + askBuy ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong> · 여유 예산: <strong>${fmtMoney(userTeam.getAvailableBudget())}</strong> · 진행: <strong>${neg ? `${neg.round}/${neg.maxRounds}R` : "0/3R"}</strong></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn-xs primary" data-foreign-medical-decision="ACCEPT_DISCOUNT" data-player-id="${esc(pid)}">연봉 -15% 조건부 영입</button>
+                <button type="button" class="btn-xs ghost text-bad" data-foreign-medical-decision="CANCEL" data-player-id="${esc(pid)}">계약 철회 (위약금 0)</button>
               </div>
-              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
+            </div>
+          `
+          : "";
+        const offerFormHtml = isMedHold
+          ? ""
+          : `
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px">
                 <label class="tiny">보장 연봉 (억)
                   <input type="number" id="fNegSalary" class="num-input tnum" step="0.5" min="3" value="${toEokNum(askSal)}" style="width:100%;margin-top:3px">
                 </label>
@@ -6543,8 +6586,28 @@ if (logEl) {
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
                 <button type="button" class="btn-xs ghost" data-foreign-neg-preset="match">요구액 맞추기</button>
                 <button type="button" class="btn-xs ghost" data-foreign-neg-preset="incentive">연봉↓ 인센티브↑</button>
-                <button type="button" class="btn-xs primary" data-foreign-neg-submit="${pid}" style="margin-left:auto">오퍼 제출</button>
+                <button type="button" class="btn-xs primary" data-foreign-neg-submit="${esc(pid)}" style="margin-left:auto">오퍼 제출</button>
               </div>
+          `;
+
+        modalSlot.innerHTML = `
+          <div style="position:fixed;inset:0;background:rgba(2,6,23,0.78);z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box" role="dialog" aria-modal="true" aria-label="신규 외국인 멀티라운드 협상">
+            <div style="background:var(--panel-bg,#0f172a);border:1px solid rgba(56,189,248,0.45);border-radius:12px;max-width:560px;width:100%;padding:18px;box-sizing:border-box;box-shadow:0 20px 50px rgba(0,0,0,0.55)">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+                <div>
+                  <span class="pos-code pos-${candObj.type}">${esc(candObj.pos)}</span>
+                  <strong style="font-size:16px">${esc(candObj.name)}</strong>
+                  <span class="tiny muted">(${esc(view.leagueTierLabel)} · ${candObj.age}세 · 추정 OVR ${esc(view.ovrRange)})</span>
+                </div>
+                <button type="button" class="btn-xs ghost" data-foreign-neg-close="1" aria-label="협상창 닫기">✕</button>
+              </div>
+              <div class="tiny tnum" style="padding:8px 10px;background:rgba(30,41,59,0.65);border-radius:8px;margin-bottom:10px">
+                <div>계약 상태: <strong>${esc(view.contractStatusLabel)}</strong> · 적응: <strong>${esc(view.adaptTraitLabel)}</strong> · 내구: <strong>${esc(view.durabilityDisplay)}</strong> · 성향: <strong>${esc(view.agentStyleDisplay)}</strong></div>
+                <div style="margin-top:4px">에이전트 요구: 연봉 <strong>${fmtMoney(askSal)}</strong> · 인센티브 <strong>${fmtMoney(askInc)}</strong> · 바이아웃 <strong>${fmtMoney(askBuy)}</strong></div>
+                <div style="margin-top:4px">잔여 외국인 캡: <strong class="${capRemain < askSal + askInc + askBuy ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong> · 여유 예산: <strong>${fmtMoney(userTeam.getAvailableBudget())}</strong> · 진행: <strong>${neg ? `${neg.round}/${neg.maxRounds}R` : "0/3R"}</strong></div>
+              </div>
+              ${medHoldCardHtml}
+              ${offerFormHtml}
               <div style="max-height:140px;overflow-y:auto">${histHtml}</div>
             </div>
           </div>
@@ -9419,7 +9482,10 @@ if (logEl) {
     MLB_POSTING_FAILED: { tab: "offseason", sub: "posting" },
     TDL_BIG_DEAL: { tab: "trade" },
     TDL_URGENT_OFFER: { tab: "trade" },
-    TDL_SUMMARY: { tab: "trade" }
+    TDL_SUMMARY: { tab: "trade" },
+    FOREIGN_ADAPTED: { tab: "scouting", sub: "foreign" },
+    FOREIGN_REPLACE_PRESSURE: { tab: "scouting", sub: "foreign" },
+    FOREIGN_MEDICAL_FAILED: { tab: "scouting", sub: "foreign" }
   };
 
   // 진행 결과 → 메아리 줄 (전적 → 부상 → 일일 이벤트 순, 이벤트 전량은 알림함에 적재)
@@ -12234,6 +12300,22 @@ if (logEl) {
             ]
           });
           renderAll();
+        } else if (res.outcome === "MEDICAL_HOLD") {
+          showToast(res.message || "메디컬 경미 소견이 발견되었습니다. 조건부 영입 여부를 결정하세요.", "warn");
+          renderForeignSubPanel();
+        } else if (res.outcome === "MEDICAL_FAILED") {
+          STATE.foreignNegModalPlayerId = null;
+          const failMsg = res.reason || "메디컬 테스트 불합격으로 계약이 파기되었습니다.";
+          pushNotif(failMsg, "bad", { tab: "scouting", sub: "foreign" });
+          showToast(failMsg, "bad", { silent: true });
+          Fx.reveal({
+            kind: "WARNING",
+            badge: "메디컬 테스트 불합격",
+            stamp: "DEAL VOIDED",
+            title: (res.candidate && res.candidate.name) || "메디컬 불합격",
+            subtitle: failMsg
+          });
+          renderAll();
         } else if (res.outcome === "WALKOUT") {
           STATE.foreignNegModalPlayerId = null;
           showToast(res.reason || "협상이 결렬되었습니다.", "bad");
@@ -12241,6 +12323,42 @@ if (logEl) {
         } else {
           showToast(res.message || "에이전트가 역제안을 보냈습니다.", "info");
           renderForeignSubPanel();
+        }
+        return;
+      }
+
+      const fMedDecBtn = e.target.closest("[data-foreign-medical-decision]");
+      if (fMedDecBtn && GM.Offseason && typeof GM.Offseason.resolveForeignMedicalDecision === "function") {
+        const decision = fMedDecBtn.dataset.foreignMedicalDecision;
+        const pid = fMedDecBtn.dataset.playerId;
+        const res = GM.Offseason.resolveForeignMedicalDecision(STATE.ctx, STATE.ctx.userTeamId, pid, decision);
+        if (!res.ok) {
+          showToast(res.reason || "메디컬 결정을 처리할 수 없습니다.", "bad");
+          return;
+        }
+        if (res.outcome === "SIGNED") {
+          STATE.foreignNegModalPlayerId = null;
+          pushNotif(res.summary, "good", { tab: "scouting", sub: "foreign" });
+          showToast(res.summary, "good", { silent: true });
+          const signedP = res.player || (STATE.ctx.getUserTeam() && STATE.ctx.getUserTeam().getAllPlayers().find((x) => x.id === pid));
+          Fx.reveal({
+            kind: "SIGNING",
+            badge: "조건부 메디컬 통과",
+            stamp: "CONDITIONAL SIGN",
+            title: (signedP && signedP.name) || "조건부 외국인 영입",
+            subtitle: res.summary,
+            ovr: signedP && typeof signedP.getTrueOvr === "function" ? signedP.getTrueOvr() : null,
+            chips: [
+              signedP && signedP.pos ? signedP.pos : "FOREIGN",
+              res.discountedSalary != null ? `할인 연봉 ${fmtMoney(res.discountedSalary)}` : "연봉 -15%",
+              "메디컬 관찰"
+            ]
+          });
+          renderAll();
+        } else if (res.outcome === "MEDICAL_VOIDED") {
+          STATE.foreignNegModalPlayerId = null;
+          showToast(res.message || "메디컬 소견으로 계약을 철회했습니다.", "info");
+          renderAll();
         }
         return;
       }
@@ -13396,7 +13514,20 @@ if (logEl) {
         const pid = sign6wkBtn.dataset.sign6wkForeign;
         const res = GM.Setup.signSixWeekReplacementForeigner(STATE.ctx, STATE.ctx.userTeamId, pid);
         if (res.ok) {
-          showToast(res.summary, "good");
+          showToast(res.summary, "good", { silent: true });
+          const repP = res.replacementPlayer;
+          Fx.reveal({
+            kind: "SIGNING",
+            badge: "6주 대체 외국인 긴급 영입",
+            stamp: "TEMP REPLACEMENT",
+            title: (repP && repP.name) || "6주 대체 외국인 영입",
+            subtitle: res.summary,
+            ovr: repP && typeof repP.getTrueOvr === "function" ? repP.getTrueOvr() : null,
+            chips: [
+              repP && repP.pos ? repP.pos : "FOREIGN",
+              res.shortTermFee != null ? `단기 총액 ${fmtMoney(res.shortTermFee)}` : "6주 단기 계약"
+            ]
+          });
           renderAll();
         } else {
           showToast(res.reason, "bad");

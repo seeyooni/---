@@ -162,6 +162,29 @@ test("9. TDL global bar, trade-room ticker, blockbuster FX, summary modal, and E
   assert.ok(uiSrc.includes('TDL_SUMMARY: { tab: "trade" }'), 'ECHO_TARGET.TDL_SUMMARY must target { tab: "trade" }');
 });
 
+test("10. Foreign scouting v2 UI: adaptation bar, medical hold card, pool medical risk, FX & ECHO_TARGET deep-links", () => {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  assert.ok(html.includes(".foreign-adapt-bar"), "index.html must include .foreign-adapt-bar CSS");
+  assert.ok(html.includes(".foreign-med-card"), "index.html must include .foreign-med-card CSS");
+  assert.ok(uiSrc.includes("foreign-adapt-bar"), "gm-ui.js must render .foreign-adapt-bar");
+  assert.ok(uiSrc.includes("foreign-med-card"), "gm-ui.js must render .foreign-med-card");
+  assert.ok(uiSrc.includes("data-foreign-medical-decision"), "gm-ui.js must include data-foreign-medical-decision");
+  assert.ok(uiSrc.includes("getForeignMedicalRisk"), "gm-ui.js must call getForeignMedicalRisk");
+  assert.ok(
+    uiSrc.includes('FOREIGN_ADAPTED: { tab: "scouting", sub: "foreign" }'),
+    'ECHO_TARGET.FOREIGN_ADAPTED must target { tab: "scouting", sub: "foreign" }'
+  );
+  assert.ok(
+    uiSrc.includes('FOREIGN_REPLACE_PRESSURE: { tab: "scouting", sub: "foreign" }'),
+    'ECHO_TARGET.FOREIGN_REPLACE_PRESSURE must target { tab: "scouting", sub: "foreign" }'
+  );
+  assert.ok(
+    uiSrc.includes('FOREIGN_MEDICAL_FAILED: { tab: "scouting", sub: "foreign" }'),
+    'ECHO_TARGET.FOREIGN_MEDICAL_FAILED must target { tab: "scouting", sub: "foreign" }'
+  );
+});
+
 let passed = 0;
 for (const t of tests) {
   try {
