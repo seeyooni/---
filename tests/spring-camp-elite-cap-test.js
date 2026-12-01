@@ -18,7 +18,7 @@ function loadGame() {
   sandbox.document = undefined;
   const idx = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   for (const m of idx.matchAll(/<script src="src\/(gm-[a-z0-9-]+\.js)"><\/script>/g)) {
-    if (m[1] === "gm-ui.js") continue;
+    if (m[1].startsWith("gm-ui")) continue;
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, "src", m[1]), "utf8"), sandbox, { filename: m[1] });
   }
   return sandbox.KBO_GM;

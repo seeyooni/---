@@ -70,7 +70,7 @@ const uiModules = ["gm-ui.js"]; // DOM 전용 모듈은 Node 검증에서 제외
 
 const loaded = [];
 for (const name of moduleNames) {
-  if (uiModules.includes(name)) continue;
+  if (name.startsWith("gm-ui") || uiModules.includes(name)) continue;
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, "src", name), "utf8"), { filename: name });
   loaded.push(name);
 }

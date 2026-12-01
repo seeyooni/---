@@ -43,7 +43,7 @@ globalThis.localStorage = {
 const indexHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 const moduleNames = [...indexHtml.matchAll(/<script src="src\/(gm-[a-z0-9-]+\.js)"><\/script>/g)].map((m) => m[1]);
 for (const name of moduleNames) {
-  if (name === "gm-ui.js") continue;
+  if (name.startsWith("gm-ui")) continue;
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, "src", name), "utf8"), { filename: name });
 }
 const GM = globalThis.KBO_GM;

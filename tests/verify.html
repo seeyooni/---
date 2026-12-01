@@ -3828,6 +3828,94 @@
       font-weight: 800;
       vertical-align: middle;
     }
+
+    /* ── 반응형 폴리싱 (태블릿 <=1024px · 모바일 <=640px, 데스크톱 1440px 불변) ── */
+    select.input {
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm, 8px);
+      background: var(--surface);
+      color: var(--text-main);
+      font-size: 13px;
+      min-height: 36px;
+    }
+    @media (max-width: 1024px) {
+      .grid-3col {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .career-offer-grid,
+      .hof-gallery-grid {
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      }
+      .subtab-bar {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        flex-wrap: nowrap;
+        max-width: 100%;
+      }
+      .subtab-bar > * {
+        flex-shrink: 0;
+      }
+    }
+    @media (max-width: 640px) {
+      .area-layer {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      .area-layer::-webkit-scrollbar {
+        display: none;
+      }
+      .area-layer > * {
+        flex-shrink: 0;
+      }
+      .gm-notes-pop {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        top: 96px;
+        width: auto;
+        max-width: none;
+        z-index: 60;
+      }
+      .scout-grid,
+      .career-offer-grid,
+      .hof-gallery-grid,
+      .grid-3col,
+      .grid-2col,
+      .fo-grid {
+        grid-template-columns: 1fr;
+      }
+      .career-kpi-grid,
+      .hof-prestige-bar,
+      .mkt-kpi-grid,
+      .retired-wall-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .career-global-bar,
+      .career-banner,
+      .hof-pending-card {
+        flex-wrap: wrap;
+      }
+      .career-bar-row {
+        grid-template-columns: 72px 1fr 56px;
+        gap: 6px;
+      }
+      .panel,
+      .fo-card {
+        padding: 14px 12px;
+      }
+      .btn-xs,
+      .subtab-btn {
+        min-height: 36px;
+      }
+      .mkt-rank-table {
+        display: block;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+    }
   </style>
 </head>
 <body>
@@ -5141,6 +5229,9 @@
   <script src="../src/gm-frontoffice.js"></script>
   <script src="../src/gm-dept-heads.js"></script>
   <script src="../src/gm-ai-gm.js"></script>
+  <script src="../src/gm-ui-records.js"></script>
+  <script src="../src/gm-ui-career.js"></script>
+  <script src="../src/gm-ui-facilities.js"></script>
   <script src="../src/gm-ui.js"></script>
   <script src="suites.js"></script>
 </body>

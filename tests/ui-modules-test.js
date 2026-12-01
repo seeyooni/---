@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const tests = [];
+function test(name, fn) {
+  tests.push({ name, fn });
+}
+
+test("1. index.html loads 21 gm-*.js modules with 3 UI submodules immediately before gm-ui.js", () => {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const scripts = [...html.matchAll(/<script src="src\/(gm-[a-z0-9-]+\.js)"><\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 21, `expected 21 script tags, got ${scripts.length}`);
+  assert.deepEqual(scripts.slice(-4), [
+    "gm-ui-records.js",
+    "gm-ui-career.js",
+    "gm-ui-facilities.js",
+    "gm-ui.js"
+  ]);
+});
+
+test("2. UI submodules register KBO_GM.UIRecords, UICareer, UIFacilities cleanly in VM without DOM", () => {
+  const sandbox = { window: {}, globalThis: null, console };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  sandbox.KBO_GM = {};
+  vm.createContext(sandbox);
+  for (const file of ["gm-ui-records.js", "gm-ui-career.js", "gm-ui-facilities.js"]) {
+    const code = fs.readFileSync(path.join(ROOT, "src", file), "utf8");
+    vm.runInContext(code, sandbox, { filename: file });
+  }
+  assert.equal(typeof sandbox.KBO_GM.UIRecords, "object");
+  assert.equal(typeof sandbox.KBO_GM.UICareer, "object");
+  assert.equal(typeof sandbox.KBO_GM.UIFacilities, "object");
+});
+
+test("3. build.mjs and sync-tests.mjs guard for 21 modules", () => {
+  const buildSrc = fs.readFileSync(path.join(ROOT, "tools", "build.mjs"), "utf8");
+  const syncSrc = fs.readFileSync(path.join(ROOT, "tools", "sync-tests.mjs"), "utf8");
+  assert.ok(buildSrc.includes("count !== 21"), "tools/build.mjs should check count !== 21");
+  assert.ok(syncSrc.includes("count !== 21"), "tools/sync-tests.mjs should check count !== 21");
+});
+
+test("4. KBO_GM.UICareer exports all Career & National Team UI methods", () => {
+  const sandbox = { window: {}, globalThis: null, console };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  sandbox.KBO_GM = {};
+  vm.createContext(sandbox);
+  const code = fs.readFileSync(path.join(ROOT, "src", "gm-ui-career.js"), "utf8");
+  vm.runInContext(code, sandbox, { filename: "gm-ui-career.js" });
+  const expected = [
+    "hasCareerPendingDecision",
+    "guardCareerMutation",
+    "showInaugurationMoment",
+    "onTeamSwitchedUI",
+    "careerVerdictPayload",
+    "renderCareerGlobalBar",
+    "hasNationalTeamPendingCallup",
+    "renderNationalTeamGlobalBar",
+    "openNationalTeamCallupModal",
+    "openNationalTeamResultModal",
+    "findUpcomingMajorCallupNoticeDays",
+    "renderCareerNoticeBanner",
+    "renderCareerPanel"
+  ];
+  for (const fn of expected) {
+    assert.equal(typeof sandbox.KBO_GM.UICareer[fn], "function", `UICareer.${fn} should be a function`);
+  }
+});
+
+test("5. KBO_GM.UIRecords exports Records, Season Retro, Honor Banner, and Hall of Fame methods", () => {
+  const sandbox = { window: {}, globalThis: null, console };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  sandbox.KBO_GM = {};
+  vm.createContext(sandbox);
+  const code = fs.readFileSync(path.join(ROOT, "src", "gm-ui-records.js"), "utf8");
+  vm.runInContext(code, sandbox, { filename: "gm-ui-records.js" });
+  const expected = [
+    "renderHonorNoticeBanner",
+    "renderSeasonRetroHtml",
+    "renderRecordsTab",
+    "renderHallOfFameSubtab"
+  ];
+  for (const fn of expected) {
+    assert.equal(typeof sandbox.KBO_GM.UIRecords[fn], "function", `UIRecords.${fn} should be a function`);
+  }
+});
+
+test("6. KBO_GM.UIFacilities exports Facilities, Manager, and DeptHeads UI methods", () => {
+  const sandbox = { window: {}, globalThis: null, console };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  sandbox.KBO_GM = {};
+  vm.createContext(sandbox);
+  const code = fs.readFileSync(path.join(ROOT, "src", "gm-ui-facilities.js"), "utf8");
+  vm.runInContext(code, sandbox, { filename: "gm-ui-facilities.js" });
+  const expected = [
+    "renderFacilitiesTab",
+    "renderManagerTab",
+    "renderDeptHeadsPanel"
+  ];
+  for (const fn of expected) {
+    assert.equal(typeof sandbox.KBO_GM.UIFacilities[fn], "function", `UIFacilities.${fn} should be a function`);
+  }
+});
+
+let passed = 0;
+for (const t of tests) {
+  try {
+    t.fn();
+    console.log(`PASS: ${t.name}`);
+    passed += 1;
+  } catch (err) {
+    console.error(`FAIL: ${t.name}`);
+    console.error(err);
+    process.exitCode = 1;
+  }
+}
+console.log(`\nSummary: ${passed}/${tests.length} passed`);
