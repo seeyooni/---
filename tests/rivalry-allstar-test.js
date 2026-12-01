@@ -351,5 +351,22 @@ test("9. FrontOffice.buildAllStarGame delegates to Events.buildAllStarGame and p
   assert(typeof foAsg.winner === "string" && foAsg.mvp && Array.isArray(foAsg.mySelections) && foAsg.squadSize === 48, "Legacy fields preserved");
 });
 
+test("10. Integration: weekly sim settles rivalries and 7/17 calendar advance runs All-Star Break v2 once", () => {
+  const realCtx = GM.Setup.createNewGameContext({ userTeamId: "LG", year: 2025, seed: 42 });
+  realCtx.currentYear = 2025;
+  realCtx.currentDate = "2025-04-07";
+  realCtx.currentWeek = 1;
+  const wk = GM.advanceOneWeek(realCtx);
+  assert(wk && wk.kbo && wk.kbo.rivalryReport && Array.isArray(wk.kbo.rivalryReport.events), "advanceOneWeek must return kbo.rivalryReport");
+  assert(realCtx.rivalryState && realCtx.rivalryState.seasonYear === 2025, `rivalryState must be populated for 2025, got ${JSON.stringify(realCtx.rivalryState)}`);
+
+  // Advance across 7/16 -> 7/17 All-Star Break
+  realCtx.currentDate = "2025-07-15";
+  const adv = GM.Setup.advanceDays(realCtx, 3); // 7/16, 7/17, 7/18
+  const asgEv = (adv.dailyEvents || []).find((e) => e.type === "ALLSTAR_GAME");
+  assert(asgEv && asgEv.report && asgEv.report.innings && asgEv.report.derby, "7/17 must emit ALLSTAR_GAME with v2 innings & derby");
+  assert(Array.isArray(realCtx.allStarHistory) && realCtx.allStarHistory.length === 1, "allStarHistory must contain 1 v2 entry");
+});
+
 console.log(`\nSummary: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);

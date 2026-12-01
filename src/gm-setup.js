@@ -4053,18 +4053,35 @@
           });
         }
         if (month === 7 && dayOfMonth === 17 && Number(context._lastAllStarYear) !== Number(context.currentYear)) {
-          context._lastAllStarYear = context.currentYear; // 연 1회 가드
-          const asg = gm.FrontOffice.buildAllStarGame(context);
+          let asg = null;
+          let rewards = null;
+          if (gm && gm.Events && typeof gm.Events.runAllStarBreak === "function") {
+            const runRes = gm.Events.runAllStarBreak(context);
+            if (runRes && runRes.ran) {
+              asg = runRes.report;
+              rewards = runRes.rewards;
+            }
+          } else {
+            context._lastAllStarYear = context.currentYear; // 연 1회 가드
+            asg = gm.FrontOffice.buildAllStarGame(context);
+            if (asg) {
+              context.allStarHistory = (Array.isArray(context.allStarHistory) ? context.allStarHistory : []).concat([asg]).slice(-15);
+            }
+          }
           if (asg) {
-            context.allStarHistory = (Array.isArray(context.allStarHistory) ? context.allStarHistory : []).concat([asg]).slice(-10);
             const mine = (asg.mySelections || []).length;
+            const derbyTxt =
+              asg.derby && asg.derby.champion
+                ? ` · 홈런더비 우승 ${asg.derby.champion.name}(${asg.derby.champion.teamName})`
+                : "";
             dailyEvents.push({
               date: context.currentDate,
               type: "ALLSTAR_GAME",
               report: asg,
+              rewards,
               message: `[${asg.year} KBO 올스타전] 드림 올스타 ${asg.dreamScore} : ${asg.nanumScore} 나눔 올스타 — ${asg.winner} 승리! MVP ${
                 asg.mvp ? `${asg.mvp.name}(${asg.mvp.teamName})` : "-"
-              } · 내 구단 올스타 ${mine}명 선발.`
+              }${derbyTxt} · 내 구단 올스타 ${mine}명 선발.`
             });
           }
         }

@@ -419,6 +419,9 @@
     }
     context.postseasonHistory = context.postseasonHistory.filter((h) => h.year !== year);
     context.postseasonHistory.push(report);
+    if (KBO_GM.Events && typeof KBO_GM.Events.recordKoreanSeriesMatchup === "function") {
+      KBO_GM.Events.recordKoreanSeriesMatchup(context, report.championTeamId, report.runnerUpTeamId);
+    }
 
     return {
       ok: true,
