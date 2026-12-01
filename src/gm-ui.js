@@ -6578,6 +6578,20 @@ if (logEl) {
     const pendingDeadlineDeals = (GM.RealisticGM || GM.Extensions).getCurrentDeadlineProposals(ctx, rgmForBanner).length;
     const dlBanner = $("tradeDeadlineBanner");
     if (dlBanner) {
+      const aigmMod = GM.AIGM;
+      const tdlStatus = aigmMod && typeof aigmMod.getTDLStatus === "function" ? aigmMod.getTDLStatus(ctx) : null;
+      const tdlState = aigmMod && typeof aigmMod.ensureTDLState === "function" ? aigmMod.ensureTDLState(ctx) : null;
+      const bigDeals = (tdlState && Array.isArray(tdlState.bigDeals)) ? tdlState.bigDeals : [];
+      const hasSummary = Boolean(tdlState && tdlState.summaryReport);
+      let tickerHtml = "";
+      if ((tdlStatus && tdlStatus.active) || bigDeals.length > 0) {
+        const itemsHtml = bigDeals.length
+          ? bigDeals.slice(-3).reverse().map((d) =>
+              `<div class="tdl-ticker-item"><span class="tdl-phase-pill">빅딜</span> <strong>${esc(d.headline || `${d.toTeamName}, ${d.starName} 영입`)}</strong> <span class="tiny muted">(${esc(d.date)} · 반대급부: ${esc(d.returnSummary || "-")})</span></div>`
+            ).join("")
+          : `<div class="tdl-ticker-item"><span class="tdl-phase-pill">${esc(tdlStatus ? tdlStatus.label : "TDL")}</span> <span class="tiny muted">트레이드 마감 러시 진행 중 — 구단 간 대형 트레이드 협상이 활발해지고 있습니다.</span></div>`;
+        tickerHtml = `<div class="tdl-ticker" aria-label="트레이드 마감 속보">${itemsHtml}</div>`;
+      }
       // [단순화] 한 줄 요약 — 기간 상태 · 현재/마감일 · 시장 동향 (긴 안내문은 패널 헤더와 중복이라 제거)
       dlBanner.innerHTML = `
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%">
@@ -6589,7 +6603,13 @@ if (logEl) {
               ? `<button type="button" class="btn-xs ghost" data-goto-tab="pennant" data-goto-sub="home" title="단장실 홈 › 프런트 심화 운영(접힘)의 ④ 마감일 스탠스에서 체결합니다">마감 스탠스 딜 ${pendingDeadlineDeals}건 — 단장실에서 체결 →</button>`
               : ""
           }
+          ${
+            hasSummary
+              ? `<button type="button" class="btn-xs ghost" data-open-tdl-summary="1">7/31 마감 결산 보기</button>`
+              : ""
+          }
         </div>
+        ${tickerHtml}
       `;
     }
 
@@ -9218,6 +9238,82 @@ if (logEl) {
     });
   }
 
+  function renderTDLGlobalBar() {
+    const bar = $("tdlGlobalBar");
+    if (!bar) return;
+    const ctx = STATE.ctx;
+    const aigm = GM && GM.AIGM;
+    if (!ctx || !aigm || typeof aigm.getTDLStatus !== "function") {
+      bar.hidden = true;
+      return;
+    }
+    const status = aigm.getTDLStatus(ctx);
+    if (!status || !status.active) {
+      bar.hidden = true;
+      return;
+    }
+    const urgentPending = (ctx.pendingEvents || []).some((e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved && e.isUrgentTDL);
+    const pillText = status.daysLeft === 0 ? "TDL D-DAY" : `TDL D-${status.daysLeft}`;
+    bar.className = `tdl-global-bar${status.phase === "FINAL" ? " phase-final" : ""}`;
+    bar.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+        <span class="tdl-phase-pill">${esc(pillText)}</span>
+        <span>${esc(status.label)}</span>
+        <span class="tiny tnum muted">7월 AI 빅딜 ${Number(status.bigDealCount || 0)}건</span>
+        ${urgentPending ? `<span class="badge warn">긴급 오퍼 도착</span>` : ""}
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+        <button type="button" class="btn-xs primary" data-goto-tab="trade">트레이드 협상실 →</button>
+      </div>
+    `;
+    bar.hidden = false;
+  }
+
+  function openTDLSummaryModal(ctx, report) {
+    const bd = $("gmModalBackdrop");
+    if (!bd || !report) return;
+    $("gmModalTitle").textContent = `${report.year || (ctx && ctx.currentYear) || ""} KBO 트레이드 마감 결산 (7/31)`;
+    const deals = Array.isArray(report.bigDeals) ? report.bigDeals : [];
+    const userMoves = Array.isArray(report.userMoves) ? report.userMoves : [];
+    const dealsHtml = deals.length
+      ? deals.map((d) => `
+          <div class="tdl-summary-card" style="margin-bottom:8px">
+            <div style="font-weight:700">${esc(d.headline || `${d.toTeamName}, ${d.starName} 영입`)}</div>
+            <div class="tiny muted" style="margin-top:4px">${esc(d.date || "")} · ${esc(d.fromTeamName || "")} → ${esc(d.toTeamName || "")} · 반대급부: ${esc(d.returnSummary || "-")}</div>
+          </div>
+        `).join("")
+      : `<div class="tiny muted">이번 7월에는 리그 AI 빅딜(OVR 82+)이 체결되지 않았습니다.</div>`;
+    const userHtml = userMoves.length
+      ? userMoves.map((m) => `<li class="tiny">${esc(m.date || "")}: ${esc(m.fromTeamName || "")} ↔ ${esc(m.toTeamName || "")}</li>`).join("")
+      : `<li class="tiny muted">우리 구단의 7월 트레이드 이동 없음</li>`;
+    $("gmModalBody").innerHTML = `
+      <div style="margin-bottom:10px;font-weight:700">${esc(report.headline || "트레이드 마감 결산")}</div>
+      <div class="tdl-summary-grid">
+        <div class="tdl-summary-card">
+          <div class="tiny muted">7월 총 트레이드</div>
+          <div style="font-size:18px;font-weight:800" class="tnum">${Number(report.totalJulyTrades || 0)}건</div>
+        </div>
+        <div class="tdl-summary-card">
+          <div class="tiny muted">AI 빅딜 (OVR 82+)</div>
+          <div style="font-size:18px;font-weight:800" class="tnum">${deals.length}건</div>
+        </div>
+        <div class="tdl-summary-card">
+          <div class="tiny muted">최대 매수 구단</div>
+          <div style="font-size:14px;font-weight:700">${report.topBuyer ? `${esc(report.topBuyer.teamName)} (${Number(report.topBuyer.count)}건)` : "-"}</div>
+        </div>
+        <div class="tdl-summary-card">
+          <div class="tiny muted">최대 매도 구단</div>
+          <div style="font-size:14px;font-weight:700">${report.topSeller ? `${esc(report.topSeller.teamName)} (${Number(report.topSeller.count)}건)` : "-"}</div>
+        </div>
+      </div>
+      <h4 style="margin:12px 0 6px;font-size:13px">7월 리그 빅딜 하이라이트</h4>
+      ${dealsHtml}
+      <h4 style="margin:12px 0 6px;font-size:13px">우리 구단 7월 무브 (${userMoves.length}건)</h4>
+      <ul style="margin:0;padding-left:18px">${userHtml}</ul>
+    `;
+    bd.hidden = false;
+  }
+
   function renderAll() {
     if (STATE.ctx) {
       GM.context = STATE.ctx;
@@ -9251,6 +9347,7 @@ if (logEl) {
     renderAreaNav();
     renderCareerGlobalBar();
     renderNationalTeamGlobalBar();
+    renderTDLGlobalBar();
     renderEchoStrip();
     renderSimHints();
     renderStopPolicyPanel();
@@ -9317,7 +9414,10 @@ if (logEl) {
     STADIUM_PROJECT_COMPLETED: { tab: "facilities" },
     MLB_POSTING_UPDATE: { tab: "offseason", sub: "posting" },
     MLB_POSTING_SIGNED: { tab: "offseason", sub: "posting" },
-    MLB_POSTING_FAILED: { tab: "offseason", sub: "posting" }
+    MLB_POSTING_FAILED: { tab: "offseason", sub: "posting" },
+    TDL_BIG_DEAL: { tab: "trade" },
+    TDL_URGENT_OFFER: { tab: "trade" },
+    TDL_SUMMARY: { tab: "trade" }
   };
 
   // 진행 결과 → 메아리 줄 (전적 → 부상 → 일일 이벤트 순, 이벤트 전량은 알림함에 적재)
@@ -9864,10 +9964,11 @@ if (logEl) {
           GM.UIRecords.openAllStarModal(ctx, allStarEvent.report);
         }
       }
-      // [구장 대형 프로젝트 완공 & MLB 포스팅 v2 타결 연출]
+      // [구장 대형 프로젝트 완공 & MLB 포스팅 v2 타결 & TDL 빅딜 연출]
       if (typeof Fx !== "undefined" && Fx && typeof Fx.reveal === "function") {
         const spDoneEv = (res.dailyEvents || []).find((ev) => ev && ev.type === "STADIUM_PROJECT_COMPLETED" && ev.teamId === ctx.userTeamId);
         const postSignedEv = (res.dailyEvents || []).find((ev) => ev && ev.type === "MLB_POSTING_SIGNED" && ev.teamId === ctx.userTeamId);
+        const tdlBigEv = (res.dailyEvents || []).find((ev) => ev && ev.type === "TDL_BIG_DEAL" && ev.deal);
         if (spDoneEv) {
           Fx.reveal({
             kind: "SIGN",
@@ -9888,6 +9989,25 @@ if (logEl) {
             chips: [`${rec.biddersCount || 2}개 구단 경쟁`, `이적료 +${rec.postingFeeEok}억`],
             durationMs: 2500
           });
+        } else if (tdlBigEv && tdlBigEv.deal) {
+          const d = tdlBigEv.deal;
+          Fx.reveal({
+            kind: "TRADE",
+            badge: "트레이드 마감 빅딜 속보",
+            stamp: "BLOCKBUSTER",
+            title: `${d.starName}(${d.starPos}·OVR ${d.starOvr}) → ${d.toTeamName}`,
+            subtitle: `${d.fromTeamName} ↔ ${d.toTeamName} · 반대급부: ${d.returnSummary || "-"}`,
+            chips: [`OVR ${d.starOvr}`, `${d.fromTeamName} → ${d.toTeamName}`],
+            durationMs: 2400
+          });
+        }
+      }
+      // [7/31 트레이드 마감 결산 모달 — 기존 모달과 비충돌 시 자동 1회 오픈]
+      const tdlSummaryEv = (res.dailyEvents || []).find((ev) => ev && ev.type === "TDL_SUMMARY" && ev.report);
+      if (tdlSummaryEv) {
+        const bdCheckTdl = $("gmModalBackdrop");
+        if (!bdCheckTdl || bdCheckTdl.hidden) {
+          openTDLSummaryModal(ctx, tdlSummaryEv.report);
         }
       }
       const afterBrief = res.todaysBriefing;
@@ -11540,6 +11660,13 @@ if (logEl) {
         const deptPanel = $("reportTabDept");
         if (todayPanel) todayPanel.hidden = key !== "today";
         if (deptPanel) deptPanel.hidden = key !== "dept";
+        return;
+      }
+      // 7/31 트레이드 마감 결산 모달 재열기
+      const tdlSumBtn = e.target.closest("[data-open-tdl-summary]");
+      if (tdlSumBtn && STATE.ctx && GM.AIGM && typeof GM.AIGM.ensureTDLState === "function") {
+        const st = GM.AIGM.ensureTDLState(STATE.ctx);
+        if (st && st.summaryReport) openTDLSummaryModal(STATE.ctx, st.summaryReport);
         return;
       }
       // 일정·마감 항목 → 해당 화면
