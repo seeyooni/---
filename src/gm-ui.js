@@ -6379,7 +6379,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     renderDraftSubPanel();
 
     const tick = () => {
-      if (!STATE._draftLiveRunning || !STATE.ctx || STATE.draftFace !== "warroom") {
+      if (
+        !STATE._draftLiveRunning ||
+        STATE.ctx !== ctx ||
+        STATE.draftFace !== "warroom" ||
+        (STATE.activeTab !== "scouting" && STATE.activeTab !== "offseason") ||
+        STATE.offseasonSubTab !== "draft"
+      ) {
         stopDraftLiveLoop();
         return;
       }
@@ -7163,6 +7169,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
   }
 
   function advanceDaysUI(days = 1) {
+    stopDraftLiveLoop();
     const ctx = STATE.ctx;
     if (!ctx) return;
 
@@ -9889,7 +9896,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         if (!ensureDraftPickAllowed(ctx)) return;
         if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
         const draftTotalA = Number(GM.Draft.TOTAL_ROUNDS) || 11;
-        while (ctx.draftState.completedRounds.length < draftTotalA && ctx.draftPool.length > 0) {
+        while (ctx.draftState.completedRounds.length < draftTotalA) {
           const r = ctx.draftState.completedRounds.length + 1;
           GM.Draft.runDraftRound(ctx, r, null);
         }
@@ -10591,6 +10598,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         const slotId = loadSlotBtn.dataset.loadSlot;
         const loaded = await GM.Storage.loadGame(slotId);
         if (loaded) {
+          stopDraftLiveLoop();
+          STATE._draftSnipedIds = [];
           STATE.ctx = loaded;
           STATE.rosterViewTeamId = loaded.userTeamId;
           showToast(`슬롯 '${slotId}'에서 ${loaded.getUserTeam().name} (${loaded.currentYear}년 ${loaded.currentWeek}주차) 데이터를 복원했습니다!`, "good");
@@ -10870,6 +10879,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         const teamId = ($("setupTeamId") && $("setupTeamId").value) || "KIA";
         const slotId = ($("setupSlotId") && $("setupSlotId").value) || "slot_1";
         const newCtx = await GM.Setup.initNewGameSession(slotId, gmName, gmTrait, teamId);
+        stopDraftLiveLoop();
+        STATE._draftSnipedIds = [];
         STATE.ctx = newCtx;
         STATE.rosterViewTeamId = newCtx.userTeamId;
         STATE.lastWeeklyReport = null;
@@ -12027,6 +12038,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         storage: "storage"
       };
       const resolved = tabMap[tabId] || "pennant";
+      stopDraftLiveLoop();
       STATE.activeTab = resolved;
       if (tabId === "stove") {
         STATE.offseasonSubTab = "fa";
