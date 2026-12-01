@@ -72,6 +72,25 @@ test("4. KBO_GM.UICareer exports all Career & National Team UI methods", () => {
   }
 });
 
+test("5. KBO_GM.UIRecords exports Records, Season Retro, Honor Banner, and Hall of Fame methods", () => {
+  const sandbox = { window: {}, globalThis: null, console };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  sandbox.KBO_GM = {};
+  vm.createContext(sandbox);
+  const code = fs.readFileSync(path.join(ROOT, "src", "gm-ui-records.js"), "utf8");
+  vm.runInContext(code, sandbox, { filename: "gm-ui-records.js" });
+  const expected = [
+    "renderHonorNoticeBanner",
+    "renderSeasonRetroHtml",
+    "renderRecordsTab",
+    "renderHallOfFameSubtab"
+  ];
+  for (const fn of expected) {
+    assert.equal(typeof sandbox.KBO_GM.UIRecords[fn], "function", `UIRecords.${fn} should be a function`);
+  }
+});
+
 let passed = 0;
 for (const t of tests) {
   try {

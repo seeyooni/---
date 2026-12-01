@@ -5,5 +5,752 @@
 (function (root) {
   "use strict";
   const GM = (root.KBO_GM = root.KBO_GM || {});
-  GM.UIRecords = {};
+  const B = () => GM.UIBridge || {};
+  const $ = (id) => B().$(id);
+  const esc = (s) => B().esc(s);
+  const fmtMoney = (m) => B().fmtMoney(m);
+  const recordSortHeadHtml = (key, label) => B().recordSortHeadHtml(key, label);
+  const archiveBestWeek = (ctx, year) => (B().archiveBestWeek ? B().archiveBestWeek(ctx, year) : null);
+  const archiveMilestones = (ctx, year, limit) => (B().archiveMilestones ? B().archiveMilestones(ctx, year, limit) : []);
+
+  /** [영구결번·명예의 전당] 단장실 홈 비차단 알림 배너 */
+  function renderHonorNoticeBanner() {
+    const STATE = B().STATE;
+    const el = $("honorNoticeBanner");
+    const ctx = STATE.ctx;
+    if (!el || !ctx || !GM.Legacy) return;
+    const pending = (Array.isArray(ctx.pendingHonors) ? ctx.pendingHonors : []).filter(
+      (h) => h && (!h.teamId || h.teamId === ctx.userTeamId)
+    );
+    const cands = typeof GM.Legacy.getHofCandidates === "function" ? GM.Legacy.getHofCandidates(ctx, ctx.userTeamId) : { inductable: [] };
+    const inductable = cands.inductable || [];
+    if (!pending.length && !inductable.length) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+    const parts = [];
+    if (pending.length) {
+      const first = pending[0];
+      const numTxt = Number.isInteger(first.number) ? `(#${first.number})` : "";
+      const rest = pending.length > 1 ? ` 외 ${pending.length - 1}명` : "";
+      parts.push(`<strong>[은퇴 예우 대기]</strong> ${esc(first.name)}${numTxt}${rest} — 영구결번·은퇴식 결정 필요`);
+    }
+    if (inductable.length) {
+      parts.push(`<strong>[명예의 전당]</strong> 헌액 가능 레전드 ${inductable.length}명`);
+    }
+    el.hidden = false;
+    el.innerHTML = `
+      <div>${parts.join(" &nbsp;·&nbsp; ")}</div>
+      <button type="button" class="btn btn-sm btn-primary" data-goto-hall="1">명예의 전당 이동 →</button>
+    `;
+  }
+
+  /** 시즌 회고 카드 — '이번 시즌의 순간들' (스트립 아카이브 선별 ≤3·날짜순). 아카이브가 비면 숨김(구세이브 호환) */
+  function seasonMomentsHtml(ctx, r) {
+    const items = [];
+    const best = archiveBestWeek(ctx, r.year);
+    if (best) items.push({ d: best.date, t: `최고의 한 주 ${best.wins}승 ${best.losses}패` });
+    archiveMilestones(ctx, r.year, 2).forEach((e) => items.push({ d: e.d, t: e.t }));
+    if (!items.length) return "";
+    items.sort((a, b) => String(a.d).localeCompare(String(b.d)));
+    return `
+        <div class="retro-moments">
+          <strong class="tiny">이번 시즌의 순간들</strong>
+          <ul>${items.slice(0, 3).map((x) => `<li><span class="tnum tiny muted">${esc(String(x.d || "").slice(5).replace("-", "/"))}</span> ${esc(x.t)}</li>`).join("")}</ul>
+        </div>`;
+  }
+
+  function renderSeasonRetroHtml(ctx) {
+    const reports = Array.isArray(ctx.seasonRetros) ? ctx.seasonRetros : [];
+    const intro = `
+      <div class="weekly-summary-banner" style="margin-bottom:12px">
+        <strong>시즌 회고 리포트</strong> · 매년 11월 4일(포스트시즌 종료 후) 자동 작성됩니다.
+        직전 시즌 종료 시점 로스터와 비교해 <strong>영입한 선수의 WAR − 떠난 선수의 WAR = 결정 순효과</strong>(1 WAR ≈ 1승)를 계산하고,
+        득실점 기대 승수와 실제 승수의 차이(운)를 따로 보여줍니다.
+      </div>`;
+    if (!reports.length) {
+      return `${intro}<div class="empty-box">아직 작성된 리포트가 없습니다. 첫 리포트는 ${ctx.currentYear}년 11월 4일에 도착합니다.</div>`;
+    }
+    const sign = (v) => `${v >= 0 ? "+" : ""}${v}`;
+    const card = (r, open) => `
+      <details class="report-box" style="margin-bottom:12px" ${open ? "open" : ""}>
+        <summary style="cursor:pointer;font-weight:700">${esc(r.headline)}</summary>
+        ${seasonMomentsHtml(ctx, r)}
+        <div class="grid-3col" style="margin-top:10px">
+          <div class="scout-card">
+            <strong>결정 순효과</strong>
+            <div class="metric-block-val tnum ${r.netDecisionWins >= 0 ? "text-good" : "text-bad"}">${sign(r.netDecisionWins)}승</div>
+            <div class="tiny muted">영입 ${sign(r.acquiredWar)} · 이탈 -${r.departedWar}</div>
+          </div>
+          <div class="scout-card">
+            <strong>운 (득실점 기대 대비)</strong>
+            <div class="metric-block-val tnum ${r.luckWins >= 0 ? "text-good" : "text-bad"}">${sign(r.luckWins)}승</div>
+            <div class="tiny muted">기대 ${r.expectedWins}승 · 실제 ${r.record.w}승 (득점 ${r.record.rs} / 실점 ${r.record.ra})</div>
+          </div>
+          <div class="scout-card">
+            <strong>구단주 목표</strong>
+            <div class="metric-block-val tnum ${r.goal && r.goal.achieved ? "text-good" : "text-bad"}">${r.rank || "-"}위 / 목표 ${r.goal ? r.goal.targetRank : "-"}위</div>
+            <div class="tiny muted">${esc((r.goal && r.goal.title) || "-")}</div>
+          </div>
+        </div>
+        <div class="grid-2col" style="margin-top:10px">
+          <div>
+            <strong class="tiny">영입 경로별 WAR</strong>
+            <table class="gm-table compact"><tbody>
+              ${(r.byRoute || []).map((b) => `<tr><td>${esc(b.label)}</td><td class="tnum">${b.count}명</td><td class="tnum">${sign(b.war)}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">영입 없음</td></tr>`}
+            </tbody></table>
+            <strong class="tiny" style="display:block;margin-top:8px">주요 영입</strong>
+            <table class="gm-table compact"><tbody>
+              ${(r.acquired || []).slice(0, 6).map((a) => `<tr><td>${esc(a.name)} <span class="muted">${esc(a.pos)}</span></td><td>${esc(a.routeLabel)}</td><td class="tnum">${sign(a.war)}</td></tr>`).join("") || `<tr><td class="muted">-</td></tr>`}
+            </tbody></table>
+          </div>
+          <div>
+            <strong class="tiny">떠난 선수 (이번 시즌 다른 곳에서의 WAR)</strong>
+            <table class="gm-table compact"><tbody>
+              ${(r.departed || []).slice(0, 6).map((d) => `<tr><td>${esc(d.name)} <span class="muted">${esc(d.pos)}</span></td><td>${esc(d.destination)}</td><td class="tnum">${d.war}${d.estimated ? "*" : ""}</td></tr>`).join("") || `<tr><td class="muted">이탈 없음</td></tr>`}
+            </tbody></table>
+            <div class="tiny muted">* KBO를 떠난 선수는 직전 시즌 WAR로 추정</div>
+            <strong class="tiny" style="display:block;margin-top:8px">성장 / 하락 (잔류 선수 OVR)</strong>
+            <div class="tiny">${(r.topGrowth || []).map((x) => `${esc(x.name)} ${x.ovrBefore}→<strong class="text-good">${x.ovrNow}</strong>`).join(" · ") || "-"}</div>
+            <div class="tiny">${(r.topDecline || []).map((x) => `${esc(x.name)} ${x.ovrBefore}→<strong class="text-bad">${x.ovrNow}</strong>`).join(" · ") || ""}</div>
+          </div>
+        </div>
+        <div class="grid-3col" style="margin-top:10px">
+          <div>
+            <strong class="tiny">트레이드 장부 (트레이드 연도부터 누적 WAR)</strong>
+            <table class="gm-table compact"><tbody>
+              ${(r.tradeLedger || [])
+                .slice()
+                .reverse()
+                .slice(0, 6)
+                .map(
+                  (t) => `<tr title="받음: ${esc(t.receivedNames.join(", "))} / 보냄: ${esc(t.sentNames.join(", "))}">
+                    <td class="tnum">${esc(t.date || String(t.year))}</td>
+                    <td>${esc(t.partnerTeamName)}<div class="tiny muted">받음 ${esc(t.receivedNames.join(", "))}</div></td>
+                    <td class="tnum ${t.netWar >= 0 ? "text-good" : "text-bad"}">${sign(t.netWar)}<div class="tiny muted">+${t.gainedWar} / -${t.lostWar}${t.departedCount ? ` · 리그 이탈 ${t.departedCount}명(이탈 전 기록 포함)` : ""}</div></td>
+                  </tr>`
+                )
+                .join("") || `<tr><td class="muted">아직 트레이드가 없습니다.</td></tr>`}
+            </tbody></table>
+          </div>
+          <div>
+            <strong class="tiny">드래프트 성과 (지명 연도별 누적 WAR)</strong>
+            <table class="gm-table compact"><tbody>
+              ${(r.draftClasses || [])
+                .slice(0, 6)
+                .map(
+                  (c) => `<tr>
+                    <td class="tnum">${c.year}</td>
+                    <td class="tnum">${c.picks}명 (잔류 ${c.withUs})</td>
+                    <td class="tnum">${sign(c.war)}<div class="tiny muted">직접 ${sign(c.directWar || 0)} · 위임 ${sign(c.delegatedWar || 0)}</div></td>
+                    <td class="tiny">${c.best ? `${esc(c.best.name)} ${c.best.round}R · OVR ${c.best.ovr}` : "-"}</td>
+                  </tr>`
+                )
+                .join("") || `<tr><td class="muted">아직 지명한 신인이 없습니다.</td></tr>`}
+            </tbody></table>
+          </div>
+          <div>
+            <strong class="tiny">구단주 증액 효과 (올해)</strong>
+            ${
+              r.ownerSupport && r.ownerSupport.grantsThisYear
+                ? (() => {
+                    const os = r.ownerSupport;
+                    const hasNeed = typeof os.neededManwon === "number";
+                    return `<div class="tiny" style="margin-top:4px">승인 ${os.grantsThisYear}회 · ${fmtMoney(os.amountManwon)}${
+                      hasNeed
+                        ? ` · 증액 이후 최저 여유 예산 ${fmtMoney(os.minRoomManwon)} → <strong>실제로 필요했던 증액 ${fmtMoney(os.neededManwon)}</strong>`
+                        : ""
+                    }</div>
+                    <div class="tiny" style="margin-top:2px">증액 덕분으로 보는 WAR <strong class="${os.acquiredWar >= 0 ? "text-good" : "text-bad"}">${sign(os.acquiredWar)}</strong>${
+                      hasNeed ? ` <span class="muted">(증액 이후 영입 선수 WAR ${sign(os.rawAcquiredWar)} × 기여 비율 ${os.attributionShare}%)</span>` : ""
+                    }${os.warPerEok != null ? ` · 필요 증액 1억당 ${os.warPerEok}승` : ""}</div>
+                    ${hasNeed && os.neededManwon === 0 ? `<div class="tiny muted">여유 예산이 한 번도 증액액 아래로 내려가지 않았습니다 — 증액 없이도 같은 영입이 가능했으므로 효과 0으로 봅니다.</div>` : ""}
+                    <div class="tiny muted">${os.acquiredAfter.map((a) => `${esc(a.name)} ${sign(a.war)}`).join(" · ") || "증액 이후 영입 없음"}</div>`;
+                  })()
+                : `<div class="tiny muted" style="margin-top:4px">올해 승인된 증액 없음${r.ownerSupport && r.ownerSupport.allTimeManwon ? ` (누적 ${fmtMoney(r.ownerSupport.allTimeManwon)})` : ""}</div>`
+            }
+          </div>
+        </div>
+        ${
+          r.finance
+            ? `<div class="tiny muted" style="margin-top:8px">재정: 모기업 지원금 ${fmtMoney(r.finance.subsidy)} · 이월금 ${fmtMoney(r.finance.carryover)} · 시즌 자체 수입 ${fmtMoney(r.finance.revenue)} · 연봉총액 ${fmtMoney(r.finance.payroll)} · 시즌 종료 여유 예산 ${fmtMoney(r.finance.available)}${r.finance.deficitWeeks ? ` · 적자 정산 ${r.finance.deficitWeeks}주` : ""}<br><span class="tiny">※ 다음 시즌 예산은 <strong>모기업 지원금(순위 역순 배율)</strong> + <strong>이월금(난이도별 상한: 쉬움 100억 / 보통 50억 / 어려움 25억)</strong>으로 재산정되므로, 시즌 종료 여유 예산이 그대로 넘어가지 않습니다.</span></div>`
+            : ""
+        }
+      </details>`;
+    return intro + reports.map((r, i) => card(r, i === 0)).join("");
+  }
+
+  function renderRecordsTab() {
+    const STATE = B().STATE;
+    const ctx = STATE.ctx;
+    if (!ctx) return;
+
+    let sub = STATE.recordsSubTab;
+    document.querySelectorAll("[data-rec-sub]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.recSub === sub);
+    });
+
+    const container = $("recordsContentBox");
+    if (!container) return;
+
+    // [요청 24] 기록실 정렬: 헤더 클릭으로 지표 기준 오름/내림 정렬
+    // [복잡도·감사6] 헤더 빌더는 recordSortHeadHtml(보드 공용) 단일 출처 — 동일 문자열 생성 복제 제거
+    const rKey = STATE.recordsSortKey || "war";
+    const rDir = STATE.recordsSortAsc ? 1 : -1;
+
+    // 모든 KBO 선수 수집
+    // [수정] 군 복무(상무) 선수도 기록실에 보인다 — getAllPlayers()는 3개 로스터만 담아 순위·어워드·통산에서 3중 소멸했다
+    const allKBOPlayers = [];
+    ctx.kboTeams.forEach((t) => {
+      [...t.getAllPlayers(), ...(t.militaryList || [])].forEach((p) => {
+        GM.updatePlayerMetrics(p);
+        allKBOPlayers.push({ player: p, teamName: t.name, teamId: t.id });
+      });
+    });
+
+    if (sub === "hall") {
+      renderHallOfFameSubtab(ctx, container);
+      return;
+    }
+
+    // [복잡도 2차-17·승인] WAR 2면 → 1면(타자/투수 토글) — 통산 3면 패턴 재사용, 직전 선택 기억.
+    // [복잡도·감사6] 구 딥링크 값(kboBat/kboPit) 흡수 분기 제거 — 유입 0건 실측, index.html 서브탭에 구 값 없음.
+    if (sub === "kboWar") {
+      const warFace = STATE.recordsWarFace === "pit" ? "pit" : "bat";
+      const faceBar = `
+        <div class="subtab-bar" role="group" aria-label="타자/투수 전환" style="margin-bottom:12px">
+          <button type="button" class="subtab-btn ${warFace === "bat" ? "active" : ""}" data-rec-war-face="bat">타자 WAR</button>
+          <button type="button" class="subtab-btn ${warFace === "pit" ? "active" : ""}" data-rec-war-face="pit">투수 WAR</button>
+        </div>`;
+      if (warFace === "pit") {
+        // ERA·WHIP은 낮을수록 좋으므로 부호를 뒤집어 비교한다
+        const pitGet = { war: (m) => m.war || 0, era: (m) => -(m.era || 0), whip: (m) => -(m.whip || 0), k: (m) => m.k || 0 };
+        const pk = pitGet[rKey] ? rKey : "war";
+        const pitchers = allKBOPlayers
+          .filter((x) => x.player.type === "pitcher" && (x.player.rec.ip || 0) > 0)
+          .slice()
+          .sort((a, b) => (pitGet[pk](a.player.metrics) - pitGet[pk](b.player.metrics)) * rDir)
+          .slice(0, 25);
+
+        container.innerHTML =
+          faceBar +
+          `
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead>
+              <tr>
+                <th>순위</th><th>선수명</th><th>소속</th><th>보직</th><th>경기</th><th>이닝</th><th>승-패-세-홀</th>${recordSortHeadHtml("era", "ERA")}${recordSortHeadHtml("whip", "WHIP")}${recordSortHeadHtml("k", "탈삼진")}${recordSortHeadHtml("war", "WAR")}
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                pitchers.length
+                  ? pitchers
+                      .map(({ player: p, teamName }, i) => {
+                        const m = p.metrics;
+                        return `
+                        <tr class="player-row" data-player-modal="${p.id}" data-team-id="${p.teamId}">
+                          <td class="tnum font-bold">${i + 1}</td>
+                          <td><strong>${esc(p.name)}</strong></td>
+                          <td>${esc(teamName)}</td>
+                          <td>${p.pos}</td>
+                          <td class="tnum">${m.g}</td>
+                          <td class="tnum">${m.ip}</td>
+                          <td class="tnum">${m.w}승 ${m.l}패 ${m.sv}세 ${m.hld}홀</td>
+                          <td class="tnum font-bold">${m.era.toFixed(2)}</td>
+                          <td class="tnum">${m.whip.toFixed(2)}</td>
+                          <td class="tnum">${m.k}</td>
+                          <td class="tnum font-bold text-good">${m.war.toFixed(2)}</td>
+                        </tr>
+                      `;
+                      })
+                      .join("")
+                  : `<tr><td colspan="11" class="empty-cell">진행된 경기가 없어 집계된 투수 기록이 없습니다.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      `;
+      } else {
+        const batKeys = { war: 1, avg: 1, hr: 1, rbi: 1, ops: 1, sb: 1 };
+        const bk = batKeys[rKey] ? rKey : "war";
+        const batters = allKBOPlayers
+          .filter((x) => x.player.type === "batter" && (x.player.rec.pa || 0) > 0)
+          .slice()
+          .sort((a, b) => ((a.player.metrics[bk] || 0) - (b.player.metrics[bk] || 0)) * rDir)
+          .slice(0, 25);
+
+        container.innerHTML =
+          faceBar +
+          `
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead>
+              <tr>
+                <th>순위</th><th>선수명</th><th>소속</th><th>포지션</th><th>경기</th>${recordSortHeadHtml("avg", "타율")}${recordSortHeadHtml("hr", "홈런")}${recordSortHeadHtml("rbi", "타점")}${recordSortHeadHtml("sb", "도루")}${recordSortHeadHtml("ops", "OPS")}${recordSortHeadHtml("war", "WAR")}
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                batters.length
+                  ? batters
+                      .map(({ player: p, teamName }, i) => {
+                        const m = p.metrics;
+                        return `
+                        <tr class="player-row" data-player-modal="${p.id}" data-team-id="${p.teamId}">
+                          <td class="tnum font-bold">${i + 1}</td>
+                          <td><strong>${esc(p.name)}</strong></td>
+                          <td>${esc(teamName)}</td>
+                          <td>${p.pos}</td>
+                          <td class="tnum">${m.g}</td>
+                          <td class="tnum font-bold">${m.avg.toFixed(3)}</td>
+                          <td class="tnum">${m.hr}</td>
+                          <td class="tnum">${m.rbi}</td>
+                          <td class="tnum">${m.sb}</td>
+                          <td class="tnum">${m.ops.toFixed(3)}</td>
+                          <td class="tnum font-bold text-good">${m.war.toFixed(2)}</td>
+                        </tr>
+                      `;
+                      })
+                      .join("")
+                  : `<tr><td colspan="11" class="empty-cell">진행된 경기가 없어 집계된 타자 기록이 없습니다.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      `;
+      }
+    } else if (sub === "career") {
+      // [T1 조각 3] 통산 기록 — 현역(careerTotals 실시간)+은퇴 아카이브 통합 (데이터 출처: gm-legacy.js › collectCareerRows)
+      // [T3 조각 10] 3면 분할 — 통산 타자 / 통산 투수 / 은퇴·레전드
+      // [복잡도·감사6] 3면 동시 렌더(최대 110행 중 2/3 비노출) → 선택 면 1개만 생성(kboWar 토글 패턴과 동일)
+      const board =
+        GM.Legacy && typeof GM.Legacy.collectCareerRows === "function"
+          ? GM.Legacy.collectCareerRows(ctx)
+          : { bat: [], pit: [], retired: [] };
+      const cBatGet = { war: (x) => x.war || 0, h: (x) => x.h || 0, hr: (x) => x.hr || 0, rbi: (x) => x.rbi || 0, avg: (x) => x.avg || 0, ops: (x) => x.ops || 0 };
+      const cPitGet = { war: (x) => x.war || 0, w: (x) => x.w || 0, sv: (x) => x.sv || 0, k: (x) => x.k || 0, era: (x) => -(x.era || 0) };
+      const cbk = cBatGet[rKey] ? rKey : "war";
+      const cpk = cPitGet[rKey] ? rKey : "war";
+      const liveRowAttrs = (x) => (x.live ? ` class="player-row" data-player-modal="${x.id}" data-team-id="${x.teamId}"` : "");
+      const retireMark = (x) => (x.live ? "" : ` <span class="tiny muted">은퇴</span>`);
+      const careerFace = STATE.careerFace === "pit" || STATE.careerFace === "retired" ? STATE.careerFace : "bat";
+      const faceBtn = (key, label) =>
+        `<button type="button" class="subtab-btn ${careerFace === key ? "active" : ""}" data-career-face="${key}">${label}</button>`;
+      let faceHtml = "";
+      if (careerFace === "bat") {
+        const batTop = board.bat.slice().sort((a, b) => (cBatGet[cbk](a) - cBatGet[cbk](b)) * rDir).slice(0, 25);
+        faceHtml = `
+        <div style="margin:10px 0 6px"><strong>통산 타자 TOP 25</strong> <span class="tiny muted">(${board.bat.length}명 중)</span></div>
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead><tr><th>순위</th><th>선수명</th><th>소속</th><th>포지션</th><th>시즌</th>${recordSortHeadHtml("h", "안타")}${recordSortHeadHtml("hr", "홈런")}${recordSortHeadHtml("rbi", "타점")}${recordSortHeadHtml("avg", "타율")}${recordSortHeadHtml("ops", "OPS")}${recordSortHeadHtml("war", "WAR")}</tr></thead>
+            <tbody>
+              ${
+                batTop.length
+                  ? batTop
+                      .map(
+                        (x, i) => `<tr${liveRowAttrs(x)}>
+                          <td class="tnum font-bold">${i + 1}</td>
+                          <td><strong>${esc(x.name)}</strong>${retireMark(x)}</td>
+                          <td>${esc(x.teamName || "-")}</td>
+                          <td>${esc(x.pos)}</td>
+                          <td class="tnum">${x.seasons || 0}</td>
+                          <td class="tnum">${x.h || 0}</td>
+                          <td class="tnum">${x.hr || 0}</td>
+                          <td class="tnum">${x.rbi || 0}</td>
+                          <td class="tnum">${(x.avg || 0).toFixed(3)}</td>
+                          <td class="tnum">${(x.ops || 0).toFixed(3)}</td>
+                          <td class="tnum font-bold text-good">${(x.war || 0).toFixed(2)}</td>
+                        </tr>`
+                      )
+                      .join("")
+                  : `<tr><td colspan="11" class="empty-cell">아직 통산 타자 기록이 없습니다 — 시즌이 쌓이면 채워집니다.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>`;
+      } else if (careerFace === "pit") {
+        const pitTop = board.pit.slice().sort((a, b) => (cPitGet[cpk](a) - cPitGet[cpk](b)) * rDir).slice(0, 25);
+        faceHtml = `
+        <div style="margin:10px 0 6px"><strong>통산 투수 TOP 25</strong> <span class="tiny muted">(${board.pit.length}명 중)</span></div>
+        <div class="table-wrap">
+          <table class="gm-table">
+            <thead><tr><th>순위</th><th>선수명</th><th>소속</th><th>보직</th><th>시즌</th><th>이닝</th>${recordSortHeadHtml("w", "승")}${recordSortHeadHtml("sv", "세")}${recordSortHeadHtml("k", "탈삼진")}${recordSortHeadHtml("era", "ERA")}${recordSortHeadHtml("war", "WAR")}</tr></thead>
+            <tbody>
+              ${
+                pitTop.length
+                  ? pitTop
+                      .map(
+                        (x, i) => `<tr${liveRowAttrs(x)}>
+                          <td class="tnum font-bold">${i + 1}</td>
+                          <td><strong>${esc(x.name)}</strong>${retireMark(x)}</td>
+                          <td>${esc(x.teamName || "-")}</td>
+                          <td>${esc(x.pos)}</td>
+                          <td class="tnum">${x.seasons || 0}</td>
+                          <td class="tnum">${(x.ip || 0).toFixed(1)}</td>
+                          <td class="tnum">${x.w || 0}</td>
+                          <td class="tnum">${x.sv || 0}</td>
+                          <td class="tnum">${x.k || 0}</td>
+                          <td class="tnum">${(x.era || 0).toFixed(2)}</td>
+                          <td class="tnum font-bold text-good">${(x.war || 0).toFixed(2)}</td>
+                        </tr>`
+                      )
+                      .join("")
+                  : `<tr><td colspan="11" class="empty-cell">아직 통산 투수 기록이 없습니다 — 시즌이 쌓이면 채워집니다.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>`;
+      } else {
+        const retiredList = board.retired
+          .slice()
+          .sort((a, b) =>
+            a.legend !== b.legend
+              ? (a.legend ? -1 : 1)
+              : a.legend
+                ? b.war - a.war
+                : (b.retiredYear || 0) - (a.retiredYear || 0) || b.war - a.war
+          )
+          .slice(0, 60);
+        faceHtml = `
+        <div style="margin:10px 0 6px"><strong>은퇴·레전드</strong> <span class="tiny muted">(아카이브 ${board.retired.length}명${board.retired.length > 60 ? ` · 상위 ${retiredList.length}명 표시` : ""} · 레전드 우선)</span></div>
+        ${
+          retiredList.length
+            ? `<div class="table-wrap">
+          <table class="gm-table">
+            <thead><tr><th>순위</th><th>선수명</th><th>포지션</th><th>소속</th><th>활동 기간</th><th>시즌</th><th>통산 WAR</th><th>구분</th></tr></thead>
+            <tbody>
+              ${retiredList
+                .map(
+                  (e, i) => `<tr>
+                    <td class="tnum">${i + 1}</td>
+                    <td><strong>${esc(e.name)}</strong>${e.retiredNumber ? ` <span class="tiny">영구결번 ${e.retiredNumber}</span>` : ""}${e.awards ? ` <span class="tiny muted">수상 ${e.awards}</span>` : ""}</td><!-- [복잡도 2차-17] '레전드' 텍스트 칩 제거 — 구분 열이 동일 정보 보존(2중 표기 해소) -->
+                    <td>${esc(e.pos || "-")}</td>
+                    <td>${esc(e.teamName || "-")}</td>
+                    <td class="tnum">${e.firstYear || "-"}~${e.lastYear || "-"}</td>
+                    <td class="tnum">${e.seasons || 0}</td>
+                    <td class="tnum font-bold ${e.legend ? "text-good" : ""}">${Number(e.war || 0).toFixed(2)}</td>
+                    <td>${e.legend ? "레전드" : e.reason === "RETIRE" ? "은퇴" : e.reason === "MLB_POSTING" ? "MLB 진출" : "방출"}</td>
+                  </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>`
+            : `<div class="empty-box">아직 리그를 떠난 선수가 없습니다 — 시즌이 넘어가며 은퇴가 쌓이면 여기에 남습니다.</div>`
+        }`;
+      }
+      container.innerHTML = `
+        <div class="tiny muted" style="margin-bottom:8px">통산 = 게임 개시(2025) 이후 기록 합산 · 현역+은퇴 통합. 현역 행을 누르면 선수 상세가 열립니다.</div>
+        <div class="subtab-bar" role="group" aria-label="통산 기록 화면 전환" style="margin-bottom:12px">
+          ${faceBtn("bat", "통산 타자")}${faceBtn("pit", "통산 투수")}${faceBtn("retired", "은퇴 · 레전드")}
+        </div>
+        ${faceHtml}
+      `;
+    } else if (sub === "retro") {
+      container.innerHTML = renderSeasonRetroHtml(ctx);
+    } else {
+      const hist = ctx.seasonHistory || [];
+      // [T1 조각 4] 연도별 수상 블록 — KBO 표창규정 14부문 (없는 해는 자동 생략)
+      const awardsByYear = new Map(((GM.Legacy && ctx.awardsHistory) || []).map((a) => [a && a.year, a]));
+      const awardTitles = (GM.Legacy && GM.Legacy.AWARD_TITLES) || [];
+      const awardsBlock = (year) => {
+        const aw = awardsByYear.get(year);
+        if (!aw) return "";
+        const mvp = aw.mvp ? `MVP ${esc(aw.mvp.name)}(${esc(aw.mvp.teamName)})` : "MVP -";
+        const rookie = aw.rookie ? `신인왕 ${esc(aw.rookie.name)}(${esc(aw.rookie.teamName)})` : "신인왕 -";
+        const titleLine = awardTitles
+          .map((s) => {
+            const t = aw.titles && aw.titles[s.key];
+            return t ? `${s.label} ${s.fmt(t.value)} ${esc(t.name)}(${esc(t.teamName)})` : null;
+          })
+          .filter(Boolean)
+          .join(" · ");
+        // [T2 조각 2·3] 골든글러브·KBO 수비상 블록 — 부문별 수상자
+        const ggLine = aw.goldGlove
+          ? Object.keys(aw.goldGlove)
+              .filter((k) => aw.goldGlove[k])
+              .map((k) => `${k} ${esc(aw.goldGlove[k].name)}`)
+              .join(" · ")
+          : "";
+        const daLine = aw.defenseAward
+          ? Object.keys(aw.defenseAward)
+              .filter((k) => aw.defenseAward[k])
+              .map((k) => `${k} ${esc(aw.defenseAward[k].name)}`)
+              .join(" · ")
+          : "";
+        return `
+                <div style="margin-top:8px"><strong>${aw.year} 수상</strong> <span class="tiny">· ${mvp} · ${rookie}</span></div>
+                ${titleLine ? `<div class="tiny" style="margin-top:4px">${titleLine}</div>` : ""}
+                ${ggLine ? `<div class="tiny" style="margin-top:4px"><strong>골든글러브</strong> · ${ggLine}</div>` : ""}
+                ${daLine ? `<div class="tiny" style="margin-top:4px"><strong>KBO 수비상</strong> · ${daLine}</div>` : ""}`;
+      };
+      container.innerHTML = hist.length
+        ? hist
+            // [복잡도 1차] 연도별 접힘 — 30시즌 세이브에서 박스 30개가 평면 나열되던 것(순위 10팀+수상 ≤36라벨).
+            //  요약 1줄(1위 구단 전적) 상시 · 최신 시즌만 열림(헌법 ③ — 접힘≠은닉).
+            .map((h, hIdx) => {
+              const champ = (h.standings || []).find((s) => Number(s.rank) === 1) || (h.standings || [])[0] || null;
+              return `
+              <details class="report-box" style="margin-bottom:12px" ${hIdx === hist.length - 1 ? "open" : ""}>
+                <summary style="cursor:pointer"><strong>${h.year}시즌 최종 순위</strong>${champ ? ` <span class="tiny muted">— 1위 ${esc(champ.teamName)}(${champ.w}승 ${champ.l}패)</span>` : ""}</summary>
+                <div class="tiny" style="margin-top:6px">
+                  ${(h.standings || []).map((s) => `${s.rank}위 ${esc(s.teamName)}(${s.w}승 ${s.l}패)`).join(" · ")}
+                </div>
+                ${awardsBlock(h.year)}
+              </details>
+            `;
+            })
+            .join("")
+        : `<div class="empty-box">아직 완주한 이전 시즌 기록이 없습니다.</div>`;
+    }
+  }
+
+  /** [영구결번·명예의 전당] 기록실 5번째 서브탭 렌더링 */
+  function renderHallOfFameSubtab(ctx, container) {
+    const STATE = B().STATE;
+    const leg = GM.Legacy;
+    if (!leg) {
+      container.innerHTML = `<div class="empty-box">레거시 모듈을 불러올 수 없습니다.</div>`;
+      return;
+    }
+    if (typeof leg.ensureLegacyState === "function") leg.ensureLegacyState(ctx);
+    const userTeam = ctx.getUserTeam ? ctx.getUserTeam() : ctx.getTeam(ctx.userTeamId);
+    const prestige = leg.getClubPrestigeBonus(ctx, userTeam);
+    const pending = (Array.isArray(ctx.pendingHonors) ? ctx.pendingHonors : []).filter(
+      (h) => h && (!h.teamId || h.teamId === ctx.userTeamId)
+    );
+    const cands = leg.getHofCandidates(ctx, userTeam ? userTeam.id : ctx.userTeamId);
+
+    const fmtStatLine = (e) => {
+      if (e.type === "pitcher" && e.pit) {
+        return `${e.pit.g || 0}G · ${e.pit.w || 0}승 ${e.pit.l || 0}패 ${e.pit.sv || 0}세이브 · ${e.pit.k || 0}K · ERA ${(Number(e.pit.era) || 0).toFixed(2)}`;
+      }
+      if (e.bat) {
+        return `${e.bat.g || 0}G · 타율 ${(Number(e.bat.avg) || 0).toFixed(3)} · ${e.bat.h || 0}안타 · ${e.bat.hr || 0}홈런 · ${e.bat.rbi || 0}타점 · OPS ${(Number(e.bat.ops) || 0).toFixed(3)}`;
+      }
+      return `${e.seasons || 0}시즌 · 통산 WAR ${(Number(e.war) || 0).toFixed(1)}`;
+    };
+
+    // 1) 구단 프레스티지 요약 바
+    const boostTxt = prestige.activeBoost
+      ? `${esc(prestige.activeBoost.label || "은퇴식 부스트")} (${prestige.activeBoost.weeksLeft}주 남음 · 관중 +${Math.round((prestige.activeBoost.attBonus || 0) * 100)}%p · 유니폼 +${Math.round((prestige.activeBoost.uniformBoost || 0) * 100)}%)`
+      : "없음";
+    const prestigeBarHtml = `
+      <div class="hof-prestige-bar">
+        <div class="hof-prestige-kpi">
+          <div class="k">우리 구단 영구결번</div>
+          <div class="v tnum">${prestige.retiredCount}명</div>
+        </div>
+        <div class="hof-prestige-kpi">
+          <div class="k">우리 구단 명예의 전당</div>
+          <div class="v tnum">${prestige.hofCount}명</div>
+        </div>
+        <div class="hof-prestige-kpi">
+          <div class="k">레전드 유니폼 보너스</div>
+          <div class="v tnum">+${Math.round(prestige.uniformBonus * 100)}%</div>
+        </div>
+        <div class="hof-prestige-kpi">
+          <div class="k">구장 관중률 / 충성 팬 하한</div>
+          <div class="v tnum">+${(prestige.attBonus * 100).toFixed(1)}%p · 하한 ${prestige.fanFloorBonus > 0 ? 25 + prestige.fanFloorBonus : "기본"}</div>
+        </div>
+      </div>
+      <div class="tiny muted" style="margin-bottom:10px">활성 은퇴식 부스트: ${boostTxt}</div>
+    `;
+
+    // 2) 은퇴 예우 결정 대기열
+    const userRetiredNums = new Set(((userTeam && userTeam.retiredNumbers) || []).map((r) => r && r.number));
+    const pendingHtml = pending.length
+      ? `
+        <div class="hof-section-head">
+          <h3>은퇴 예우 결정 대기열 (${pending.length}명)</h3>
+          <span class="tiny muted">결정하지 않고 2시즌 경과 시 자동 보류(추후 사후 지정 가능)</span>
+        </div>
+        <div class="hof-pending-list">
+          ${pending
+            .map((h) => {
+              const validNum = Number.isInteger(h.number) && h.number >= 0 && h.number <= 99;
+              const dupNum = validNum && userRetiredNums.has(h.number);
+              const retireDisabled = !validNum || dupNum;
+              const disableReason = !validNum ? "유효 배번 없음" : dupNum ? `#${h.number} 이미 결번` : "";
+              const numLabel = validNum ? `#${h.number}` : "배번 없음";
+              const awardTxt = (h.awards || []).length ? ` · 수상 ${(h.awards || []).length}회` : "";
+              return `
+                <div class="hof-pending-card">
+                  <div>
+                    <div>
+                      <strong>${esc(h.name)}</strong>
+                      <span class="hof-chip">${esc(h.pos)} · ${esc(numLabel)}</span>
+                      ${h.oneClubMan ? `<span class="hof-chip hof-chip-gold">원클럽맨</span>` : ""}
+                      <span class="hof-score-badge">HoF ${h.hofScore || 0}점</span>
+                    </div>
+                    <div class="tiny muted tnum" style="margin-top:4px">
+                      ${h.retiredYear || ""}년 은퇴 · ${h.seasons || 0}시즌(우리 구단 ${h.teamSeasons || 0}시즌) · WAR ${(Number(h.war) || 0).toFixed(1)}${awardTxt}
+                    </div>
+                    <div class="tiny tnum" style="margin-top:2px">${esc(fmtStatLine(h))}</div>
+                  </div>
+                  <div class="hof-actions">
+                    <button type="button" class="btn btn-sm btn-primary" data-honor-decide="RETIRE_NUMBER" data-player-id="${esc(h.playerId)}" ${retireDisabled ? `disabled title="${esc(disableReason)}"` : ""}>
+                      영구결번+은퇴식 (3억)${disableReason ? ` · ${esc(disableReason)}` : ""}
+                    </button>
+                    <button type="button" class="btn btn-sm" data-honor-decide="CEREMONY_ONLY" data-player-id="${esc(h.playerId)}">은퇴식만 (1억)</button>
+                    <button type="button" class="btn btn-sm" data-honor-decide="DEFER" data-player-id="${esc(h.playerId)}">보류</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      `
+      : "";
+
+    // 3) 영구결번 월 (구단 선택 필터)
+    const selectedTeamId = STATE.hallTeamFilter === "USER" || !ctx.getTeam(STATE.hallTeamFilter) ? (userTeam ? userTeam.id : ctx.userTeamId) : STATE.hallTeamFilter;
+    const viewTeam = ctx.getTeam(selectedTeamId) || userTeam;
+    const retiredList = ((viewTeam && viewTeam.retiredNumbers) || []).slice().sort((a, b) => (a.number ?? 999) - (b.number ?? 999));
+    const teamOptions = (ctx.kboTeams || [])
+      .map((t) => `<option value="${esc(t.id)}" ${t.id === (viewTeam && viewTeam.id) ? "selected" : ""}>${esc(t.name)}${t.id === ctx.userTeamId ? " (우리 구단)" : ""}</option>`)
+      .join("");
+
+    const wallHtml = `
+      <div class="hof-section-head">
+        <h3>영구결번 월 (${esc(viewTeam ? viewTeam.name : "")} · ${retiredList.length}명)</h3>
+        <select id="hallTeamSelect" class="input" style="width:auto;min-width:170px" aria-label="영구결번 조회 구단 선택">${teamOptions}</select>
+      </div>
+      ${
+        retiredList.length
+          ? `<div class="retired-wall-grid">${retiredList
+              .map((r) => {
+                const warTxt = Number.isFinite(Number(r.war)) ? `WAR ${Number(r.war).toFixed(1)}` : "";
+                const seasonsTxt = r.seasons ? `${r.seasons}시즌` : "";
+                const meta = [r.pos || "", seasonsTxt, warTxt, r.year ? `${r.year}년 지정` : ""].filter(Boolean).join(" · ");
+                return `
+                  <div class="retired-jersey-card">
+                    <div class="retired-jersey-num">${Number.isInteger(r.number) ? r.number : "-"}</div>
+                    <div class="retired-jersey-name">${esc(r.name || "레전드")}</div>
+                    <div class="retired-jersey-meta">${esc(meta)}</div>
+                    ${r.oneClubMan ? `<div style="margin-top:4px"><span class="hof-chip hof-chip-gold">원클럽맨</span></div>` : ""}
+                    ${r.tribute ? `<div class="retired-jersey-tribute">${esc(r.tribute)}</div>` : ""}
+                  </div>
+                `;
+              })
+              .join("")}</div>`
+          : `<div class="empty-box">아직 지정된 영구결번이 없습니다. 프랜차이즈 스타가 은퇴하면 단장이 직접 영구결번을 지정할 수 있습니다.</div>`
+      }
+    `;
+
+    // 4) 명예의 전당 갤러리
+    const scope = STATE.hallScope === "USER" ? "USER" : "ALL";
+    const hofList = (ctx.hallOfFame || [])
+      .filter((h) => h && (scope === "ALL" || h.teamId === ctx.userTeamId))
+      .slice()
+      .sort((a, b) => (b.hofScore || 0) - (a.hofScore || 0) || (b.war || 0) - (a.war || 0));
+
+    const galleryHtml = `
+      <div class="hof-section-head">
+        <h3>명예의 전당 갤러리 (${hofList.length}명)</h3>
+        <div class="subtab-bar" role="group" aria-label="명예의 전당 조회 범위">
+          <button type="button" class="subtab-btn ${scope === "ALL" ? "active" : ""}" data-hall-scope="ALL">전체 리그</button>
+          <button type="button" class="subtab-btn ${scope === "USER" ? "active" : ""}" data-hall-scope="USER">우리 구단</button>
+        </div>
+      </div>
+      ${
+        hofList.length
+          ? `<div class="hof-gallery-grid">${hofList
+              .map((h) => {
+                const bd = h.hofBreakdown || (leg.computeHofScore ? leg.computeHofScore(h).breakdown : null);
+                const bdTxt = bd ? `WAR ${bd.warPts} · 수상 ${bd.awardPts} · 충성 ${bd.loyaltyPts} · 결번 ${bd.retiredPts}` : "";
+                const numTxt = Number.isInteger(h.number) ? `#${h.number}` : "";
+                const period = h.firstYear && h.lastYear ? `${h.firstYear}~${h.lastYear}` : `${h.seasons || 0}시즌`;
+                const awardsChips = (h.awards || []).slice(0, 6).map((a) => `<span class="hof-chip">${esc(a.year ? `${a.year} ` : "")}${esc(a.label)}</span>`).join("");
+                return `
+                  <div class="hof-card">
+                    <div class="hof-card-top">
+                      <div>
+                        <strong>${esc(h.name)}</strong>
+                        <span class="tiny muted">${esc(h.pos || "")} ${esc(numTxt)} · ${esc(h.teamName || "")}</span>
+                      </div>
+                      <span class="hof-score-badge tnum">HoF ${h.hofScore || 0}점</span>
+                    </div>
+                    <div class="tiny muted tnum">${esc(period)} · 헌액 ${h.inductedYear || h.retiredYear || ""}년 · 통산 WAR ${(Number(h.war) || 0).toFixed(1)}</div>
+                    <div class="tiny tnum">${esc(fmtStatLine(h))}</div>
+                    ${bdTxt ? `<div class="tiny muted tnum">${esc(bdTxt)}</div>` : ""}
+                    <div class="hof-chip-row">
+                      ${h.oneClubMan ? `<span class="hof-chip hof-chip-gold">원클럽맨</span>` : ""}
+                      ${h.retiredNumber ? `<span class="hof-chip hof-chip-gold">영구결번</span>` : ""}
+                      ${awardsChips}
+                    </div>
+                    ${h.tribute ? `<div class="tiny" style="margin-top:4px;font-style:italic">"${esc(h.tribute)}"</div>` : ""}
+                  </div>
+                `;
+              })
+              .join("")}</div>`
+          : `<div class="empty-box">아직 명예의 전당에 헌액된 선수가 없습니다. HoF 점수 ${leg.HOF_USER_THRESHOLD || 60}점 이상 은퇴 레전드를 헌액할 수 있습니다.</div>`
+      }
+    `;
+
+    // 5) 헌액 가능 & 사후 영구결번 후보
+    const inductHtml = cands.inductable.length
+      ? `
+        <div class="hof-section-head">
+          <h3>명예의 전당 헌액 가능 후보 (${cands.inductable.length}명)</h3>
+          <span class="tiny muted">기준: HoF 점수 ${leg.HOF_USER_THRESHOLD || 60}점 이상 · 헌액식 비용 2억 · 팬심 +2.5</span>
+        </div>
+        <div class="hof-pending-list">
+          ${cands.inductable
+            .map((e) => `
+              <div class="hof-pending-card">
+                <div>
+                  <strong>${esc(e.name)}</strong> <span class="hof-chip">${esc(e.pos)}</span>
+                  <span class="hof-score-badge tnum">HoF ${e.hofScore}점</span>
+                  <div class="tiny muted tnum" style="margin-top:3px">${e.retiredYear || ""}년 은퇴 · ${e.seasons || 0}시즌 · WAR ${(Number(e.war) || 0).toFixed(1)}</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" data-hof-induct="${esc(e.id)}">명예의 전당 헌액 (2억)</button>
+              </div>
+            `)
+            .join("")}
+        </div>
+      `
+      : "";
+
+    const postHtml = cands.posthumousEligible.length
+      ? `
+        <div class="hof-section-head">
+          <h3>사후 영구결번 지정 가능 (${cands.posthumousEligible.length}명)</h3>
+          <span class="tiny muted">보류·이전 은퇴 선수 대상 · 비용 3억 · 팬심 +2.0 · HoF +8점</span>
+        </div>
+        <div class="hof-pending-list">
+          ${cands.posthumousEligible
+            .slice(0, 12)
+            .map((e) => {
+              const dup = userRetiredNums.has(e.number);
+              return `
+                <div class="hof-pending-card">
+                  <div>
+                    <strong>${esc(e.name)}</strong> <span class="hof-chip">${esc(e.pos)} · #${e.number}</span>
+                    <span class="hof-score-badge tnum">HoF ${e.hofScore}점</span>
+                    <div class="tiny muted tnum" style="margin-top:3px">${e.retiredYear || ""}년 은퇴 · ${e.seasons || 0}시즌 · WAR ${(Number(e.war) || 0).toFixed(1)}</div>
+                  </div>
+                  <button type="button" class="btn btn-sm" data-hof-posthumous="${esc(e.id)}" ${dup ? `disabled title="#${e.number} 이미 결번"` : ""}>
+                    사후 영구결번 (3억)${dup ? ` · #${e.number} 중복` : ""}
+                  </button>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      `
+      : "";
+
+    container.innerHTML = prestigeBarHtml + pendingHtml + wallHtml + galleryHtml + inductHtml + postHtml;
+  }
+
+  GM.UIRecords = {
+    renderHonorNoticeBanner,
+    renderSeasonRetroHtml,
+    renderRecordsTab,
+    renderHallOfFameSubtab
+  };
 })(typeof window !== "undefined" ? window : globalThis);
