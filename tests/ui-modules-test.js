@@ -91,6 +91,24 @@ test("5. KBO_GM.UIRecords exports Records, Season Retro, Honor Banner, and Hall 
   }
 });
 
+test("6. KBO_GM.UIFacilities exports Facilities, Manager, and DeptHeads UI methods", () => {
+  const sandbox = { window: {}, globalThis: null, console };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  sandbox.KBO_GM = {};
+  vm.createContext(sandbox);
+  const code = fs.readFileSync(path.join(ROOT, "src", "gm-ui-facilities.js"), "utf8");
+  vm.runInContext(code, sandbox, { filename: "gm-ui-facilities.js" });
+  const expected = [
+    "renderFacilitiesTab",
+    "renderManagerTab",
+    "renderDeptHeadsPanel"
+  ];
+  for (const fn of expected) {
+    assert.equal(typeof sandbox.KBO_GM.UIFacilities[fn], "function", `UIFacilities.${fn} should be a function`);
+  }
+});
+
 let passed = 0;
 for (const t of tests) {
   try {
