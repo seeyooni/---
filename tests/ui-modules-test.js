@@ -44,6 +44,34 @@ test("3. build.mjs and sync-tests.mjs guard for 21 modules", () => {
   assert.ok(syncSrc.includes("count !== 21"), "tools/sync-tests.mjs should check count !== 21");
 });
 
+test("4. KBO_GM.UICareer exports all Career & National Team UI methods", () => {
+  const sandbox = { window: {}, globalThis: null, console };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  sandbox.KBO_GM = {};
+  vm.createContext(sandbox);
+  const code = fs.readFileSync(path.join(ROOT, "src", "gm-ui-career.js"), "utf8");
+  vm.runInContext(code, sandbox, { filename: "gm-ui-career.js" });
+  const expected = [
+    "hasCareerPendingDecision",
+    "guardCareerMutation",
+    "showInaugurationMoment",
+    "onTeamSwitchedUI",
+    "careerVerdictPayload",
+    "renderCareerGlobalBar",
+    "hasNationalTeamPendingCallup",
+    "renderNationalTeamGlobalBar",
+    "openNationalTeamCallupModal",
+    "openNationalTeamResultModal",
+    "findUpcomingMajorCallupNoticeDays",
+    "renderCareerNoticeBanner",
+    "renderCareerPanel"
+  ];
+  for (const fn of expected) {
+    assert.equal(typeof sandbox.KBO_GM.UICareer[fn], "function", `UICareer.${fn} should be a function`);
+  }
+});
+
 let passed = 0;
 for (const t of tests) {
   try {
