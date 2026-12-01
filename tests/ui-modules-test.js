@@ -10,10 +10,10 @@ function test(name, fn) {
   tests.push({ name, fn });
 }
 
-test("1. index.html loads 21 gm-*.js modules with 3 UI submodules immediately before gm-ui.js", () => {
+test("1. index.html loads 22 gm-*.js modules with 3 UI submodules immediately before gm-ui.js", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const scripts = [...html.matchAll(/<script src="src\/(gm-[a-z0-9-]+\.js)"><\/script>/g)].map((m) => m[1]);
-  assert.equal(scripts.length, 21, `expected 21 script tags, got ${scripts.length}`);
+  assert.equal(scripts.length, 22, `expected 22 script tags, got ${scripts.length}`);
   assert.deepEqual(scripts.slice(-4), [
     "gm-ui-records.js",
     "gm-ui-career.js",
@@ -37,11 +37,11 @@ test("2. UI submodules register KBO_GM.UIRecords, UICareer, UIFacilities cleanly
   assert.equal(typeof sandbox.KBO_GM.UIFacilities, "object");
 });
 
-test("3. build.mjs and sync-tests.mjs guard for 21 modules", () => {
+test("3. build.mjs and sync-tests.mjs guard for 22 modules", () => {
   const buildSrc = fs.readFileSync(path.join(ROOT, "tools", "build.mjs"), "utf8");
   const syncSrc = fs.readFileSync(path.join(ROOT, "tools", "sync-tests.mjs"), "utf8");
-  assert.ok(buildSrc.includes("count !== 21"), "tools/build.mjs should check count !== 21");
-  assert.ok(syncSrc.includes("count !== 21"), "tools/sync-tests.mjs should check count !== 21");
+  assert.ok(buildSrc.includes("count !== 22"), "tools/build.mjs should check count !== 22");
+  assert.ok(syncSrc.includes("count !== 22"), "tools/sync-tests.mjs should check count !== 22");
 });
 
 test("4. KBO_GM.UICareer exports all Career & National Team UI methods", () => {
@@ -84,11 +84,18 @@ test("5. KBO_GM.UIRecords exports Records, Season Retro, Honor Banner, and Hall 
     "renderHonorNoticeBanner",
     "renderSeasonRetroHtml",
     "renderRecordsTab",
-    "renderHallOfFameSubtab"
+    "renderHallOfFameSubtab",
+    "renderRivalryAllStarSubtab",
+    "openAllStarModal"
   ];
   for (const fn of expected) {
     assert.equal(typeof sandbox.KBO_GM.UIRecords[fn], "function", `UIRecords.${fn} should be a function`);
   }
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  assert.ok(
+    uiSrc.includes('ALLSTAR_GAME: { tab: "records", sub: "rivalryAllStar" }'),
+    "ECHO_TARGET.ALLSTAR_GAME must use sub: 'rivalryAllStar'"
+  );
 });
 
 test("6. KBO_GM.UIFacilities exports Facilities, Manager, and DeptHeads UI methods", () => {

@@ -213,6 +213,10 @@
       renderHallOfFameSubtab(ctx, container);
       return;
     }
+    if (sub === "rivalryAllStar") {
+      renderRivalryAllStarSubtab(ctx, container);
+      return;
+    }
 
     // [복잡도 2차-17·승인] WAR 2면 → 1면(타자/투수 토글) — 통산 3면 패턴 재사용, 직전 선택 기억.
     // [복잡도·감사6] 구 딥링크 값(kboBat/kboPit) 흡수 분기 제거 — 유입 0건 실측, index.html 서브탭에 구 값 없음.
@@ -747,10 +751,321 @@
     container.innerHTML = prestigeBarHtml + pendingHtml + wallHtml + galleryHtml + inductHtml + postHtml;
   }
 
+  /** 기록실 › 라이벌·올스타 아카이브 서브탭 */
+  function renderRivalryAllStarSubtab(ctx, container) {
+    if (!ctx || !container) return;
+    const evMod = GM.Events || null;
+    if (evMod && typeof evMod.ensureEventState === "function") evMod.ensureEventState(ctx);
+    const st = ctx.rivalryState || { seasonRecords: {}, allTimeRecords: {}, recentHighlights: [], lastKsPair: null };
+    const userTeam = typeof ctx.getUserTeam === "function" ? ctx.getUserTeam() : (ctx.kboTeams || []).find((t) => t.id === ctx.userTeamId);
+    const myId = userTeam ? userTeam.id : ctx.userTeamId;
+    const teamName = (id) => {
+      const t = (ctx.kboTeams || []).find((x) => x.id === id);
+      return t ? t.name : id;
+    };
+
+    // 1) 내 구단 라이벌 매치업 목록 (고정 더비 + 동적 라이벌)
+    const rivalRows = [];
+    (ctx.kboTeams || []).forEach((opp) => {
+      if (!opp || opp.id === myId) return;
+      const info = evMod && typeof evMod.getRivalryInfo === "function"
+        ? evMod.getRivalryInfo(ctx, myId, opp.id)
+        : { isRivalry: false };
+      if (!info.isRivalry) return;
+      const sRec = (st.seasonRecords && st.seasonRecords[info.pairKey]) || null;
+      const aRec = (st.allTimeRecords && st.allTimeRecords[info.pairKey]) || null;
+      const getWLD = (rec) => {
+        if (!rec) return { w: 0, l: 0, d: 0 };
+        return rec.teamA === myId ? { w: rec.wA || 0, l: rec.wB || 0, d: rec.d || 0 } : { w: rec.wB || 0, l: rec.wA || 0, d: rec.d || 0 };
+      };
+      rivalRows.push({
+        opp,
+        info,
+        season: getWLD(sRec),
+        allTime: getWLD(aRec)
+      });
+    });
+
+    const rivalTableHtml = `
+      <div class="hof-section-head">
+        <h3>내 구단 라이벌 전적 (${esc(userTeam ? userTeam.name : myId)})</h3>
+        <span class="tiny muted">고정 KBO 더비 · KS 리매치 · 후반기 선두 쟁탈전</span>
+      </div>
+      ${
+        rivalRows.length
+          ? `
+        <div class="table-wrap" style="margin-bottom:18px">
+          <table class="gm-table">
+            <thead>
+              <tr>
+                <th>더비명</th><th>상대 구단</th><th>강도</th><th>${ctx.currentYear || ""} 시즌 전적</th><th>통산 전적</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rivalRows
+                .map(
+                  (r) => `
+                <tr>
+                  <td><span class="rivalry-badge ${r.info.intensity === "HIGH" ? "rivalry-badge-high" : ""}">${esc(r.info.name)}</span></td>
+                  <td><strong>${esc(r.opp.name)}</strong></td>
+                  <td>${r.info.intensity === "HIGH" ? "특급 더비" : "라이벌전"}</td>
+                  <td class="tnum">${r.season.w}승 ${r.season.l}패${r.season.d ? ` ${r.season.d}무` : ""}</td>
+                  <td class="tnum"><strong>${r.allTime.w}승 ${r.allTime.l}패${r.allTime.d ? ` ${r.allTime.d}무` : ""}</strong></td>
+                </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>`
+          : `<div class="empty-box" style="margin-bottom:16px">등록된 라이벌 매치업이 없습니다.</div>`
+      }
+    `;
+
+    // 2) 최근 라이벌전 하이라이트
+    const recent = (st.recentHighlights || []).slice().reverse().slice(0, 6);
+    const recentHtml = recent.length
+      ? `
+        <div class="hof-section-head">
+          <h3>최근 라이벌전 하이라이트</h3>
+        </div>
+        <div class="hof-pending-list" style="margin-bottom:18px">
+          ${recent
+            .map((h) => {
+              const scoreTxt = `${esc(teamName(h.teamA))} ${h.wA} - ${h.wB} ${esc(teamName(h.teamB))}${h.d ? ` (${h.d}무)` : ""}`;
+              return `
+                <div class="hof-pending-card">
+                  <div>
+                    <span class="rivalry-badge ${h.intensity === "HIGH" ? "rivalry-badge-high" : ""}">${esc(h.name)}</span>
+                    ${h.sweep ? `<span class="hof-chip hof-chip-gold">스윕!</span>` : ""}
+                    <div style="margin-top:4px;font-weight:700">${scoreTxt}</div>
+                    <div class="tiny muted tnum">${h.year}년 ${h.week}주차${h.revenueBonus ? ` · 흥행 수익 +${fmtMoney(h.revenueBonus)}` : ""}</div>
+                  </div>
+                </div>`;
+            })
+            .join("")}
+        </div>`
+      : "";
+
+    // 3) 역대 KBO 올스타전 아카이브
+    const asgList = (ctx.allStarHistory || []).slice().reverse();
+    const asgHtml = `
+      <div class="hof-section-head">
+        <h3>역대 KBO 올스타전 (${asgList.length}회)</h3>
+        <span class="tiny muted">드림(삼성·두산·KT·SSG·롯데) vs 나눔(KIA·LG·한화·NC·키움)</span>
+      </div>
+      ${
+        asgList.length
+          ? `<div class="hof-pending-list">
+              ${asgList
+                .map((h) => {
+                  const mvpTxt = h.mvp ? `${esc(h.mvp.name)}(${esc(h.mvp.teamName)})` : "-";
+                  const derbyTxt = h.derby && h.derby.champion ? `${esc(h.derby.champion.name)}(${esc(h.derby.champion.teamName)})` : "-";
+                  const mineCnt = (h.mySelections || []).length;
+                  return `
+                    <div class="hof-pending-card">
+                      <div>
+                        <strong>${h.year} KBO 올스타전</strong>
+                        <span class="hof-chip hof-chip-gold">${esc(h.winner)} 승리 (${h.dreamScore} : ${h.nanumScore})</span>
+                        <div class="tiny muted" style="margin-top:4px">
+                          미스터 올스타: <strong>${mvpTxt}</strong> · 홈런더비 우승: <strong>${derbyTxt}</strong> · 내 구단 선발 ${mineCnt}명
+                        </div>
+                      </div>
+                      <button type="button" class="btn btn-sm btn-primary" data-open-allstar-year="${h.year}">상세 보기</button>
+                    </div>`;
+                })
+                .join("")}
+            </div>`
+          : `<div class="empty-box">아직 올스타전 기록이 없습니다. 정규시즌 7월 17일 올스타 브레이크에 자동 개최됩니다.</div>`
+      }
+    `;
+
+    container.innerHTML = rivalTableHtml + recentHtml + asgHtml;
+  }
+
+  /** 올스타전 v2 결과 모달 (#gmModalBackdrop 프레임 재사용) */
+  function openAllStarModal(ctx, report) {
+    if (!report) return;
+    const bd = $("gmModalBackdrop");
+    const titleEl = $("gmModalTitle");
+    const bodyEl = $("gmModalBody");
+    if (!bd || !titleEl || !bodyEl) return;
+
+    const dreamInn = (report.innings && Array.isArray(report.innings.dream)) ? report.innings.dream : [];
+    const nanumInn = (report.innings && Array.isArray(report.innings.nanum)) ? report.innings.nanum : [];
+    const innCount = Math.max(dreamInn.length, nanumInn.length);
+    const scoreboardHtml = innCount
+      ? `
+        <div class="table-wrap" style="margin-bottom:12px">
+          <table class="gm-table asg-scoreboard">
+            <thead>
+              <tr>
+                <th>진영</th>
+                ${Array.from({ length: innCount }, (_, i) => `<th>${i + 1}</th>`).join("")}
+                <th>R</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>드림 올스타</td>
+                ${Array.from({ length: innCount }, (_, i) => `<td class="tnum">${dreamInn[i] ?? 0}</td>`).join("")}
+                <td class="tnum"><strong>${report.dreamScore}</strong></td>
+              </tr>
+              <tr>
+                <td>나눔 올스타</td>
+                ${Array.from({ length: innCount }, (_, i) => `<td class="tnum">${nanumInn[i] ?? 0}</td>`).join("")}
+                <td class="tnum"><strong>${report.nanumScore}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>`
+      : `<div style="font-size:15px;font-weight:800;margin-bottom:10px">드림 ${report.dreamScore} : ${report.nanumScore} 나눔 (${esc(report.winner)} 승리)</div>`;
+
+    const mvpHtml = report.mvp
+      ? `<div class="asg-hi-card">
+           <div class="k">미스터 올스타 (MVP)</div>
+           <div class="v">${esc(report.mvp.name)} (${esc(report.mvp.pos)})</div>
+           <div class="s">${esc(report.mvp.teamName)}${report.mvp.line ? ` · ${esc(report.mvp.line)}` : ""}</div>
+         </div>`
+      : "";
+    const derbyHtml = report.derby && report.derby.champion
+      ? `<div class="asg-hi-card">
+           <div class="k">홈런 더비 우승</div>
+           <div class="v">${esc(report.derby.champion.name)} (${esc(report.derby.champion.pos)})</div>
+           <div class="s">${esc(report.derby.champion.teamName)} · 결승 ${report.derby.final ? `${report.derby.final.hrA}:${report.derby.final.hrB}` : ""}</div>
+         </div>`
+      : "";
+    const fanVoteHtml = report.fanVoteLeader
+      ? `<div class="asg-hi-card">
+           <div class="k">팬 투표 전체 1위</div>
+           <div class="v">${esc(report.fanVoteLeader.name)} (${esc(report.fanVoteLeader.pos)})</div>
+           <div class="s">${esc(report.fanVoteLeader.teamName)} · ${Number(report.fanVoteLeader.votes || 0).toLocaleString()}표</div>
+         </div>`
+      : "";
+
+    const rewardLines = (report.rewards && Array.isArray(report.rewards.summaryLines)) ? report.rewards.summaryLines : [];
+    const rewardsBoxHtml = rewardLines.length
+      ? `<div class="rivalry-summary-card">
+           <div style="font-weight:800;font-size:12.5px;margin-bottom:4px">내 구단 올스타전 보상</div>
+           <ul style="margin:0;padding-left:18px;font-size:12.5px">
+             ${rewardLines.map((ln) => `<li>${esc(ln)}</li>`).join("")}
+           </ul>
+         </div>`
+      : "";
+
+    const mySel = Array.isArray(report.mySelections) ? report.mySelections : [];
+    const renderMineTab = () =>
+      mySel.length
+        ? `<div class="table-wrap"><table class="gm-table">
+            <thead><tr><th>선수명</th><th>포지션</th><th>진영</th><th>선발 구분</th><th>득표수</th></tr></thead>
+            <tbody>
+              ${mySel
+                .map(
+                  (m) => `<tr>
+                    <td><strong>${esc(m.name)}</strong></td>
+                    <td>${esc(m.pos)}</td>
+                    <td>${esc(m.side)}</td>
+                    <td>${m.selectionType === "BEST12" ? "베스트12" : "감독 추천"}</td>
+                    <td class="tnum">${m.votes ? `${Number(m.votes).toLocaleString()}표` : "-"}</td>
+                  </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table></div>`
+        : `<div class="empty-box">이번 올스타전에 선발된 내 구단 선수가 없습니다.</div>`;
+
+    const renderDuelList = (title, duels) => `
+      <div>
+        <div style="font-weight:800;font-size:12.5px;margin-bottom:6px">${esc(title)}</div>
+        ${(duels || [])
+          .map(
+            (d) => `<div class="asg-derby-duel">
+              <span style="${d.winnerId === d.playerA.playerId ? "font-weight:800" : ""}">${esc(d.playerA.name)} (${esc(d.playerA.side)})</span>
+              <span class="tnum"><strong>${d.hrA}</strong> : <strong>${d.hrB}</strong></span>
+              <span style="${d.winnerId === d.playerB.playerId ? "font-weight:800" : ""}">${esc(d.playerB.name)} (${esc(d.playerB.side)})</span>
+            </div>`
+          )
+          .join("")}
+      </div>`;
+
+    const renderDerbyTab = () =>
+      report.derby
+        ? `<div class="asg-derby-grid">
+             ${renderDuelList("8강전", report.derby.quarterfinals)}
+             <div>
+               ${renderDuelList("4강전", report.derby.semifinals)}
+               ${renderDuelList("결승전", report.derby.final ? [report.derby.final] : [])}
+             </div>
+           </div>`
+        : `<div class="empty-box">홈런 더비 기록이 없습니다.</div>`;
+
+    const renderRosterCol = (title, list) => `
+      <div>
+        <div style="font-weight:800;font-size:13px;margin-bottom:6px">${esc(title)} (${(list || []).length}명)</div>
+        <div class="table-wrap"><table class="gm-table">
+          <thead><tr><th>구분</th><th>포지션</th><th>선수</th><th>구단</th><th>WAR</th></tr></thead>
+          <tbody>
+            ${(list || [])
+              .map(
+                (m) => `<tr>
+                  <td>${m.selectionType === "BEST12" ? "베스트12" : "추천"}</td>
+                  <td>${esc(m.slot || m.pos)}</td>
+                  <td><strong>${esc(m.name)}</strong></td>
+                  <td>${esc(m.teamName)}</td>
+                  <td class="tnum">${Number(m.war || 0).toFixed(1)}</td>
+                </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table></div>
+      </div>`;
+
+    const renderRostersTab = () => `
+      <div class="asg-roster-grid">
+        ${renderRosterCol("드림 올스타", report.dreamRoster)}
+        ${renderRosterCol("나눔 올스타", report.nanumRoster)}
+      </div>`;
+
+    titleEl.textContent = `${report.year} KBO 올스타전 — ${report.winner} 올스타 승리 (${report.dreamScore} : ${report.nanumScore})`;
+    bodyEl.innerHTML = `
+      ${scoreboardHtml}
+      <div class="asg-highlight-grid">${mvpHtml}${derbyHtml}${fanVoteHtml}</div>
+      ${rewardsBoxHtml}
+      <div class="subtab-bar" role="tablist" style="margin:12px 0 8px">
+        <button type="button" class="subtab-btn active" data-asg-tab="mine">내 구단 선발 (${mySel.length})</button>
+        <button type="button" class="subtab-btn" data-asg-tab="derby">홈런 더비</button>
+        <button type="button" class="subtab-btn" data-asg-tab="rosters">드림 vs 나눔 로스터</button>
+      </div>
+      <div id="asgModalTabBody">${renderMineTab()}</div>
+      <div style="display:flex;justify-content:flex-end;margin-top:14px">
+        <button type="button" class="btn btn-primary" id="btnCloseAsgModal">확인</button>
+      </div>
+    `;
+
+    bodyEl.querySelectorAll("[data-asg-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        bodyEl.querySelectorAll("[data-asg-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+        const tb = $("asgModalTabBody");
+        if (!tb) return;
+        const tab = btn.dataset.asgTab;
+        tb.innerHTML = tab === "derby" ? renderDerbyTab() : tab === "rosters" ? renderRostersTab() : renderMineTab();
+      });
+    });
+
+    const closeBtn = $("btnCloseAsgModal");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", () => {
+        bd.hidden = true;
+      });
+    }
+    bd.hidden = false;
+  }
+
   GM.UIRecords = {
     renderHonorNoticeBanner,
     renderSeasonRetroHtml,
     renderRecordsTab,
-    renderHallOfFameSubtab
+    renderHallOfFameSubtab,
+    renderRivalryAllStarSubtab,
+    openAllStarModal
   };
 })(typeof window !== "undefined" ? window : globalThis);

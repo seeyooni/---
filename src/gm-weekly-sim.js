@@ -901,6 +901,8 @@
         week,
         series: gameMeta.series,
         gameOfSeries: gameMeta.gameOfSeries,
+        homeId: gameMeta.homeId,
+        awayId: gameMeta.awayId,
         ...res
       });
 
@@ -976,6 +978,13 @@
       }
     });
 
+    // 라이벌전 주간 정산 (관중 흥행 보너스 · 팬심/신임/사기 · 시즌/통산 전적)
+    const eventsMod = gmRoot && gmRoot.Events;
+    const rivalryReport =
+      eventsMod && typeof eventsMod.settleWeeklyRivalries === "function"
+        ? eventsMod.settleWeeklyRivalries(context, matchResults)
+        : { events: [], userHighlights: [] };
+
     // [활동적 AI 단장] AI↔AI 트레이드 + AI→유저 트레이드 오퍼 생성 (난이도 연동 빈도 · 7/31 마감 준수)
     const aiGm = gmRoot && gmRoot.AIGM;
     if (aiGm && typeof aiGm.runWeeklyLeagueActivity === "function") {
@@ -999,7 +1008,8 @@
       recoveries: injuryReport.recoveries,
       coachMoves: injuryReport.coachMoves || [], // [요청·권한] 코치진 위임 자동 조정(메아리용)
       deficitTrustPenalty: userDeficitTrustPenalty, // [수정] 유저 구단 적자 신임 페널티(주간 보고 피드백용)
-      draftExecutedThisWeek
+      draftExecutedThisWeek,
+      rivalryReport
     };
   }
 
