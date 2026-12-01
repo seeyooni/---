@@ -799,13 +799,18 @@
     const buyMap = {};
     const sellMap = {};
     julyTrades.forEach((r) => {
-      if (r.toTeamId) {
-        buyMap[r.toTeamId] = buyMap[r.toTeamId] || { teamId: r.toTeamId, teamName: r.toTeamName || r.toTeamId, count: 0 };
-        buyMap[r.toTeamId].count++;
+      const userBuying = !r.byAiLeagueTrade && (Number(r.cashToPartner) || 0) > (Number(r.cashFromPartner) || 0);
+      const buyerId = userBuying ? r.fromTeamId : r.toTeamId;
+      const buyerName = userBuying ? r.fromTeamName : r.toTeamName;
+      const sellerId = userBuying ? r.toTeamId : r.fromTeamId;
+      const sellerName = userBuying ? r.toTeamName : r.fromTeamName;
+      if (buyerId) {
+        buyMap[buyerId] = buyMap[buyerId] || { teamId: buyerId, teamName: buyerName || buyerId, count: 0 };
+        buyMap[buyerId].count++;
       }
-      if (r.fromTeamId) {
-        sellMap[r.fromTeamId] = sellMap[r.fromTeamId] || { teamId: r.fromTeamId, teamName: r.fromTeamName || r.fromTeamId, count: 0 };
-        sellMap[r.fromTeamId].count++;
+      if (sellerId) {
+        sellMap[sellerId] = sellMap[sellerId] || { teamId: sellerId, teamName: sellerName || sellerId, count: 0 };
+        sellMap[sellerId].count++;
       }
     });
     const pickTop = (map) => {
@@ -831,7 +836,7 @@
     };
   }
 
-  function processDailyTDLRush(context) {
+  function processDailyTDLRush(context, options) {
     const status = getTDLStatus(context);
     if (!status.active) return [];
     const st = ensureTDLState(context);
@@ -840,6 +845,7 @@
 
     const events = [];
     const seedBase = `TDL_RUSH|${context.seed || 1}|${status.date}`;
+    const fastSim = Boolean(options && options.fastSimMode);
 
     if (status.daysLeft <= 7) {
       if (st.bigDeals.length < 2) {
@@ -857,7 +863,7 @@
           }
         }
       }
-      if (status.daysLeft >= 1 && status.daysLeft <= 5 && !st.urgentOfferSent && !activeUserOffer(context)) {
+      if (!fastSim && status.daysLeft >= 1 && status.daysLeft <= 5 && !st.urgentOfferSent && !activeUserOffer(context)) {
         const urgRoll = seededRollTDL(`${seedBase}|URGENT`);
         if (status.daysLeft === 2 || urgRoll < 0.35) {
           ensureSeasonObjectives(context);

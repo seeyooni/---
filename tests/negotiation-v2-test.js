@@ -63,13 +63,24 @@ check("T4 부족 제안 → SHORT_TOTAL + 부족액", () => {
 check("T4b 성향별 maxRounds·인내심 차등", () => {
   const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
   c.ownerConfidence = 95;
+  const kia = c.getTeam("KIA");
+  kia.ownerTrust = 100;
+  kia.budget = Math.max(kia.budget || 0, 5000000);
   c.currentDate = "2024-11-06";
   c.currentYear = 2024;
   c.faNegotiationOpenDate = "2024-11-01";
   c.faMarketPhase = "PRIORITY";
-  const all = c.getTeam("KIA").getAllPlayers();
-  const hardball = all.find((x) => GM.Offseason.getNegotiationPersona(x).archetype === "HARDBALL");
-  const dealMaker = all.find((x) => GM.Offseason.getNegotiationPersona(x).archetype === "DEAL_MAKER");
+  const all = kia.getAllPlayers();
+  // 30억 미만(구단주 대형계약 승인 게이트 미진입) 표본 우선 선택 — 성향별 라운드/인내심 순수 검증
+  const pickByArchetype = (arch) => {
+    const matches = all.filter((x) => GM.Offseason.getNegotiationPersona(x).archetype === arch);
+    return matches.find((x) => {
+      const prof = GM.Offseason.evaluateFAPlayerMarketProfile(x, c);
+      return prof && prof.demandTotal < 280000;
+    }) || matches[0];
+  };
+  const hardball = pickByArchetype("HARDBALL");
+  const dealMaker = pickByArchetype("DEAL_MAKER");
   assert(hardball && dealMaker, "성향 표본 부족");
   const runRounds = (orig) => {
     const p = Object.assign(Object.create(Object.getPrototypeOf(orig)), orig);
@@ -100,12 +111,19 @@ check("T4b 성향별 maxRounds·인내심 차등", () => {
 check("T5 FA 서명 시 조항·인센티브 기록", () => {
   const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
   c.ownerConfidence = 95;
+  const kia = c.getTeam("KIA");
+  kia.ownerTrust = 100;
+  kia.budget = Math.max(kia.budget || 0, 5000000);
   c.currentDate = "2024-11-06";
   c.currentYear = 2024;
   c.faNegotiationOpenDate = "2024-11-01";
   c.faMarketPhase = "PRIORITY";
-  const p = c.getTeam("KIA").roster1G[0];
-  c.getTeam("KIA").roster1G = c.getTeam("KIA").roster1G.filter((x) => x !== p);
+  const p =
+    kia.roster1G.find((x) => {
+      const prof = GM.Offseason.evaluateFAPlayerMarketProfile(x, c);
+      return prof && prof.demandTotal < 280000;
+    }) || kia.roster1G[0];
+  kia.roster1G = kia.roster1G.filter((x) => x !== p);
   p.formerTeamId = "KIA";
   p.teamId = null;
   p.status = "FA";

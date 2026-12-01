@@ -3488,7 +3488,7 @@
         gm.AIGM &&
         typeof gm.AIGM.processDailyTDLRush === "function"
       ) {
-        gm.AIGM.processDailyTDLRush(context).forEach((tdlEv) => {
+        gm.AIGM.processDailyTDLRush(context, options).forEach((tdlEv) => {
           dailyEvents.push(tdlEv);
         });
       }
