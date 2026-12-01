@@ -671,6 +671,20 @@
         isDraftWeek: false
       };
     }
+    if (month === 7 && day >= 16 && day <= 19) {
+      return {
+        code: "ALLSTAR_BREAK",
+        label: "올스타 브레이크 (리그 휴식 · 올스타전)",
+        canNegotiateFA: false,
+        canRenewSalary: false,
+        canSignForeign: true,
+        canManageStaff: false,
+        canTrade: true, // 트레이드 마감(7/31) 전이므로 휴식기 중 트레이드 허용
+        isRegularSeason: false,
+        isAllStarBreak: true,
+        isDraftWeek: false
+      };
+    }
     if ((month === 3 && day >= 22) || (month >= 4 && month <= 9)) {
       const draftWeek = isSeptemberThirdWeekDraft(dateStr);
       return {
