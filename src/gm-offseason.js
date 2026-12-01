@@ -3734,6 +3734,11 @@
       replaceReason = `슬로우스타터 적응 진행 중 (${Math.round(totalExp)}/${threshold} ${isPitcher ? "IP" : "PA"})`;
     }
 
+    const adaptationScore =
+      adapted || threshold <= 0 || (prof && prof.leagueTier === "KBO_VET")
+        ? 100
+        : clamp(Math.round((totalExp / threshold) * 100), 0, 99);
+
     return {
       trait,
       label: FOREIGN_ADAPT_LABELS[trait] || trait,
@@ -3742,9 +3747,131 @@
       unit: isPitcher ? "IP" : "PA",
       adapted,
       adaptMul,
+      adaptationScore,
+      medicalFlag: player.medicalFlag || null,
       replaceSignal,
       replaceReason
     };
+  }
+
+  /** 결정론적 [0, 1) 해시 난수 (Math.random 미사용) */
+  function seededRollForeign(seedStr) {
+    if (KBO_GM && KBO_GM.Events && typeof KBO_GM.Events.seededRoll === "function") {
+      return KBO_GM.Events.seededRoll(seedStr);
+    }
+    const s = String(seedStr || "");
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return (h >>> 0) / 4294967296;
+  }
+
+  /**
+   * 외국인 후보의 내구성 등급·나이 기반 메디컬 위험도 평가
+   */
+  function getForeignMedicalRisk(player) {
+    if (!player) return null;
+    const prof = ensureForeignProfile(player);
+    const durabilityGrade = (prof && prof.durabilityGrade) || "B";
+    const age = Number(player.age) || 28;
+    const table = {
+      A: { failProb: 0.01, minorProb: 0.08 },
+      B: { failProb: 0.03, minorProb: 0.13 },
+      C: { failProb: 0.07, minorProb: 0.18 },
+      D: { failProb: 0.12, minorProb: 0.22 }
+    };
+    const base = table[durabilityGrade] || table.B;
+    let failProb = base.failProb;
+    let minorProb = base.minorProb;
+    if (age >= 33) {
+      failProb += 0.03;
+      minorProb += 0.04;
+    }
+    failProb = +failProb.toFixed(4);
+    minorProb = +minorProb.toFixed(4);
+    const level = failProb >= 0.08 ? "HIGH" : failProb >= 0.04 ? "MEDIUM" : "LOW";
+    const label = level === "HIGH" ? "고위험" : level === "MEDIUM" ? "주의" : "안정";
+    return { level, label, failProb, minorProb, durabilityGrade };
+  }
+
+  /**
+   * 결정론적 시드 기반 외국인 메디컬 체크 판정
+   */
+  function evaluateForeignMedicalCheck(context, candidate, options = {}) {
+    const risk = getForeignMedicalRisk(candidate);
+    const opts = options && typeof options === "object" ? options : {};
+    const seedStr = `FOREIGN_MED|${(context && context.seed) || 1}|${(context && context.currentYear) || 2025}|${candidate && candidate.id}`;
+    const roll = typeof opts.medicalRoll === "number" ? opts.medicalRoll : seededRollForeign(seedStr);
+    const isPitcher = candidate && candidate.type === "pitcher";
+
+    if (roll < risk.failProb) {
+      const finding = isPitcher
+        ? "우측 팔꿈치 인대 손상 및 회전근개 이상 소견 (장기 결장 위험)"
+        : "좌측 어깨 관절와순 손상 및 무릎 인대 불안정 소견 (수술 검토 필요)";
+      return { outcome: "FAILED", finding, discountRate: 0, risk };
+    }
+    if (roll < risk.failProb + risk.minorProb) {
+      const finding = isPitcher
+        ? "팔꿈치 경미한 염증 소견 (투구 수 관리 필요)"
+        : "햄스트링 경미한 긴장 소견 (주기적 컨디션 관리 필요)";
+      return { outcome: "MINOR_FINDING", finding, discountRate: 0.15, risk };
+    }
+    return { outcome: "PASS", finding: "특이 소견 없음 (메디컬 정상 통과)", discountRate: 0, risk };
+  }
+
+  /**
+   * 주간 KBO 적응 졸업(+4 사기, 1회 알림) 및 교체 압박 알림(시즌당 선수별 1회) 처리
+   */
+  function processWeeklyForeignAdaptation(context, options = {}) {
+    if (!context || !Array.isArray(context.kboTeams)) return [];
+    const events = [];
+    const today = context.currentDate || `${context.currentYear || 2025}-01-01`;
+    const curYear = context.currentYear || 2025;
+
+    context.kboTeams.forEach((team) => {
+      if (!team || typeof team.getAllPlayers !== "function") return;
+      const isUser = team.id === context.userTeamId;
+      const foreigns = team
+        .getAllPlayers()
+        .filter((p) => p && p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter);
+
+      foreigns.forEach((p) => {
+        const st = getForeignAdaptationStatus(p);
+        if (!st) return;
+
+        if (!p.kboAdapted && st.adapted) {
+          p.kboAdapted = true;
+          p.morale = clamp((p.morale || 70) + 4, 0, 100);
+          if (isUser) {
+            events.push({
+              type: "FOREIGN_ADAPTED",
+              date: today,
+              teamId: team.id,
+              playerId: p.id,
+              playerName: p.name,
+              message: `[외국인 적응 완료] ${p.name} 선수가 KBO 리그 적응을 마쳤습니다! (사기 +4 · 정상 기량 발휘)`
+            });
+          }
+        }
+
+        if (isUser && st.replaceSignal === "URGENT" && p._foreignPressureAlertYear !== curYear) {
+          p._foreignPressureAlertYear = curYear;
+          events.push({
+            type: "FOREIGN_REPLACE_PRESSURE",
+            date: today,
+            teamId: team.id,
+            playerId: p.id,
+            playerName: p.name,
+            reason: st.replaceReason,
+            message: `[외국인 교체 압박] ${p.name} — ${st.replaceReason}`
+          });
+        }
+      });
+    });
+
+    return events;
   }
 
   function getForeignCapUsed(team, excludePlayerId = null) {
@@ -3800,7 +3927,7 @@
         session: existing
       };
     }
-    if (existing && (existing.status === "OPEN" || existing.status === "COUNTER") && existing.teamId === team.id) {
+    if (existing && (existing.status === "OPEN" || existing.status === "COUNTER" || existing.status === "MEDICAL_HOLD") && existing.teamId === team.id) {
       return { ok: true, session: existing };
     }
 
@@ -3849,6 +3976,9 @@
     const session = started.session;
     if (session.status === "SIGNED") {
       return { ok: false, reason: "이미 영입이 완료된 선수입니다.", session };
+    }
+    if (session.status === "MEDICAL_HOLD") {
+      return { ok: false, reason: "메디컬 조건부 보류 상태입니다. 조건부 영입 또는 취소를 먼저 결정하세요.", session };
     }
 
     // 1) 외국인 슬롯(총 3인, 투수 최대 2 / 야수 최대 1) 사전 검증 — 라운드 미소모
@@ -3935,30 +4065,65 @@
 
     // 타결 분기
     if (buyoutApproved && effectiveValue >= targetValue) {
-      session.status = "SIGNED";
-      const note = `타결! 보장 ${(salary / 10000).toFixed(2)}억 + 인센티브 ${(incentive / 10000).toFixed(2)}억 + 바이아웃 ${(buyout / 10000).toFixed(2)}억`;
-      session.history.push({ round: session.round, offer: { salary, incentive, buyout }, response: "SIGNED", note });
-
-      context.npbPool = (context.npbPool || []).filter((p) => p.id !== candidate.id);
-      team.budget = clamp((team.budget || 3000000) - buyout, -7500000, 10000000);
-      candidate.teamId = team.id;
-      candidate.acquiredVia = { type: "FOREIGN", date: today, fromTeamId: candidate.formerTeamId || null };
-      candidate.teamSinceYear = context.currentYear || 2025;
-      candidate.salary = salary;
-      candidate.foreignIncentive = incentive;
-      candidate.foreignAcquiredFee = buyout + incentive;
-      candidate.contractYears = 1;
-      candidate.faYears = 0;
-      const joinDays = prof.leagueTier === "KBO_VET" ? 5 : 10;
-      candidate.joinDate = addDaysToDate(today, joinDays);
-      team.enlistPlayer(candidate);
-      if (typeof candidate.updateScoutingReport === "function") {
-        candidate.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId);
+      if (options && options.skipMedical === true) {
+        session.status = "SIGNED";
+        const note = `타결! 보장 ${(salary / 10000).toFixed(2)}억 + 인센티브 ${(incentive / 10000).toFixed(2)}억 + 바이아웃 ${(buyout / 10000).toFixed(2)}억`;
+        session.history.push({ round: session.round, offer: { salary, incentive, buyout }, response: "SIGNED", note });
+        finalizeForeignSigning(context, team, candidate, { salary, incentive, buyout, today, medicalFlag: null });
+        return {
+          ok: true,
+          outcome: "SIGNED",
+          session,
+          player: candidate,
+          summary: `[외국인 영입 타결] ${candidate.name}(${candidate.pos}) — 연봉 ${(salary / 10000).toFixed(2)}억 · 인센티브 ${(incentive / 10000).toFixed(2)}억 · 바이아웃 ${(buyout / 10000).toFixed(2)}억 · 합류 ${candidate.joinDate}`
+        };
       }
+
+      const medRes = evaluateForeignMedicalCheck(context, candidate, options);
+      if (medRes.outcome === "FAILED") {
+        session.status = "MEDICAL_FAILED";
+        session.medicalResult = medRes;
+        context.npbPool = (context.npbPool || []).filter((p) => p.id !== candidate.id);
+        candidate.medicalFailed = true;
+        const reason = `메디컬 테스트 불합격 — ${medRes.finding} (계약 자동 파기 · 예산 미차감)`;
+        session.history.push({ round: session.round, offer: { salary, incentive, buyout }, response: "MEDICAL_FAILED", note: reason });
+        return {
+          ok: true,
+          outcome: "MEDICAL_FAILED",
+          session,
+          medicalResult: medRes,
+          candidate,
+          reason
+        };
+      }
+
+      if (medRes.outcome === "MINOR_FINDING") {
+        const discountedSalary = Math.max(30000, round100(salary * 0.85));
+        session.status = "MEDICAL_HOLD";
+        session.medicalResult = medRes;
+        session.pendingDeal = { salary, incentive, buyout, discountedSalary };
+        const message = `메디컬 경미 소견(${medRes.finding}) — 연봉 15% 할인(${(discountedSalary / 10000).toFixed(2)}억) 조건부 영입 또는 취소 결정 필요`;
+        session.history.push({ round: session.round, offer: { salary, incentive, buyout }, response: "MEDICAL_HOLD", note: message });
+        return {
+          ok: true,
+          outcome: "MEDICAL_HOLD",
+          session,
+          medicalResult: medRes,
+          candidate,
+          message
+        };
+      }
+
+      session.status = "SIGNED";
+      session.medicalResult = medRes;
+      const note = `타결(메디컬 통과)! 보장 ${(salary / 10000).toFixed(2)}억 + 인센티브 ${(incentive / 10000).toFixed(2)}억 + 바이아웃 ${(buyout / 10000).toFixed(2)}억`;
+      session.history.push({ round: session.round, offer: { salary, incentive, buyout }, response: "SIGNED", note });
+      finalizeForeignSigning(context, team, candidate, { salary, incentive, buyout, today, medicalFlag: "PASSED" });
 
       return {
         ok: true,
         outcome: "SIGNED",
+        medicalResult: medRes,
         session,
         player: candidate,
         summary: `[외국인 영입 타결] ${candidate.name}(${candidate.pos}) — 연봉 ${(salary / 10000).toFixed(2)}억 · 인센티브 ${(incentive / 10000).toFixed(2)}억 · 바이아웃 ${(buyout / 10000).toFixed(2)}억 · 합류 ${candidate.joinDate}`
@@ -4007,6 +4172,126 @@
       outcome: "COUNTER",
       session,
       message: counterNote
+    };
+  }
+
+  function finalizeForeignSigning(context, team, candidate, { salary, incentive, buyout, today, medicalFlag }) {
+    const prof = ensureForeignProfile(candidate);
+    context.npbPool = (context.npbPool || []).filter((p) => p.id !== candidate.id);
+    team.budget = clamp((team.budget || 3000000) - buyout, -7500000, 10000000);
+    candidate.teamId = team.id;
+    candidate.acquiredVia = { type: "FOREIGN", date: today, fromTeamId: candidate.formerTeamId || null };
+    candidate.teamSinceYear = context.currentYear || 2025;
+    candidate.salary = salary;
+    candidate.foreignIncentive = incentive;
+    candidate.foreignAcquiredFee = buyout + incentive;
+    candidate.contractYears = 1;
+    candidate.faYears = 0;
+    if (medicalFlag) candidate.medicalFlag = medicalFlag;
+    const joinDays = prof && prof.leagueTier === "KBO_VET" ? 5 : 10;
+    candidate.joinDate = addDaysToDate(today, joinDays);
+    team.enlistPlayer(candidate);
+    if (typeof candidate.updateScoutingReport === "function") {
+      candidate.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId);
+    }
+  }
+
+  /**
+   * 메디컬 경미 소견(MEDICAL_HOLD) 상태의 최종 결정 처리 (ACCEPT_DISCOUNT | CANCEL)
+   */
+  function resolveForeignMedicalDecision(context, teamId, candidateId, decision) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : context.getUserTeam();
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const session = getForeignNegotiationState(context, candidateId);
+    if (!session || session.status !== "MEDICAL_HOLD" || !session.pendingDeal) {
+      return { ok: false, reason: "메디컬 보류 중인 협상 건이 없습니다.", session: session || null };
+    }
+    if (session.teamId && session.teamId !== team.id) {
+      return { ok: false, reason: "해당 구단의 협상 세션이 아닙니다.", session };
+    }
+
+    if (decision === "CANCEL") {
+      session.status = "MEDICAL_VOIDED";
+      session.pendingDeal = null;
+      const message = `메디컬 소견으로 ${session.playerName} 영입을 취소했습니다 (예산 미차감 · 쿨다운 없음).`;
+      session.history.push({ round: session.round, offer: null, response: "MEDICAL_VOIDED", note: message });
+      return { ok: true, outcome: "MEDICAL_VOIDED", session, message };
+    }
+
+    if (decision !== "ACCEPT_DISCOUNT") {
+      return { ok: false, reason: "유효하지 않은 메디컬 결정입니다 (ACCEPT_DISCOUNT 또는 CANCEL).", session };
+    }
+
+    const candidate = (context.npbPool || []).find((p) => p.id === candidateId && !p.isAsianQuarter);
+    if (!candidate) {
+      return { ok: false, reason: "후보를 찾을 수 없습니다 (이미 영입되었거나 풀에서 이탈했습니다).", session };
+    }
+
+    // 외국인 슬롯 재검증 (총 3명, 투수 최대 2 / 야수 최대 1)
+    const activeForeigns = team
+      .getAllPlayers()
+      .filter((p) => p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter && !p.isTempForeignReplacement);
+    const curPitchers = activeForeigns.filter((p) => p.type === "pitcher").length;
+    const curBatters = activeForeigns.filter((p) => p.type === "batter").length;
+    if (activeForeigns.length >= 3) {
+      return { ok: false, reason: "외국인 보유 한도(3명)가 가득 찼습니다.", session };
+    }
+    if (candidate.type === "pitcher" && curPitchers >= 2) {
+      return { ok: false, reason: "외국인 투수 한도(최대 2명)가 가득 찼습니다.", session };
+    }
+    if (candidate.type === "batter" && curBatters >= 1) {
+      return { ok: false, reason: "외국인 타자 한도(최대 1명)가 가득 찼습니다.", session };
+    }
+
+    const pending = session.pendingDeal;
+    const discountedSalary = pending.discountedSalary;
+    const incentive = pending.incentive;
+    const buyout = pending.buyout;
+    const originalSalary = pending.salary;
+
+    // 캡 및 예산 재검증
+    const capLimit = getForeignCapLimit(team, context);
+    const capUsed = getForeignCapUsed(team);
+    const offerTotal = discountedSalary + incentive + buyout;
+    if (capUsed + offerTotal > capLimit) {
+      const remainCap = Math.max(0, capLimit - capUsed);
+      return {
+        ok: false,
+        reason: `외국인 3인 합산 캡 초과! 잔여 캡 ${(remainCap / 10000).toFixed(2)}억 (할인 총액 ${(offerTotal / 10000).toFixed(2)}억).`,
+        session
+      };
+    }
+    if (team.getAvailableBudget() < buyout) {
+      return {
+        ok: false,
+        reason: `여유 예산(${(team.getAvailableBudget() / 10000).toFixed(1)}억)이 바이아웃(${(buyout / 10000).toFixed(2)}억)보다 부족합니다.`,
+        session
+      };
+    }
+
+    const today = context.currentDate || `${context.currentYear || 2025}-01-01`;
+    finalizeForeignSigning(context, team, candidate, {
+      salary: discountedSalary,
+      incentive,
+      buyout,
+      today,
+      medicalFlag: "MINOR_WATCH"
+    });
+    session.status = "SIGNED";
+    session.pendingDeal = null;
+    const summary = `[외국인 조건부 영입] ${candidate.name}(${candidate.pos}) — 할인 연봉 ${(discountedSalary / 10000).toFixed(2)}억(기존 ${(originalSalary / 10000).toFixed(2)}억, -15%) · 인센티브 ${(incentive / 10000).toFixed(2)}억 · 바이아웃 ${(buyout / 10000).toFixed(2)}억 · 합류 ${candidate.joinDate}`;
+    session.history.push({ round: session.round, offer: { salary: discountedSalary, incentive, buyout }, response: "SIGNED", note: summary });
+
+    return {
+      ok: true,
+      outcome: "SIGNED",
+      conditional: true,
+      discountedSalary,
+      originalSalary,
+      player: candidate,
+      session,
+      summary
     };
   }
 
@@ -4450,6 +4735,10 @@
     getForeignScoutStage,
     getForeignCandidateView,
     getForeignAdaptationStatus,
+    getForeignMedicalRisk,
+    evaluateForeignMedicalCheck,
+    resolveForeignMedicalDecision,
+    processWeeklyForeignAdaptation,
     evaluateForeignPlayerRenewalMarket,
     negotiateSingleForeignPlayer,
     processForeignPlayerContracts,
