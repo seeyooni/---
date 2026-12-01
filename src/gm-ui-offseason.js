@@ -10,10 +10,12 @@
   const esc = (s) => B().esc(s);
   const fmtMoney = (m) => B().fmtMoney(m);
   const fmtHand = (p) => B().fmtHand(p);
+  const fmtMascot = (m) => B().fmtMascot(m);
   const fmtRange = (...a) => B().fmtRange(...a);
   const toEokNum = (...a) => B().toEokNum(...a);
   const clamp = (v, lo, hi) => B().clamp(v, lo, hi);
   const statusLabel = (s) => B().statusLabel(s);
+  const coachTraitText = (c) => B().coachTraitText(c);
   const applyDraftFace = (...a) => B().applyDraftFace && B().applyDraftFace(...a);
   const applySalaryFace = (...a) => B().applySalaryFace && B().applySalaryFace(...a);
   const openPlayerModal = (...a) => B().openPlayerModal(...a);

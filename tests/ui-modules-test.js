@@ -10,38 +10,48 @@ function test(name, fn) {
   tests.push({ name, fn });
 }
 
-test("1. index.html loads 22 gm-*.js modules with 3 UI submodules immediately before gm-ui.js", () => {
+test("1. index.html loads 24 gm-*.js modules with 5 UI submodules immediately before gm-ui.js", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const scripts = [...html.matchAll(/<script src="src\/(gm-[a-z0-9-]+\.js)"><\/script>/g)].map((m) => m[1]);
-  assert.equal(scripts.length, 22, `expected 22 script tags, got ${scripts.length}`);
-  assert.deepEqual(scripts.slice(-4), [
+  assert.equal(scripts.length, 24, `expected 24 script tags, got ${scripts.length}`);
+  assert.deepEqual(scripts.slice(-6), [
     "gm-ui-records.js",
     "gm-ui-career.js",
     "gm-ui-facilities.js",
+    "gm-ui-market.js",
+    "gm-ui-offseason.js",
     "gm-ui.js"
   ]);
 });
 
-test("2. UI submodules register KBO_GM.UIRecords, UICareer, UIFacilities cleanly in VM without DOM", () => {
+test("2. UI submodules register KBO_GM.UIRecords, UICareer, UIFacilities, UIMarket, UIOffseason cleanly in VM without DOM", () => {
   const sandbox = { window: {}, globalThis: null, console };
   sandbox.globalThis = sandbox;
   sandbox.window = sandbox;
   sandbox.KBO_GM = {};
   vm.createContext(sandbox);
-  for (const file of ["gm-ui-records.js", "gm-ui-career.js", "gm-ui-facilities.js"]) {
+  for (const file of [
+    "gm-ui-records.js",
+    "gm-ui-career.js",
+    "gm-ui-facilities.js",
+    "gm-ui-market.js",
+    "gm-ui-offseason.js"
+  ]) {
     const code = fs.readFileSync(path.join(ROOT, "src", file), "utf8");
     vm.runInContext(code, sandbox, { filename: file });
   }
   assert.equal(typeof sandbox.KBO_GM.UIRecords, "object");
   assert.equal(typeof sandbox.KBO_GM.UICareer, "object");
   assert.equal(typeof sandbox.KBO_GM.UIFacilities, "object");
+  assert.equal(typeof sandbox.KBO_GM.UIMarket, "object");
+  assert.equal(typeof sandbox.KBO_GM.UIOffseason, "object");
 });
 
-test("3. build.mjs and sync-tests.mjs guard for 22 modules", () => {
+test("3. build.mjs and sync-tests.mjs guard for 24 modules", () => {
   const buildSrc = fs.readFileSync(path.join(ROOT, "tools", "build.mjs"), "utf8");
   const syncSrc = fs.readFileSync(path.join(ROOT, "tools", "sync-tests.mjs"), "utf8");
-  assert.ok(buildSrc.includes("count !== 22"), "tools/build.mjs should check count !== 22");
-  assert.ok(syncSrc.includes("count !== 22"), "tools/sync-tests.mjs should check count !== 22");
+  assert.ok(buildSrc.includes("count !== 24"), "tools/build.mjs should check count !== 24");
+  assert.ok(syncSrc.includes("count !== 24"), "tools/sync-tests.mjs should check count !== 24");
 });
 
 test("4. KBO_GM.UICareer exports all Career & National Team UI methods", () => {
