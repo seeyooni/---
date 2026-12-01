@@ -1678,16 +1678,23 @@
     const maxPerTeam = options.maxFAsPerTeam || 3;
     const newlyDeclared = [];
     const stoveKeyNow = getStoveSeasonKey(context);
+    const activePostingIds = new Set(
+      (Array.isArray(context.activePostings) ? context.activePostings : [])
+        .filter((ap) => ap && ap.status === "BIDDING")
+        .map((ap) => ap.playerId)
+    );
 
     context.kboTeams.forEach((team) => {
       const candidates = [];
       team.roster1G.forEach((p) => {
+        if (activePostingIds.has(p.id)) return;
         const reqYears = p.origin === "UNIV" ? 7 : 8;
         if (p.nationality === "KOR" && (p.contractYears || 1) <= 1 && p.underContractFor !== stoveKeyNow && (p.faYears || 0) >= reqYears) {
           candidates.push(p);
         }
       });
       team.roster2G.forEach((p) => {
+        if (activePostingIds.has(p.id)) return;
         const reqYears = p.origin === "UNIV" ? 7 : 8;
         if (p.nationality === "KOR" && (p.contractYears || 1) <= 1 && p.underContractFor !== stoveKeyNow && (p.faYears || 0) >= reqYears && p.getTrueOvr() >= 73) {
           candidates.push(p);

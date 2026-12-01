@@ -254,5 +254,53 @@ test("5. updateMLBAlumniSeasons generates deterministic batter/pitcher summaries
   assert(r2.length === 0 && ctx.postingHistory[0].mlbSeasons.length === 1, "Second call in same year must be a no-op");
 });
 
+test("6. gm-setup.js advanceDays wires daily stadium project completion, 30-day MLB posting, and year-rollover alumni/forceSettle", () => {
+  const ext = GM.Extensions;
+  const ctx = GM.Setup.createNewGameContext({ userTeamId: "LG", year: 2025, seed: 66, startDate: "2025-11-05" });
+  const lg = ctx.getTeam("LG");
+  lg.budget = 5000000;
+
+  // 1) Start HYBRID_TURF_LED and advance across its endDate (manually place endDate 3 days ahead to test advanceDays daily hook)
+  const spRes = ext.startStadiumProject(ctx, "LG", "HYBRID_TURF_LED");
+  assert(spRes.ok === true, "Start stadium project");
+  lg.stadiumProjects.active.endDate = "2025-11-08";
+
+  // 2) Start MLB posting on 2025-11-05 -> 30-day deadline 2025-12-05
+  const star = makePostingStar(ctx, "LG", { ovr: 94 });
+  const pRes = ext.startMLBPosting(ctx, "LG", star.id);
+  assert(pRes.ok === true, "Start MLB posting");
+
+  const adv1 = GM.Setup.advanceDays(ctx, 31);
+  const evTypes = (adv1.dailyEvents || []).map((e) => e.type);
+  assert(evTypes.includes("STADIUM_PROJECT_COMPLETED"), `Expected STADIUM_PROJECT_COMPLETED in dailyEvents, got ${evTypes.join(",")}`);
+  assert(evTypes.includes("MLB_POSTING_UPDATE"), `Expected MLB_POSTING_UPDATE in dailyEvents, got ${evTypes.join(",")}`);
+  assert(
+    evTypes.includes("MLB_POSTING_SIGNED") || evTypes.includes("MLB_POSTING_FAILED"),
+    `Expected MLB_POSTING_SIGNED/FAILED in dailyEvents, got ${evTypes.join(",")}`
+  );
+  assert(lg.stadiumProjects.active === null && lg.stadiumProjects.completed.includes("HYBRID_TURF_LED"), "Stadium project completed via advanceDays");
+  assert(ctx.activePostings.length === 0, "MLB posting settled via advanceDays");
+
+  // 3) Year rollover: open posting force-settled + alumni season updated for prior year (2025 -> 2026 rollover updates 2025 alumni posted in 2024)
+  ctx.postingHistory.push({
+    year: 2024,
+    teamId: "LG",
+    teamName: lg.name,
+    playerId: "p_alumni_2024",
+    playerName: "이해외",
+    pos: "SS",
+    type: "batter",
+    trueOvr: 92,
+    mlbTeam: "샌디에이고 파드리스",
+    mlbContractTotalM: 50,
+    postingFeeEok: 120.0,
+    mlbSeasons: []
+  });
+  ctx.currentDate = "2025-12-30";
+  GM.Setup.advanceDays(ctx, 3); // crosses 2025-12-31 -> 2026-01-01
+  const alumni = ctx.postingHistory.find((h) => h.playerId === "p_alumni_2024");
+  assert(alumni && alumni.mlbSeasons.some((s) => s.year === 2025), "Year rollover must record completed year MLB alumni season");
+});
+
 console.log(`\nSummary: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
