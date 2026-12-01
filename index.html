@@ -3828,6 +3828,84 @@
       vertical-align: middle;
     }
 
+    /* ── 라이벌전 · 올스타전 v2 UI 스타일 ── */
+    .rivalry-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: rgba(245, 158, 11, 0.14);
+      color: #b45309;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      vertical-align: middle;
+    }
+    .rivalry-badge-high {
+      background: rgba(220, 38, 38, 0.12);
+      color: #b91c1c;
+      border-color: rgba(220, 38, 38, 0.35);
+    }
+    .rivalry-summary-card {
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(220, 38, 38, 0.28);
+      background: linear-gradient(135deg, rgba(254, 242, 242, 0.72), rgba(255, 251, 235, 0.65));
+      margin-bottom: 12px;
+    }
+    [data-theme="dark"] .rivalry-summary-card {
+      background: linear-gradient(135deg, rgba(127, 29, 29, 0.25), rgba(120, 53, 15, 0.2));
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+    [data-theme="dark"] .rivalry-badge { color: #fbbf24; }
+    [data-theme="dark"] .rivalry-badge-high { color: #fca5a5; }
+    .asg-highlight-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .asg-hi-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle, rgba(148, 163, 184, 0.08));
+    }
+    .asg-hi-card .k { font-size: 11px; color: var(--muted); font-weight: 700; }
+    .asg-hi-card .v { font-size: 14px; font-weight: 800; margin-top: 3px; }
+    .asg-hi-card .s { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .asg-derby-grid,
+    .asg-roster-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .asg-derby-duel {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-bottom: 6px;
+      font-size: 12.5px;
+    }
+    .asg-scoreboard th,
+    .asg-scoreboard td {
+      text-align: center;
+      padding: 6px 8px;
+      min-width: 28px;
+    }
+    .asg-scoreboard td:first-child,
+    .asg-scoreboard th:first-child {
+      text-align: left;
+      min-width: 82px;
+      font-weight: 700;
+    }
+
     /* ── 반응형 폴리싱 (태블릿 <=1024px · 모바일 <=640px, 데스크톱 1440px 불변) ── */
     select.input {
       padding: 6px 10px;
@@ -3881,6 +3959,9 @@
       .scout-grid,
       .career-offer-grid,
       .hof-gallery-grid,
+      .asg-highlight-grid,
+      .asg-derby-grid,
+      .asg-roster-grid,
       .grid-3col,
       .grid-2col,
       .fo-grid {
@@ -5063,6 +5144,7 @@
             <button type="button" class="subtab-btn" data-rec-sub="career">통산 기록</button>
             <button type="button" class="subtab-btn" data-rec-sub="history">역대 시즌 결산</button>
             <button type="button" class="subtab-btn" data-rec-sub="retro">시즌 회고 리포트</button>
+            <button type="button" class="subtab-btn" data-rec-sub="rivalryAllStar">라이벌·올스타</button>
             <button type="button" class="subtab-btn" data-rec-sub="hall">명예의 전당</button>
           </div>
         </div>

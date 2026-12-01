@@ -11194,6 +11194,15 @@ if (logEl) {
           renderAll();
           return;
         }
+        const asgBtn = e.target.closest("[data-open-allstar-year]");
+        if (asgBtn && STATE.ctx) {
+          const yr = Number(asgBtn.dataset.openAllstarYear);
+          const rep = (STATE.ctx.allStarHistory || []).find((h) => Number(h.year) === yr);
+          if (rep && GM.UIRecords && typeof GM.UIRecords.openAllStarModal === "function") {
+            GM.UIRecords.openAllStarModal(STATE.ctx, rep);
+          }
+          return;
+        }
       });
       recBox.addEventListener("change", (e) => {
         if (e.target && e.target.id === "hallTeamSelect") {

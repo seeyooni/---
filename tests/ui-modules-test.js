@@ -84,7 +84,9 @@ test("5. KBO_GM.UIRecords exports Records, Season Retro, Honor Banner, and Hall 
     "renderHonorNoticeBanner",
     "renderSeasonRetroHtml",
     "renderRecordsTab",
-    "renderHallOfFameSubtab"
+    "renderHallOfFameSubtab",
+    "renderRivalryAllStarSubtab",
+    "openAllStarModal"
   ];
   for (const fn of expected) {
     assert.equal(typeof sandbox.KBO_GM.UIRecords[fn], "function", `UIRecords.${fn} should be a function`);
