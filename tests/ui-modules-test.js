@@ -296,6 +296,12 @@ test("13. Live Draft War Room: unified #draftFace_warroom markup, CSS, and UIOff
   assert.ok(offSrc.includes("btnDraftDelegateRest"), "gm-ui-offseason.js must render #btnDraftDelegateRest");
   assert.ok(offSrc.includes("btnDraftContinueManual"), "gm-ui-offseason.js must render #btnDraftContinueManual");
   assert.ok(offSrc.includes("draftLiveFeed"), "gm-ui-offseason.js must render #draftLiveFeed");
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  assert.ok(uiSrc.includes("function startDraftLiveLoop"), "gm-ui.js must define startDraftLiveLoop");
+  assert.ok(uiSrc.includes("function stopDraftLiveLoop"), "gm-ui.js must define stopDraftLiveLoop");
+  assert.ok(uiSrc.includes("function skipDraftToUserTurn"), "gm-ui.js must define skipDraftToUserTurn");
+  assert.ok(uiSrc.includes("function executeUserWarroomPick"), "gm-ui.js must define executeUserWarroomPick");
+  assert.ok(uiSrc.includes('"warroom"'), 'gm-ui.js must support draftFace "warroom"');
 });
 
 let passed = 0;
