@@ -217,6 +217,58 @@ test("11. KBO_GM.UIMarket exports all 13 market renderer and helper methods clea
   }
 });
 
+test("12. KBO_GM.UIOffseason exports all 12 draft/salary/camp methods cleanly in VM and UIBridge exposes all 12 new helpers", () => {
+  const sandbox = { window: {}, globalThis: null, console };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  sandbox.KBO_GM = {};
+  vm.createContext(sandbox);
+  const offCode = fs.readFileSync(path.join(ROOT, "src", "gm-ui-offseason.js"), "utf8");
+  vm.runInContext(offCode, sandbox, { filename: "gm-ui-offseason.js" });
+  const expected = [
+    "renderYouthViewingBoxHtml",
+    "getUserEstOverallPick",
+    "formatDraftAvailBadge",
+    "formatDraftValueBadge",
+    "renderMyDraftBoardHtml",
+    "renderDraftPoolTableHtml",
+    "renderDraftMyPicksLogHtml",
+    "renderDraftSubPanel",
+    "salaryGapBarHtml",
+    "renderSalarySubPanel",
+    "renderCampSubPanel",
+    "campResultChartHtml"
+  ];
+  for (const fn of expected) {
+    assert.equal(typeof sandbox.KBO_GM.UIOffseason[fn], "function", `UIOffseason.${fn} should be a function`);
+  }
+  assert.ok(
+    offCode.includes("GM.UIMarket.renderOverseasBox"),
+    "gm-ui-offseason.js must delegate renderOverseasBox via GM.UIMarket.renderOverseasBox"
+  );
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  const bridgeIdx = uiSrc.indexOf("GM.UIBridge = {");
+  assert.ok(bridgeIdx >= 0, "gm-ui.js must define GM.UIBridge");
+  const bridgeBlock = uiSrc.slice(bridgeIdx, uiSrc.indexOf("};", bridgeIdx) + 2);
+  const requiredBridgeKeys = [
+    "fmtRange",
+    "toEokNum",
+    "fromEokInput",
+    "applyFaFace",
+    "applyForeignFace",
+    "applyDraftFace",
+    "applySalaryFace",
+    "renderOfferListHtml",
+    "renderReleasedMarketHtml",
+    "renderTradeHistoryLogHtml",
+    "buildAmateurRankingHtml",
+    "buildNpbPoolHtml"
+  ];
+  for (const k of requiredBridgeKeys) {
+    assert.ok(bridgeBlock.includes(k), `GM.UIBridge must expose ${k}`);
+  }
+});
+
 let passed = 0;
 for (const t of tests) {
   try {
