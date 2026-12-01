@@ -43389,22 +43389,31 @@
     const bar = $("ntGlobalBar");
     const ctx = STATE.ctx;
     if (!bar) return;
-    if (!hasNationalTeamPendingCallup(ctx)) {
-      bar.hidden = true;
-      bar.innerHTML = "";
+    if (hasNationalTeamPendingCallup(ctx)) {
+      const p = ctx.nationalTeam.pendingCallup;
+      const benefitNote = p.militaryBenefitRule === "MEDAL"
+        ? "동메달 이상 병역 특례"
+        : p.militaryBenefitRule === "GOLD"
+          ? "금메달 병역 특례"
+          : "FA 포상 포인트";
+      bar.hidden = false;
+      bar.innerHTML = `
+        <div><strong>[국가대표 차출 통보]</strong> ${esc(String(p.year))} ${esc(p.label)} (${esc(p.startDate)} 개막 · ${esc(benefitNote)}) — 우리 구단 ${p.userPlayers.length}명 협조/불참 결정 대기</div>
+        <button type="button" class="btn btn-sm btn-primary" data-open-nt-callup="1">차출 결정하기 →</button>
+      `;
       return;
     }
-    const p = ctx.nationalTeam.pendingCallup;
-    const benefitNote = p.militaryBenefitRule === "MEDAL"
-      ? "동메달 이상 병역 특례"
-      : p.militaryBenefitRule === "GOLD"
-        ? "금메달 병역 특례"
-        : "FA 포상 포인트";
-    bar.hidden = false;
-    bar.innerHTML = `
-      <div><strong>[국가대표 차출 통보]</strong> ${esc(String(p.year))} ${esc(p.label)} (${esc(p.startDate)} 개막 · ${esc(benefitNote)}) — 우리 구단 ${p.userPlayers.length}명 협조/불참 결정 대기</div>
-      <button type="button" class="btn btn-sm btn-primary" data-open-nt-callup="1">차출 결정하기 →</button>
-    `;
+    const active = ctx && ctx.nationalTeam && ctx.nationalTeam.activeTournament;
+    if (active && active.inSeason !== false) {
+      const myCount = Array.isArray(active.userPlayerIds) ? active.userPlayerIds.length : 0;
+      bar.hidden = false;
+      bar.innerHTML = `
+        <div><strong>[국가대표 대회 진행 중]</strong> ${esc(String(active.year))} ${esc(active.label)} (${esc(active.startDate)} ~ ${esc(active.endDate)})${myCount > 0 ? ` — 우리 구단 ${myCount}명 차출 중 (1군 경기 제외)` : ""}</div>
+      `;
+      return;
+    }
+    bar.hidden = true;
+    bar.innerHTML = "";
   }
 
   function openNationalTeamCallupModal(ctx, onClose) {
@@ -43646,7 +43655,9 @@
       const cardsHtml = pending.offers.map((o) => {
         const badgeCls = o.isCurrentTeam ? "career-badge-renew" : o.offerType === "REHIRE" ? "career-badge-rehire" : "career-badge-transfer";
         const badgeTxt = o.isCurrentTeam ? "[현 구단 재계약]" : o.offerType === "REHIRE" ? "[재취업 영입]" : "[타 구단 이직]";
-        const acceptTxt = o.isCurrentTeam ? "현 구단 재계약 수락" : `${o.teamName}으로 이직`;
+        const lastCode = String(o.teamName || "").slice(-1).charCodeAt(0);
+        const roParticle = lastCode >= 0xAC00 && lastCode <= 0xD7A3 && (lastCode - 0xAC00) % 28 !== 0 && (lastCode - 0xAC00) % 28 !== 8 ? "으로" : "로";
+        const acceptTxt = o.isCurrentTeam ? "현 구단 재계약 수락" : `${o.teamName}${roParticle} 이직`;
         const availEok = ((Number(o.availableBudget) || 0) / 10000).toFixed(1);
         const estEok = ((Number(o.estimatedBudget) || 0) / 10000).toFixed(1);
         return `
