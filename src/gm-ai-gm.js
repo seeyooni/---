@@ -324,8 +324,9 @@
     return (context.pendingEvents || []).find((e) => e && e.type === "AI_TRADE_OFFER" && !e.resolved);
   }
 
-  function maybeGenerateUserOffer(context, rng) {
+  function maybeGenerateUserOffer(context, rng, options) {
     if (activeUserOffer(context)) return null;
+    const force = Boolean(options && options.force);
     const preset = KBO_GM.Economy && typeof KBO_GM.Economy.getDifficulty === "function" ? KBO_GM.Economy.getDifficulty(context) : null;
     const key = (preset && preset.key) || "NORMAL";
     const monthlyP = key === "HARD" ? 0.5 : key === "EASY" ? 0.15 : 0.3;
@@ -334,10 +335,11 @@
     // WATCH 없으면 rng 추가 소비 0 — 기존 난수 스트림 불변.
     const watchers = activeReactions(context).filter((r) => r.kind === "WATCH" && r.teamId !== userTeam.id);
     const raid = watchers.length ? context.getTeam(watchers[Math.floor(rng() * watchers.length)].teamId) : null;
-    if (rng() >= (monthlyP / 4.3) * (raid ? 2 : 1)) return null;
+    if (!force && rng() >= (monthlyP / 4.3) * (raid ? 2 : 1)) return null;
 
     const suitors = context.kboTeams.filter((t) => t.id !== userTeam.id && t.aiGmObjective === "WIN_NOW");
-    const buyer = raid || (suitors.length ? suitors[Math.floor(rng() * suitors.length)] : null);
+    const fallbackSuitors = suitors.length ? suitors : force ? context.kboTeams.filter((t) => t.id !== userTeam.id) : [];
+    const buyer = raid || (fallbackSuitors.length ? fallbackSuitors[Math.floor(rng() * fallbackSuitors.length)] : null);
     if (!buyer) return null;
     const needs = teamNeeds(buyer);
     if (!needs.length) return null;
@@ -640,6 +642,259 @@
     return out;
   }
 
+  /* ═══════════ 8. 트레이드 마감일(TDL) 카운트다운 & AI 빅딜 엔진 ═══════════ */
+  function seededRollTDL(seedStr) {
+    if (KBO_GM && KBO_GM.Events && typeof KBO_GM.Events.seededRoll === "function") {
+      return KBO_GM.Events.seededRoll(seedStr);
+    }
+    let h = 2166136261 >>> 0;
+    const s = String(seedStr || "");
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return (h >>> 0) / 4294967296;
+  }
+
+  function makeSeededRng(prefix) {
+    let idx = 0;
+    return () => seededRollTDL(`${prefix}|${idx++}`);
+  }
+
+  function ensureTDLState(context) {
+    if (!context) return null;
+    const year = Number(context.currentYear || String(context.currentDate || "2025").slice(0, 4)) || 2025;
+    if (!context.tdlState || Number(context.tdlState.year) !== year) {
+      context.tdlState = {
+        year,
+        bigDeals: [],
+        urgentOfferSent: false,
+        summaryReport: null,
+        _lastProcessedDate: null
+      };
+    } else if (!Array.isArray(context.tdlState.bigDeals)) {
+      context.tdlState.bigDeals = [];
+    }
+    return context.tdlState;
+  }
+
+  function getTDLStatus(context) {
+    const dateStr = String((context && context.currentDate) || "");
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr);
+    const year = m ? Number(m[1]) : Number((context && context.currentYear) || 2025);
+    const month = m ? Number(m[2]) : 0;
+    const day = m ? Number(m[3]) : 0;
+    const deadlineDate = `${year}-07-31`;
+    const bigDealCount =
+      context && context.tdlState && Number(context.tdlState.year) === year && Array.isArray(context.tdlState.bigDeals)
+        ? context.tdlState.bigDeals.length
+        : 0;
+    if (month !== 7 || day < 17 || day > 31) {
+      return { active: false, year, date: dateStr, deadlineDate, daysLeft: null, phase: "INACTIVE", bigDealCount, label: "비활성" };
+    }
+    const daysLeft = 31 - day;
+    const phase = daysLeft >= 8 ? "WARM" : daysLeft >= 2 ? "HOT" : "FINAL";
+    const label =
+      daysLeft === 0 ? "D-DAY 마감 당일" : daysLeft === 1 ? "D-1 마감 임박" : phase === "HOT" ? `D-${daysLeft} 마감 러시` : `D-${daysLeft} 마감 준비`;
+    return { active: true, year, date: dateStr, deadlineDate, daysLeft, phase, bigDealCount, label };
+  }
+
+  function attemptTDLBigDeal(context) {
+    if (!context || !Array.isArray(context.kboTeams)) return { ok: false, reason: "컨텍스트 없음" };
+    const st = ensureTDLState(context);
+    if (st.bigDeals.length >= 2) return { ok: false, reason: "시즌 AI 빅딜 상한(2건) 도달." };
+    ensureSeasonObjectives(context);
+
+    const Setup = KBO_GM && KBO_GM.Setup;
+    const hasNtc = (p) => Boolean(p && (p.noTradeClause || (Setup && typeof Setup.hasNoTradeClause === "function" && Setup.hasNoTradeClause(p))));
+    const aiTeams = context.kboTeams.filter((t) => t && t.id !== context.userTeamId && tradesThisYearByTeam(context, t.id) < AI_TRADE_CAP);
+    const buyers = aiTeams.filter((t) => t.aiGmObjective === "WIN_NOW");
+    const buyerPool = buyers.length ? buyers : aiTeams;
+    const sellers = aiTeams.filter((t) => t.aiGmObjective === "REBUILD" || t.aiGmObjective === "STEADY");
+    const sellerPool = sellers.length ? sellers : aiTeams;
+    if (!buyerPool.length || !sellerPool.length) return { ok: false, reason: "참여 가능한 AI 구단이 없습니다." };
+
+    const candidates = [];
+    sellerPool.forEach((seller) => {
+      (seller.roster1G || []).forEach((p) => {
+        if (!p || !healthy(p) || hasNtc(p)) return;
+        const ovr = typeof p.getTrueOvr === "function" ? p.getTrueOvr() : 0;
+        if (ovr >= 82) candidates.push({ seller, star: p, ovr });
+      });
+    });
+    if (!candidates.length) return { ok: false, reason: "OVR 82+ 트레이드 가능 매물이 없습니다." };
+    candidates.sort((a, b) => b.ovr - a.ovr || String(a.seller.id).localeCompare(String(b.seller.id)) || String(a.star.id).localeCompare(String(b.star.id)));
+
+    const rng = makeSeededRng(`TDL_BIG|${context.seed || 1}|${context.currentDate || ""}|${st.bigDeals.length}`);
+    const maxTries = Math.min(12, candidates.length * buyerPool.length);
+    for (let t = 0; t < maxTries; t++) {
+      const pick = candidates[Math.floor(rng() * Math.min(candidates.length, 6))];
+      const validBuyers = buyerPool.filter((b) => b.id !== pick.seller.id);
+      if (!validBuyers.length) continue;
+      const buyer = validBuyers[Math.floor(rng() * validBuyers.length)];
+      const { seller, star, ovr } = pick;
+
+      let returnPlayer = null;
+      let cash = 0;
+      const avail = typeof buyer.getAvailableBudget === "function" ? buyer.getAvailableBudget() : (buyer.budget || 0);
+      if (isForeign(star)) {
+        const fPool = (buyer.roster1G || []).filter((p) => isForeign(p) && healthy(p) && !hasNtc(p) && p.id !== star.id);
+        if (!fPool.length) continue;
+        returnPlayer = fPool.sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
+        cash = Math.round(clamp(Math.max(0, avail - 25000), 0, 30000));
+      } else {
+        const prospects = [...(buyer.roster2G || []), ...(buyer.rosterDev || [])].filter(
+          (p) => !isForeign(p) && healthy(p) && !hasNtc(p) && (p.age || 25) <= 24 && p.getTrueOvr() >= 68 && p.getTrueOvr() <= 79
+        );
+        if (prospects.length) {
+          prospects.sort((a, b) => b.getTrueOvr() - a.getTrueOvr() || String(a.id).localeCompare(String(b.id)));
+          returnPlayer = prospects[0];
+          cash = Math.round(clamp(Math.min(15000, Math.max(0, avail - 25000)), 0, 30000));
+        } else {
+          const fallback = [...(buyer.roster2G || []), ...(buyer.roster1G || [])].filter(
+            (p) => !isForeign(p) && healthy(p) && !hasNtc(p) && p.id !== star.id && p.getTrueOvr() < ovr
+          );
+          if (fallback.length) {
+            fallback.sort((a, b) => b.getTrueOvr() - a.getTrueOvr() || String(a.id).localeCompare(String(b.id)));
+            returnPlayer = fallback[0];
+          }
+          cash = Math.round(clamp(Math.min(25000, Math.max(0, avail - 25000)), 0, 30000));
+          if (!returnPlayer && cash < 10000) continue;
+        }
+      }
+
+      const res = executeTeamTrade(context, seller, buyer, star, returnPlayer, cash);
+      if (res && res.ok) {
+        res.record.isBigDeal = true;
+        const returnSummary = returnPlayer
+          ? `${returnPlayer.name}(${returnPlayer.pos})${cash > 0 ? ` + 현금 ${(cash / 10000).toFixed(1)}억` : ""}`
+          : `현금 ${(cash / 10000).toFixed(1)}억`;
+        const deal = {
+          date: context.currentDate,
+          fromTeamId: seller.id,
+          fromTeamName: seller.name,
+          toTeamId: buyer.id,
+          toTeamName: buyer.name,
+          headline: `${buyer.name}, ${seller.name} 핵심 ${star.name}(${star.pos}·OVR ${ovr}) 전격 영입!`,
+          starName: star.name,
+          starPos: star.pos,
+          starOvr: ovr,
+          returnSummary,
+          cashManwon: cash
+        };
+        st.bigDeals.push(deal);
+        return { ok: true, deal, summary: res.summary, record: res.record };
+      }
+    }
+    return { ok: false, reason: "조건에 맞는 AI 빅딜 체결 실패." };
+  }
+
+  function buildTDLSummary(context) {
+    const st = ensureTDLState(context);
+    const year = st.year;
+    const start = `${year}-07-01`;
+    const end = `${year}-07-31`;
+    const julyTrades = (context.tradeHistory || []).filter((r) => r && typeof r.date === "string" && r.date >= start && r.date <= end);
+    const userMoves = julyTrades.filter((r) => r.fromTeamId === context.userTeamId || r.toTeamId === context.userTeamId);
+    const buyMap = {};
+    const sellMap = {};
+    julyTrades.forEach((r) => {
+      if (r.toTeamId) {
+        buyMap[r.toTeamId] = buyMap[r.toTeamId] || { teamId: r.toTeamId, teamName: r.toTeamName || r.toTeamId, count: 0 };
+        buyMap[r.toTeamId].count++;
+      }
+      if (r.fromTeamId) {
+        sellMap[r.fromTeamId] = sellMap[r.fromTeamId] || { teamId: r.fromTeamId, teamName: r.fromTeamName || r.fromTeamId, count: 0 };
+        sellMap[r.fromTeamId].count++;
+      }
+    });
+    const pickTop = (map) => {
+      const list = Object.values(map).sort((a, b) => b.count - a.count || String(a.teamId).localeCompare(String(b.teamId)));
+      return list.length ? list[0] : null;
+    };
+    const topBuyer = pickTop(buyMap);
+    const topSeller = pickTop(sellMap);
+    const totalJulyTrades = julyTrades.length;
+    const headline =
+      totalJulyTrades === 0
+        ? `${year} 트레이드 마감 — 조용한 7월, 대형 이동 없이 마감`
+        : `${year} 트레이드 마감 — 7월 총 ${totalJulyTrades}건 체결 (빅딜 ${st.bigDeals.length}건)`;
+    return {
+      year,
+      date: context.currentDate || `${year}-07-31`,
+      totalJulyTrades,
+      bigDeals: st.bigDeals.slice(),
+      userMoves,
+      topBuyer,
+      topSeller,
+      headline
+    };
+  }
+
+  function processDailyTDLRush(context) {
+    const status = getTDLStatus(context);
+    if (!status.active) return [];
+    const st = ensureTDLState(context);
+    if (st._lastProcessedDate === status.date) return [];
+    st._lastProcessedDate = status.date;
+
+    const events = [];
+    const seedBase = `TDL_RUSH|${context.seed || 1}|${status.date}`;
+
+    if (status.daysLeft <= 7) {
+      if (st.bigDeals.length < 2) {
+        const threshold = status.daysLeft <= 2 ? 0.34 : 0.22;
+        if (seededRollTDL(`${seedBase}|BIG`) < threshold) {
+          const res = attemptTDLBigDeal(context);
+          if (res && res.ok) {
+            events.push({
+              type: "TDL_BIG_DEAL",
+              date: status.date,
+              deal: res.deal,
+              record: res.record,
+              message: `[마감 빅딜 속보] ${res.deal.headline}`
+            });
+          }
+        }
+      }
+      if (status.daysLeft >= 1 && status.daysLeft <= 5 && !st.urgentOfferSent && !activeUserOffer(context)) {
+        const urgRoll = seededRollTDL(`${seedBase}|URGENT`);
+        if (status.daysLeft === 2 || urgRoll < 0.35) {
+          ensureSeasonObjectives(context);
+          const offer = maybeGenerateUserOffer(context, makeSeededRng(`${seedBase}|OFFER`), { force: true });
+          if (offer) {
+            offer.isUrgentTDL = true;
+            offer.title = `[마감 긴급 오퍼] ${offer.fromTeamName} 단장이 ${offer.wantPlayerName}(${offer.wantPlayerPos}) 영입을 긴급 제안`;
+            st.urgentOfferSent = true;
+            events.push({
+              type: "TDL_URGENT_OFFER",
+              date: status.date,
+              offerId: offer.id,
+              message: offer.title
+            });
+          }
+        }
+      }
+    }
+
+    if (status.daysLeft === 0 && !st.summaryReport) {
+      const report = buildTDLSummary(context);
+      st.summaryReport = report;
+      if (!Array.isArray(context.tdlHistory)) context.tdlHistory = [];
+      if (!context.tdlHistory.some((h) => h && Number(h.year) === Number(report.year))) {
+        context.tdlHistory.push(report);
+      }
+      events.push({
+        type: "TDL_SUMMARY",
+        date: status.date,
+        report,
+        message: `[트레이드 마감 결산] ${report.headline}`
+      });
+    }
+
+    return events;
+  }
+
   return {
     AI_TRADE_CAP,
     ensureSeasonObjectives,
@@ -658,6 +913,12 @@
     reactionEventFromPlayers,
     reactionOverpayFor,
     consumeReaction,
-    activeReactions
+    activeReactions,
+    // 트레이드 마감일(TDL) 카운트다운 & AI 빅딜 엔진
+    ensureTDLState,
+    getTDLStatus,
+    attemptTDLBigDeal,
+    buildTDLSummary,
+    processDailyTDLRush
   };
 });
