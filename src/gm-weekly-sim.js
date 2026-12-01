@@ -985,6 +985,12 @@
         ? eventsMod.settleWeeklyRivalries(context, matchResults)
         : { events: [], userHighlights: [] };
 
+    // 외국인 선수 주간 KBO 적응 졸업(+4 사기) 및 교체 압박 알림 정산
+    const foreignAdaptationEvents =
+      gmRoot && gmRoot.Offseason && typeof gmRoot.Offseason.processWeeklyForeignAdaptation === "function"
+        ? gmRoot.Offseason.processWeeklyForeignAdaptation(context, options)
+        : [];
+
     // [활동적 AI 단장] AI↔AI 트레이드 + AI→유저 트레이드 오퍼 생성 (난이도 연동 빈도 · 7/31 마감 준수)
     const aiGm = gmRoot && gmRoot.AIGM;
     if (aiGm && typeof aiGm.runWeeklyLeagueActivity === "function") {
@@ -1009,7 +1015,8 @@
       coachMoves: injuryReport.coachMoves || [], // [요청·권한] 코치진 위임 자동 조정(메아리용)
       deficitTrustPenalty: userDeficitTrustPenalty, // [수정] 유저 구단 적자 신임 페널티(주간 보고 피드백용)
       draftExecutedThisWeek,
-      rivalryReport
+      rivalryReport,
+      foreignAdaptationEvents
     };
   }
 

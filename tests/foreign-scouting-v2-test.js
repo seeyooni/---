@@ -422,5 +422,85 @@ test("4. processWeeklyForeignAdaptation graduation (+4 morale, once-only) & repl
   assert(urgentPlayer._foreignPressureAlertYear === curYear + 1, `_foreignPressureAlertYear must update to ${curYear + 1}`);
 });
 
+test("5. runKBOWeeklySim returns foreignAdaptationEvents and advanceDays forwards them without duplicating next week", () => {
+  const off = GM.Offseason;
+
+  // 5-a) Direct runKBOWeeklySim check
+  {
+    const ctx = GM.Setup.createNewGameContext({ userTeamId: "LG", year: 2025, seed: 505 });
+    ctx.currentDate = `${ctx.currentYear}-04-10`;
+    ctx.currentWeek = 2;
+    const userTeam = ctx.getTeam("LG");
+    const gradPlayer = userTeam.getAllPlayers().find((p) => p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter);
+    assert(gradPlayer, "User team must have a foreign player");
+
+    off.ensureForeignProfile(gradPlayer);
+    gradPlayer.foreignProfile.adaptTrait = "NORMAL";
+    gradPlayer.kboAdapted = false;
+    gradPlayer.morale = 70;
+    gradPlayer.injury = null;
+    gradPlayer.rec = gradPlayer.rec || {};
+    if (gradPlayer.type === "pitcher") gradPlayer.rec.ip = 35;
+    else gradPlayer.rec.pa = 55;
+
+    const kboRes = GM.runKBOWeeklySim(ctx);
+    assert(Array.isArray(kboRes.foreignAdaptationEvents), "runKBOWeeklySim must return foreignAdaptationEvents array");
+    assert(gradPlayer.kboAdapted === true, "runKBOWeeklySim must graduate newcomer who reached threshold");
+    assert(
+      kboRes.foreignAdaptationEvents.some((e) => e.type === "FOREIGN_ADAPTED" && e.playerId === gradPlayer.id),
+      `Expected FOREIGN_ADAPTED for ${gradPlayer.id}, got ${JSON.stringify(kboRes.foreignAdaptationEvents)}`
+    );
+  }
+
+  // 5-b) advanceDays during regular season forwards both event types once and does not duplicate on next week
+  {
+    const ctx = GM.Setup.createNewGameContext({ userTeamId: "LG", year: 2025, seed: 506 });
+    ctx.currentDate = `${ctx.currentYear}-04-10`;
+    ctx.currentWeek = 2;
+    ctx._regSeasonDayCounter = 0;
+    const userTeam = ctx.getTeam("LG");
+    const foreigns = userTeam.getAllPlayers().filter((p) => p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter);
+    assert(foreigns.length >= 2, "User team must have at least 2 foreign players");
+
+    const pGrad = foreigns[0];
+    const pUrgent = foreigns[1];
+
+    off.ensureForeignProfile(pGrad);
+    pGrad.foreignProfile.adaptTrait = "NORMAL";
+    pGrad.kboAdapted = false;
+    pGrad.morale = 70;
+    pGrad.injury = null;
+    pGrad.rec = pGrad.rec || {};
+    if (pGrad.type === "pitcher") pGrad.rec.ip = 35;
+    else pGrad.rec.pa = 55;
+
+    off.ensureForeignProfile(pUrgent);
+    pUrgent.kboAdapted = true;
+    pUrgent.injury = { active: true, weeksLeft: 8, daysLeft: 56, name: "팔꿈치 염좌" };
+    delete pUrgent._foreignPressureAlertYear;
+
+    const res1 = GM.Setup.advanceDays(ctx, 7, { skipMacroPools: true });
+    assert(res1 && Array.isArray(res1.dailyEvents), "advanceDays must return dailyEvents array");
+    assert(
+      res1.dailyEvents.some((e) => e.type === "FOREIGN_ADAPTED" && e.playerId === pGrad.id),
+      `advanceDays week 1 must forward FOREIGN_ADAPTED for ${pGrad.id}, got ${JSON.stringify(res1.dailyEvents)}`
+    );
+    assert(
+      res1.dailyEvents.some((e) => e.type === "FOREIGN_REPLACE_PRESSURE" && e.playerId === pUrgent.id),
+      `advanceDays week 1 must forward FOREIGN_REPLACE_PRESSURE for ${pUrgent.id}, got ${JSON.stringify(res1.dailyEvents)}`
+    );
+
+    const res2 = GM.Setup.advanceDays(ctx, 7, { skipMacroPools: true });
+    assert(
+      !res2.dailyEvents.some((e) => e.type === "FOREIGN_ADAPTED" && e.playerId === pGrad.id),
+      "advanceDays week 2 must not duplicate FOREIGN_ADAPTED"
+    );
+    assert(
+      !res2.dailyEvents.some((e) => e.type === "FOREIGN_REPLACE_PRESSURE" && e.playerId === pUrgent.id),
+      "advanceDays week 2 must not duplicate FOREIGN_REPLACE_PRESSURE"
+    );
+  }
+});
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
