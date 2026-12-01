@@ -40650,6 +40650,39 @@
   };
 });
 </script>
+  <script>/* gm-ui-records.js */
+/**
+ * KBO 단장 모드 — 기록실 · 시즌 회고 · 명예의 전당 UI 서브모듈 (KBO_GM.UIRecords)
+ * 공용 헬퍼는 실행 시점에 window.KBO_GM.UIBridge를 통해 참조한다.
+ */
+(function (root) {
+  "use strict";
+  const GM = (root.KBO_GM = root.KBO_GM || {});
+  GM.UIRecords = {};
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+  <script>/* gm-ui-career.js */
+/**
+ * KBO 단장 모드 — 구단주 평가 · 단장 커리어 · 국가대표 UI 서브모듈 (KBO_GM.UICareer)
+ * 공용 헬퍼는 실행 시점에 window.KBO_GM.UIBridge를 통해 참조한다.
+ */
+(function (root) {
+  "use strict";
+  const GM = (root.KBO_GM = root.KBO_GM || {});
+  GM.UICareer = {};
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+  <script>/* gm-ui-facilities.js */
+/**
+ * KBO 단장 모드 — 구단 운영 · 구장 · 시설 · 감독/부서장 UI 서브모듈 (KBO_GM.UIFacilities)
+ * 공용 헬퍼는 실행 시점에 window.KBO_GM.UIBridge를 통해 참조한다.
+ */
+(function (root) {
+  "use strict";
+  const GM = (root.KBO_GM = root.KBO_GM || {});
+  GM.UIFacilities = {};
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
   <script>/* gm-ui.js */
 /**
  * KBO 단장 모드 (v1.0) — Phase 4 & 5: 프런트엔드 대시보드 UI 컨트롤러 (KBO_GM.UI)
@@ -56912,6 +56945,21 @@ if (logEl) {
     await renderLobbySlots();
     renderCreateTeamGrid();
   }
+
+  // 분리된 UI 서브모듈(gm-ui-*.js)용 최소 공용 브리지
+  GM.UIBridge = {
+    STATE,
+    $,
+    esc,
+    fmtMoney,
+    fmtHand,
+    fmtMascot,
+    pushNotif,
+    showToast,
+    showMoment,
+    renderAll,
+    openPlayerModal
+  };
 
   // 외부 및 콘솔 연동용 KBO_GM.UI 공개 인터페이스
   GM.UI = {

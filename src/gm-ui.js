@@ -16260,6 +16260,21 @@ if (logEl) {
     renderCreateTeamGrid();
   }
 
+  // 분리된 UI 서브모듈(gm-ui-*.js)용 최소 공용 브리지
+  GM.UIBridge = {
+    STATE,
+    $,
+    esc,
+    fmtMoney,
+    fmtHand,
+    fmtMascot,
+    pushNotif,
+    showToast,
+    showMoment,
+    renderAll,
+    openPlayerModal
+  };
+
   // 외부 및 콘솔 연동용 KBO_GM.UI 공개 인터페이스
   GM.UI = {
     state: STATE,
