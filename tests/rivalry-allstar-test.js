@@ -167,6 +167,16 @@ test("3. settleWeeklyRivalries applies sweep/series bonuses, attendance revenue,
   const aRec = ctx.rivalryState.allTimeRecords["DOO_LG"];
   assert(sRec && sRec.wB === 3 && sRec.wA === 0, "Season record should record LG 3 wins");
   assert(aRec && aRec.wB === 3 && aRec.wA === 0, "All-time record should record LG 3 wins");
+
+  // Regression: fanRatio=0 and ownerTrust=0 must stay clamped at 0 on loss, not jump via falsy fallback
+  doo.fanRatio = 0;
+  doo.ownerTrust = 0;
+  GM.Events.settleWeeklyRivalries(ctx, [
+    { homeId: "LG", awayId: "DOO", homeScore: 5, awayScore: 1 },
+    { homeId: "LG", awayId: "DOO", homeScore: 6, awayScore: 2 }
+  ]);
+  assert(doo.fanRatio === 0, `Expected fanRatio to stay 0 on loss, got ${doo.fanRatio}`);
+  assert(doo.ownerTrust === 0, `Expected ownerTrust to stay 0 on loss, got ${doo.ownerTrust}`);
 });
 
 test("4. Legacy save compatibility & seasonYear rollover resets seasonRecords while preserving allTimeRecords", () => {

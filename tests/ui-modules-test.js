@@ -91,6 +91,11 @@ test("5. KBO_GM.UIRecords exports Records, Season Retro, Honor Banner, and Hall 
   for (const fn of expected) {
     assert.equal(typeof sandbox.KBO_GM.UIRecords[fn], "function", `UIRecords.${fn} should be a function`);
   }
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  assert.ok(
+    uiSrc.includes('ALLSTAR_GAME: { tab: "records", sub: "rivalryAllStar" }'),
+    "ECHO_TARGET.ALLSTAR_GAME must use sub: 'rivalryAllStar'"
+  );
 });
 
 test("6. KBO_GM.UIFacilities exports Facilities, Manager, and DeptHeads UI methods", () => {

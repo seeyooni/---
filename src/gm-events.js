@@ -18,6 +18,7 @@
   "use strict";
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const numOr = (v, fb) => (v != null && Number.isFinite(Number(v)) ? Number(v) : fb);
 
   /** 결정론적 [0, 1) 해시 난수 — 메인 RNG 스트림과 완전히 분리 */
   function seededRoll(seedStr) {
@@ -281,8 +282,8 @@
           moraleDelta = -1;
         }
         if (team) {
-          if (fanDelta) team.fanRatio = clamp(Math.round((Number(team.fanRatio) || 55) + fanDelta), 0, 100);
-          if (trustDelta) team.ownerTrust = clamp(Math.round((Number(team.ownerTrust) || 70) + trustDelta), 0, 100);
+          if (fanDelta) team.fanRatio = clamp(Math.round(numOr(team.fanRatio, 55) + fanDelta), 0, 100);
+          if (trustDelta) team.ownerTrust = clamp(Math.round(numOr(team.ownerTrust, 70) + trustDelta), 0, 100);
           if (moraleDelta) bumpMorale1G(team, moraleDelta);
         }
         if (myId === context.userTeamId) {
@@ -401,7 +402,7 @@
         const voteScore =
           war * 18 +
           ovr * 0.55 +
-          (Number(t.fanRatio) || 55) * 0.25 +
+          numOr(t.fanRatio, 55) * 0.25 +
           (age <= 26 ? 3 : 0) +
           (seededRoll(`${year}:asg:vote:${p.id}`) * 12 - 6);
         const votes = Math.max(80000, Math.round(450000 + voteScore * 11500));
@@ -602,6 +603,7 @@
         rem -= add;
         safety++;
       }
+      if (rem > 0) inn[8] += rem;
       return inn;
     };
     return {
@@ -781,9 +783,9 @@
         pushAwardOnce(mvpHit.player, report.year, "올스타 MVP");
         if (mvpHit.team.id === context.userTeamId && userTeam) {
           mvpBonus = true;
-          userTeam.fanRatio = clamp(Math.round((Number(userTeam.fanRatio) || 55) + 4), 0, 100);
-          userTeam.ownerTrust = clamp(Math.round((Number(userTeam.ownerTrust) || 70) + 2), 0, 100);
-          userTeam.budget = (Number(userTeam.budget) || 0) + 10000;
+          userTeam.fanRatio = clamp(Math.round(numOr(userTeam.fanRatio, 55) + 4), 0, 100);
+          userTeam.ownerTrust = clamp(Math.round(numOr(userTeam.ownerTrust, 70) + 2), 0, 100);
+          userTeam.budget = numOr(userTeam.budget, 0) + 10000;
           const cur = Number.isFinite(mvpHit.player.morale) ? mvpHit.player.morale : 65;
           mvpHit.player.morale = clamp(Math.round(cur + 10), 0, 100);
           summaryLines.push(`미스터 올스타 ${mvpHit.player.name} 수상! (팬심 +4 · 신임 +2 · 상금 +1억 · 사기 +10)`);
@@ -799,7 +801,7 @@
         pushAwardOnce(dHit.player, report.year, "홈런더비 우승");
         if (dHit.team.id === context.userTeamId && userTeam) {
           derbyBonus = true;
-          userTeam.fanRatio = clamp(Math.round((Number(userTeam.fanRatio) || 55) + 2), 0, 100);
+          userTeam.fanRatio = clamp(Math.round(numOr(userTeam.fanRatio, 55) + 2), 0, 100);
           const cur = Number.isFinite(dHit.player.morale) ? dHit.player.morale : 65;
           dHit.player.morale = clamp(Math.round(cur + 8), 0, 100);
           summaryLines.push(`홈런 더비 우승 ${dHit.player.name}! (팬심 +2 · 사기 +8)`);
@@ -811,8 +813,8 @@
     let fanVoteBonus = false;
     if (report.fanVoteLeader && report.fanVoteLeader.teamId === context.userTeamId && userTeam) {
       fanVoteBonus = true;
-      userTeam.fanRatio = clamp(Math.round((Number(userTeam.fanRatio) || 55) + 2), 0, 100);
-      userTeam.budget = (Number(userTeam.budget) || 0) + 5000;
+      userTeam.fanRatio = clamp(Math.round(numOr(userTeam.fanRatio, 55) + 2), 0, 100);
+      userTeam.budget = numOr(userTeam.budget, 0) + 5000;
       summaryLines.push(`팬 투표 전체 1위 ${report.fanVoteLeader.name}! (팬심 +2 · 흥행 +0.5억)`);
     }
 

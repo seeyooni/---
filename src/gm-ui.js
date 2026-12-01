@@ -9207,7 +9207,7 @@ if (logEl) {
     MEDIA_RIGHTS_PAID: { tab: "facilities", notifBudget: true },
     MEDIA_RIGHTS_RENEWED: { tab: "facilities", notifBudget: true },
     ALLSTAR_BREAK: { tab: "pennant", sub: "schedule" }, // [요청] 올스타 브레이크 → 단장실 일정·지표(캘린더)
-    ALLSTAR_GAME: { tab: "records", recSub: "rivalryAllStar" }, // [요청] 올스타전 → 기록실 라이벌·올스타 아카이브
+    ALLSTAR_GAME: { tab: "records", sub: "rivalryAllStar" }, // [요청] 올스타전 → 기록실 라이벌·올스타 아카이브
     SECOND_HALF_OPEN: { tab: "pennant", sub: "schedule" }, // [요청] 후반기 개시
     STOVE_FOREIGN_AUTO: { tab: "offseason", sub: "foreign" },
     LUXURY_TAX_AUDIT: { tab: "facilities" },
