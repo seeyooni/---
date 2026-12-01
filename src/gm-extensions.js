@@ -1355,6 +1355,178 @@
     }
   };
 
+  const numOr = (v, fb) => (v != null && Number.isFinite(Number(v)) ? Number(v) : fb);
+
+  function addDaysISO(isoDate, days) {
+    const parts = String(isoDate || "2025-01-01").slice(0, 10).split("-").map(Number);
+    const dt = new Date(Date.UTC(parts[0] || 2025, (parts[1] || 1) - 1, parts[2] || 1));
+    dt.setUTCDate(dt.getUTCDate() + Math.round(Number(days) || 0));
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(dt.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function diffDaysISO(fromISO, toISO) {
+    const a = String(fromISO || "2025-01-01").slice(0, 10).split("-").map(Number);
+    const b = String(toISO || "2025-01-01").slice(0, 10).split("-").map(Number);
+    const t1 = Date.UTC(a[0] || 2025, (a[1] || 1) - 1, a[2] || 1);
+    const t2 = Date.UTC(b[0] || 2025, (b[1] || 1) - 1, b[2] || 1);
+    return Math.round((t2 - t1) / 86400000);
+  }
+
+  /** 구장 대형 프로젝트 v2 (1~4년 장기 공사 · 구단당 동시 1건 제한) */
+  const STADIUM_PROJECTS = Object.freeze({
+    DOME_ROOF: Object.freeze({
+      key: "DOME_ROOF",
+      name: "개폐식 돔 지붕 증축",
+      durationDays: 1460, // 4년
+      durationLabel: "4년 (1,460일)",
+      costManwon: 600000, // 60억
+      desc: "전천후 개폐식 돔 지붕을 신축해 수용인원 +6%, 관중률 +2.5%p, 돔 구장 전환 및 팬심 +8·신임 +5를 영구 확보합니다.",
+      capacityAdd: 0.06,
+      occupancyAdd: 0.025,
+      fanOnce: 8,
+      trustOnce: 5,
+      setsDome: true
+    }),
+    FUTURES_ACADEMY: Object.freeze({
+      key: "FUTURES_ACADEMY",
+      name: "전용 퓨처스 아카데미 & 실내 훈련장",
+      durationDays: 1095, // 3년
+      durationLabel: "3년 (1,095일)",
+      costManwon: 400000, // 40억
+      desc: "전용 2군 캠퍼스와 실내 투타 아카데미를 건립해 2군 주간 TP +15%, 구속 교정 확률 +5%p, 신임 +4를 확보합니다.",
+      tpMul: 1.15,
+      veloBoostAdd: 0.05,
+      trustOnce: 4
+    }),
+    SKYBOX_LOUNGE: Object.freeze({
+      key: "SKYBOX_LOUNGE",
+      name: "프리미엄 VIP 스카이박스 & 푸드존",
+      durationDays: 730, // 2년
+      durationLabel: "2년 (730일)",
+      costManwon: 350000, // 35억
+      desc: "스카이박스·테라스석·식음료몰 대개조로 주간 프리미엄 수익 +0.9억(시즌 약 +21.6억), 관중률 +1.8%p, 팬심 +5를 확보합니다.",
+      premiumWeeklyRevenue: 9000,
+      occupancyAdd: 0.018,
+      fanOnce: 5
+    }),
+    HYBRID_TURF_LED: Object.freeze({
+      key: "HYBRID_TURF_LED",
+      name: "하이브리드 천연잔디 & 스마트 LED 조명",
+      durationDays: 365, // 1년
+      durationLabel: "1년 (365일)",
+      costManwon: 250000, // 25억
+      desc: "최신 충격 흡수 하이브리드 잔디와 LED 조명탑 교체로 부상 위험 추가 -8%, 관중률 +1.0%p, 팬심 +3을 확보합니다.",
+      injuryRiskMul: 0.92,
+      occupancyAdd: 0.01,
+      fanOnce: 3
+    })
+  });
+
+  function ensureStadiumProjects(team) {
+    if (!team) return { completed: [], active: null };
+    if (!team.stadiumProjects || typeof team.stadiumProjects !== "object") {
+      team.stadiumProjects = { completed: [], active: null };
+    }
+    if (!Array.isArray(team.stadiumProjects.completed)) team.stadiumProjects.completed = [];
+    if (team.stadiumProjects.active && typeof team.stadiumProjects.active !== "object") {
+      team.stadiumProjects.active = null;
+    }
+    // 기존 돔 구장(고척돔 등)은 DOME_ROOF 기본 완공 처리해 중복 착공 방지 (기본 수용인원에 이미 반영되어 있으므로 _baseDome 표시)
+    if (team.park && team.park.dome === true && !team.stadiumProjects.completed.includes("DOME_ROOF")) {
+      team.stadiumProjects.completed.push("DOME_ROOF");
+      team.park._baseDome = true;
+    }
+    return team.stadiumProjects;
+  }
+
+  function startStadiumProject(context, teamId, projectKey) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const spec = STADIUM_PROJECTS[projectKey];
+    if (!spec) return { ok: false, reason: "유효하지 않은 구장 프로젝트입니다." };
+
+    const sp = ensureStadiumProjects(team);
+    if (sp.completed.includes(projectKey)) {
+      return { ok: false, reason: `'${spec.name}' 프로젝트는 이미 완공(보유) 상태입니다.` };
+    }
+    if (sp.active) {
+      return {
+        ok: false,
+        reason: `이미 '${sp.active.label}' 공사가 진행 중입니다 (완공 예정 ${sp.active.endDate}). 구단당 1건씩만 착공할 수 있습니다.`
+      };
+    }
+    if (typeof team.getAvailableBudget === "function" && team.getAvailableBudget() - spec.costManwon < 0) {
+      return {
+        ok: false,
+        reason: `여유 예산(${(team.getAvailableBudget() / 10000).toFixed(1)}억)이 착공 비용(${(spec.costManwon / 10000).toFixed(1)}억)보다 부족합니다.`
+      };
+    }
+
+    team.budget = clamp(numOr(team.budget, 3000000) - spec.costManwon, -7500000, 10000000);
+    const startDate = String(context.currentDate || `${context.currentYear || 2025}-01-01`).slice(0, 10);
+    const endDate = addDaysISO(startDate, spec.durationDays);
+    sp.active = {
+      projectKey,
+      label: spec.name,
+      startDate,
+      endDate,
+      totalDays: spec.durationDays,
+      costManwon: spec.costManwon
+    };
+
+    return {
+      ok: true,
+      project: sp.active,
+      remainingBudget: team.budget,
+      summary: `[구장 공사 착공] '${spec.name}' 착공! (${spec.durationLabel} · 완공 예정 ${endDate})`
+    };
+  }
+
+  function advanceStadiumProjects(context) {
+    if (!context || !Array.isArray(context.kboTeams)) return [];
+    const curDate = String(context.currentDate || "").slice(0, 10);
+    if (!curDate) return [];
+    const completedEvents = [];
+
+    context.kboTeams.forEach((team) => {
+      if (!team || !team.stadiumProjects || !team.stadiumProjects.active) return;
+      const sp = ensureStadiumProjects(team);
+      const act = sp.active;
+      if (!act || curDate < String(act.endDate || "")) return;
+
+      const spec = STADIUM_PROJECTS[act.projectKey];
+      sp.active = null;
+      if (!sp.completed.includes(act.projectKey)) sp.completed.push(act.projectKey);
+
+      if (spec) {
+        if (spec.setsDome) {
+          team.park = { ...(team.park || { name: `${team.city || team.name} 구장` }), dome: true };
+        }
+        if (spec.fanOnce) {
+          team.fanRatio = clamp(Math.round(numOr(team.fanRatio, 55) + spec.fanOnce), 0, 100);
+        }
+        if (spec.trustOnce) {
+          team.ownerTrust = clamp(Math.round(numOr(team.ownerTrust, 70) + spec.trustOnce), 0, 100);
+        }
+      }
+
+      completedEvents.push({
+        teamId: team.id,
+        teamName: team.name,
+        projectKey: act.projectKey,
+        label: act.label,
+        date: curDate,
+        summary: `[구장 대형 프로젝트 완공!] ${team.name} '${act.label}' 공사가 완료되어 영구 효과가 적용됩니다.`
+      });
+    });
+
+    return completedEvents;
+  }
+
   function ensureTeamFacilities(team) {
     if (!team) return { rehabCenter: 1, biomechLab: 1, scoutHq: 1, stadium: 1 };
     if (!team.facilities || typeof team.facilities !== "object") {
@@ -1374,20 +1546,48 @@
 
   function getTeamFacilityEffects(team) {
     const fac = ensureTeamFacilities(team);
-    const tpGainMul = FACILITY_SPECS.biomechLab.tpGainMultiplier[fac.biomechLab] || 1.0;
-    const injuryRiskMul = FACILITY_SPECS.rehabCenter.injuryRiskMultiplier[fac.rehabCenter] || 1.0;
+    const sp = ensureStadiumProjects(team);
+    const done = new Set(sp.completed || []);
+
+    let tpGainMul = FACILITY_SPECS.biomechLab.tpGainMultiplier[fac.biomechLab] || 1.0;
+    let injuryRiskMul = FACILITY_SPECS.rehabCenter.injuryRiskMultiplier[fac.rehabCenter] || 1.0;
+    let stadiumCapacityMul = FACILITY_SPECS.stadium.capacityMul[fac.stadium] || 1.0;
+    let stadiumOccupancyBonus = FACILITY_SPECS.stadium.occupancyBonus[fac.stadium] || 0;
+    let veloBoostChance = FACILITY_SPECS.biomechLab.veloBoostChance[fac.biomechLab] || 0.1;
+    let premiumWeeklyRevenue = 0;
+
+    // 완공된 구장 대형 프로젝트 보너스 합산 (기존 돔 구장도 DOME_ROOF는 완료로 표시하되 중복 인플레이션 방지를 위해 신규 완공분과 동일 스펙 적용)
+    if (done.has("DOME_ROOF") && !(team && team.park && team.park._baseDome)) {
+      stadiumCapacityMul = +(stadiumCapacityMul + STADIUM_PROJECTS.DOME_ROOF.capacityAdd).toFixed(4);
+      stadiumOccupancyBonus = +(stadiumOccupancyBonus + STADIUM_PROJECTS.DOME_ROOF.occupancyAdd).toFixed(4);
+    }
+    if (done.has("FUTURES_ACADEMY")) {
+      tpGainMul = +(tpGainMul * STADIUM_PROJECTS.FUTURES_ACADEMY.tpMul).toFixed(4);
+      veloBoostChance = +(veloBoostChance + STADIUM_PROJECTS.FUTURES_ACADEMY.veloBoostAdd).toFixed(4);
+    }
+    if (done.has("SKYBOX_LOUNGE")) {
+      premiumWeeklyRevenue += STADIUM_PROJECTS.SKYBOX_LOUNGE.premiumWeeklyRevenue;
+      stadiumOccupancyBonus = +(stadiumOccupancyBonus + STADIUM_PROJECTS.SKYBOX_LOUNGE.occupancyAdd).toFixed(4);
+    }
+    if (done.has("HYBRID_TURF_LED")) {
+      injuryRiskMul = +(injuryRiskMul * STADIUM_PROJECTS.HYBRID_TURF_LED.injuryRiskMul).toFixed(4);
+      stadiumOccupancyBonus = +(stadiumOccupancyBonus + STADIUM_PROJECTS.HYBRID_TURF_LED.occupancyAdd).toFixed(4);
+    }
+
     return {
       // [복잡도·감사6] 죽은 별칭 6개(rehabCenterLevel·rehabLv·biomechLabLevel·scoutHqLevel·
       //  stadiumLevel·tpGainMul) 삭제 — src 소비 0 실측. 살아있는 별칭 3개만 유지.
       biomechLv: fac.biomechLab,
       stadiumLv: fac.stadium,
-      stadiumCapacityMul: FACILITY_SPECS.stadium.capacityMul[fac.stadium] || 1.0,
-      stadiumOccupancyBonus: FACILITY_SPECS.stadium.occupancyBonus[fac.stadium] || 0,
+      stadiumCapacityMul,
+      stadiumOccupancyBonus,
       injuryRiskMul,
       recoverySpeedBonus: FACILITY_SPECS.rehabCenter.recoverySpeedBonus[fac.rehabCenter] || 0,
       tpBonusMul: tpGainMul,
-      veloBoostChance: FACILITY_SPECS.biomechLab.veloBoostChance[fac.biomechLab] || 0.1,
-      maxScouts: FACILITY_SPECS.scoutHq.maxScoutsByLevel[fac.scoutHq] || 3
+      veloBoostChance,
+      maxScouts: FACILITY_SPECS.scoutHq.maxScoutsByLevel[fac.scoutHq] || 3,
+      premiumWeeklyRevenue,
+      completedProjects: sp.completed.slice()
     };
   }
 
@@ -7361,6 +7561,10 @@
     ensureTeamFacilities,
     getTeamFacilityEffects,
     upgradeTeamFacility,
+    STADIUM_PROJECTS,
+    ensureStadiumProjects,
+    startStadiumProject,
+    advanceStadiumProjects,
     getScoutDispatchCap, // [수정·감사] 파견 정원 정본(시설 Lv 기준 3~7명) — 표기·엔진·초기 배정 공용
     getNonFAExtensionCandidates,
     offerNonFAMultiYearExtension,
