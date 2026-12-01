@@ -20542,7 +20542,7 @@
     let veloBoostChance = FACILITY_SPECS.biomechLab.veloBoostChance[fac.biomechLab] || 0.1;
     let premiumWeeklyRevenue = 0;
 
-    // 완공된 구장 대형 프로젝트 보너스 합산 (기존 돔 구장도 DOME_ROOF는 완료로 표시하되 중복 인플레이션 방지를 위해 신규 완공분과 동일 스펙 적용)
+    // 완공된 구장 대형 프로젝트 보너스 합산 (기존 돔 구장 _baseDome 은 기본 수용인원에 이미 반영되어 있으므로 DOME_ROOF 추가 보너스 생략)
     if (done.has("DOME_ROOF") && !(team && team.park && team.park._baseDome)) {
       stadiumCapacityMul = +(stadiumCapacityMul + STADIUM_PROJECTS.DOME_ROOF.capacityAdd).toFixed(4);
       stadiumOccupancyBonus = +(stadiumOccupancyBonus + STADIUM_PROJECTS.DOME_ROOF.occupancyAdd).toFixed(4);
@@ -44269,8 +44269,15 @@
         const remD = Math.max(0, dayDiff(curDateIso, sp.active.endDate));
         const pct = clamp(Math.round(((totalD - remD) / totalD) * 100), 0, 100);
         const remY = Math.floor(remD / 365);
-        const remM = Math.ceil((remD % 365) / 30);
-        const remLabel = remY > 0 ? `약 ${remY}년 ${remM}개월 (${remD}일)` : `약 ${Math.max(1, remM)}개월 (${remD}일)`;
+        const remM = Math.min(11, Math.floor((remD % 365) / 30));
+        const remLabel =
+          remY > 0
+            ? remM > 0
+              ? `약 ${remY}년 ${remM}개월 (${remD}일)`
+              : `약 ${remY}년 (${remD}일)`
+            : remM > 0
+              ? `약 ${remM}개월 (${remD}일)`
+              : `${remD}일`;
         activeProjHtml = `
           <div class="stadium-proj-progress">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">

@@ -118,8 +118,15 @@
         const remD = Math.max(0, dayDiff(curDateIso, sp.active.endDate));
         const pct = clamp(Math.round(((totalD - remD) / totalD) * 100), 0, 100);
         const remY = Math.floor(remD / 365);
-        const remM = Math.ceil((remD % 365) / 30);
-        const remLabel = remY > 0 ? `약 ${remY}년 ${remM}개월 (${remD}일)` : `약 ${Math.max(1, remM)}개월 (${remD}일)`;
+        const remM = Math.min(11, Math.floor((remD % 365) / 30));
+        const remLabel =
+          remY > 0
+            ? remM > 0
+              ? `약 ${remY}년 ${remM}개월 (${remD}일)`
+              : `약 ${remY}년 (${remD}일)`
+            : remM > 0
+              ? `약 ${remM}개월 (${remD}일)`
+              : `${remD}일`;
         activeProjHtml = `
           <div class="stadium-proj-progress">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">

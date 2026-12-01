@@ -77,6 +77,7 @@ test("1. ensureStadiumProjects legacy compat, pre-existing dome guard, concurren
   kiw.park = { ...(kiw.park || {}), dome: true };
   const kiwSp = ext.ensureStadiumProjects(kiw);
   assert(kiwSp.completed.includes("DOME_ROOF"), "Existing dome team must have DOME_ROOF pre-completed");
+  assert(ext.getTeamFacilityEffects(kiw).stadiumCapacityMul === 1.0, "Pre-existing dome (_baseDome) must not inflate baseline capacity");
   const dupDome = ext.startStadiumProject(ctx, "KIW", "DOME_ROOF");
   assert(dupDome.ok === false, "Existing dome team must not be allowed to build DOME_ROOF again");
 
@@ -297,7 +298,25 @@ test("6. gm-setup.js advanceDays wires daily stadium project completion, 30-day 
     mlbSeasons: []
   });
   ctx.currentDate = "2025-12-30";
+  // Queue an open active posting to verify year-rollover forceSettle clears it
+  ctx.activePostings.push({
+    id: "POST_ROLLOVER_TEST",
+    year: 2025,
+    teamId: "LG",
+    teamName: lg.name,
+    playerId: "NON_EXISTENT_ROLLOVER",
+    playerName: "연말정산",
+    startDate: "2025-12-10",
+    deadlineDate: "2026-01-09",
+    status: "BIDDING",
+    round: 1,
+    suitors: [{ team: "LA 다저스", bidM: 35, maxM: 40 }],
+    leadingTeam: "LA 다저스",
+    currentBidM: 35,
+    log: []
+  });
   GM.Setup.advanceDays(ctx, 3); // crosses 2025-12-31 -> 2026-01-01
+  assert(ctx.activePostings.length === 0, "Year rollover must force-settle open activePostings");
   const alumni = ctx.postingHistory.find((h) => h.playerId === "p_alumni_2024");
   assert(alumni && alumni.mlbSeasons.some((s) => s.year === 2025), "Year rollover must record completed year MLB alumni season");
 });

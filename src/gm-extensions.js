@@ -1556,7 +1556,7 @@
     let veloBoostChance = FACILITY_SPECS.biomechLab.veloBoostChance[fac.biomechLab] || 0.1;
     let premiumWeeklyRevenue = 0;
 
-    // 완공된 구장 대형 프로젝트 보너스 합산 (기존 돔 구장도 DOME_ROOF는 완료로 표시하되 중복 인플레이션 방지를 위해 신규 완공분과 동일 스펙 적용)
+    // 완공된 구장 대형 프로젝트 보너스 합산 (기존 돔 구장 _baseDome 은 기본 수용인원에 이미 반영되어 있으므로 DOME_ROOF 추가 보너스 생략)
     if (done.has("DOME_ROOF") && !(team && team.park && team.park._baseDome)) {
       stadiumCapacityMul = +(stadiumCapacityMul + STADIUM_PROJECTS.DOME_ROOF.capacityAdd).toFixed(4);
       stadiumOccupancyBonus = +(stadiumOccupancyBonus + STADIUM_PROJECTS.DOME_ROOF.occupancyAdd).toFixed(4);
