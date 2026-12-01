@@ -36,9 +36,11 @@ function makePlayer(overrides = {}) {
     morale: overrides.morale ?? 75,
     moraleReason: overrides.moraleReason || "",
     injury: overrides.injury || null,
+    nationalTeamDuty: overrides.nationalTeamDuty || null,
     ntPoints: overrides.ntPoints ?? 0,
     serviceDaysThisYear: overrides.serviceDaysThisYear ?? 0,
     rec: overrides.rec || { g: 50, pa: 180, ip: 0 },
+    st: overrides.st || { contact: ovr, power: ovr, eye: ovr, speed: ovr, def: ovr, stuff: ovr, ctrl: ovr, stam: ovr },
     career: overrides.career || [],
     getTrueOvr() {
       return ovr;
@@ -287,6 +289,37 @@ test("7. headless auto-accept on startDate and legacy save compatibility", () =>
   assert.equal(endEv.some((e) => e.type === "NATIONAL_TEAM_TOURNAMENT"), true);
   assert.equal(ctx.nationalTeam.activeTournament, null);
   assert.equal(KBO_GM.Extensions.isNationalTeamDutyActive(userTeam.roster1G[0]), false);
+});
+
+test("8. buildMatchLineup excludes players with active nationalTeamDuty", () => {
+  const { KBO_GM } = loadSandbox(["src/gm-frontoffice.js", "src/gm-extensions.js", "src/gm-match-sim.js"]);
+  const batters = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH", "1B"].map((pos, idx) =>
+    makePlayer({
+      id: `b_${idx}`,
+      name: `타자${idx}`,
+      type: "batter",
+      pos,
+      ovr: idx === 0 ? 95 : 75,
+      nationalTeamDuty: idx === 0 ? { active: true, tournament: "ASIAD", inSeason: true } : null
+    })
+  );
+  const pitchers = [
+    makePlayer({ id: "p_ace", name: "국대에이스", type: "pitcher", pos: "SP", ovr: 96, nationalTeamDuty: { active: true, tournament: "ASIAD", inSeason: true } }),
+    makePlayer({ id: "p_2", name: "대체선발", type: "pitcher", pos: "SP", ovr: 76 }),
+    makePlayer({ id: "p_3", name: "불펜1", type: "pitcher", pos: "RP", ovr: 74 })
+  ];
+  const team = {
+    id: "LG",
+    roster1G: [...batters, ...pitchers],
+    getAllPlayers() {
+      return this.roster1G;
+    }
+  };
+  const lineup = KBO_GM.buildMatchLineup(team, "2026-09-26");
+  const batterIds = (lineup.lineup || lineup.batters || []).map((x) => (x && x.player ? x.player.id : x && x.id));
+  const starterId = lineup.starter ? lineup.starter.id : null;
+  assert.equal(batterIds.includes("b_0"), false, "국대 차출 타자는 라인업에서 제외돼야 함");
+  assert.notEqual(starterId, "p_ace", "국대 차출 투수는 선발에서 제외돼야 함");
 });
 
 let passed = 0;

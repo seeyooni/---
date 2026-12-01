@@ -4106,8 +4106,12 @@
         });
       }
 
-      // 4-C3) [규약] 국가대표 대회 — 운영규정 제12조 포상 포인트제(FA 등록일수 환산)·아시안게임 병역혜택
-      if (gm && gm.Extensions && typeof gm.Extensions.runNationalTeamTournament === "function") {
+      // 4-C3) [규약] 국가대표 대회 — 주요 대회 차출/개막/종료 라이프사이클 · 소규모 대회 포상 포인트제 · 병역혜택
+      if (gm && gm.Extensions && typeof gm.Extensions.processNationalTeamDay === "function") {
+        (gm.Extensions.processNationalTeamDay(context) || []).forEach((ev) => {
+          dailyEvents.push(ev);
+        });
+      } else if (gm && gm.Extensions && typeof gm.Extensions.runNationalTeamTournament === "function") {
         (gm.Extensions.isNationalTeamTournamentDay(context) || []).forEach((ntKey) => {
           const ntRes = gm.Extensions.runNationalTeamTournament(context, ntKey);
           if (ntRes && ntRes.ok) {

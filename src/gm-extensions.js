@@ -4361,6 +4361,7 @@
     if (!rgmState.multiIssueContracts || typeof rgmState.multiIssueContracts !== "object") rgmState.multiIssueContracts = {};
     if (!Array.isArray(rgmState.preemptiveBumpedPlayerIds)) rgmState.preemptiveBumpedPlayerIds = [];
     if (!Array.isArray(rgmState.deadlineProposals)) rgmState.deadlineProposals = [];
+    if (!Array.isArray(rgmState.benchedPlayersByManager)) rgmState.benchedPlayersByManager = [];
     return team.realisticGMState;
   }
 
