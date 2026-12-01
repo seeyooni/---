@@ -4097,22 +4097,118 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     `;
   }
 
-  // [T3 조각 6] MLB 포스팅 — front5 섹션 6에서 계약·이적으로 이관(이동만)
+  // [T3 조각 6] MLB 포스팅 v2 — 30일 다구단 입찰전 & 해외 활약 근황 아카이브
   function renderPostingSubPanel() {
     const container = $("postingContainer");
     const ctx = STATE.ctx;
     if (!container || !ctx || !GM.Extensions) return;
     const userTeam = ctx.getUserTeam();
     const ext = GM.Extensions;
-    container.innerHTML = `
+    if (typeof ext.ensurePostingState === "function") ext.ensurePostingState(ctx);
+    const activeList = (ctx.activePostings || []).filter((ap) => ap && ap.status === "BIDDING");
+    const curIso = String(ctx.currentDate || `${ctx.currentYear || 2025}-11-01`).slice(0, 10);
+    const daysBetween = (a, b) => {
+      const pa = String(a || "").split("-").map(Number);
+      const pb = String(b || "").split("-").map(Number);
+      return Math.round((Date.UTC(pb[0] || 2025, (pb[1] || 1) - 1, pb[2] || 1) - Date.UTC(pa[0] || 2025, (pa[1] || 1) - 1, pa[2] || 1)) / 86400000);
+    };
 
+    const activeBoardHtml = activeList.length
+      ? `
+        <div class="posting-bid-board">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong>진행 중인 30일 MLB 포스팅 입찰전 (${activeList.length}건)</strong>
+            <span class="tiny muted">10일차 1차 중간 입찰 · 20일차 막판 경쟁 · 30일차 자동 타결/결렬</span>
+          </div>
+          <div class="posting-bid-grid">
+            ${activeList
+              .map((ap) => {
+                const remDays = Math.max(0, daysBetween(curIso, ap.deadlineDate));
+                const suitorsHtml = (ap.suitors || [])
+                  .map(
+                    (s, idx) => `
+                    <div class="posting-suitor-row${idx === 0 ? " leader" : ""}">
+                      <span>${idx === 0 ? "★ " : ""}${esc(s.team)}</span>
+                      <strong class="tnum">$${Number(s.bidM) || 0}M</strong>
+                    </div>`
+                  )
+                  .join("");
+                const latestLog = Array.isArray(ap.log) && ap.log.length ? ap.log[ap.log.length - 1] : null;
+                return `
+                  <div class="posting-bid-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                      <div>
+                        <span class="pos-code">${esc(ap.pos)}</span>
+                        <strong>${esc(ap.playerName)}</strong>
+                        <span class="tiny muted">(${esc(ap.teamName)} · OVR ${ap.trueOvr})</span>
+                      </div>
+                      <span class="scout-rank-tag tnum">D-${remDays} (마감 ${esc(ap.deadlineDate)})</span>
+                    </div>
+                    <div class="tiny tnum">
+                      현재 선두 <strong>${esc(ap.leadingTeam)}</strong> · 최고 입찰 <strong>$${Number(ap.currentBidM) || 0}M</strong> · 예상 이적료 <strong class="text-good">+${Number(ap.estFeeEok || 0).toFixed(1)}억</strong>
+                    </div>
+                    <div style="display:grid;gap:4px">${suitorsHtml}</div>
+                    ${latestLog ? `<div class="tiny muted">${esc(latestLog.date)} · ${esc(latestLog.text)}</div>` : ""}
+                  </div>`;
+              })
+              .join("")}
+          </div>
+        </div>`
+      : "";
+
+    const historyList = Array.isArray(ctx.postingHistory) ? ctx.postingHistory.slice().reverse() : [];
+    const alumniHtml = historyList.length
+      ? `
+        <div class="panel" style="margin-top:12px;margin-bottom:0">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-title">역대 MLB 포스팅 진출 동문 &amp; 해외 활약 근황 (${historyList.length}명)</h3>
+              <div class="tiny">포스팅으로 메이저리그에 진출한 선수들의 계약 규모·이적료 및 매년 시즌 종료 후 해외 성적이 누적 기록됩니다.</div>
+            </div>
+          </div>
+          <div class="posting-alumni-grid">
+            ${historyList
+              .map((h) => {
+                const seasons = Array.isArray(h.mlbSeasons) ? h.mlbSeasons : [];
+                const latest = seasons.length ? seasons[seasons.length - 1] : null;
+                const recentRows = seasons
+                  .slice(-3)
+                  .reverse()
+                  .map(
+                    (s) =>
+                      `<div class="tiny tnum"><strong>${s.year}</strong> (${esc(s.team || h.mlbTeam)}): ${esc(s.summary)} <span class="muted">· ${esc(s.highlight)}</span></div>`
+                  )
+                  .join("");
+                return `
+                  <div class="posting-alumni-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                      <div>
+                        <span class="pos-code">${esc(h.pos || "-")}</span>
+                        <strong>${esc(h.playerName)}</strong>
+                        <span class="tiny muted">${h.year}년 · ${esc(h.teamName || "")}</span>
+                      </div>
+                      ${latest ? `<span class="scout-rank-tag">${esc(latest.highlight)}</span>` : `<span class="tiny muted">첫 MLB 시즌 대기</span>`}
+                    </div>
+                    <div class="tiny tnum">
+                      진출 구단 <strong>${esc(h.mlbTeam)}</strong>${h.mlbContractTotalM ? ` · 계약 <strong>$${h.mlbContractTotalM}M</strong>` : ""} · 이적료 <strong class="text-good">+${Number(h.postingFeeEok || 0).toFixed(1)}억</strong>
+                    </div>
+                    ${recentRows || `<div class="tiny muted">시즌 종료 후 첫 빅리그 성적이 도착합니다.</div>`}
+                  </div>`;
+              })
+              .join("")}
+          </div>
+        </div>`
+      : "";
+
+    container.innerHTML = `
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">해외 구단 이적 시스템 (MLB) (리그 최정상급 스타 해외 진출 &amp; +100억~300억 이적료 유입)</h3>
-              <div class="tiny">포스팅 기간(11월 1일~12월 5일)에 KBO ${ext.POSTING_MIN_SEASONS || 7}시즌 이상 뛴 만 31세 이하 국내 선수 중 종합 OVR ${ext.POSTING_MIN_OVR || 90} 이상 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95} 이상인 1명에게만 MLB 구단의 제안이 들어옵니다. 승인 시 이적료(+100억~300억 원)와 구단주 신임도(+12)가 유입되고, 불허하면 그해에는 다시 제안이 오지 않습니다(사기 -18).</div>
+              <h3 class="panel-title">해외 구단 이적 시스템 (MLB 포스팅 v2 · 30일 다구단 입찰전)</h3>
+              <div class="tiny">포스팅 기간(11월 1일~12월 5일)에 KBO ${ext.POSTING_MIN_SEASONS || 7}시즌 이상 뛴 만 31세 이하 국내 스타(OVR ${ext.POSTING_MIN_OVR || 90}+ 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95}+)에게 MLB 제안이 도착합니다. 공시 개시 시 2~4개 구단이 30일간 입찰전을 벌여 누진 포스팅 이적료(20%·17.5%·15%)를 확정합니다.</div>
             </div>
           </div>
+          ${activeBoardHtml}
           <div class="scout-grid">
             ${
               ext.getMLBPostingCandidates(ctx, userTeam.id).map(
@@ -4124,16 +4220,16 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                     <span class="muted">(${pc.age}세 · OVR ${pc.trueOvr} · WAR ${pc.war.toFixed(2)})</span>
                   </div>
                   <div class="scout-metrics tnum">
-                    <span>MLB 관심 구단: <strong>${esc(pc.mlbSuitor)}</strong></span>
+                    <span>MLB 유력 구단: <strong>${esc(pc.mlbSuitor)}</strong></span>
                     <span class="sep">·</span>
-                    <span>예상 해외 이적료: <strong class="text-good">+${pc.postingFeeEok}억 원</strong></span>
+                    <span>초기 예상 이적료: <strong class="text-good">+${pc.postingFeeEok}억 원</strong></span>
                   </div>
                   <div class="tiny muted" style="margin:4px 0">제안 사유: ${esc(pc.offerReason || "-")}</div>
-                  <div class="scout-actions" style="display:flex;gap:6px">
-                    <button type="button" class="btn-xs primary" data-exec-mlb-posting="${pc.playerId}" data-posting-decision="APPROVE">
-                      해외 구단 이적 승인 (+${pc.postingFeeEok}억 유입)
+                  <div class="scout-actions" style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button type="button" class="btn-xs primary" data-start-mlb-posting="${esc(pc.playerId)}">
+                      30일 포스팅 공시 개시
                     </button>
-                    <button type="button" class="btn-xs ghost" data-exec-mlb-posting="${pc.playerId}" data-posting-decision="REJECT">
+                    <button type="button" class="btn-xs ghost" data-exec-mlb-posting="${esc(pc.playerId)}" data-posting-decision="REJECT">
                       잔류 설득(불허)
                     </button>
                   </div>
@@ -4143,21 +4239,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
               `<div class="empty-box">${
                 ext.isPostingWindowOpen && !ext.isPostingWindowOpen(ctx)
                   ? "해외 구단 이적 제안은 11월 1일~12월 5일에만 들어옵니다."
-                  : `현재 해외 구단의 이적 제안을 받은 선수가 없습니다. (KBO ${ext.POSTING_MIN_SEASONS || 7}시즌+ · OVR ${ext.POSTING_MIN_OVR || 90}+ 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95}+ 필요)`
+                  : activeList.length
+                    ? "추가 포스팅 후보가 없습니다. 위 30일 입찰전 현황을 확인하세요."
+                    : `현재 해외 구단의 이적 제안을 받은 선수가 없습니다. (KBO ${ext.POSTING_MIN_SEASONS || 7}시즌+ · OVR ${ext.POSTING_MIN_OVR || 90}+ 또는 단일 능력치 ${ext.POSTING_ELITE_STAT || 95}+ 필요)`
               }</div>`
             }
           </div>
-          ${
-            Array.isArray(ctx.postingHistory) && ctx.postingHistory.length
-              ? `<div class="tiny text-good" style="margin-top:8px"><strong>역대 MLB 포스팅 진출 기록:</strong> ${ctx.postingHistory.map((h) => `${h.year}년 ${esc(h.playerName)}(${esc(h.mlbTeam)}, 이적료 +${h.postingFeeEok}억)`).join(" · ")}</div>`
-              : ""
-          }
         </div>
-
-        <!-- [7] 홈구장 리모델링은 구단 운영 › 시설(펜스 리모델링)이 단일 창구 — T3 조각 4에서 중복 제거 -->
-        <!-- [8] 2군 맞춤형 육성은 T3 조각 4에서 선수단 › (2군/육성 서브탭)으로 이관 -->
-
-
+        ${alumniHtml}
     `;
   }
 
@@ -9224,7 +9313,11 @@ if (logEl) {
     NATIONAL_TEAM_TOURNAMENT: { tab: "records" },
     PS_ELIGIBILITY_SNAPSHOT: { tab: "pennant", sub: "rank" },
     PS_ELIGIBILITY_FOREIGN: { tab: "pennant", sub: "rank" },
-    DISCIPLINE_INCIDENT: { tab: "roster" }
+    DISCIPLINE_INCIDENT: { tab: "roster" },
+    STADIUM_PROJECT_COMPLETED: { tab: "facilities" },
+    MLB_POSTING_UPDATE: { tab: "offseason", sub: "posting" },
+    MLB_POSTING_SIGNED: { tab: "offseason", sub: "posting" },
+    MLB_POSTING_FAILED: { tab: "offseason", sub: "posting" }
   };
 
   // 진행 결과 → 메아리 줄 (전적 → 부상 → 일일 이벤트 순, 이벤트 전량은 알림함에 적재)
@@ -9769,6 +9862,32 @@ if (logEl) {
         const bdCheck = $("gmModalBackdrop");
         if (!bdCheck || bdCheck.hidden) {
           GM.UIRecords.openAllStarModal(ctx, allStarEvent.report);
+        }
+      }
+      // [구장 대형 프로젝트 완공 & MLB 포스팅 v2 타결 연출]
+      if (typeof Fx !== "undefined" && Fx && typeof Fx.reveal === "function") {
+        const spDoneEv = (res.dailyEvents || []).find((ev) => ev && ev.type === "STADIUM_PROJECT_COMPLETED" && ev.teamId === ctx.userTeamId);
+        const postSignedEv = (res.dailyEvents || []).find((ev) => ev && ev.type === "MLB_POSTING_SIGNED" && ev.teamId === ctx.userTeamId);
+        if (spDoneEv) {
+          Fx.reveal({
+            kind: "SIGN",
+            badge: "구장 대형 프로젝트 완공",
+            stamp: "GRAND OPENING",
+            title: spDoneEv.label || "홈구장 대형 프로젝트 완공!",
+            subtitle: spDoneEv.message,
+            durationMs: 2400
+          });
+        } else if (postSignedEv && postSignedEv.record) {
+          const rec = postSignedEv.record;
+          Fx.reveal({
+            kind: "SIGN",
+            badge: "MLB 포스팅 최종 타결",
+            stamp: "MLB POSTED",
+            title: `${rec.playerName} → ${rec.mlbTeam}`,
+            subtitle: `총액 $${rec.mlbContractTotalM}M · 포스팅 이적료 +${rec.postingFeeEok}억 원`,
+            chips: [`${rec.biddersCount || 2}개 구단 경쟁`, `이적료 +${rec.postingFeeEok}억`],
+            durationMs: 2500
+          });
         }
       }
       const afterBrief = res.todaysBriefing;
@@ -13455,7 +13574,21 @@ if (logEl) {
         return;
       }
 
-      // [PART 5-1] KBO-MLB 포스팅 승인/불허
+      // [PART 5-1] KBO-MLB 포스팅 v2 (30일 다구단 입찰전 공시 개시)
+      const startPostBtn = e.target.closest("[data-start-mlb-posting]");
+      if (startPostBtn && GM.Extensions && typeof GM.Extensions.startMLBPosting === "function") {
+        const pid = startPostBtn.dataset.startMlbPosting;
+        const res = GM.Extensions.startMLBPosting(STATE.ctx, STATE.ctx.userTeamId, pid);
+        if (res && res.ok) {
+          showToast(res.summary, "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason, "bad");
+        }
+        return;
+      }
+
+      // [PART 5-1] KBO-MLB 포스팅 승인/불허 (잔류 설득 및 하위 호환)
       const postBtn = e.target.closest("[data-exec-mlb-posting]");
       if (postBtn && GM.Extensions) {
         const pid = postBtn.dataset.execMlbPosting;
