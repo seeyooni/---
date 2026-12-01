@@ -2754,8 +2754,11 @@
     `;
   }
 
-  function openNationalTeamCallupModal(ctx) {
-    if (!ctx || !hasNationalTeamPendingCallup(ctx)) return;
+  function openNationalTeamCallupModal(ctx, onClose) {
+    if (!ctx || !hasNationalTeamPendingCallup(ctx)) {
+      if (typeof onClose === "function") onClose();
+      return;
+    }
     const pending = ctx.nationalTeam.pendingCallup;
     const bd = $("gmModalBackdrop");
     if (!bd) return;
@@ -2833,7 +2836,7 @@
         });
       });
       const laterBtn = $("btnNtCallupLater");
-      if (laterBtn) laterBtn.addEventListener("click", () => { bd.hidden = true; renderNationalTeamGlobalBar(); });
+      if (laterBtn) laterBtn.addEventListener("click", () => { bd.hidden = true; renderNationalTeamGlobalBar(); if (typeof onClose === "function") onClose(); });
       const confirmBtn = $("btnNtCallupConfirm");
       if (confirmBtn) {
         confirmBtn.addEventListener("click", () => {
@@ -2844,6 +2847,7 @@
             showToast(res.message, "good");
           }
           renderAll();
+          if (typeof onClose === "function") onClose();
         });
       }
     };
@@ -2852,8 +2856,11 @@
     bd.hidden = false;
   }
 
-  function openNationalTeamResultModal(ctx, report) {
-    if (!report) return;
+  function openNationalTeamResultModal(ctx, report, onClose) {
+    if (!report) {
+      if (typeof onClose === "function") onClose();
+      return;
+    }
     const bd = $("gmModalBackdrop");
     if (!bd) return;
     const userRows = Array.isArray(report.userReports) ? report.userReports : [];
@@ -2898,7 +2905,7 @@
       </div>
     `;
     const closeBtn = $("btnNtResultClose");
-    if (closeBtn) closeBtn.addEventListener("click", () => { bd.hidden = true; });
+    if (closeBtn) closeBtn.addEventListener("click", () => { bd.hidden = true; if (typeof onClose === "function") onClose(); });
     bd.hidden = false;
   }
 
@@ -9527,7 +9534,7 @@ if (logEl) {
         : null,
       isDomestic && player.ntPoints ? ["국가대표 포인트", `${player.ntPoints}p (FA 등록일수 환산)`] : null,
       isDomestic && Array.isArray(player.ntHistory) && player.ntHistory.length
-        ? ["국가대표 이력", player.ntHistory.slice(-3).reverse().map((h) => `${h.year} ${h.label} (${h.result}${h.performanceLabel ? ` · ${h.performanceLabel}` : ""}${h.militaryBenefit ? " · 병역특례" : ""})`).join(" / ")]
+        ? ["국가대표 이력", player.ntHistory.slice(-3).reverse().map((h) => `${h.year} ${h.label} (${h.resultLabel || h.result}${h.performanceLabel ? ` · ${h.performanceLabel}` : ""}${h.militaryBenefit ? " · 병역특례" : ""})`).join(" / ")]
         : null,
       nfc ? ["포스팅 조항", nfc.postingClause ? "허용" : "불허"] : null,
       nfc ? ["올해 보장 연봉", fmtMoney((nfc.schedule.find((x) => x.year === ctx.currentYear) || nfc.schedule[0]).salary)] : null
@@ -11620,20 +11627,21 @@ if (logEl) {
       return;
     }
 
-    // [요청] 신인 드래프트 당일(매년 9월 23일)에는 무조건 정지 — 진행 창이 그날을 지나면 그날까지만 진행한다.
+    // [요청] 신인 드래프트 당일(매년 9월 23일) · 주요 국가대표 D-7 차출 통보일 중 더 이른 날짜에서 자동 정지
     if (days > 1 && GM.Setup && typeof GM.Setup.advanceDays === "function") {
       const draftISO = `${ctx.currentYear}-09-23`;
       const untilDraft = Math.round((Date.parse(draftISO) - Date.parse(ctx.currentDate)) / 86400000);
-      if (untilDraft > 0 && untilDraft < days) {
+      const upcomingNt = findUpcomingMajorCallupNoticeDays(ctx, days);
+      const stopForDraft = untilDraft > 0 && untilDraft < days;
+      const stopForNt = Boolean(upcomingNt && upcomingNt.diff > 0 && upcomingNt.diff < days);
+      if (stopForNt && (!stopForDraft || upcomingNt.diff < untilDraft)) {
+        advanceDaysUI(upcomingNt.diff);
+        return;
+      }
+      if (stopForDraft) {
         advanceDaysUI(untilDraft); // 9/23 당일까지 진행 후 정지
         pushNotif(`[신인 드래프트] ${ctx.currentYear}년 9월 23일 — 자동 진행을 멈췄습니다. 신인 드래프트를 진행하세요.`, "info");
         showToast(`신인 드래프트 당일 — 자동 진행을 멈췄습니다 (${draftISO})`, "info");
-        return;
-      }
-      // [국가대표] 주요 대회 D-7 차출 통보일에는 자동 진행을 멈추고 단장 결정을 받는다
-      const upcomingNt = findUpcomingMajorCallupNoticeDays(ctx, days);
-      if (upcomingNt && upcomingNt.diff > 0 && upcomingNt.diff < days) {
-        advanceDaysUI(upcomingNt.diff);
         return;
       }
     }
@@ -11647,6 +11655,13 @@ if (logEl) {
         remaining -= chunk;
         advanceDaysUI(chunk);
         if (hasCareerPendingDecision(ctx) || (ctx.gmContract && ctx.gmContract.status === "FIRED")) {
+          break;
+        }
+        const chunkEvents = (STATE.lastAdvanceResult && STATE.lastAdvanceResult.dailyEvents) || [];
+        if (
+          hasNationalTeamPendingCallup(ctx) ||
+          chunkEvents.some((ev) => ev && ev.type === "NATIONAL_TEAM_TOURNAMENT" && ev.report && ev.report.major)
+        ) {
           break;
         }
         const hits = evaluateStopConditions(STATE.lastAdvanceResult, ctx);
@@ -11797,15 +11812,18 @@ if (logEl) {
       const effectiveAfterMoment = (isFiredTerminal || isPendingCareer)
         ? null
         : () => {
+            const chainCallup = () => {
+              if (ntCallupEvent && hasNationalTeamPendingCallup(ctx)) {
+                openNationalTeamCallupModal(ctx, baseAfterMoment);
+                return;
+              }
+              if (baseAfterMoment) baseAfterMoment();
+            };
             if (ntMajorResultEvent) {
-              openNationalTeamResultModal(ctx, ntMajorResultEvent.report);
+              openNationalTeamResultModal(ctx, ntMajorResultEvent.report, chainCallup);
               return;
             }
-            if (ntCallupEvent && hasNationalTeamPendingCallup(ctx)) {
-              openNationalTeamCallupModal(ctx);
-              return;
-            }
-            if (baseAfterMoment) baseAfterMoment();
+            chainCallup();
           };
 
       const queue = [];

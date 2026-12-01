@@ -310,7 +310,7 @@
       !(p.injury && p.injury.active) &&
       !(p.discipline && p.discipline.active) &&
       !(p.joinDate && String(p.joinDate) > String(context.currentDate)) &&
-      !(p.nationalTeamDuty && p.nationalTeamDuty.active);
+      !(p.nationalTeamDuty && p.nationalTeamDuty.active && p.nationalTeamDuty.inSeason !== false);
     const isSkilledAt = (p, pos) =>
       p.pos === pos ||
       (Array.isArray(p.subPos) && p.subPos.includes(pos)) ||

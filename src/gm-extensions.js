@@ -107,7 +107,7 @@
           p.type === "pitcher" &&
           (!p.injury || !p.injury.active) &&
           !(p.discipline && p.discipline.active) &&
-          !(p.nationalTeamDuty && p.nationalTeamDuty.active)
+          !(p.nationalTeamDuty && p.nationalTeamDuty.active && p.nationalTeamDuty.inSeason !== false)
       )
       .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
 
@@ -6677,14 +6677,19 @@
   }
 
   function findPlayerAcrossLeague(context, playerId) {
-    if (!context || !Array.isArray(context.kboTeams)) return null;
-    for (const team of context.kboTeams) {
-      const lists = [team.roster1G, team.roster2G, team.rosterDev, team.militaryList];
+    if (!context) return null;
+    for (const team of context.kboTeams || []) {
+      const lists = [team.roster1G, team.roster2G, team.rosterDev, team.militaryList, team.foreignRehabList];
       for (const list of lists) {
         if (!Array.isArray(list)) continue;
         const found = list.find((p) => p && p.id === playerId);
         if (found) return { player: found, team };
       }
+    }
+    for (const pool of [context.releasedPool, context.faPool]) {
+      if (!Array.isArray(pool)) continue;
+      const found = pool.find((p) => p && p.id === playerId);
+      if (found) return { player: found, team: null };
     }
     return null;
   }
@@ -6781,6 +6786,7 @@
         label: t.label,
         year: context.currentYear,
         result,
+        resultLabel: NT_RESULT_LABEL[result] || result,
         points: getsBenefit ? 0 : (t.points.PARTICIPATION || 0) + bonus,
         militaryBenefit: getsBenefit
       });
@@ -6865,6 +6871,7 @@
     const ntState = ensureNationalTeamState(context);
     const pending = ntState.pendingCallup;
     if (!pending) return { ok: false, reason: "대기 중인 국가대표 차출 통보가 없습니다." };
+    if (pending.decided) return { ok: false, reason: "이미 차출 결정이 완료되었습니다." };
 
     const userTeam = typeof context.getUserTeam === "function" ? context.getUserTeam() : (context.kboTeams || []).find((tm) => tm.id === context.userTeamId);
     const acceptedIds = [];
@@ -6906,7 +6913,7 @@
             : `[국가대표] ${pending.label} 차출 거절로 인한 사기 저하`;
 
         if (!justified && userTeam) {
-          if (typeof userTeam.fanSentiment === "number") userTeam.fanSentiment = clamp(userTeam.fanSentiment - 4, 0, 100);
+          if (typeof userTeam.fanRatio === "number") userTeam.fanRatio = clamp(userTeam.fanRatio - 4, 0, 100);
           if (typeof userTeam.ownerTrust === "number") userTeam.ownerTrust = clamp(userTeam.ownerTrust - 2, 0, 100);
         }
         penalties.push({ playerId: p.id, name: p.name, justified, moraleDelta });
@@ -7010,17 +7017,20 @@
         squadPlayers.push(found.player);
       }
     });
-    // 혹시 남은 잔여 플래그 안전 정리
-    (context.kboTeams || []).forEach((team) => {
-      [team.roster1G, team.roster2G, team.rosterDev, team.militaryList].forEach((list) => {
-        if (!Array.isArray(list)) return;
-        list.forEach((p) => {
-          if (p && p.nationalTeamDuty && p.nationalTeamDuty.tournament === active.key && p.nationalTeamDuty.year === active.year) {
-            p.nationalTeamDuty = null;
-          }
-        });
+    // 혹시 남은 잔여 플래그 안전 정리 (방출·FA·외국인재활 풀 포함)
+    const clearDutyInList = (list) => {
+      if (!Array.isArray(list)) return;
+      list.forEach((p) => {
+        if (p && p.nationalTeamDuty && p.nationalTeamDuty.tournament === active.key && p.nationalTeamDuty.year === active.year) {
+          p.nationalTeamDuty = null;
+        }
       });
+    };
+    (context.kboTeams || []).forEach((team) => {
+      [team.roster1G, team.roster2G, team.rosterDev, team.militaryList, team.foreignRehabList].forEach(clearDutyInList);
     });
+    clearDutyInList(context.releasedPool);
+    clearDutyInList(context.faPool);
 
     // 2) 대표팀 평균 OVR 기반 결정론적 성적 산정
     const avgOvr = squadPlayers.length
@@ -7063,7 +7073,18 @@
       let injuredNow = false;
       if (injRoll < injThreshold && !(p.injury && p.injury.active)) {
         const injDays = 7 + Math.floor(ntSeededRoll(`NT_INJ_DAYS|${active.key}|${active.year}|${p.id}`) * 8);
-        p.injury = { active: true, daysLeft: injDays, severity: "MINOR", reason: `${active.label} 피로 누적(경상)` };
+        const injWeeks = Math.max(1, Math.ceil(injDays / 7));
+        const injLabel = `${active.label} 피로 누적(경상)`;
+        p.injury = {
+          active: true,
+          name: injLabel,
+          label: injLabel,
+          part: "피로 누적",
+          weeksLeft: injWeeks,
+          totalWeeks: injWeeks,
+          daysLeft: injDays,
+          major: false
+        };
         injuredNow = true;
       }
 
@@ -7121,9 +7142,9 @@
 
     // 5) 구단 여론 및 GM 명성 반영
     const isMedal = result === "CHAMPION" || result === "RUNNERUP" || result === "THIRD";
-    if (userTeam && typeof userTeam.fanSentiment === "number") {
+    if (userTeam && typeof userTeam.fanRatio === "number") {
       const medalFan = result === "CHAMPION" ? 5 : isMedal ? 3 : 0;
-      userTeam.fanSentiment = clamp(userTeam.fanSentiment + fanBonus + medalFan, 0, 100);
+      userTeam.fanRatio = clamp(userTeam.fanRatio + fanBonus + medalFan, 0, 100);
     }
     if (context.gmCareer && typeof context.gmCareer.reputation === "number" && userReports.length > 0) {
       const repDelta = (isMedal ? 2 : 0) + (userBenefitedCount > 0 ? 2 : 0);

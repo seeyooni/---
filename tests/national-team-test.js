@@ -68,12 +68,13 @@ function makeLeagueContext(overrides = {}) {
   const userTeam = {
     id: "LG",
     name: "LG 트윈스",
-    fanSentiment: 65,
+    fanRatio: 65,
     ownerTrust: 70,
     roster1G: overrides.userRoster || userRoster,
     roster2G: [],
     rosterDev: [],
     militaryList: [],
+    foreignRehabList: [],
     getAllPlayers() {
       return [...this.roster1G, ...this.roster2G, ...this.rosterDev];
     }
@@ -81,12 +82,13 @@ function makeLeagueContext(overrides = {}) {
   const otherTeam = {
     id: "KIA",
     name: "KIA 타이거즈",
-    fanSentiment: 65,
+    fanRatio: 65,
     ownerTrust: 70,
     roster1G: otherRoster,
     roster2G: [],
     rosterDev: [],
     militaryList: [],
+    foreignRehabList: [],
     getAllPlayers() {
       return [...this.roster1G, ...this.roster2G, ...this.rosterDev];
     }
@@ -96,6 +98,8 @@ function makeLeagueContext(overrides = {}) {
     currentDate: overrides.currentDate || "2026-09-18",
     userTeamId: "LG",
     kboTeams: [userTeam, otherTeam],
+    releasedPool: [],
+    faPool: [],
     gmCareer: { reputation: 50 },
     getUserTeam() {
       return this.kboTeams.find((t) => t.id === this.userTeamId);
@@ -150,7 +154,7 @@ test("3. resolve callup decline penalties (justified vs healthy vs unfulfilled) 
   const uP2 = userTeam.roster1G.find((p) => p.id === "u_p2"); // 군필·피로 70 (정당한 사유)
   const uB2 = userTeam.roster1G.find((p) => p.id === "u_b2"); // 군필·건강
 
-  const beforeFan = userTeam.fanSentiment;
+  const beforeFan = userTeam.fanRatio;
   const beforeTrust = userTeam.ownerTrust;
 
   const res = KBO_GM.Extensions.resolveNationalTeamCallup(ctx, {
@@ -164,7 +168,7 @@ test("3. resolve callup decline penalties (justified vs healthy vs unfulfilled) 
   assert.equal(uP1.morale, 50); // 75 - 25
   assert.equal(uP2.morale, 72); // 75 - 3
   assert.equal(uB2.morale, 63); // 75 - 12
-  assert.equal(userTeam.fanSentiment, beforeFan - 8);
+  assert.equal(userTeam.fanRatio, beforeFan - 8);
   assert.equal(userTeam.ownerTrust, beforeTrust - 4);
   assert.equal(res.replacements.length, 3);
 
@@ -320,6 +324,67 @@ test("8. buildMatchLineup excludes players with active nationalTeamDuty", () => 
   const starterId = lineup.starter ? lineup.starter.id : null;
   assert.equal(batterIds.includes("b_0"), false, "국대 차출 타자는 라인업에서 제외돼야 함");
   assert.notEqual(starterId, "p_ace", "국대 차출 투수는 선발에서 제외돼야 함");
+
+  // 비시즌 대회(WBC 등 inSeason: false)는 라인업에서 제외하지 않아야 함
+  batters[0].nationalTeamDuty = { active: true, tournament: "WBC", inSeason: false };
+  pitchers[0].nationalTeamDuty = { active: true, tournament: "WBC", inSeason: false };
+  const lineupOff = KBO_GM.buildMatchLineup(team, "2026-03-22");
+  const offBatterIds = (lineupOff.lineup || lineupOff.batters || []).map((x) => (x && x.player ? x.player.id : x && x.id));
+  assert.equal(offBatterIds.includes("b_0"), true, "비시즌 국대 배지는 개막일 경기를 막지 않아야 함");
+});
+
+test("9. review fixes: idempotent resolve, releasedPool cleanup, injury schema, Korean resultLabel", () => {
+  const { KBO_GM } = loadSandbox();
+  const { ctx, userTeam } = makeLeagueContext({ currentYear: 2026, currentDate: "2026-09-18" });
+  KBO_GM.Extensions.processNationalTeamDay(ctx);
+
+  // 1) idempotency: 두 번째 resolveNationalTeamCallup 호출은 차단돼야 함
+  const first = KBO_GM.Extensions.resolveNationalTeamCallup(ctx, { u_p1: "DECLINE", u_p2: "ACCEPT", u_b1: "ACCEPT", u_b2: "ACCEPT" });
+  assert.equal(first.ok, true);
+  const fanAfterFirst = userTeam.fanRatio;
+  const squadLenAfterFirst = ctx.nationalTeam.pendingCallup.squadIds.length;
+  const second = KBO_GM.Extensions.resolveNationalTeamCallup(ctx, { u_p1: "DECLINE" });
+  assert.equal(second.ok, false);
+  assert.equal(userTeam.fanRatio, fanAfterFirst);
+  assert.equal(ctx.nationalTeam.pendingCallup.squadIds.length, squadLenAfterFirst);
+
+  // 2) 대회 중 방출(releasedPool)된 선수도 종료 시 nationalTeamDuty가 정리돼야 함
+  ctx.currentDate = "2026-09-25";
+  KBO_GM.Extensions.processNationalTeamDay(ctx);
+  const uB1 = userTeam.roster1G.find((p) => p.id === "u_b1");
+  assert.equal(KBO_GM.Extensions.isNationalTeamDutyActive(uB1), true);
+  userTeam.roster1G = userTeam.roster1G.filter((p) => p.id !== "u_b1");
+  ctx.releasedPool.push(uB1);
+
+  ctx.currentDate = "2026-10-09";
+  KBO_GM.Extensions.processNationalTeamDay(ctx);
+  assert.equal(KBO_GM.Extensions.isNationalTeamDutyActive(uB1), false, "releasedPool 선수도 nationalTeamDuty 정리돼야 함");
+
+  // 3) ntHistory에 한국어 resultLabel 기록 확인
+  const lastHist = uB1.ntHistory && uB1.ntHistory[uB1.ntHistory.length - 1];
+  assert.ok(lastHist && lastHist.resultLabel && !/^[A-Z_]+$/.test(lastHist.resultLabel), "ntHistory.resultLabel은 한국어여야 함");
+
+  // 4) 과부하 부상 발생 시 표준 injury 스키마(weeksLeft, totalWeeks, label, name, part, major) 충족 확인
+  let injuredPlayer = null;
+  for (let yr = 2026; yr <= 2070 && !injuredPlayer; yr += 4) {
+    const { ctx: c2 } = makeLeagueContext({ currentYear: yr, currentDate: `${yr}-09-18` });
+    KBO_GM.Extensions.processNationalTeamDay(c2);
+    c2.currentDate = `${yr}-09-25`;
+    KBO_GM.Extensions.processNationalTeamDay(c2);
+    c2.currentDate = `${yr}-10-09`;
+    KBO_GM.Extensions.processNationalTeamDay(c2);
+    for (const tm of c2.kboTeams) {
+      const hit = tm.roster1G.find((p) => p.injury && p.injury.active);
+      if (hit) { injuredPlayer = hit; break; }
+    }
+  }
+  assert.ok(injuredPlayer, "샘플 구간 내 최소 1명 과부하 부상 발생");
+  assert.equal(typeof injuredPlayer.injury.weeksLeft, "number");
+  assert.ok(injuredPlayer.injury.weeksLeft >= 1);
+  assert.equal(typeof injuredPlayer.injury.totalWeeks, "number");
+  assert.equal(typeof injuredPlayer.injury.label, "string");
+  assert.equal(typeof injuredPlayer.injury.name, "string");
+  assert.equal(injuredPlayer.injury.major, false);
 });
 
 let passed = 0;
