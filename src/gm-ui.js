@@ -2674,6 +2674,38 @@
         );
         const myDelta = rep.kbo.teamWeeklyDelta[userTeam.id] || { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
 
+        const rivHighlights =
+          rep.kbo.rivalryReport && Array.isArray(rep.kbo.rivalryReport.userHighlights)
+            ? rep.kbo.rivalryReport.userHighlights
+            : [];
+        const rivSummaryHtml = rivHighlights.length
+          ? rivHighlights
+              .map((h) => {
+                const resTxt =
+                  h.result === "SWEEP_WIN"
+                    ? "시리즈 스윕 승리!"
+                    : h.result === "SERIES_WIN"
+                      ? "시리즈 우세"
+                      : h.result === "SWEEP_LOSS"
+                        ? "시리즈 피스윕"
+                        : h.result === "SERIES_LOSS"
+                          ? "시리즈 열세"
+                          : "시리즈 무승부";
+                const parts = [];
+                if (h.revenueBonus > 0) parts.push(`흥행 +${fmtMoney(h.revenueBonus)}`);
+                if (h.fanDelta) parts.push(`팬심 ${h.fanDelta > 0 ? "+" : ""}${h.fanDelta}`);
+                if (h.trustDelta) parts.push(`신임 ${h.trustDelta > 0 ? "+" : ""}${h.trustDelta}`);
+                if (h.moraleDelta) parts.push(`1군 사기 ${h.moraleDelta > 0 ? "+" : ""}${h.moraleDelta}`);
+                return `
+                  <div class="rivalry-summary-card">
+                    <span class="rivalry-badge ${h.intensity === "HIGH" ? "rivalry-badge-high" : ""}">${esc(h.name)}</span>
+                    <strong style="margin-left:6px">vs ${esc(h.opponentName)} (${h.w}승 ${h.l}패${h.d ? ` ${h.d}무` : ""}) — ${resTxt}</strong>
+                    ${parts.length ? `<div class="tiny muted tnum" style="margin-top:4px">${parts.join(" · ")}</div>` : ""}
+                  </div>`;
+              })
+              .join("")
+          : "";
+
         // [복잡도 2차-10] 배너의 클릭 안내문 삭제 — 카드 헤드 note("카드를 누르면 박스스코어")가 상시 담당(중복 안내 해소)
         matchBoxEl.innerHTML = `
           <div class="weekly-summary-banner">
@@ -2682,6 +2714,7 @@
             <span class="sep">·</span>
             <span class="tnum">득점 ${myDelta.rs} / 실점 ${myDelta.ra}</span>
           </div>
+          ${rivSummaryHtml}
           <div class="match-card-grid">
             ${myMatches
               .map((m, idx) => {
@@ -2693,10 +2726,18 @@
                 const resCls = myScore > oppScore ? "win" : myScore < oppScore ? "lose" : "draw";
                 const matchIndexInAll = rep.kbo.matchResults.indexOf(m);
                 const hlTag = Fx.getMatchCardTag(m, userTeam.id);
+                const rivInfo =
+                  GM.Events && typeof GM.Events.getRivalryInfo === "function"
+                    ? GM.Events.getRivalryInfo(ctx, m.homeTeamId, m.awayTeamId)
+                    : null;
+                const rivBadgeHtml =
+                  rivInfo && rivInfo.isRivalry
+                    ? `<span class="rivalry-badge ${rivInfo.intensity === "HIGH" ? "rivalry-badge-high" : ""}" style="margin-left:4px">${esc(rivInfo.name)}</span>`
+                    : "";
                 return `
                   <button type="button" class="match-result-card ${resCls}" data-match-idx="${matchIndexInAll}">
                     <div class="match-card-top">
-                      <span>${m.series === "MIDWEEK" ? "주중" : "주말"} ${m.gameOfSeries}차전 (${isHome ? "홈" : "원정"})</span>
+                      <span>${m.series === "MIDWEEK" ? "주중" : "주말"} ${m.gameOfSeries}차전 (${isHome ? "홈" : "원정"})${rivBadgeHtml}</span>
                       <span class="match-badge-group">${hlTag ? `<span class="match-hl-tag">${esc(hlTag)}</span>` : ""}<span class="match-badge ${resCls}">${resLabel}</span></span>
                     </div>
                     <div class="match-score-line tnum">
@@ -9166,7 +9207,7 @@ if (logEl) {
     MEDIA_RIGHTS_PAID: { tab: "facilities", notifBudget: true },
     MEDIA_RIGHTS_RENEWED: { tab: "facilities", notifBudget: true },
     ALLSTAR_BREAK: { tab: "pennant", sub: "schedule" }, // [요청] 올스타 브레이크 → 단장실 일정·지표(캘린더)
-    ALLSTAR_GAME: { tab: "pennant", sub: "schedule" }, // [요청] 올스타전
+    ALLSTAR_GAME: { tab: "records", recSub: "rivalryAllStar" }, // [요청] 올스타전 → 기록실 라이벌·올스타 아카이브
     SECOND_HALF_OPEN: { tab: "pennant", sub: "schedule" }, // [요청] 후반기 개시
     STOVE_FOREIGN_AUTO: { tab: "offseason", sub: "foreign" },
     LUXURY_TAX_AUDIT: { tab: "facilities" },
@@ -9703,6 +9744,33 @@ if (logEl) {
       }
       // 그 밖의 일반 진행은 토스트 없이 조용히 — 회신은 주간 메아리 스트립이 맡는다 (2026-10-23 디자인 개편)
       renderAll();
+      // [라이벌전 스윕 FX] 유저 구단이 라이벌 시리즈 스윕 승리 시 축하 연출
+      const rivSweep =
+        res.latestWeeklyReport &&
+        res.latestWeeklyReport.kbo &&
+        res.latestWeeklyReport.kbo.rivalryReport &&
+        Array.isArray(res.latestWeeklyReport.kbo.rivalryReport.userHighlights)
+          ? res.latestWeeklyReport.kbo.rivalryReport.userHighlights.find((h) => h.result === "SWEEP_WIN")
+          : null;
+      if (rivSweep && typeof Fx !== "undefined" && Fx && typeof Fx.reveal === "function") {
+        Fx.reveal({
+          kind: "BIG_WIN",
+          badge: rivSweep.name,
+          stamp: "RIVALRY SWEEP",
+          title: `${rivSweep.opponentName} 상대 ${rivSweep.w}연전 스윕!`,
+          subtitle: `팬심 +${rivSweep.fanDelta} · 1군 사기 +${rivSweep.moraleDelta}${rivSweep.revenueBonus ? ` · 흥행 +${fmtMoney(rivSweep.revenueBonus)}` : ""}`,
+          chips: [rivSweep.name, `${rivSweep.w}승 ${rivSweep.l}패`],
+          durationMs: 2200
+        });
+      }
+      // [올스타전 v2 자동 결과 모달] 7/17 올스타전 종료 시 결과·홈런더비·로스터 모달 오픈
+      const allStarEvent = (res.dailyEvents || []).find((ev) => ev && ev.type === "ALLSTAR_GAME" && ev.report);
+      if (allStarEvent && GM.UIRecords && typeof GM.UIRecords.openAllStarModal === "function") {
+        const bdCheck = $("gmModalBackdrop");
+        if (!bdCheck || bdCheck.hidden) {
+          GM.UIRecords.openAllStarModal(ctx, allStarEvent.report);
+        }
+      }
       const afterBrief = res.todaysBriefing;
       const newItems = afterBrief && Array.isArray(afterBrief.mustDo) ? afterBrief.mustDo.filter((t) => !beforeIds.has(t.id) && !STATE.quickDoneIds.has(t.id)) : [];
       // 순간 톤-3 우승(자동 결산 경로 판독) → 순간 톤-2 개막(3/22 크로스) → [요청] 연말 결산(1/1) → P1.5 시트 — 시트는 모먼트가 닫힌 뒤에

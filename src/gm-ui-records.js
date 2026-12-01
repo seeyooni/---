@@ -888,8 +888,7 @@
     const bd = $("gmModalBackdrop");
     const titleEl = $("gmModalTitle");
     const bodyEl = $("gmModalBody");
-    const footEl = $("gmModalFooter");
-    if (!bd || !titleEl || !bodyEl || !footEl) return;
+    if (!bd || !titleEl || !bodyEl) return;
 
     const dreamInn = (report.innings && Array.isArray(report.innings.dream)) ? report.innings.dream : [];
     const nanumInn = (report.innings && Array.isArray(report.innings.nanum)) ? report.innings.nanum : [];
@@ -1037,8 +1036,10 @@
         <button type="button" class="subtab-btn" data-asg-tab="rosters">드림 vs 나눔 로스터</button>
       </div>
       <div id="asgModalTabBody">${renderMineTab()}</div>
+      <div style="display:flex;justify-content:flex-end;margin-top:14px">
+        <button type="button" class="btn btn-primary" id="btnCloseAsgModal">확인</button>
+      </div>
     `;
-    footEl.innerHTML = `<button type="button" class="btn btn-primary" id="btnCloseAsgModal">확인</button>`;
 
     bodyEl.querySelectorAll("[data-asg-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
