@@ -1355,6 +1355,178 @@
     }
   };
 
+  const numOr = (v, fb) => (v != null && Number.isFinite(Number(v)) ? Number(v) : fb);
+
+  function addDaysISO(isoDate, days) {
+    const parts = String(isoDate || "2025-01-01").slice(0, 10).split("-").map(Number);
+    const dt = new Date(Date.UTC(parts[0] || 2025, (parts[1] || 1) - 1, parts[2] || 1));
+    dt.setUTCDate(dt.getUTCDate() + Math.round(Number(days) || 0));
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(dt.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function diffDaysISO(fromISO, toISO) {
+    const a = String(fromISO || "2025-01-01").slice(0, 10).split("-").map(Number);
+    const b = String(toISO || "2025-01-01").slice(0, 10).split("-").map(Number);
+    const t1 = Date.UTC(a[0] || 2025, (a[1] || 1) - 1, a[2] || 1);
+    const t2 = Date.UTC(b[0] || 2025, (b[1] || 1) - 1, b[2] || 1);
+    return Math.round((t2 - t1) / 86400000);
+  }
+
+  /** 구장 대형 프로젝트 v2 (1~4년 장기 공사 · 구단당 동시 1건 제한) */
+  const STADIUM_PROJECTS = Object.freeze({
+    DOME_ROOF: Object.freeze({
+      key: "DOME_ROOF",
+      name: "개폐식 돔 지붕 증축",
+      durationDays: 1460, // 4년
+      durationLabel: "4년 (1,460일)",
+      costManwon: 600000, // 60억
+      desc: "전천후 개폐식 돔 지붕을 신축해 수용인원 +6%, 관중률 +2.5%p, 돔 구장 전환 및 팬심 +8·신임 +5를 영구 확보합니다.",
+      capacityAdd: 0.06,
+      occupancyAdd: 0.025,
+      fanOnce: 8,
+      trustOnce: 5,
+      setsDome: true
+    }),
+    FUTURES_ACADEMY: Object.freeze({
+      key: "FUTURES_ACADEMY",
+      name: "전용 퓨처스 아카데미 & 실내 훈련장",
+      durationDays: 1095, // 3년
+      durationLabel: "3년 (1,095일)",
+      costManwon: 400000, // 40억
+      desc: "전용 2군 캠퍼스와 실내 투타 아카데미를 건립해 2군 주간 TP +15%, 구속 교정 확률 +5%p, 신임 +4를 확보합니다.",
+      tpMul: 1.15,
+      veloBoostAdd: 0.05,
+      trustOnce: 4
+    }),
+    SKYBOX_LOUNGE: Object.freeze({
+      key: "SKYBOX_LOUNGE",
+      name: "프리미엄 VIP 스카이박스 & 푸드존",
+      durationDays: 730, // 2년
+      durationLabel: "2년 (730일)",
+      costManwon: 350000, // 35억
+      desc: "스카이박스·테라스석·식음료몰 대개조로 주간 프리미엄 수익 +0.9억(시즌 약 +21.6억), 관중률 +1.8%p, 팬심 +5를 확보합니다.",
+      premiumWeeklyRevenue: 9000,
+      occupancyAdd: 0.018,
+      fanOnce: 5
+    }),
+    HYBRID_TURF_LED: Object.freeze({
+      key: "HYBRID_TURF_LED",
+      name: "하이브리드 천연잔디 & 스마트 LED 조명",
+      durationDays: 365, // 1년
+      durationLabel: "1년 (365일)",
+      costManwon: 250000, // 25억
+      desc: "최신 충격 흡수 하이브리드 잔디와 LED 조명탑 교체로 부상 위험 추가 -8%, 관중률 +1.0%p, 팬심 +3을 확보합니다.",
+      injuryRiskMul: 0.92,
+      occupancyAdd: 0.01,
+      fanOnce: 3
+    })
+  });
+
+  function ensureStadiumProjects(team) {
+    if (!team) return { completed: [], active: null };
+    if (!team.stadiumProjects || typeof team.stadiumProjects !== "object") {
+      team.stadiumProjects = { completed: [], active: null };
+    }
+    if (!Array.isArray(team.stadiumProjects.completed)) team.stadiumProjects.completed = [];
+    if (team.stadiumProjects.active && typeof team.stadiumProjects.active !== "object") {
+      team.stadiumProjects.active = null;
+    }
+    // 기존 돔 구장(고척돔 등)은 DOME_ROOF 기본 완공 처리해 중복 착공 방지 (기본 수용인원에 이미 반영되어 있으므로 _baseDome 표시)
+    if (team.park && team.park.dome === true && !team.stadiumProjects.completed.includes("DOME_ROOF")) {
+      team.stadiumProjects.completed.push("DOME_ROOF");
+      team.park._baseDome = true;
+    }
+    return team.stadiumProjects;
+  }
+
+  function startStadiumProject(context, teamId, projectKey) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const spec = STADIUM_PROJECTS[projectKey];
+    if (!spec) return { ok: false, reason: "유효하지 않은 구장 프로젝트입니다." };
+
+    const sp = ensureStadiumProjects(team);
+    if (sp.completed.includes(projectKey)) {
+      return { ok: false, reason: `'${spec.name}' 프로젝트는 이미 완공(보유) 상태입니다.` };
+    }
+    if (sp.active) {
+      return {
+        ok: false,
+        reason: `이미 '${sp.active.label}' 공사가 진행 중입니다 (완공 예정 ${sp.active.endDate}). 구단당 1건씩만 착공할 수 있습니다.`
+      };
+    }
+    if (typeof team.getAvailableBudget === "function" && team.getAvailableBudget() - spec.costManwon < 0) {
+      return {
+        ok: false,
+        reason: `여유 예산(${(team.getAvailableBudget() / 10000).toFixed(1)}억)이 착공 비용(${(spec.costManwon / 10000).toFixed(1)}억)보다 부족합니다.`
+      };
+    }
+
+    team.budget = clamp(numOr(team.budget, 3000000) - spec.costManwon, -7500000, 10000000);
+    const startDate = String(context.currentDate || `${context.currentYear || 2025}-01-01`).slice(0, 10);
+    const endDate = addDaysISO(startDate, spec.durationDays);
+    sp.active = {
+      projectKey,
+      label: spec.name,
+      startDate,
+      endDate,
+      totalDays: spec.durationDays,
+      costManwon: spec.costManwon
+    };
+
+    return {
+      ok: true,
+      project: sp.active,
+      remainingBudget: team.budget,
+      summary: `[구장 공사 착공] '${spec.name}' 착공! (${spec.durationLabel} · 완공 예정 ${endDate})`
+    };
+  }
+
+  function advanceStadiumProjects(context) {
+    if (!context || !Array.isArray(context.kboTeams)) return [];
+    const curDate = String(context.currentDate || "").slice(0, 10);
+    if (!curDate) return [];
+    const completedEvents = [];
+
+    context.kboTeams.forEach((team) => {
+      if (!team || !team.stadiumProjects || !team.stadiumProjects.active) return;
+      const sp = ensureStadiumProjects(team);
+      const act = sp.active;
+      if (!act || curDate < String(act.endDate || "")) return;
+
+      const spec = STADIUM_PROJECTS[act.projectKey];
+      sp.active = null;
+      if (!sp.completed.includes(act.projectKey)) sp.completed.push(act.projectKey);
+
+      if (spec) {
+        if (spec.setsDome) {
+          team.park = { ...(team.park || { name: `${team.city || team.name} 구장` }), dome: true };
+        }
+        if (spec.fanOnce) {
+          team.fanRatio = clamp(Math.round(numOr(team.fanRatio, 55) + spec.fanOnce), 0, 100);
+        }
+        if (spec.trustOnce) {
+          team.ownerTrust = clamp(Math.round(numOr(team.ownerTrust, 70) + spec.trustOnce), 0, 100);
+        }
+      }
+
+      completedEvents.push({
+        teamId: team.id,
+        teamName: team.name,
+        projectKey: act.projectKey,
+        label: act.label,
+        date: curDate,
+        summary: `[구장 대형 프로젝트 완공!] ${team.name} '${act.label}' 공사가 완료되어 영구 효과가 적용됩니다.`
+      });
+    });
+
+    return completedEvents;
+  }
+
   function ensureTeamFacilities(team) {
     if (!team) return { rehabCenter: 1, biomechLab: 1, scoutHq: 1, stadium: 1 };
     if (!team.facilities || typeof team.facilities !== "object") {
@@ -1374,20 +1546,48 @@
 
   function getTeamFacilityEffects(team) {
     const fac = ensureTeamFacilities(team);
-    const tpGainMul = FACILITY_SPECS.biomechLab.tpGainMultiplier[fac.biomechLab] || 1.0;
-    const injuryRiskMul = FACILITY_SPECS.rehabCenter.injuryRiskMultiplier[fac.rehabCenter] || 1.0;
+    const sp = ensureStadiumProjects(team);
+    const done = new Set(sp.completed || []);
+
+    let tpGainMul = FACILITY_SPECS.biomechLab.tpGainMultiplier[fac.biomechLab] || 1.0;
+    let injuryRiskMul = FACILITY_SPECS.rehabCenter.injuryRiskMultiplier[fac.rehabCenter] || 1.0;
+    let stadiumCapacityMul = FACILITY_SPECS.stadium.capacityMul[fac.stadium] || 1.0;
+    let stadiumOccupancyBonus = FACILITY_SPECS.stadium.occupancyBonus[fac.stadium] || 0;
+    let veloBoostChance = FACILITY_SPECS.biomechLab.veloBoostChance[fac.biomechLab] || 0.1;
+    let premiumWeeklyRevenue = 0;
+
+    // 완공된 구장 대형 프로젝트 보너스 합산 (기존 돔 구장 _baseDome 은 기본 수용인원에 이미 반영되어 있으므로 DOME_ROOF 추가 보너스 생략)
+    if (done.has("DOME_ROOF") && !(team && team.park && team.park._baseDome)) {
+      stadiumCapacityMul = +(stadiumCapacityMul + STADIUM_PROJECTS.DOME_ROOF.capacityAdd).toFixed(4);
+      stadiumOccupancyBonus = +(stadiumOccupancyBonus + STADIUM_PROJECTS.DOME_ROOF.occupancyAdd).toFixed(4);
+    }
+    if (done.has("FUTURES_ACADEMY")) {
+      tpGainMul = +(tpGainMul * STADIUM_PROJECTS.FUTURES_ACADEMY.tpMul).toFixed(4);
+      veloBoostChance = +(veloBoostChance + STADIUM_PROJECTS.FUTURES_ACADEMY.veloBoostAdd).toFixed(4);
+    }
+    if (done.has("SKYBOX_LOUNGE")) {
+      premiumWeeklyRevenue += STADIUM_PROJECTS.SKYBOX_LOUNGE.premiumWeeklyRevenue;
+      stadiumOccupancyBonus = +(stadiumOccupancyBonus + STADIUM_PROJECTS.SKYBOX_LOUNGE.occupancyAdd).toFixed(4);
+    }
+    if (done.has("HYBRID_TURF_LED")) {
+      injuryRiskMul = +(injuryRiskMul * STADIUM_PROJECTS.HYBRID_TURF_LED.injuryRiskMul).toFixed(4);
+      stadiumOccupancyBonus = +(stadiumOccupancyBonus + STADIUM_PROJECTS.HYBRID_TURF_LED.occupancyAdd).toFixed(4);
+    }
+
     return {
       // [복잡도·감사6] 죽은 별칭 6개(rehabCenterLevel·rehabLv·biomechLabLevel·scoutHqLevel·
       //  stadiumLevel·tpGainMul) 삭제 — src 소비 0 실측. 살아있는 별칭 3개만 유지.
       biomechLv: fac.biomechLab,
       stadiumLv: fac.stadium,
-      stadiumCapacityMul: FACILITY_SPECS.stadium.capacityMul[fac.stadium] || 1.0,
-      stadiumOccupancyBonus: FACILITY_SPECS.stadium.occupancyBonus[fac.stadium] || 0,
+      stadiumCapacityMul,
+      stadiumOccupancyBonus,
       injuryRiskMul,
       recoverySpeedBonus: FACILITY_SPECS.rehabCenter.recoverySpeedBonus[fac.rehabCenter] || 0,
       tpBonusMul: tpGainMul,
-      veloBoostChance: FACILITY_SPECS.biomechLab.veloBoostChance[fac.biomechLab] || 0.1,
-      maxScouts: FACILITY_SPECS.scoutHq.maxScoutsByLevel[fac.scoutHq] || 3
+      veloBoostChance,
+      maxScouts: FACILITY_SPECS.scoutHq.maxScoutsByLevel[fac.scoutHq] || 3,
+      premiumWeeklyRevenue,
+      completedProjects: sp.completed.slice()
     };
   }
 
@@ -1865,6 +2065,11 @@
 
     // OVR 90+ 또는 단일 능력치 95+ · KBO 7시즌+ · 만 31세 이하 국내 스타에게만, 포스팅 기간(11/1~12/15)에 제안이 들어온다
     if (!isPostingWindowOpen(context)) return [];
+    const activeIds = new Set(
+      (Array.isArray(context.activePostings) ? context.activePostings : [])
+        .filter((ap) => ap && ap.status === "BIDDING")
+        .map((ap) => ap.playerId)
+    );
     const list = team
       .getAllPlayers()
       .filter(
@@ -1874,7 +2079,8 @@
           p.age <= POSTING_MAX_AGE &&
           (Number(p.kboSeasons) || 0) >= POSTING_MIN_SEASONS &&
           !(p.nonFAContract && p.nonFAContract.active && !p.nonFAContract.postingClause) &&
-          p.postingRejectedYear !== (context.currentYear || 2025)
+          p.postingRejectedYear !== (context.currentYear || 2025) &&
+          !activeIds.has(p.id)
       )
       .map((p) => ({ p, q: getPostingQualification(p) }))
       .filter((x) => x.q.qualified)
@@ -2032,8 +2238,11 @@
       draftInfo: player.draftInfo ? { ...player.draftInfo } : null,
       kboWar: postedKboWar,
       mlbTeam: candMeta.mlbSuitor,
+      mlbContractTotalM: candMeta.mlbContractTotalM || 0,
       postingFeeManwon: feeManwon,
-      postingFeeEok: candMeta.postingFeeEok
+      postingFeeEok: candMeta.postingFeeEok,
+      type: player.type || (["SP", "RP", "CP"].includes(player.pos) ? "pitcher" : "batter"),
+      mlbSeasons: []
     };
     if (!Array.isArray(context.postingHistory)) context.postingHistory = [];
     context.postingHistory.push(record);
@@ -2045,6 +2254,322 @@
       newBudget: team.budget,
       summary: `[MLB 포스팅 대형 타결!] ${team.name} 간판 ${player.name}(${player.pos}) 선수가 MLB '${candMeta.mlbSuitor}'와 계약하며 구단 금고에 포스팅 이적료 +${candMeta.postingFeeEok}억 원이 유입되었습니다!`
     };
+  }
+
+  /* ── MLB 포스팅 v2: 30일 다구단 입찰전 & 해외 활약 근황 ── */
+  function seededRollExt(seedStr) {
+    if (KBO_GM && KBO_GM.Events && typeof KBO_GM.Events.seededRoll === "function") {
+      return KBO_GM.Events.seededRoll(seedStr);
+    }
+    const s = String(seedStr || "");
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    h ^= h >>> 13;
+    h = Math.imul(h, 0x5bd1e995) >>> 0;
+    h ^= h >>> 15;
+    return (h >>> 0) / 4294967296;
+  }
+
+  function calcPostingFeeManwon(contractM) {
+    const c = Math.max(1, Number(contractM) || 5);
+    const feeM =
+      c <= 25
+        ? c * 0.2
+        : c <= 50
+          ? 25 * 0.2 + (c - 25) * 0.175
+          : 25 * 0.2 + 25 * 0.175 + (c - 50) * 0.15;
+    return round100(feeM * 1300);
+  }
+
+  function ensurePostingState(context) {
+    if (!context) return { activePostings: [], postingHistory: [] };
+    if (!Array.isArray(context.activePostings)) context.activePostings = [];
+    if (!Array.isArray(context.postingHistory)) context.postingHistory = [];
+    return { activePostings: context.activePostings, postingHistory: context.postingHistory };
+  }
+
+  function startMLBPosting(context, teamId, playerId) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    ensurePostingState(context);
+
+    if (context.activePostings.some((ap) => ap && ap.playerId === playerId && ap.status === "BIDDING")) {
+      return { ok: false, reason: "해당 선수는 이미 30일 MLB 포스팅 협상이 진행 중입니다." };
+    }
+    const player = team.getAllPlayers().find((p) => p.id === playerId);
+    if (!player) return { ok: false, reason: "포스팅 대상 선수를 로스터에서 찾을 수 없습니다." };
+
+    const cands = getMLBPostingCandidates(context, team.id);
+    const cand = cands.find((c) => c.playerId === player.id);
+    if (!cand) return { ok: false, reason: `${player.name} 선수에게는 현재 MLB 포스팅 제안이 없습니다.` };
+
+    const year = Number(context.currentYear) || 2025;
+    const startDate = String(context.currentDate || `${year}-11-05`).slice(0, 10);
+    const deadlineDate = addDaysISO(startDate, 30);
+
+    // 2~4개 MLB 구단 경쟁 입찰 구성 (결정론)
+    const suitorCount = 2 + Math.floor(seededRollExt(`${year}:post:cnt:${player.id}`) * 3); // 2, 3, or 4
+    const pool = MLB_DESTINATION_TEAMS.slice().sort(
+      (a, b) => seededRollExt(`${year}:post:ord:${player.id}:${a}`) - seededRollExt(`${year}:post:ord:${player.id}:${b}`)
+    );
+    const chosen = pool.slice(0, suitorCount);
+    const baseM = Math.max(6, Number(cand.mlbContractTotalM) || 20);
+    const suitors = chosen.map((mlbTeam, idx) => {
+      const rInit = seededRollExt(`${year}:post:init:${player.id}:${idx}`);
+      const rMax = seededRollExt(`${year}:post:max:${player.id}:${idx}`);
+      const bidM = Math.max(5, Math.round(baseM * (0.85 + rInit * 0.17)));
+      const maxM = Math.max(bidM + 2, Math.round(baseM * (1.02 + rMax * 0.22)));
+      return { team: mlbTeam, bidM, maxM };
+    });
+    suitors.sort((a, b) => b.bidM - a.bidM);
+    const leader = suitors[0];
+    const estFeeManwon = calcPostingFeeManwon(leader.bidM);
+
+    const posting = {
+      id: `POST_${year}_${player.id}`,
+      year,
+      teamId: team.id,
+      teamName: team.name,
+      playerId: player.id,
+      playerName: player.name,
+      pos: player.pos,
+      type: player.type || (["SP", "RP", "CP"].includes(player.pos) ? "pitcher" : "batter"),
+      age: player.age,
+      trueOvr: cand.trueOvr,
+      war: cand.war,
+      startDate,
+      deadlineDate,
+      status: "BIDDING",
+      round: 0,
+      suitors,
+      leadingTeam: leader.team,
+      currentBidM: leader.bidM,
+      estFeeEok: +(estFeeManwon / 10000).toFixed(1),
+      log: [
+        {
+          date: startDate,
+          text: `포스팅 공시 개시 (마감 ${deadlineDate}) · ${suitors.length}개 MLB 구단 관심 표명 · 초기 선두 ${leader.team} ($${leader.bidM}M)`
+        }
+      ]
+    };
+
+    context.activePostings.push(posting);
+    return {
+      ok: true,
+      posting,
+      summary: `[MLB 포스팅 공시] ${player.name}(${player.pos}) 30일 협상 시작! ${suitors.length}개 구단 입찰전 (선두 ${leader.team} $${leader.bidM}M)`
+    };
+  }
+
+  function settleMLBPosting(context, posting) {
+    if (!context || !posting) return { ok: false, outcome: "CANCELLED", message: "" };
+    ensurePostingState(context);
+    const team = context.getTeam(posting.teamId);
+    const player = team ? team.getAllPlayers().find((p) => p.id === posting.playerId) : null;
+    if (!team || !player) {
+      posting.status = "CANCELLED";
+      return { ok: false, outcome: "CANCELLED", message: "" };
+    }
+
+    const year = Number(posting.year || context.currentYear) || 2025;
+    const signProb = (Number(posting.trueOvr) || 90) >= 92 ? 0.95 : 0.88;
+    const roll = seededRollExt(`${year}:post:sign:${player.id}`);
+    const curDate = String(context.currentDate || posting.deadlineDate || `${year}-12-05`).slice(0, 10);
+
+    if (roll >= signProb) {
+      // 협상 결렬 → 원소속 구단 잔류
+      posting.status = "FAILED";
+      player.postingRejectedYear = year;
+      player.morale = clamp(Math.round(numOr(player.morale, 65) - 6), 0, 100);
+      player.moraleReason = "MLB 포스팅 협상 결렬로 인한 아쉬움";
+      const msg = `[MLB 포스팅 협상 결렬] ${team.name} ${player.name}(${player.pos}) 선수의 30일 포스팅 협상이 조건 불일치로 결렬되어 구단에 잔류합니다. (사기 -6)`;
+      return { ok: true, outcome: "FAILED", type: "MLB_POSTING_FAILED", date: curDate, teamId: team.id, playerId: player.id, playerName: player.name, message: msg };
+    }
+
+    // 최종 타결
+    posting.status = "SIGNED";
+    const finalContractM = Math.max(5, Number(posting.currentBidM) || 20);
+    const feeManwon = calcPostingFeeManwon(finalContractM);
+    const feeEok = +(feeManwon / 10000).toFixed(1);
+    const mlbTeam = posting.leadingTeam || MLB_DESTINATION_TEAMS[0];
+
+    team.roster1G = team.roster1G.filter((p) => p.id !== player.id);
+    team.roster2G = team.roster2G.filter((p) => p.id !== player.id);
+    team.rosterDev = team.rosterDev.filter((p) => p.id !== player.id);
+    player.status = "MLB_POSTED";
+    player.teamId = "MLB";
+    player.postingFromTeamId = team.id;
+    player.postingFromTeamName = team.name;
+    if (!Array.isArray(context.postingPool)) context.postingPool = [];
+    if (!context.postingPool.some((p) => p.id === player.id)) context.postingPool.push(player);
+    if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.archiveReleasedPoolExit === "function") {
+      KBO_GM.Setup.archiveReleasedPoolExit(context, player, "MLB_POSTING", team.id);
+    }
+    if (player.nonFAContract && player.nonFAContract.active) {
+      player.nonFAContract.active = false;
+      player.nonFAContract.voidedByPosting = true;
+    }
+
+    const budgetCredit = Math.round(feeManwon * 0.4);
+    team.budget = clamp(numOr(team.budget, 3000000) + budgetCredit, -7500000, 10000000);
+    team.ownerTrust = clamp(Math.round(numOr(team.ownerTrust, 60) + 12), 0, 100);
+    team.fanRatio = clamp(Math.round(numOr(team.fanRatio, 55) + 8), 0, 100);
+
+    const priorKboWar = (player.career || []).reduce((s, c) => s + (Number(c && c.war) || 0), 0);
+    const postedKboWar =
+      Math.round((priorKboWar + (typeof player.getWar === "function" ? Number(player.getWar()) || 0 : 0)) * 10) / 10;
+
+    const record = {
+      year,
+      date: curDate,
+      teamId: team.id,
+      teamName: team.name,
+      playerId: player.id,
+      playerName: player.name,
+      pos: player.pos,
+      type: posting.type || player.type || (["SP", "RP", "CP"].includes(player.pos) ? "pitcher" : "batter"),
+      age: player.age,
+      trueOvr: posting.trueOvr || (typeof player.getTrueOvr === "function" ? player.getTrueOvr() : 90),
+      draftInfo: player.draftInfo ? { ...player.draftInfo } : null,
+      kboWar: postedKboWar,
+      mlbTeam,
+      mlbContractTotalM: finalContractM,
+      biddersCount: (posting.suitors || []).length,
+      bidders: (posting.suitors || []).map((s) => s.team),
+      postingFeeManwon: feeManwon,
+      postingFeeEok: feeEok,
+      mlbSeasons: []
+    };
+    context.postingHistory.push(record);
+
+    const msg = `[MLB 포스팅 대형 타결!] ${team.name} ${player.name}(${player.pos}) 선수가 ${record.biddersCount}개 구단 경쟁 끝에 '${mlbTeam}'와 총액 $${finalContractM}M 계약! 포스팅 이적료 +${feeEok}억 원(예산 반영 +${(budgetCredit / 10000).toFixed(1)}억).`;
+    return {
+      ok: true,
+      outcome: "SIGNED",
+      type: "MLB_POSTING_SIGNED",
+      date: curDate,
+      teamId: team.id,
+      playerId: player.id,
+      playerName: player.name,
+      record,
+      message: msg
+    };
+  }
+
+  function advanceActivePostings(context, options = {}) {
+    if (!context) return [];
+    ensurePostingState(context);
+    if (!context.activePostings.length) return [];
+
+    const curDate = String(context.currentDate || "").slice(0, 10);
+    const forceSettle = Boolean(options && options.forceSettle);
+    const events = [];
+    const remaining = [];
+
+    context.activePostings.forEach((p) => {
+      if (!p || p.status !== "BIDDING") return;
+      const elapsed = diffDaysISO(p.startDate, curDate);
+
+      // 10일차(round 1) · 20일차(round 2) 중간 입찰전 라운드
+      const runBidRound = (roundNum) => {
+        p.round = roundNum;
+        (p.suitors || []).forEach((s, idx) => {
+          const r = seededRollExt(`${p.year}:post:r${roundNum}:${p.playerId}:${idx}`);
+          const step = Math.max(1, Math.round((s.maxM - s.bidM) * (0.35 + r * 0.45)));
+          if (s.bidM < s.maxM) s.bidM = Math.min(s.maxM, s.bidM + step);
+        });
+        p.suitors.sort((a, b) => b.bidM - a.bidM);
+        const leader = p.suitors[0];
+        if (leader) {
+          p.leadingTeam = leader.team;
+          p.currentBidM = leader.bidM;
+          p.estFeeEok = +(calcPostingFeeManwon(leader.bidM) / 10000).toFixed(1);
+        }
+        const label = roundNum === 1 ? "1차 중간 입찰" : "막판 경쟁 입찰";
+        const logTxt = `${label}: ${p.leadingTeam} 선두 ($${p.currentBidM}M · 예상 이적료 ${p.estFeeEok}억)`;
+        if (!Array.isArray(p.log)) p.log = [];
+        p.log.push({ date: curDate, text: logTxt });
+        events.push({
+          type: "MLB_POSTING_UPDATE",
+          date: curDate,
+          teamId: p.teamId,
+          playerId: p.playerId,
+          playerName: p.playerName,
+          posting: p,
+          message: `[MLB 포스팅 ${label}] ${p.playerName}(${p.pos}) — ${p.leadingTeam} $${p.currentBidM}M 선두 (예상 이적료 ${p.estFeeEok}억)`
+        });
+      };
+
+      if (!forceSettle && elapsed >= 10 && (p.round || 0) < 1) runBidRound(1);
+      if (!forceSettle && elapsed >= 20 && (p.round || 0) < 2) runBidRound(2);
+
+      if (forceSettle || curDate >= String(p.deadlineDate || "")) {
+        const res = settleMLBPosting(context, p);
+        if (res && res.ok && res.type) {
+          events.push(res);
+        }
+      } else {
+        remaining.push(p);
+      }
+    });
+
+    context.activePostings = remaining;
+    return events;
+  }
+
+  /** MLB 포스팅 진출 선수 연도별 해외 활약 근황 갱신 (연 1회 멱등 · 결정론) */
+  function updateMLBAlumniSeasons(context, seasonYear) {
+    if (!context) return [];
+    ensurePostingState(context);
+    const yr = Number(seasonYear || context.currentYear) || 2025;
+    const updates = [];
+
+    context.postingHistory.forEach((h) => {
+      if (!h || !h.playerId) return;
+      const tenure = yr - (Number(h.year) || yr);
+      if (tenure < 1 || tenure > 8) return;
+      if (!Array.isArray(h.mlbSeasons)) h.mlbSeasons = [];
+      if (h.mlbSeasons.some((s) => Number(s.year) === yr)) return;
+
+      const isPitcher = h.type === "pitcher" || ["SP", "RP", "CP"].includes(h.pos);
+      const ovr = Number(h.trueOvr) || 90;
+      const ageCurve = tenure <= 3 ? 1.0 : tenure <= 5 ? 0.94 : 0.85;
+      const r1 = seededRollExt(`${yr}:mlb:a:${h.playerId}`);
+      const r2 = seededRollExt(`${yr}:mlb:b:${h.playerId}`);
+      const r3 = seededRollExt(`${yr}:mlb:c:${h.playerId}`);
+      const basePerf = clamp(((ovr - 82) / 14) * ageCurve + (r1 - 0.45) * 0.7, 0.1, 1.35);
+
+      let war = +(clamp(basePerf * 4.6 - 0.4, -0.5, 6.8)).toFixed(1);
+      let summary = "";
+      let highlight = "";
+
+      if (isPitcher) {
+        const era = +(clamp(4.8 - basePerf * 1.65 + (r2 - 0.5) * 0.6, 2.05, 5.45)).toFixed(2);
+        const ip = Math.round(clamp(75 + basePerf * 95 + r3 * 25, 55, 205));
+        const w = Math.max(2, Math.round((ip / 15) * (0.42 + basePerf * 0.25)));
+        const l = Math.max(2, Math.round((ip / 16) * (0.55 - basePerf * 0.2)));
+        summary = `${w}승 ${l}패 · ERA ${era.toFixed(2)} · ${ip}이닝 · WAR ${war.toFixed(1)}`;
+        highlight =
+          war >= 4.5 ? "사이영상 득표" : war >= 3.2 ? "MLB 올스타 선정" : war >= 1.5 ? "선발 로테이션 안착" : "불펜·트리플A 조정";
+      } else {
+        const avg = +(clamp(0.225 + basePerf * 0.068 + (r2 - 0.5) * 0.03, 0.205, 0.325)).toFixed(3);
+        const hr = Math.round(clamp(5 + basePerf * 20 + r3 * 10, 3, 38));
+        const ops = +(clamp(0.65 + basePerf * 0.22 + (r3 - 0.5) * 0.06, 0.61, 0.96)).toFixed(3);
+        summary = `타율 ${avg.toFixed(3)} · ${hr}홈런 · OPS ${ops.toFixed(3)} · WAR ${war.toFixed(1)}`;
+        highlight =
+          war >= 4.5 ? "MLB 올스타 · MVP 득표" : war >= 3.0 ? "MLB 올스타 선정" : war >= 1.5 ? "빅리그 주전 안착" : "플래툰·트리플A 조정";
+      }
+
+      const rec = { year: yr, team: h.mlbTeam || "MLB", summary, highlight, war };
+      h.mlbSeasons.push(rec);
+      updates.push({ year: yr, playerName: h.playerName, mlbTeam: rec.team, summary, highlight, war });
+    });
+
+    return updates;
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -7361,6 +7886,10 @@
     ensureTeamFacilities,
     getTeamFacilityEffects,
     upgradeTeamFacility,
+    STADIUM_PROJECTS,
+    ensureStadiumProjects,
+    startStadiumProject,
+    advanceStadiumProjects,
     getScoutDispatchCap, // [수정·감사] 파견 정원 정본(시설 Lv 기준 3~7명) — 표기·엔진·초기 배정 공용
     getNonFAExtensionCandidates,
     offerNonFAMultiYearExtension,
@@ -7368,6 +7897,11 @@
     evaluateLuxuryTaxAndPenalties,
     getMLBPostingCandidates,
     executeMLBPosting,
+    ensurePostingState,
+    startMLBPosting,
+    advanceActivePostings,
+    settleMLBPosting,
+    updateMLBAlumniSeasons,
     remodelHomePark,
     STAFF_AUTONOMY_MODES,
     getStaffAutonomy,

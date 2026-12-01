@@ -3452,6 +3452,33 @@
           });
         }
       }
+      // 구장 대형 프로젝트 일일 완공 체크 (1~4년 장기 공사)
+      if (gm && gm.Extensions && typeof gm.Extensions.advanceStadiumProjects === "function") {
+        gm.Extensions.advanceStadiumProjects(context).forEach((spEv) => {
+          dailyEvents.push({
+            date: spEv.date || context.currentDate,
+            type: "STADIUM_PROJECT_COMPLETED",
+            teamId: spEv.teamId,
+            projectKey: spEv.projectKey,
+            label: spEv.label,
+            message: spEv.summary
+          });
+        });
+      }
+      // MLB 포스팅 v2 30일 입찰전 일일 진행 (10일·20일 중간 입찰, 30일 최종 타결/결렬)
+      if (gm && gm.Extensions && typeof gm.Extensions.advanceActivePostings === "function") {
+        gm.Extensions.advanceActivePostings(context).forEach((pEv) => {
+          dailyEvents.push({
+            date: pEv.date || context.currentDate,
+            type: pEv.type,
+            teamId: pEv.teamId,
+            playerId: pEv.playerId,
+            playerName: pEv.playerName,
+            record: pEv.record || null,
+            message: pEv.message
+          });
+        });
+      }
 
       // 2) 부상 선수 잔여일 및 6주 대체 외국인 계약 잔여일 일일 차감
       //    [수정] 부상은 이 일일 차감이 단독 시계(정규시즌 주간 시뮬은 options.dailyTicked 로 기본 차감 생략).
@@ -4171,6 +4198,20 @@
 
       // 5) 해가 바뀔 때(12월 31일 -> 1월 1일) 시즌 이관(finalizeOffseasonAndStartSeason) 및 단장 3년 주기 계약 심사(evaluateGMContractRenewal)
       if (nextYear > prevYear) {
+        // 연말 미정산 MLB 포스팅이 남아 있으면 시즌 이관 전 강제 정산
+        if (gm && gm.Extensions && typeof gm.Extensions.advanceActivePostings === "function") {
+          gm.Extensions.advanceActivePostings(context, { forceSettle: true }).forEach((pEv) => {
+            dailyEvents.push({
+              date: pEv.date || context.currentDate,
+              type: pEv.type,
+              teamId: pEv.teamId,
+              playerId: pEv.playerId,
+              playerName: pEv.playerName,
+              record: pEv.record || null,
+              message: pEv.message
+            });
+          });
+        }
         if (
           context._lastFinalizedSeason !== prevYear &&
           gm &&
@@ -4243,6 +4284,10 @@
         //  남던 허수 차단. 조회(resolve)·이행 시점 만료와 같은 정본(expireStaleTradeDirectives)을 쓴다.
         if (gm.Extensions && typeof gm.Extensions.expireStaleTradeDirectives === "function") {
           (context.kboTeams || []).forEach((t) => gm.Extensions.expireStaleTradeDirectives(context, t));
+        }
+        // MLB 포스팅 진출 선수 전년 시즌 해외 활약 근황 갱신 (연 1회 멱등)
+        if (gm.Extensions && typeof gm.Extensions.updateMLBAlumniSeasons === "function") {
+          gm.Extensions.updateMLBAlumniSeasons(context, prevYear);
         }
       }
     }

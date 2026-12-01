@@ -116,6 +116,40 @@ test("6. KBO_GM.UIFacilities exports Facilities, Manager, and DeptHeads UI metho
   }
 });
 
+test("7. Facilities UI renders Stadium Large Projects and Park Factor 3-axis gauge, and gm-ui.js handles data-start-stadium-project", () => {
+  const facSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui-facilities.js"), "utf8");
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  assert.ok(facSrc.includes("park-factor-bars"), "gm-ui-facilities.js should render .park-factor-bars");
+  assert.ok(facSrc.includes("data-start-stadium-project"), "gm-ui-facilities.js should render data-start-stadium-project buttons");
+  assert.ok(facSrc.includes("stadium-proj-progress"), "gm-ui-facilities.js should render .stadium-proj-progress bar");
+  assert.ok(uiSrc.includes("data-start-stadium-project"), "gm-ui.js should handle [data-start-stadium-project] click");
+  assert.ok(uiSrc.includes("startStadiumProject"), "gm-ui.js should call GM.Extensions.startStadiumProject");
+});
+
+test("8. MLB Posting v2 UI, Alumni archive, data-start-mlb-posting handler, and ECHO_TARGET deep-links", () => {
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  assert.ok(uiSrc.includes("posting-bid-board"), "gm-ui.js should render .posting-bid-board");
+  assert.ok(uiSrc.includes("posting-alumni-grid"), "gm-ui.js should render .posting-alumni-grid");
+  assert.ok(uiSrc.includes("data-start-mlb-posting"), "gm-ui.js should handle [data-start-mlb-posting]");
+  assert.ok(uiSrc.includes("startMLBPosting"), "gm-ui.js should call GM.Extensions.startMLBPosting");
+  assert.ok(
+    uiSrc.includes('STADIUM_PROJECT_COMPLETED: { tab: "facilities" }'),
+    "ECHO_TARGET.STADIUM_PROJECT_COMPLETED must target facilities"
+  );
+  assert.ok(
+    uiSrc.includes('MLB_POSTING_SIGNED: { tab: "offseason", sub: "posting" }'),
+    "ECHO_TARGET.MLB_POSTING_SIGNED must use sub: 'posting'"
+  );
+  assert.ok(
+    uiSrc.includes('MLB_POSTING_FAILED: { tab: "offseason", sub: "posting" }'),
+    "ECHO_TARGET.MLB_POSTING_FAILED must use sub: 'posting'"
+  );
+  assert.ok(
+    uiSrc.includes('MLB_POSTING_UPDATE: { tab: "offseason", sub: "posting" }'),
+    "ECHO_TARGET.MLB_POSTING_UPDATE must use sub: 'posting'"
+  );
+});
+
 let passed = 0;
 for (const t of tests) {
   try {

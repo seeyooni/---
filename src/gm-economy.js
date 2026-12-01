@@ -682,11 +682,13 @@
       if (team.honorBoost.weeksLeft <= 0) team.honorBoost = null;
     }
     const marketingRevenue = Math.round(mktRes.marketingRaw * preset.revenueMul);
+    const stadiumPremium = (facEff && Number(facEff.premiumWeeklyRevenue)) || 0;
     // [티빙 조사 반영] 중계권은 4회 분할 입금(payMediaRightsInstallment)으로 분리 — 주간 수입은 마케팅·입장만.
     //   현금 흐름: 분기 입금이 분기 운영비를 받치고, 사이 주간은 예산 완충으로 버티는 구조(조사 권고).
     const revenue =
       marketingRevenue +
       gate +
+      stadiumPremium +
       // [조사 반영] 저연봉(6,500만원 미만) 1군 등록 선수 보전액: (6,500만 − 연봉) ÷ 300 × 등록일수(주 7일)
       (team.roster1G || []).reduce((s, p) => {
         const sal = Number(p.salary) || 0;
@@ -700,6 +702,7 @@
     fin.lastWeek = {
       attendance,
       gate,
+      stadiumPremium,
       net,
       policy: policy.key,
       policyLabel: policy.label,
@@ -743,6 +746,7 @@
       trustPenalty,
       attendance,
       gate,
+      stadiumPremium,
       policy: policy.key,
       marketingRevenue,
       uniformUnits: mktRes.uniformUnits,
