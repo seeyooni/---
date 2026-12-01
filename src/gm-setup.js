@@ -6333,13 +6333,15 @@
                   revRes.releasedPlayer.status === "FOREIGN_RELEASED" && !stillInNpb && !stillInFa && !stillInTeams;
               }
             }
-            if (ev.type === "GM_CONTRACT_EVALUATED" && prevYearBeforeStep === 2027) {
-              auditFlags.gmContract2027Triggered = true;
-              auditFlags.gmContract2027Status = ev.evaluation ? ev.evaluation.status : null;
+            if (ev.type === "GM_CONTRACT_EVALUATED") {
               if (gm && gm.Career && typeof gm.Career.hasPendingDecision === "function" && gm.Career.hasPendingDecision(ctx)) {
                 gm.Career.autoResolvePendingDecision(ctx, { keepTeamOnHeadless: true });
               }
-              auditFlags.gmContract2027Detail = `${prevYearBeforeStep}년 말 3년 임기 만료 심사 실행 -> status=${auditFlags.gmContract2027Status}, 등급=${(ev.evaluation && ev.evaluation.evalGrade) || "-"}, 신임계약=${ctx.gmContract.summaryText}`;
+              if (prevYearBeforeStep === 2027) {
+                auditFlags.gmContract2027Triggered = true;
+                auditFlags.gmContract2027Status = ev.evaluation ? ev.evaluation.status : null;
+                auditFlags.gmContract2027Detail = `${prevYearBeforeStep}년 말 3년 임기 만료 심사 실행 -> status=${auditFlags.gmContract2027Status}, 등급=${(ev.evaluation && ev.evaluation.evalGrade) || "-"}, 신임계약=${ctx.gmContract.summaryText}`;
+              }
             }
           });
         }

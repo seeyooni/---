@@ -1978,7 +1978,14 @@
     const scoutHq = clamp(Number(newTeam && newTeam.facilities && newTeam.facilities.scoutHq) || 1, 1, 5);
     context.scoutLevel = scoutHq;
     if (context.scoutDispatch && typeof context.scoutDispatch === "object") {
-      context.scoutDispatch.maxScouts = scoutHq;
+      const maxScouts = clamp(scoutHq + 2, 3, 7);
+      context.scoutDispatch.maxScouts = maxScouts;
+      if (context.scoutDispatch.allocation && typeof context.scoutDispatch.allocation === "object") {
+        const assigned = Object.values(context.scoutDispatch.allocation).reduce((a, b) => a + (Number(b) || 0), 0);
+        if (assigned > maxScouts) {
+          context.scoutDispatch.allocation = { domestic: 1, amateur: 1, foreign: Math.max(0, maxScouts - 2) };
+        }
+      }
     }
     if (typeof context.refreshAllScoutingReports === "function") {
       context.refreshAllScoutingReports();

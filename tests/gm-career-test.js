@@ -130,7 +130,7 @@ function makeLeagueContext(overrides = {}) {
       history: []
     },
     scoutLevel: 4,
-    scoutDispatch: { maxScouts: 4 },
+    scoutDispatch: { maxScouts: 6, allocation: { domestic: 3, amateur: 2, foreign: 1 } },
     deptDelegation: { scouting: true },
     deptEscalationRejects: { medical: 2 },
     deptReports: [{ id: "old_rep_1", title: "구 구단 리포트" }],
@@ -450,7 +450,10 @@ test("T7: acceptJobOffer — 재계약 신임도 재앵커링, 타 구단 이직
   assert.equal(ctxB.gmCareer.currentStint.teamId, rivalOffer.teamId);
   assert.equal(ctxB.gmCareer.consecutiveF, 0);
   assert.equal(ctxB.scoutLevel, targetTeam.facilities.scoutHq);
-  assert.equal(ctxB.scoutDispatch.maxScouts, targetTeam.facilities.scoutHq);
+  const expectedMaxScouts = Math.max(3, Math.min(7, targetTeam.facilities.scoutHq + 2));
+  assert.equal(ctxB.scoutDispatch.maxScouts, expectedMaxScouts);
+  const allocSum = Object.values(ctxB.scoutDispatch.allocation || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+  assert.ok(allocSum <= expectedMaxScouts, `Scout allocation(${allocSum}) must not exceed maxScouts(${expectedMaxScouts})`);
   assert.equal(ctxB._getScoutingRefreshCount(), 1, "refreshAllScoutingReports must be called");
   assert.equal(ctxB.deptReports.length, 0);
   assert.equal(Object.keys(ctxB.deptDelegation).length, 0);

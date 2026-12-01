@@ -31857,13 +31857,15 @@
                   revRes.releasedPlayer.status === "FOREIGN_RELEASED" && !stillInNpb && !stillInFa && !stillInTeams;
               }
             }
-            if (ev.type === "GM_CONTRACT_EVALUATED" && prevYearBeforeStep === 2027) {
-              auditFlags.gmContract2027Triggered = true;
-              auditFlags.gmContract2027Status = ev.evaluation ? ev.evaluation.status : null;
+            if (ev.type === "GM_CONTRACT_EVALUATED") {
               if (gm && gm.Career && typeof gm.Career.hasPendingDecision === "function" && gm.Career.hasPendingDecision(ctx)) {
                 gm.Career.autoResolvePendingDecision(ctx, { keepTeamOnHeadless: true });
               }
-              auditFlags.gmContract2027Detail = `${prevYearBeforeStep}년 말 3년 임기 만료 심사 실행 -> status=${auditFlags.gmContract2027Status}, 등급=${(ev.evaluation && ev.evaluation.evalGrade) || "-"}, 신임계약=${ctx.gmContract.summaryText}`;
+              if (prevYearBeforeStep === 2027) {
+                auditFlags.gmContract2027Triggered = true;
+                auditFlags.gmContract2027Status = ev.evaluation ? ev.evaluation.status : null;
+                auditFlags.gmContract2027Detail = `${prevYearBeforeStep}년 말 3년 임기 만료 심사 실행 -> status=${auditFlags.gmContract2027Status}, 등급=${(ev.evaluation && ev.evaluation.evalGrade) || "-"}, 신임계약=${ctx.gmContract.summaryText}`;
+              }
             }
           });
         }
@@ -37943,7 +37945,14 @@
     const scoutHq = clamp(Number(newTeam && newTeam.facilities && newTeam.facilities.scoutHq) || 1, 1, 5);
     context.scoutLevel = scoutHq;
     if (context.scoutDispatch && typeof context.scoutDispatch === "object") {
-      context.scoutDispatch.maxScouts = scoutHq;
+      const maxScouts = clamp(scoutHq + 2, 3, 7);
+      context.scoutDispatch.maxScouts = maxScouts;
+      if (context.scoutDispatch.allocation && typeof context.scoutDispatch.allocation === "object") {
+        const assigned = Object.values(context.scoutDispatch.allocation).reduce((a, b) => a + (Number(b) || 0), 0);
+        if (assigned > maxScouts) {
+          context.scoutDispatch.allocation = { domestic: 1, amateur: 1, foreign: Math.max(0, maxScouts - 2) };
+        }
+      }
     }
     if (typeof context.refreshAllScoutingReports === "function") {
       context.refreshAllScoutingReports();
@@ -42974,7 +42983,9 @@
     // 4) 역대 재임 이력 & 연도별 성적표 테이블
     const allStints = [
       ...career.stints,
-      { ...career.currentStint, endYear: "재임 중", endReason: "ACTIVE" }
+      ...(career.status !== "RETIRED" && career.currentStint
+        ? [{ ...career.currentStint, endYear: "재임 중", endReason: "ACTIVE" }]
+        : [])
     ].reverse();
     const stintReasonMap = { ACTIVE: "재임 중", EXPIRED_TRANSFER: "계약 만료 이직", FIRED: "해임", RETIRED: "은퇴" };
     const stintsRows = allStints.map((s) => `
@@ -52832,12 +52843,18 @@ if (logEl) {
         const targetYear = month >= 10 ? ctx.currentYear + 1 : ctx.currentYear;
         const target = `${targetYear}-03-22`;
         if (!window.confirm(`${target.replace(/-/g, ".")} 개막일까지 날짜를 진행합니다. 그 사이 가을야구·연말 결산·비시즌 마감(연봉·FA·외국인)은 자동 처리되고, 주요 소식은 알림함·메아리로 정리됩니다. 계속할까요?`)) return;
+        const jan1Target = `${targetYear}-01-01`;
         let guard = 0;
         const collected = [];
         while (String(ctx.currentDate) < target && guard++ < 40) {
           const left = Math.round((Date.parse(target) - Date.parse(ctx.currentDate)) / 86400000);
+          let stepDays = Math.max(1, Math.min(30, left));
+          if (String(ctx.currentDate) < jan1Target) {
+            const untilJan1 = Math.round((Date.parse(jan1Target) - Date.parse(ctx.currentDate)) / 86400000);
+            if (untilJan1 > 0 && untilJan1 < stepDays) stepDays = untilJan1;
+          }
           runDelegatedWeekTasks(ctx); // [3b] 진행 전 팀장 처리 — 엔진 마감 자동처리가 팀장 기본안을 가로채지 않게(advanceDaysUI 와 같은 순서)
-          const r = GM.Setup.advanceDays(ctx, Math.max(1, Math.min(30, left)));
+          const r = GM.Setup.advanceDays(ctx, stepDays);
           runDelegatedWeekTasks(ctx); // 진행 중 새로 생긴 일도 이어서 처리
           if (r) {
             buildEcho(r, ctx);
@@ -52854,7 +52871,14 @@ if (logEl) {
         STATE.lastFAReport = null;
         STATE.lastForeignReport = null;
         STATE.lastCampReport = null;
-        await GM.Storage.saveGame("auto_save", STATE.ctx, { label: `${ctx.currentYear}시즌 개막 자동저장` });
+        if (!(ctx.gmContract && ctx.gmContract.status === "FIRED")) {
+          const saveLabel = reached
+            ? `${ctx.currentYear}시즌 개막 자동저장`
+            : hasCareerPendingDecision(ctx)
+              ? `${ctx.currentYear}시즌 단장 계약 심사`
+              : `${ctx.currentYear}시즌 비시즌 자동저장`;
+          await GM.Storage.saveGame("auto_save", STATE.ctx, { label: saveLabel });
+        }
         STATE.activeTab = "pennant";
         renderAll();
         const mergedEvents = collected.flatMap((r) => (r && Array.isArray(r.dailyEvents) ? r.dailyEvents : []));
@@ -54084,6 +54108,7 @@ if (logEl) {
 
       const faBidBtn = e.target.closest("[data-fa-bid]");
       if (faBidBtn) {
+        if (guardCareerMutation(STATE.ctx)) return;
         const pid = faBidBtn.dataset.faBid;
         const yrsEl = $(`faYrs_${pid}`);
         const totEl = $(`faTot_${pid}`);
@@ -54810,6 +54835,7 @@ if (logEl) {
       // [신규 요청 2] 국내 선수 개별 방출 (신인 입단 수만큼 위약금 면제)
       const relDomBtn = e.target.closest("[data-release-domestic]");
       if (relDomBtn) {
+        if (guardCareerMutation(STATE.ctx)) return;
         const pid = relDomBtn.dataset.releaseDomestic;
         const relP = STATE.ctx.getUserTeam().getAllPlayers().find((x) => x.id === pid);
         if (!window.confirm(`${relP ? relP.name : "이 선수"}을(를) 방출합니다. 되돌릴 수 없습니다. 계속할까요?`)) return;
@@ -54825,6 +54851,7 @@ if (logEl) {
 
       // [신규 요청 2] 신인 드래프트 입단 수만큼 기존 하위 전력 자동 방출 정리
       if (e.target.closest("#btnAutoTrimDraftees") || e.target.closest("#btnDraftAutoTrimNow")) {
+        if (guardCareerMutation(STATE.ctx)) return;
         const res = GM.Setup.autoTrimRosterForDraftees(STATE.ctx, STATE.ctx.userTeamId);
         if (res.ok) {
           showToast(res.summary, "good");
@@ -54838,6 +54865,7 @@ if (logEl) {
       // [신규 요청 11] KBO 아시아 쿼터 선수 즉시 영입
       const signAqBtn = e.target.closest("[data-sign-asian-quarter]");
       if (signAqBtn) {
+        if (guardCareerMutation(STATE.ctx)) return;
         const pid = signAqBtn.dataset.signAsianQuarter;
         const res = GM.Setup.signAsianQuarterPlayer(STATE.ctx, STATE.ctx.userTeamId, pid);
         if (res.ok) {
@@ -54881,6 +54909,7 @@ if (logEl) {
       // [시스템 6] 외국인 선수 즉시 웨이버 방출 (시장에서 영구 퇴출)
       const relForBtn = e.target.closest("[data-release-foreign]");
       if (relForBtn) {
+        if (guardCareerMutation(STATE.ctx)) return;
         const pid = relForBtn.dataset.releaseForeign;
         if (!window.confirm("외국인 선수를 방출하면 리그에서 영구 퇴출됩니다. 되돌릴 수 없습니다. 계속할까요?")) return;
         const res = GM.Setup.releaseForeignPlayer(STATE.ctx, STATE.ctx.userTeamId, pid);
