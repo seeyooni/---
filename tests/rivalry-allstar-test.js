@@ -191,5 +191,165 @@ test("4. Legacy save compatibility & seasonYear rollover resets seasonRecords wh
   assert(Array.isArray(ctx.rivalryState.lastKsPair) && ctx.rivalryState.lastKsPair.length === 2, "lastKsPair preserved");
 });
 
+function makeRichAllStarCtx(options = {}) {
+  const teamsMeta = [
+    ["KIA", "광주 고양이즈"], ["SAM", "대구 표범즈"], ["LG", "서울 쌍둥이즈"], ["DOO", "잠실 판다즈"],
+    ["KT", "수원 도깨비즈"], ["SSG", "인천 물범즈"], ["LOT", "부산 갈매기즈"], ["HAN", "대전 송골매즈"],
+    ["NC", "창원 도마뱀즈"], ["KIW", "고척 용사즈"]
+  ];
+  const batPositions = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"];
+  const pitPositions = ["SP", "SP", "SP", "RP", "RP", "CP"];
+  const kboTeams = teamsMeta.map(([id, name], tIdx) => {
+    const depressed = options.depressedTeamId === id;
+    const boosted = options.boostedTeamId === id;
+    const roster1G = [];
+    batPositions.forEach((pos, idx) => {
+      if (options.omitPos === pos) return;
+      const baseWar = depressed ? -0.5 + idx * 0.05 : boosted ? 5.5 + idx * 0.2 : 1.5 + ((tIdx + idx) % 5) * 0.4;
+      const baseOvr = depressed ? 62 : boosted ? 93 : 76 + ((tIdx + idx) % 10);
+      const pow = depressed ? 58 : boosted ? 96 : 70 + ((tIdx * 3 + idx * 5) % 24);
+      const hr = depressed ? 1 : boosted ? 28 : 6 + ((tIdx * 2 + idx * 3) % 16);
+      roster1G.push({
+        id: `${id}_B_${pos}_${idx}`,
+        name: `${id}타자${pos}`,
+        pos,
+        type: "batter",
+        age: 24 + (idx % 7),
+        morale: 65,
+        awards: [],
+        rec: { hr, rbi: hr * 3, avg: 0.295 },
+        stats: { pow, con: 80 },
+        injury: idx === 0 && options.injureCatcher ? { active: true } : null,
+        getTrueOvr() { return baseOvr; },
+        getWar() { return baseWar; }
+      });
+    });
+    pitPositions.forEach((pos, idx) => {
+      if (options.omitPos === pos) return;
+      const baseWar = depressed ? -0.3 : boosted ? 5.0 + idx * 0.2 : 1.4 + ((tIdx + idx) % 4) * 0.45;
+      const baseOvr = depressed ? 63 : boosted ? 92 : 77 + ((tIdx + idx) % 9);
+      roster1G.push({
+        id: `${id}_P_${pos}_${idx}`,
+        name: `${id}투수${pos}${idx}`,
+        pos,
+        type: "pitcher",
+        age: 25 + (idx % 6),
+        morale: 65,
+        awards: [],
+        rec: { ip: 75, era: 2.9, so: 80, sv: pos === "CP" ? 20 : 0 },
+        stats: { vel: 85 },
+        injury: null,
+        getTrueOvr() { return baseOvr; },
+        getWar() { return baseWar; }
+      });
+    });
+    return makeMockTeam(id, name, { roster1G, fanRatio: boosted ? 85 : 60, ownerTrust: 70, budget: 3500000 });
+  });
+  return makeMockCtx({ currentYear: options.year || 2025, userTeamId: options.userTeamId || "KIA", kboTeams });
+}
+
+test("5. buildAllStarGame uses real 5:5 Dream/Nanum divisions, 24 per side, guarantees all 10 teams, excludes injured, handles missing slot", () => {
+  const ctx = makeRichAllStarCtx({ depressedTeamId: "KIW", injureCatcher: true, omitPos: "DH" });
+  const asg = GM.Events.buildAllStarGame(ctx);
+  assert(asg && asg.dreamRoster && asg.nanumRoster, "buildAllStarGame must return dreamRoster and nanumRoster");
+  assert(asg.dreamRoster.length === 24 && asg.nanumRoster.length === 24, `Expected 24 per division, got ${asg.dreamRoster.length}/${asg.nanumRoster.length}`);
+
+  const dreamSet = new Set(GM.Events.ALLSTAR_DIVISIONS.dream);
+  const nanumSet = new Set(GM.Events.ALLSTAR_DIVISIONS.nanum);
+  const seenIds = new Set();
+  asg.dreamRoster.forEach((m) => {
+    assert(dreamSet.has(m.teamId), `Dream player ${m.name} from non-dream team ${m.teamId}`);
+    assert(!seenIds.has(m.playerId), `Duplicate player ${m.playerId}`);
+    seenIds.add(m.playerId);
+  });
+  asg.nanumRoster.forEach((m) => {
+    assert(nanumSet.has(m.teamId), `Nanum player ${m.name} from non-nanum team ${m.teamId}`);
+    assert(!seenIds.has(m.playerId), `Duplicate player ${m.playerId}`);
+    seenIds.add(m.playerId);
+  });
+
+  // All 10 teams represented despite KIW having depressed WAR
+  const allTeamIds = new Set([...asg.dreamRoster, ...asg.nanumRoster].map((m) => m.teamId));
+  assert(allTeamIds.size === 10 && allTeamIds.has("KIW"), `All 10 teams must be represented, got ${allTeamIds.size}`);
+  // Injured catchers excluded
+  assert(![...asg.dreamRoster, ...asg.nanumRoster].some((m) => m.pos === "C"), "Injured catchers must be excluded");
+  // 9-inning scoreboard matches final score
+  assert(asg.innings && asg.innings.dream.length >= 9 && asg.innings.nanum.length >= 9, "At least 9 innings expected");
+  const sumD = asg.innings.dream.reduce((a, b) => a + b, 0);
+  const sumN = asg.innings.nanum.reduce((a, b) => a + b, 0);
+  assert(sumD === asg.dreamScore && sumN === asg.nanumScore, `Inning sum (${sumD}:${sumN}) must equal final (${asg.dreamScore}:${asg.nanumScore})`);
+  assert(asg.dreamScore !== asg.nanumScore, "All-Star game must not end in a tie");
+});
+
+test("6. buildAllStarGame is strictly deterministic for the same year & state", () => {
+  const ctx = makeRichAllStarCtx({ year: 2026 });
+  const r1 = GM.Events.buildAllStarGame(ctx);
+  const r2 = GM.Events.buildAllStarGame(ctx);
+  assert(r1.dreamScore === r2.dreamScore && r1.nanumScore === r2.nanumScore, "Scores must be deterministic");
+  assert(JSON.stringify(r1.innings) === JSON.stringify(r2.innings), "Innings must be deterministic");
+  assert(r1.mvp.playerId === r2.mvp.playerId, "MVP must be deterministic");
+  assert(r1.derby.champion.playerId === r2.derby.champion.playerId, "Derby champion must be deterministic");
+});
+
+test("7. runHomeRunDerby runs 8-player (4 Dream + 4 Nanum) quarterfinals -> semifinals -> final bracket", () => {
+  const ctx = makeRichAllStarCtx({ year: 2025 });
+  const derby = GM.Events.runHomeRunDerby(ctx, 2025);
+  assert(derby && derby.participants.length === 8, `Expected 8 derby participants, got ${derby && derby.participants.length}`);
+  assert(derby.quarterfinals.length === 4, "Expected 4 quarterfinals");
+  assert(derby.semifinals.length === 2, "Expected 2 semifinals");
+  assert(derby.final && derby.champion && derby.runnerUp, "Expected final, champion, runnerUp");
+  assert(derby.champion.playerId !== derby.runnerUp.playerId, "Champion and runner-up must differ");
+});
+
+test("8. runAllStarBreak applies selection/MVP/derby/fan-vote rewards and is idempotent per year", () => {
+  const ctx = makeRichAllStarCtx({ year: 2025, userTeamId: "KIA", boostedTeamId: "KIA" });
+  const kia = ctx.getTeamById("KIA");
+  const fanBefore = kia.fanRatio;
+  const budgetBefore = kia.budget;
+
+  const first = GM.Events.runAllStarBreak(ctx);
+  assert(first && first.ran === true && first.report, "First runAllStarBreak must execute");
+  assert(ctx.allStarHistory.length === 1, "allStarHistory should have 1 entry");
+
+  // Every selected player has allStarCount === 1
+  const selectedIds = new Set([...first.report.dreamRoster, ...first.report.nanumRoster].map((m) => m.playerId));
+  let kiaSelectedCount = 0;
+  kia.roster1G.forEach((p) => {
+    if (selectedIds.has(p.id)) {
+      kiaSelectedCount++;
+      assert(p.allStarCount === 1, `Selected player ${p.id} should have allStarCount 1`);
+      assert(p.morale >= 71, `User selected player morale should increase by at least +6, got ${p.morale}`);
+    }
+  });
+  assert(kiaSelectedCount > 0, "Boosted KIA should have selections");
+  // Boosted KIA should win fanVoteLeader and/or derby and/or MVP
+  assert(kia.fanRatio > fanBefore || kia.budget > budgetBefore, "User team should receive All-Star bonus");
+  if (first.report.mvp && first.report.mvp.teamId === "KIA") {
+    const mvpPlayer = kia.roster1G.find((p) => p.id === first.report.mvp.playerId);
+    assert(mvpPlayer.awards.some((a) => a.label === "올스타 MVP"), "User MVP should receive 올스타 MVP award");
+  }
+  if (first.report.derby && first.report.derby.champion && first.report.derby.champion.teamId === "KIA") {
+    const champPlayer = kia.roster1G.find((p) => p.id === first.report.derby.champion.playerId);
+    assert(champPlayer.awards.some((a) => a.label === "홈런더비 우승"), "User derby champ should receive 홈런더비 우승 award");
+  }
+
+  // Second call in same year must be a no-op
+  const fanAfterFirst = kia.fanRatio;
+  const budgetAfterFirst = kia.budget;
+  const second = GM.Events.runAllStarBreak(ctx);
+  assert(second && second.ran === false, "Second runAllStarBreak in same year must return ran: false");
+  assert(kia.fanRatio === fanAfterFirst && kia.budget === budgetAfterFirst, "No double rewards");
+  assert(ctx.allStarHistory.length === 1, "No duplicate allStarHistory entry");
+});
+
+test("9. FrontOffice.buildAllStarGame delegates to Events.buildAllStarGame and preserves legacy fields", () => {
+  const ctx = makeRichAllStarCtx({ year: 2025 });
+  const foAsg = GM.FrontOffice.buildAllStarGame(ctx);
+  const evAsg = GM.Events.buildAllStarGame(ctx);
+  assert(foAsg && evAsg, "Both must return reports");
+  assert(foAsg.year === evAsg.year && foAsg.dreamScore === evAsg.dreamScore && foAsg.nanumScore === evAsg.nanumScore, "FrontOffice must delegate to Events");
+  assert(typeof foAsg.winner === "string" && foAsg.mvp && Array.isArray(foAsg.mySelections) && foAsg.squadSize === 48, "Legacy fields preserved");
+});
+
 console.log(`\nSummary: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);

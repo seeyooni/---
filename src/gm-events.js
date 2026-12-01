@@ -344,6 +344,502 @@
     return { events, userHighlights };
   }
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * 3. 올스타전 v2 (드림 vs 나눔 5:5 · 팬 투표 베스트12 · 감독 추천 · 홈런 더비 · 보상)
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const DREAM_SET = new Set(ALLSTAR_DIVISIONS.dream);
+  const BEST12_SLOTS = [
+    { slot: "SP", isPitcher: true,  match: (p) => p.type === "pitcher" && p.pos === "SP" },
+    { slot: "RP", isPitcher: true,  match: (p) => p.type === "pitcher" && p.pos === "RP" },
+    { slot: "CP", isPitcher: true,  match: (p) => p.type === "pitcher" && p.pos === "CP" },
+    { slot: "C",  isPitcher: false, match: (p) => p.type !== "pitcher" && p.pos === "C" },
+    { slot: "1B", isPitcher: false, match: (p) => p.type !== "pitcher" && p.pos === "1B" },
+    { slot: "2B", isPitcher: false, match: (p) => p.type !== "pitcher" && p.pos === "2B" },
+    { slot: "3B", isPitcher: false, match: (p) => p.type !== "pitcher" && p.pos === "3B" },
+    { slot: "SS", isPitcher: false, match: (p) => p.type !== "pitcher" && p.pos === "SS" },
+    { slot: "OF", isPitcher: false, match: (p) => p.type !== "pitcher" && ["LF", "CF", "RF", "OF"].includes(p.pos) },
+    { slot: "OF", isPitcher: false, match: (p) => p.type !== "pitcher" && ["LF", "CF", "RF", "OF"].includes(p.pos) },
+    { slot: "OF", isPitcher: false, match: (p) => p.type !== "pitcher" && ["LF", "CF", "RF", "OF"].includes(p.pos) },
+    { slot: "DH", isPitcher: false, match: (p) => p.type !== "pitcher" && p.pos === "DH" }
+  ];
+
+  function isEligibleAllStarPlayer(p) {
+    if (!p) return false;
+    if (p.injury && p.injury.active) return false;
+    if (p.suspended || p.disqualified || (p.discipline && p.discipline.banned)) return false;
+    return true;
+  }
+
+  function getPlayerOvr(p) {
+    return typeof p.getTrueOvr === "function" ? Number(p.getTrueOvr()) || 70 : Number(p.ovr) || 70;
+  }
+
+  function getPlayerWar(p) {
+    return typeof p.getWar === "function" ? Number(p.getWar()) || 0 : Number(p.metrics && p.metrics.war) || 0;
+  }
+
+  function getPlayerPow(p) {
+    return Number((p.stats && p.stats.pow) ?? p.pow ?? 65) || 65;
+  }
+
+  function getPlayerHr(p) {
+    return Number((p.rec && p.rec.hr) ?? 0) || 0;
+  }
+
+  function collectDivisionPool(context, divKey, year) {
+    const teamIds = ALLSTAR_DIVISIONS[divKey] || [];
+    const idSet = new Set(teamIds);
+    const pool = [];
+    (context.kboTeams || []).forEach((t) => {
+      if (!t || !idSet.has(t.id)) return;
+      const list = typeof t.getAllPlayers === "function" ? t.getAllPlayers() : (t.roster1G || []);
+      list.forEach((p) => {
+        if (!isEligibleAllStarPlayer(p)) return;
+        const war = getPlayerWar(p);
+        const ovr = getPlayerOvr(p);
+        const age = Number(p.age) || 27;
+        const voteScore =
+          war * 18 +
+          ovr * 0.55 +
+          (Number(t.fanRatio) || 55) * 0.25 +
+          (age <= 26 ? 3 : 0) +
+          (seededRoll(`${year}:asg:vote:${p.id}`) * 12 - 6);
+        const votes = Math.max(80000, Math.round(450000 + voteScore * 11500));
+        pool.push({ p, team: t, war, ovr, voteScore, votes });
+      });
+    });
+    return pool;
+  }
+
+  function selectDivisionRoster(context, divKey, year) {
+    const sideLabel = divKey === "dream" ? "드림" : "나눔";
+    const pool = collectDivisionPool(context, divKey, year);
+    const picked = [];
+    const pickedIds = new Set();
+
+    const byVote = (a, b) => b.voteScore - a.voteScore || b.war - a.war || b.ovr - a.ovr || String(a.p.id).localeCompare(String(b.p.id));
+    const byWar = (a, b) => b.war - a.war || b.ovr - a.ovr || String(a.p.id).localeCompare(String(b.p.id));
+
+    const addEntry = (item, selectionType, slotLabel) => {
+      if (!item || pickedIds.has(item.p.id)) return false;
+      pickedIds.add(item.p.id);
+      picked.push({
+        playerId: item.p.id,
+        name: item.p.name,
+        pos: item.p.pos,
+        type: item.p.type,
+        teamId: item.team.id,
+        teamName: item.team.name,
+        side: sideLabel,
+        selectionType, // "BEST12" | "MANAGER"
+        slot: slotLabel || item.p.pos,
+        war: Math.round(item.war * 10) / 10,
+        ovr: Math.round(item.ovr),
+        votes: item.votes,
+        _ref: item.p
+      });
+      return true;
+    };
+
+    // 1) 베스트 12 (팬 투표)
+    BEST12_SLOTS.forEach((s) => {
+      let cand = pool.filter((x) => !pickedIds.has(x.p.id) && s.match(x.p)).sort(byVote)[0];
+      if (!cand) {
+        // 해당 포지션 풀이 비면 같은 투/야 그룹 최고 득표자로 폴백
+        cand = pool
+          .filter((x) => !pickedIds.has(x.p.id) && (s.isPitcher ? x.p.type === "pitcher" : x.p.type !== "pitcher"))
+          .sort(byVote)[0];
+      }
+      if (!cand) {
+        cand = pool.filter((x) => !pickedIds.has(x.p.id)).sort(byVote)[0];
+      }
+      if (cand) addEntry(cand, "BEST12", s.slot);
+    });
+
+    // 2) 감독 추천 12명 — (a) 진영 내 5개 구단 전원 최소 1명 보장
+    const divTeams = ALLSTAR_DIVISIONS[divKey] || [];
+    const coveredTeams = new Set(picked.map((x) => x.teamId));
+    divTeams.forEach((tid) => {
+      if (coveredTeams.has(tid) || picked.length >= 24) return;
+      const bestForTeam = pool.filter((x) => x.team.id === tid && !pickedIds.has(x.p.id)).sort(byWar)[0];
+      if (bestForTeam) {
+        addEntry(bestForTeam, "MANAGER", bestForTeam.p.pos);
+        coveredTeams.add(tid);
+      }
+    });
+
+    // (b) 감독 추천 포지션 밸런스(투수 총 9명 내외·야수 총 15명 내외 목표: 베스트12 투3/야9 + 추천 투6/야6)
+    const countType = (isPit) => picked.filter((x) => (x.type === "pitcher") === isPit).length;
+    while (picked.length < 24) {
+      const needPit = countType(true) < 9;
+      const needBat = countType(false) < 15;
+      let cand = null;
+      if (needPit && !needBat) {
+        cand = pool.filter((x) => !pickedIds.has(x.p.id) && x.p.type === "pitcher").sort(byWar)[0];
+      } else if (needBat && !needPit) {
+        cand = pool.filter((x) => !pickedIds.has(x.p.id) && x.p.type !== "pitcher").sort(byWar)[0];
+      } else {
+        // 투수 6 / 야수 6 균형 우선
+        const wantPit = countType(true) < 9 && countType(true) - 3 <= countType(false) - 9;
+        cand = pool
+          .filter((x) => !pickedIds.has(x.p.id) && (wantPit ? x.p.type === "pitcher" : x.p.type !== "pitcher"))
+          .sort(byWar)[0];
+      }
+      if (!cand) cand = pool.filter((x) => !pickedIds.has(x.p.id)).sort(byWar)[0];
+      if (!cand) break;
+      addEntry(cand, "MANAGER", cand.p.pos);
+    }
+
+    return picked;
+  }
+
+  /** 홈런 더비 — 드림 4명 + 나눔 4명, 8강 → 4강 → 결승 (연도 시드 결정론) */
+  function runHomeRunDerby(context, year) {
+    if (!context || !Array.isArray(context.kboTeams)) return null;
+    const yr = Number(year || context.currentYear) || 2025;
+    const pickFour = (divKey) => {
+      const idSet = new Set(ALLSTAR_DIVISIONS[divKey] || []);
+      const batters = [];
+      context.kboTeams.forEach((t) => {
+        if (!t || !idSet.has(t.id)) return;
+        const list = typeof t.getAllPlayers === "function" ? t.getAllPlayers() : (t.roster1G || []);
+        list.forEach((p) => {
+          if (!isEligibleAllStarPlayer(p) || p.type === "pitcher") return;
+          const pow = getPlayerPow(p);
+          const hr = getPlayerHr(p);
+          const ovr = getPlayerOvr(p);
+          const score = hr * 3 + pow * 0.8 + ovr * 0.2;
+          batters.push({
+            playerId: p.id,
+            name: p.name,
+            pos: p.pos,
+            teamId: t.id,
+            teamName: t.name,
+            side: divKey === "dream" ? "드림" : "나눔",
+            pow,
+            seasonHr: hr,
+            score
+          });
+        });
+      });
+      return batters
+        .sort((a, b) => b.score - a.score || String(a.playerId).localeCompare(String(b.playerId)))
+        .slice(0, 4);
+    };
+
+    const dream4 = pickFour("dream");
+    const nanum4 = pickFour("nanum");
+    const participants = [...dream4, ...nanum4];
+    if (participants.length < 8) return null;
+
+    const swingHr = (p, roundKey) => {
+      const r = seededRoll(`${yr}:derby:${roundKey}:${p.playerId}`);
+      return Math.max(1, Math.round(2 + (p.pow - 55) * 0.14 + Math.min(25, p.seasonHr) * 0.15 + r * 6));
+    };
+
+    const runDuel = (a, b, roundKey) => {
+      let hrA = swingHr(a, `${roundKey}:A`);
+      let hrB = swingHr(b, `${roundKey}:B`);
+      if (hrA === hrB) {
+        if (seededRoll(`${yr}:derby:sd:${roundKey}:${a.playerId}:${b.playerId}`) < 0.5) hrA += 1;
+        else hrB += 1;
+      }
+      const winner = hrA > hrB ? a : b;
+      const loser = hrA > hrB ? b : a;
+      return {
+        playerA: { playerId: a.playerId, name: a.name, teamId: a.teamId, teamName: a.teamName, side: a.side },
+        playerB: { playerId: b.playerId, name: b.name, teamId: b.teamId, teamName: b.teamName, side: b.side },
+        hrA,
+        hrB,
+        winner,
+        loser
+      };
+    };
+
+    // 8강: 드림 vs 나눔 교차 대진
+    const qfPairs = [
+      [dream4[0], nanum4[3]],
+      [nanum4[0], dream4[3]],
+      [dream4[1], nanum4[2]],
+      [nanum4[1], dream4[2]]
+    ];
+    const quarterfinals = qfPairs.map(([a, b], i) => runDuel(a, b, `QF${i + 1}`));
+    const semifinals = [
+      runDuel(quarterfinals[0].winner, quarterfinals[2].winner, "SF1"),
+      runDuel(quarterfinals[1].winner, quarterfinals[3].winner, "SF2")
+    ];
+    const final = runDuel(semifinals[0].winner, semifinals[1].winner, "FINAL");
+
+    const strip = (p) => ({
+      playerId: p.playerId,
+      name: p.name,
+      pos: p.pos,
+      teamId: p.teamId,
+      teamName: p.teamName,
+      side: p.side,
+      seasonHr: p.seasonHr
+    });
+
+    return {
+      participants: participants.map(strip),
+      quarterfinals: quarterfinals.map((d) => ({ playerA: d.playerA, playerB: d.playerB, hrA: d.hrA, hrB: d.hrB, winnerId: d.winner.playerId })),
+      semifinals: semifinals.map((d) => ({ playerA: d.playerA, playerB: d.playerB, hrA: d.hrA, hrB: d.hrB, winnerId: d.winner.playerId })),
+      final: { playerA: final.playerA, playerB: final.playerB, hrA: final.hrA, hrB: final.hrB, winnerId: final.winner.playerId },
+      champion: strip(final.winner),
+      runnerUp: strip(final.loser)
+    };
+  }
+
+  function buildInningScores(year, dreamTotal, nanumTotal) {
+    const distribute = (total, sideKey) => {
+      const inn = new Array(9).fill(0);
+      let rem = Math.max(0, total);
+      let safety = 0;
+      while (rem > 0 && safety < 60) {
+        const idx = Math.floor(seededRoll(`${year}:asg:inn:${sideKey}:${safety}`) * 9);
+        const add = rem >= 2 && seededRoll(`${year}:asg:big:${sideKey}:${safety}`) < 0.35 ? 2 : 1;
+        inn[idx] += add;
+        rem -= add;
+        safety++;
+      }
+      return inn;
+    };
+    return {
+      dream: distribute(dreamTotal, "dream"),
+      nanum: distribute(nanumTotal, "nanum")
+    };
+  }
+
+  function buildMvpLine(entry, year) {
+    const r = seededRoll(`${year}:asg:line:${entry.playerId}`);
+    if (entry.type === "pitcher") {
+      const k = 2 + Math.floor(r * 3);
+      return `2이닝 무실점 ${k}탈삼진`;
+    }
+    const hits = r > 0.45 ? 3 : 2;
+    const hr = r > 0.25 ? 1 : 0;
+    const rbi = hr ? 2 + Math.floor(r * 3) : 2;
+    return `4타수 ${hits}안타${hr ? " 1홈런" : ""} ${rbi}타점`;
+  }
+
+  /** 올스타전 v2 리포트 생성 (순수 계산, 결정론) */
+  function buildAllStarGame(context) {
+    if (!context || !Array.isArray(context.kboTeams)) return null;
+    const year = Number(context.currentYear) || 2025;
+    const roll = (k) => seededRoll(`${year}:allstar:${k}`);
+
+    const dreamRaw = selectDivisionRoster(context, "dream", year);
+    const nanumRaw = selectDivisionRoster(context, "nanum", year);
+    if (dreamRaw.length < 11 || nanumRaw.length < 11) return null;
+
+    const avgStrength = (arr) =>
+      arr.length ? arr.reduce((s, x) => s + x.ovr * 0.7 + x.war * 4.5, 0) / arr.length : 60;
+    const gap = (avgStrength(dreamRaw) - avgStrength(nanumRaw)) * 0.18;
+
+    let ds = Math.max(1, Math.round(5 + gap + (roll("ds") * 6 - 3)));
+    let ns = Math.max(1, Math.round(5 - gap + (roll("ns") * 6 - 3)));
+    if (ds === ns) {
+      if (roll("tb") < 0.5) ds += 1;
+      else ns += 1;
+    }
+
+    const innings = buildInningScores(year, ds, ns);
+    const winner = ds > ns ? "드림" : "나눔";
+    const winnerArr = ds > ns ? dreamRaw : nanumRaw;
+
+    const allPicked = [...dreamRaw, ...nanumRaw];
+    const fanVoteLeaderRaw = allPicked.slice().sort((a, b) => b.votes - a.votes || String(a.playerId).localeCompare(String(b.playerId)))[0] || null;
+
+    const mvpRaw =
+      winnerArr
+        .slice()
+        .sort((a, b) => {
+          const sa = a.war * 2 + a.ovr * 0.1 + seededRoll(`${year}:asg:mvp:${a.playerId}`) * 2.5;
+          const sb = b.war * 2 + b.ovr * 0.1 + seededRoll(`${year}:asg:mvp:${b.playerId}`) * 2.5;
+          return sb - sa || String(a.playerId).localeCompare(String(b.playerId));
+        })[0] || null;
+
+    const bestPitcherRaw =
+      allPicked
+        .filter((x) => x.type === "pitcher")
+        .sort((a, b) => b.war - a.war || b.ovr - a.ovr || String(a.playerId).localeCompare(String(b.playerId)))[0] || null;
+
+    const bestBatterRaw =
+      allPicked
+        .filter((x) => x.type !== "pitcher")
+        .sort((a, b) => b.war - a.war || b.ovr - a.ovr || String(a.playerId).localeCompare(String(b.playerId)))[0] || null;
+
+    const stripRoster = (x) => ({
+      playerId: x.playerId,
+      name: x.name,
+      pos: x.pos,
+      type: x.type,
+      teamId: x.teamId,
+      teamName: x.teamName,
+      side: x.side,
+      selectionType: x.selectionType,
+      slot: x.slot,
+      war: x.war,
+      ovr: x.ovr,
+      votes: x.votes
+    });
+
+    const dreamRoster = dreamRaw.map(stripRoster);
+    const nanumRoster = nanumRaw.map(stripRoster);
+    const mySelections = [...dreamRoster, ...nanumRoster]
+      .filter((x) => x.teamId === context.userTeamId)
+      .map((x) => ({
+        playerId: x.playerId,
+        name: x.name,
+        pos: x.pos,
+        side: x.side,
+        selectionType: x.selectionType,
+        slot: x.slot,
+        votes: x.votes
+      }));
+
+    const derby = runHomeRunDerby(context, year);
+
+    return {
+      year,
+      dreamScore: ds,
+      nanumScore: ns,
+      winner,
+      innings,
+      mvp: mvpRaw
+        ? {
+            playerId: mvpRaw.playerId,
+            name: mvpRaw.name,
+            pos: mvpRaw.pos,
+            teamId: mvpRaw.teamId,
+            teamName: mvpRaw.teamName,
+            side: mvpRaw.side,
+            war: mvpRaw.war,
+            line: buildMvpLine(mvpRaw, year)
+          }
+        : null,
+      bestPitcher: bestPitcherRaw ? stripRoster(bestPitcherRaw) : null,
+      bestBatter: bestBatterRaw ? stripRoster(bestBatterRaw) : null,
+      fanVoteLeader: fanVoteLeaderRaw ? stripRoster(fanVoteLeaderRaw) : null,
+      dreamRoster,
+      nanumRoster,
+      mySelections,
+      derby,
+      squadSize: dreamRoster.length + nanumRoster.length
+    };
+  }
+
+  function findPlayerInContext(context, playerId) {
+    if (!context || !playerId) return null;
+    for (const t of context.kboTeams || []) {
+      const list = typeof t.getAllPlayers === "function" ? t.getAllPlayers() : (t.roster1G || []);
+      const found = list.find((p) => p && p.id === playerId);
+      if (found) return { player: found, team: t };
+    }
+    return null;
+  }
+
+  function pushAwardOnce(player, year, label) {
+    if (!player) return;
+    if (!Array.isArray(player.awards)) player.awards = [];
+    if (!player.awards.some((a) => a && Number(a.year) === Number(year) && a.label === label)) {
+      player.awards.push({ year: Number(year), label });
+    }
+  }
+
+  /** 올스타전 선발·MVP·홈런더비·팬투표 1위 보상 적용 */
+  function applyAllStarRewards(context, report) {
+    if (!context || !report) return { selections: 0, mvpBonus: false, derbyBonus: false, fanVoteBonus: false, summaryLines: [] };
+    const userTeam =
+      typeof context.getUserTeam === "function"
+        ? context.getUserTeam()
+        : (context.kboTeams || []).find((t) => t && t.id === context.userTeamId) || null;
+    const summaryLines = [];
+
+    // 1) 전 구단 선발 선수 allStarCount +1, 유저 구단 선발 선수 morale +6
+    const allEntries = [...(report.dreamRoster || []), ...(report.nanumRoster || [])];
+    let userSelCount = 0;
+    allEntries.forEach((m) => {
+      const hit = findPlayerInContext(context, m.playerId);
+      if (!hit) return;
+      hit.player.allStarCount = (Number(hit.player.allStarCount) || 0) + 1;
+      if (hit.team.id === context.userTeamId) {
+        userSelCount += 1;
+        const cur = Number.isFinite(hit.player.morale) ? hit.player.morale : 65;
+        hit.player.morale = clamp(Math.round(cur + 6), 0, 100);
+      }
+    });
+    if (userSelCount > 0) {
+      summaryLines.push(`내 구단 올스타 ${userSelCount}명 선발 (선발 선수 사기 +6)`);
+    }
+
+    // 2) 미스터 올스타 (MVP)
+    let mvpBonus = false;
+    if (report.mvp && report.mvp.playerId) {
+      const mvpHit = findPlayerInContext(context, report.mvp.playerId);
+      if (mvpHit) {
+        pushAwardOnce(mvpHit.player, report.year, "올스타 MVP");
+        if (mvpHit.team.id === context.userTeamId && userTeam) {
+          mvpBonus = true;
+          userTeam.fanRatio = clamp(Math.round((Number(userTeam.fanRatio) || 55) + 4), 0, 100);
+          userTeam.ownerTrust = clamp(Math.round((Number(userTeam.ownerTrust) || 70) + 2), 0, 100);
+          userTeam.budget = (Number(userTeam.budget) || 0) + 10000;
+          const cur = Number.isFinite(mvpHit.player.morale) ? mvpHit.player.morale : 65;
+          mvpHit.player.morale = clamp(Math.round(cur + 10), 0, 100);
+          summaryLines.push(`미스터 올스타 ${mvpHit.player.name} 수상! (팬심 +4 · 신임 +2 · 상금 +1억 · 사기 +10)`);
+        }
+      }
+    }
+
+    // 3) 홈런 더비 우승
+    let derbyBonus = false;
+    if (report.derby && report.derby.champion && report.derby.champion.playerId) {
+      const dHit = findPlayerInContext(context, report.derby.champion.playerId);
+      if (dHit) {
+        pushAwardOnce(dHit.player, report.year, "홈런더비 우승");
+        if (dHit.team.id === context.userTeamId && userTeam) {
+          derbyBonus = true;
+          userTeam.fanRatio = clamp(Math.round((Number(userTeam.fanRatio) || 55) + 2), 0, 100);
+          const cur = Number.isFinite(dHit.player.morale) ? dHit.player.morale : 65;
+          dHit.player.morale = clamp(Math.round(cur + 8), 0, 100);
+          summaryLines.push(`홈런 더비 우승 ${dHit.player.name}! (팬심 +2 · 사기 +8)`);
+        }
+      }
+    }
+
+    // 4) 팬 투표 전체 1위
+    let fanVoteBonus = false;
+    if (report.fanVoteLeader && report.fanVoteLeader.teamId === context.userTeamId && userTeam) {
+      fanVoteBonus = true;
+      userTeam.fanRatio = clamp(Math.round((Number(userTeam.fanRatio) || 55) + 2), 0, 100);
+      userTeam.budget = (Number(userTeam.budget) || 0) + 5000;
+      summaryLines.push(`팬 투표 전체 1위 ${report.fanVoteLeader.name}! (팬심 +2 · 흥행 +0.5억)`);
+    }
+
+    const rewards = { selections: userSelCount, mvpBonus, derbyBonus, fanVoteBonus, summaryLines };
+    report.rewards = rewards;
+    return rewards;
+  }
+
+  /** 7/17 올스타전 실행 (연 1회 멱등 가드 + 보상 적용 + allStarHistory 15년 보관) */
+  function runAllStarBreak(context) {
+    if (!context) return { ran: false, report: null, rewards: null };
+    const yr = Number(context.currentYear) || 2025;
+    if (Number(context._lastAllStarYear) === yr) {
+      return { ran: false, report: null, rewards: null };
+    }
+    ensureEventState(context);
+    const report = buildAllStarGame(context);
+    if (!report) return { ran: false, report: null, rewards: null };
+
+    context._lastAllStarYear = yr;
+    const rewards = applyAllStarRewards(context, report);
+    context.allStarHistory = (Array.isArray(context.allStarHistory) ? context.allStarHistory : [])
+      .concat([report])
+      .slice(-15);
+    return { ran: true, report, rewards };
+  }
+
   KBO_GM.Events = {
     FIXED_RIVALRIES,
     ALLSTAR_DIVISIONS,
@@ -352,7 +848,11 @@
     ensureEventState,
     recordKoreanSeriesMatchup,
     getRivalryInfo,
-    settleWeeklyRivalries
+    settleWeeklyRivalries,
+    runHomeRunDerby,
+    buildAllStarGame,
+    applyAllStarRewards,
+    runAllStarBreak
   };
 
   return KBO_GM;

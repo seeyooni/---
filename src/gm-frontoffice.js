@@ -154,6 +154,10 @@
      선발: 리그 전 구단(부상자 제외) 포지션 그룹별 상위(C2·IF8·OF6·P6 = 22인) → WAR 순 교차 배정.
      결과·MVP 는 연도 시드 결정론(seededRoll) — rng 스트림·밸런스 무관(표시·기록 전용). ── */
   function buildAllStarGame(context) {
+    const g = gm();
+    if (g && g.Events && typeof g.Events.buildAllStarGame === "function") {
+      return g.Events.buildAllStarGame(context);
+    }
     if (!context || !Array.isArray(context.kboTeams)) return null;
     const year = Number(context.currentYear) || 2025;
     const roll = (k) => seededRoll(`${year}:allstar:${k}`);
