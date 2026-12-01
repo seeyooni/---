@@ -13484,6 +13484,20 @@ if (logEl) {
         return;
       }
 
+      // [구장 대형 프로젝트 v2] 1~4년 장기 공사 착공
+      const projBtn = e.target.closest("[data-start-stadium-project]");
+      if (projBtn && GM.Extensions && typeof GM.Extensions.startStadiumProject === "function") {
+        const pKey = projBtn.dataset.startStadiumProject;
+        const res = GM.Extensions.startStadiumProject(STATE.ctx, STATE.ctx.userTeamId, pKey);
+        if (res && res.ok) {
+          showToast(res.summary, "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason, "bad");
+        }
+        return;
+      }
+
       // [PART 5-3] 2군 미지정 유망주 맞춤형 훈련 일괄 설정
       if (e.target.closest("[data-auto-futures-train]") && GM.Extensions) {
         const res = GM.Extensions.autoAssignFuturesTraining(STATE.ctx, STATE.ctx.userTeamId);

@@ -116,6 +116,16 @@ test("6. KBO_GM.UIFacilities exports Facilities, Manager, and DeptHeads UI metho
   }
 });
 
+test("7. Facilities UI renders Stadium Large Projects and Park Factor 3-axis gauge, and gm-ui.js handles data-start-stadium-project", () => {
+  const facSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui-facilities.js"), "utf8");
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  assert.ok(facSrc.includes("park-factor-bars"), "gm-ui-facilities.js should render .park-factor-bars");
+  assert.ok(facSrc.includes("data-start-stadium-project"), "gm-ui-facilities.js should render data-start-stadium-project buttons");
+  assert.ok(facSrc.includes("stadium-proj-progress"), "gm-ui-facilities.js should render .stadium-proj-progress bar");
+  assert.ok(uiSrc.includes("data-start-stadium-project"), "gm-ui.js should handle [data-start-stadium-project] click");
+  assert.ok(uiSrc.includes("startStadiumProject"), "gm-ui.js should call GM.Extensions.startStadiumProject");
+});
+
 let passed = 0;
 for (const t of tests) {
   try {

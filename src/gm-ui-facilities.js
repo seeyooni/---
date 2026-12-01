@@ -86,30 +86,127 @@
     // [T3 조각 8] 펜스 리모델링은 구장 운영 면으로 분리(이동만) — 시설(R&D) 면은 배너+시설 카드만
     const parkBox = $("parkRemodelBox");
     if (parkBox) {
+      const pkNow = userTeam.park || { name: `${userTeam.city || userTeam.name} 홈구장`, hr: 1.0, xbh: 1.0, hit: 1.0, dome: false };
+      const pfRow = (label, val) => {
+        const v = Number(val) || 1.0;
+        const pct = clamp(((v - 0.7) / 0.6) * 100, 5, 100);
+        const cls = v >= 1.04 ? "hitter" : v <= 0.96 ? "pitcher" : "";
+        const tag = v >= 1.04 ? "타자 유리" : v <= 0.96 ? "투수 유리" : "중립";
+        return `
+          <div class="pf-row">
+            <span class="muted">${esc(label)}</span>
+            <div class="pf-track" title="${esc(label)} ${v.toFixed(2)} (${tag})">
+              <span class="pf-mid"></span>
+              <div class="pf-fill ${cls}" style="width:${pct.toFixed(1)}%"></div>
+            </div>
+            <strong class="tnum" style="text-align:right">${v.toFixed(2)}</strong>
+          </div>`;
+      };
+
+      const sp = typeof ext.ensureStadiumProjects === "function" ? ext.ensureStadiumProjects(userTeam) : { completed: [], active: null };
+      const projectsMap = ext.STADIUM_PROJECTS || {};
+      const curDateIso = String(ctx.currentDate || `${ctx.currentYear || 2025}-01-01`).slice(0, 10);
+      const dayDiff = (a, b) => {
+        const pa = String(a || "").split("-").map(Number);
+        const pb = String(b || "").split("-").map(Number);
+        return Math.round((Date.UTC(pb[0] || 2025, (pb[1] || 1) - 1, pb[2] || 1) - Date.UTC(pa[0] || 2025, (pa[1] || 1) - 1, pa[2] || 1)) / 86400000);
+      };
+
+      let activeProjHtml = "";
+      if (sp.active) {
+        const totalD = Math.max(1, Number(sp.active.totalDays) || 365);
+        const remD = Math.max(0, dayDiff(curDateIso, sp.active.endDate));
+        const pct = clamp(Math.round(((totalD - remD) / totalD) * 100), 0, 100);
+        const remY = Math.floor(remD / 365);
+        const remM = Math.ceil((remD % 365) / 30);
+        const remLabel = remY > 0 ? `약 ${remY}년 ${remM}개월 (${remD}일)` : `약 ${Math.max(1, remM)}개월 (${remD}일)`;
+        activeProjHtml = `
+          <div class="stadium-proj-progress">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong>공사 진행 중: ${esc(sp.active.label)}</strong>
+              <span class="tiny tnum">진행률 <strong>${pct}%</strong> · 잔여 ${esc(remLabel)} · 완공 예정 ${esc(sp.active.endDate)}</span>
+            </div>
+            <div class="stadium-proj-bar"><span style="width:${pct}%"></span></div>
+          </div>`;
+      }
+
+      const projCardsHtml = Object.values(projectsMap)
+        .map((proj) => {
+          const isDone = (sp.completed || []).includes(proj.key);
+          const isActive = sp.active && sp.active.projectKey === proj.key;
+          const busyOther = Boolean(sp.active && !isActive);
+          const cardCls = isDone ? "done" : isActive ? "active" : "";
+          const badge = isDone
+            ? `<span class="scout-rank-tag">완공 보유</span>`
+            : isActive
+              ? `<span class="scout-rank-tag">공사 중</span>`
+              : `<span class="tiny muted tnum">${esc(proj.durationLabel)}</span>`;
+          const btnText = isDone
+            ? "완공 보유 중"
+            : isActive
+              ? `공사 중 (완공 ${esc(sp.active.endDate)})`
+              : busyOther
+                ? "다른 공사 진행 중"
+                : `착공 착수 (${fmtMoney(proj.costManwon)})`;
+          return `
+            <div class="stadium-proj-card ${cardCls}">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                  <strong>${esc(proj.name)}</strong>
+                  ${badge}
+                </div>
+                <div class="tiny muted" style="margin-top:6px;line-height:1.5">${esc(proj.desc)}</div>
+              </div>
+              <button type="button" class="btn-xs ${isDone || isActive || busyOther ? "ghost" : "primary"}" style="width:100%" data-start-stadium-project="${esc(proj.key)}" ${isDone || isActive || busyOther ? "disabled" : ""}>
+                ${btnText}
+              </button>
+            </div>`;
+        })
+        .join("");
+
       parkBox.innerHTML = `
-        <div class="panel" style="margin-bottom:0">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title">홈구장 외야 펜스 리모델링 (파크팩터 전략 조정)</h3>
-              <div class="tiny">우리 구단 팀 컬러(거포 군단 vs 마운드/수비 중심)에 맞춰 외야 펜스 거리와 높이를 개조합니다.</div>
+        <div style="display:grid;gap:14px">
+          <div class="panel" style="margin-bottom:0">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title">홈구장 파크팩터 & 외야 펜스 리모델링</h3>
+                <div class="tiny">현재 구장: <strong>${esc(pkNow.name || "홈구장")}</strong>${pkNow.dome ? " · <strong>돔 구장</strong>" : " · 야외 구장"} — 팀 컬러에 맞춰 외야 펜스 거리와 높이를 조정합니다.</div>
+              </div>
+            </div>
+            <div class="park-factor-bars">
+              ${pfRow("홈런 (HR)", pkNow.hr)}
+              ${pfRow("장타 (XBH)", pkNow.xbh)}
+              ${pfRow("안타 (HIT)", pkNow.hit)}
+            </div>
+            <div style="display:grid;gap:8px">
+              ${Object.values(parkPresets)
+                .map(
+                  (pk) => `
+                  <div class="scout-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                    <div>
+                      <strong>${esc(pk.label)}</strong>
+                      <div class="tiny muted">${esc(pk.desc)}</div>
+                    </div>
+                    <button type="button" class="btn-xs ${curParkPreset === pk.key ? "ghost" : "primary"}" data-remodel-park="${esc(pk.key)}" ${curParkPreset === pk.key ? "disabled" : ""}>
+                      ${curParkPreset === pk.key ? "현재 적용 중" : `개조 (${fmtMoney(pk.costManwon)})`}
+                    </button>
+                  </div>
+                `
+                )
+                .join("")}
             </div>
           </div>
-          <div style="display:grid;gap:8px">
-            ${Object.values(parkPresets)
-              .map(
-                (pk) => `
-                <div class="scout-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                  <div>
-                    <strong>${esc(pk.label)}</strong>
-                    <div class="tiny muted">${esc(pk.desc)}</div>
-                  </div>
-                  <button type="button" class="btn-xs ${curParkPreset === pk.key ? "ghost" : "primary"}" data-remodel-park="${esc(pk.key)}" ${curParkPreset === pk.key ? "disabled" : ""}>
-                    ${curParkPreset === pk.key ? "현재 적용 중" : `개조 (${fmtMoney(pk.costManwon)})`}
-                  </button>
-                </div>
-              `
-              )
-              .join("")}
+          <div class="panel" style="margin-bottom:0">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title">구장 대형 프로젝트 (1~4년 장기 공사)</h3>
+                <div class="tiny">구단당 1건씩 착공할 수 있으며, 완공 시 영구 보너스(돔 전환·스카이박스 주간 수익·아카데미 육성·부상 감소)가 적용됩니다.</div>
+              </div>
+            </div>
+            ${activeProjHtml}
+            <div class="stadium-proj-grid">
+              ${projCardsHtml}
+            </div>
           </div>
         </div>
       `;
@@ -132,6 +229,7 @@
         지난주 관중 <strong>${lw ? Number(lw.attendance).toLocaleString() + "명" : "—"}</strong> ·
         입장수입 <strong>${lw ? "+" + fmtMoney(lw.gate) : "—"}</strong> ·
         현재 수용 <strong>${capNow.toLocaleString()}석</strong> (구장 Lv.${facEff.stadiumLv} ×${facEff.stadiumCapacityMul.toFixed(2)}) ·
+        ${facEff.premiumWeeklyRevenue > 0 ? `스카이박스 <strong>+${fmtMoney(facEff.premiumWeeklyRevenue)}/주</strong> · ` : ""}
         1군 스타(85+) <strong>${stars85}명</strong> (관중률 +${(Math.min(stars85, 5) * 0.8).toFixed(1)}%p)
         ${perfTxt ? ` · ${perfTxt} <span class="tiny muted">— 성적이 좋을수록 직관·수입이 늘어납니다</span>` : ""}
       `;
