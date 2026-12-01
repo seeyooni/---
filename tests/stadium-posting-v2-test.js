@@ -136,5 +136,123 @@ test("2. advanceStadiumProjects completes multi-year project, clamps zero fanRat
   assert(lg.budget !== budgetBeforeEcon, "Budget should settle normally");
 });
 
+function makePostingStar(ctx, teamId, overrides = {}) {
+  const team = ctx.getTeam(teamId);
+  const p = team.roster1G[0];
+  p.nationality = "KOR";
+  p.status = "ACTIVE";
+  p.age = overrides.age ?? 27;
+  p.kboSeasons = overrides.kboSeasons ?? 7;
+  p.postingRejectedYear = null;
+  p.nonFAContract = null;
+  p.morale = overrides.morale ?? 70;
+  p.st = { ...(p.st || {}), contact: 95, power: 95, speed: 88, defense: 85, eye: 92, control: 95, stuff: 95, velo: 95, stamina: 90, movement: 92 };
+  p.getTrueOvr = () => overrides.ovr ?? 93;
+  p.getWar = () => overrides.war ?? 6.5;
+  return p;
+}
+
+test("3. startMLBPosting creates deterministic 2-4 suitors, 30-day deadline, filters candidates, blocks duplicates", () => {
+  const ext = GM.Extensions;
+  assert(typeof ext.startMLBPosting === "function", "startMLBPosting must exist");
+  const ctx = GM.Setup.createNewGameContext({ userTeamId: "LG", year: 2025, seed: 33 });
+  ctx.currentYear = 2025;
+  ctx.currentDate = "2025-11-05";
+  const star = makePostingStar(ctx, "LG");
+
+  const candsBefore = ext.getMLBPostingCandidates(ctx, "LG");
+  assert(candsBefore.some((c) => c.playerId === star.id), "Star should be eligible for posting");
+
+  const res = ext.startMLBPosting(ctx, "LG", star.id);
+  assert(res.ok === true && res.posting, "startMLBPosting should succeed");
+  assert(res.posting.deadlineDate === "2025-12-05", `Expected deadline 2025-12-05, got ${res.posting.deadlineDate}`);
+  assert(res.posting.suitors.length >= 2 && res.posting.suitors.length <= 4, `Expected 2-4 suitors, got ${res.posting.suitors.length}`);
+  assert(res.posting.currentBidM > 0 && res.posting.leadingTeam, "Leading team and initial bid must be set");
+
+  // Candidate list must exclude actively bidding player; duplicate start rejected
+  const candsAfter = ext.getMLBPostingCandidates(ctx, "LG");
+  assert(!candsAfter.some((c) => c.playerId === star.id), "Active posting player must be excluded from candidates");
+  const dup = ext.startMLBPosting(ctx, "LG", star.id);
+  assert(dup.ok === false, "Duplicate posting must be rejected");
+});
+
+test("4. advanceActivePostings runs rounds at day 10 & 20, settles at day 30 (SIGNED/FAILED), and handles missing player safely", () => {
+  const ext = GM.Extensions;
+  const ctx = GM.Setup.createNewGameContext({ userTeamId: "LG", year: 2025, seed: 44 });
+  ctx.currentYear = 2025;
+  ctx.currentDate = "2025-11-05";
+  const lg = ctx.getTeam("LG");
+  const star = makePostingStar(ctx, "LG", { ovr: 95 });
+  const budgetBefore = lg.budget;
+
+  const st = ext.startMLBPosting(ctx, "LG", star.id);
+  const initialBid = st.posting.currentBidM;
+
+  // Day 10 -> round 1
+  ctx.currentDate = "2025-11-15";
+  const ev10 = ext.advanceActivePostings(ctx);
+  assert(ev10.some((e) => e.type === "MLB_POSTING_UPDATE"), "Day 10 should emit MLB_POSTING_UPDATE");
+  assert(st.posting.round === 1 && st.posting.currentBidM >= initialBid, "Round 1 must advance");
+
+  // Day 20 -> round 2
+  ctx.currentDate = "2025-11-25";
+  const ev20 = ext.advanceActivePostings(ctx);
+  assert(ev20.some((e) => e.type === "MLB_POSTING_UPDATE"), "Day 20 should emit MLB_POSTING_UPDATE");
+  assert(st.posting.round === 2, "Round 2 must advance");
+
+  // Day 30 -> settle
+  ctx.currentDate = "2025-12-05";
+  const ev30 = ext.advanceActivePostings(ctx);
+  assert(ev30.length === 1 && (ev30[0].type === "MLB_POSTING_SIGNED" || ev30[0].type === "MLB_POSTING_FAILED"), "Day 30 must settle posting");
+  assert(ctx.activePostings.length === 0, "activePostings must be cleared after settlement");
+  if (ev30[0].type === "MLB_POSTING_SIGNED") {
+    assert(star.status === "MLB_POSTED", "Signed star must be MLB_POSTED");
+    assert(lg.budget > budgetBefore, "Team budget must receive posting fee share");
+    assert(ctx.postingHistory.length === 1 && Array.isArray(ctx.postingHistory[0].mlbSeasons), "postingHistory must include mlbSeasons array");
+  } else {
+    assert(star.postingRejectedYear === 2025 && star.morale === 64, "Failed posting must keep player with morale -6");
+  }
+
+  // Missing player safety (CANCELLED)
+  ctx.activePostings.push({
+    id: "POST_GHOST",
+    year: 2025,
+    teamId: "LG",
+    teamName: lg.name,
+    playerId: "NON_EXISTENT_ID",
+    playerName: "유령",
+    startDate: "2025-11-01",
+    deadlineDate: "2025-12-01",
+    status: "BIDDING",
+    round: 2,
+    suitors: [{ team: "LA 다저스", bidM: 30, maxM: 35 }],
+    leadingTeam: "LA 다저스",
+    currentBidM: 30,
+    log: []
+  });
+  const evGhost = ext.advanceActivePostings(ctx);
+  assert(ctx.activePostings.length === 0, "Orphan posting must be cleaned up safely without throwing");
+  assert(Array.isArray(evGhost), "Must return array safely");
+});
+
+test("5. updateMLBAlumniSeasons generates deterministic batter/pitcher summaries and is idempotent per year", () => {
+  const ext = GM.Extensions;
+  const ctx = GM.Setup.createNewGameContext({ userTeamId: "LG", year: 2026, seed: 55 });
+  ctx.currentYear = 2026;
+  ctx.postingHistory = [
+    { year: 2025, teamId: "LG", teamName: "서울 쌍둥이즈", playerId: "p_bat", playerName: "김거포", pos: "CF", type: "batter", trueOvr: 93, mlbTeam: "샌프란시스코 자이언츠", mlbContractTotalM: 65, postingFeeEok: 145.5, mlbSeasons: [] },
+    { year: 2025, teamId: "KIA", teamName: "광주 고양이즈", playerId: "p_pit", playerName: "박에이스", pos: "SP", type: "pitcher", trueOvr: 92, mlbTeam: "LA 다저스", mlbContractTotalM: 58, postingFeeEok: 131.0, mlbSeasons: [] }
+  ];
+
+  const r1 = ext.updateMLBAlumniSeasons(ctx, 2026);
+  assert(r1.length === 2, `Expected 2 alumni updates, got ${r1.length}`);
+  assert(ctx.postingHistory[0].mlbSeasons.length === 1 && ctx.postingHistory[0].mlbSeasons[0].year === 2026, "Batter alumni season recorded");
+  assert(ctx.postingHistory[1].mlbSeasons.length === 1 && ctx.postingHistory[1].mlbSeasons[0].year === 2026, "Pitcher alumni season recorded");
+
+  // Idempotent on second call in same year
+  const r2 = ext.updateMLBAlumniSeasons(ctx, 2026);
+  assert(r2.length === 0 && ctx.postingHistory[0].mlbSeasons.length === 1, "Second call in same year must be a no-op");
+});
+
 console.log(`\nSummary: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);

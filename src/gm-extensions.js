@@ -2065,6 +2065,11 @@
 
     // OVR 90+ 또는 단일 능력치 95+ · KBO 7시즌+ · 만 31세 이하 국내 스타에게만, 포스팅 기간(11/1~12/15)에 제안이 들어온다
     if (!isPostingWindowOpen(context)) return [];
+    const activeIds = new Set(
+      (Array.isArray(context.activePostings) ? context.activePostings : [])
+        .filter((ap) => ap && ap.status === "BIDDING")
+        .map((ap) => ap.playerId)
+    );
     const list = team
       .getAllPlayers()
       .filter(
@@ -2074,7 +2079,8 @@
           p.age <= POSTING_MAX_AGE &&
           (Number(p.kboSeasons) || 0) >= POSTING_MIN_SEASONS &&
           !(p.nonFAContract && p.nonFAContract.active && !p.nonFAContract.postingClause) &&
-          p.postingRejectedYear !== (context.currentYear || 2025)
+          p.postingRejectedYear !== (context.currentYear || 2025) &&
+          !activeIds.has(p.id)
       )
       .map((p) => ({ p, q: getPostingQualification(p) }))
       .filter((x) => x.q.qualified)
@@ -2232,8 +2238,11 @@
       draftInfo: player.draftInfo ? { ...player.draftInfo } : null,
       kboWar: postedKboWar,
       mlbTeam: candMeta.mlbSuitor,
+      mlbContractTotalM: candMeta.mlbContractTotalM || 0,
       postingFeeManwon: feeManwon,
-      postingFeeEok: candMeta.postingFeeEok
+      postingFeeEok: candMeta.postingFeeEok,
+      type: player.type || (["SP", "RP", "CP"].includes(player.pos) ? "pitcher" : "batter"),
+      mlbSeasons: []
     };
     if (!Array.isArray(context.postingHistory)) context.postingHistory = [];
     context.postingHistory.push(record);
@@ -2245,6 +2254,322 @@
       newBudget: team.budget,
       summary: `[MLB 포스팅 대형 타결!] ${team.name} 간판 ${player.name}(${player.pos}) 선수가 MLB '${candMeta.mlbSuitor}'와 계약하며 구단 금고에 포스팅 이적료 +${candMeta.postingFeeEok}억 원이 유입되었습니다!`
     };
+  }
+
+  /* ── MLB 포스팅 v2: 30일 다구단 입찰전 & 해외 활약 근황 ── */
+  function seededRollExt(seedStr) {
+    if (KBO_GM && KBO_GM.Events && typeof KBO_GM.Events.seededRoll === "function") {
+      return KBO_GM.Events.seededRoll(seedStr);
+    }
+    const s = String(seedStr || "");
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    h ^= h >>> 13;
+    h = Math.imul(h, 0x5bd1e995) >>> 0;
+    h ^= h >>> 15;
+    return (h >>> 0) / 4294967296;
+  }
+
+  function calcPostingFeeManwon(contractM) {
+    const c = Math.max(1, Number(contractM) || 5);
+    const feeM =
+      c <= 25
+        ? c * 0.2
+        : c <= 50
+          ? 25 * 0.2 + (c - 25) * 0.175
+          : 25 * 0.2 + 25 * 0.175 + (c - 50) * 0.15;
+    return round100(feeM * 1300);
+  }
+
+  function ensurePostingState(context) {
+    if (!context) return { activePostings: [], postingHistory: [] };
+    if (!Array.isArray(context.activePostings)) context.activePostings = [];
+    if (!Array.isArray(context.postingHistory)) context.postingHistory = [];
+    return { activePostings: context.activePostings, postingHistory: context.postingHistory };
+  }
+
+  function startMLBPosting(context, teamId, playerId) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    ensurePostingState(context);
+
+    if (context.activePostings.some((ap) => ap && ap.playerId === playerId && ap.status === "BIDDING")) {
+      return { ok: false, reason: "해당 선수는 이미 30일 MLB 포스팅 협상이 진행 중입니다." };
+    }
+    const player = team.getAllPlayers().find((p) => p.id === playerId);
+    if (!player) return { ok: false, reason: "포스팅 대상 선수를 로스터에서 찾을 수 없습니다." };
+
+    const cands = getMLBPostingCandidates(context, team.id);
+    const cand = cands.find((c) => c.playerId === player.id);
+    if (!cand) return { ok: false, reason: `${player.name} 선수에게는 현재 MLB 포스팅 제안이 없습니다.` };
+
+    const year = Number(context.currentYear) || 2025;
+    const startDate = String(context.currentDate || `${year}-11-05`).slice(0, 10);
+    const deadlineDate = addDaysISO(startDate, 30);
+
+    // 2~4개 MLB 구단 경쟁 입찰 구성 (결정론)
+    const suitorCount = 2 + Math.floor(seededRollExt(`${year}:post:cnt:${player.id}`) * 3); // 2, 3, or 4
+    const pool = MLB_DESTINATION_TEAMS.slice().sort(
+      (a, b) => seededRollExt(`${year}:post:ord:${player.id}:${a}`) - seededRollExt(`${year}:post:ord:${player.id}:${b}`)
+    );
+    const chosen = pool.slice(0, suitorCount);
+    const baseM = Math.max(6, Number(cand.mlbContractTotalM) || 20);
+    const suitors = chosen.map((mlbTeam, idx) => {
+      const rInit = seededRollExt(`${year}:post:init:${player.id}:${idx}`);
+      const rMax = seededRollExt(`${year}:post:max:${player.id}:${idx}`);
+      const bidM = Math.max(5, Math.round(baseM * (0.85 + rInit * 0.17)));
+      const maxM = Math.max(bidM + 2, Math.round(baseM * (1.02 + rMax * 0.22)));
+      return { team: mlbTeam, bidM, maxM };
+    });
+    suitors.sort((a, b) => b.bidM - a.bidM);
+    const leader = suitors[0];
+    const estFeeManwon = calcPostingFeeManwon(leader.bidM);
+
+    const posting = {
+      id: `POST_${year}_${player.id}`,
+      year,
+      teamId: team.id,
+      teamName: team.name,
+      playerId: player.id,
+      playerName: player.name,
+      pos: player.pos,
+      type: player.type || (["SP", "RP", "CP"].includes(player.pos) ? "pitcher" : "batter"),
+      age: player.age,
+      trueOvr: cand.trueOvr,
+      war: cand.war,
+      startDate,
+      deadlineDate,
+      status: "BIDDING",
+      round: 0,
+      suitors,
+      leadingTeam: leader.team,
+      currentBidM: leader.bidM,
+      estFeeEok: +(estFeeManwon / 10000).toFixed(1),
+      log: [
+        {
+          date: startDate,
+          text: `포스팅 공시 개시 (마감 ${deadlineDate}) · ${suitors.length}개 MLB 구단 관심 표명 · 초기 선두 ${leader.team} ($${leader.bidM}M)`
+        }
+      ]
+    };
+
+    context.activePostings.push(posting);
+    return {
+      ok: true,
+      posting,
+      summary: `[MLB 포스팅 공시] ${player.name}(${player.pos}) 30일 협상 시작! ${suitors.length}개 구단 입찰전 (선두 ${leader.team} $${leader.bidM}M)`
+    };
+  }
+
+  function settleMLBPosting(context, posting) {
+    if (!context || !posting) return { ok: false, outcome: "CANCELLED", message: "" };
+    ensurePostingState(context);
+    const team = context.getTeam(posting.teamId);
+    const player = team ? team.getAllPlayers().find((p) => p.id === posting.playerId) : null;
+    if (!team || !player) {
+      posting.status = "CANCELLED";
+      return { ok: false, outcome: "CANCELLED", message: "" };
+    }
+
+    const year = Number(posting.year || context.currentYear) || 2025;
+    const signProb = (Number(posting.trueOvr) || 90) >= 92 ? 0.95 : 0.88;
+    const roll = seededRollExt(`${year}:post:sign:${player.id}`);
+    const curDate = String(context.currentDate || posting.deadlineDate || `${year}-12-05`).slice(0, 10);
+
+    if (roll >= signProb) {
+      // 협상 결렬 → 원소속 구단 잔류
+      posting.status = "FAILED";
+      player.postingRejectedYear = year;
+      player.morale = clamp(Math.round(numOr(player.morale, 65) - 6), 0, 100);
+      player.moraleReason = "MLB 포스팅 협상 결렬로 인한 아쉬움";
+      const msg = `[MLB 포스팅 협상 결렬] ${team.name} ${player.name}(${player.pos}) 선수의 30일 포스팅 협상이 조건 불일치로 결렬되어 구단에 잔류합니다. (사기 -6)`;
+      return { ok: true, outcome: "FAILED", type: "MLB_POSTING_FAILED", date: curDate, teamId: team.id, playerId: player.id, playerName: player.name, message: msg };
+    }
+
+    // 최종 타결
+    posting.status = "SIGNED";
+    const finalContractM = Math.max(5, Number(posting.currentBidM) || 20);
+    const feeManwon = calcPostingFeeManwon(finalContractM);
+    const feeEok = +(feeManwon / 10000).toFixed(1);
+    const mlbTeam = posting.leadingTeam || MLB_DESTINATION_TEAMS[0];
+
+    team.roster1G = team.roster1G.filter((p) => p.id !== player.id);
+    team.roster2G = team.roster2G.filter((p) => p.id !== player.id);
+    team.rosterDev = team.rosterDev.filter((p) => p.id !== player.id);
+    player.status = "MLB_POSTED";
+    player.teamId = "MLB";
+    player.postingFromTeamId = team.id;
+    player.postingFromTeamName = team.name;
+    if (!Array.isArray(context.postingPool)) context.postingPool = [];
+    if (!context.postingPool.some((p) => p.id === player.id)) context.postingPool.push(player);
+    if (KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.archiveReleasedPoolExit === "function") {
+      KBO_GM.Setup.archiveReleasedPoolExit(context, player, "MLB_POSTING", team.id);
+    }
+    if (player.nonFAContract && player.nonFAContract.active) {
+      player.nonFAContract.active = false;
+      player.nonFAContract.voidedByPosting = true;
+    }
+
+    const budgetCredit = Math.round(feeManwon * 0.4);
+    team.budget = clamp(numOr(team.budget, 3000000) + budgetCredit, -7500000, 10000000);
+    team.ownerTrust = clamp(Math.round(numOr(team.ownerTrust, 60) + 12), 0, 100);
+    team.fanRatio = clamp(Math.round(numOr(team.fanRatio, 55) + 8), 0, 100);
+
+    const priorKboWar = (player.career || []).reduce((s, c) => s + (Number(c && c.war) || 0), 0);
+    const postedKboWar =
+      Math.round((priorKboWar + (typeof player.getWar === "function" ? Number(player.getWar()) || 0 : 0)) * 10) / 10;
+
+    const record = {
+      year,
+      date: curDate,
+      teamId: team.id,
+      teamName: team.name,
+      playerId: player.id,
+      playerName: player.name,
+      pos: player.pos,
+      type: posting.type || player.type || (["SP", "RP", "CP"].includes(player.pos) ? "pitcher" : "batter"),
+      age: player.age,
+      trueOvr: posting.trueOvr || (typeof player.getTrueOvr === "function" ? player.getTrueOvr() : 90),
+      draftInfo: player.draftInfo ? { ...player.draftInfo } : null,
+      kboWar: postedKboWar,
+      mlbTeam,
+      mlbContractTotalM: finalContractM,
+      biddersCount: (posting.suitors || []).length,
+      bidders: (posting.suitors || []).map((s) => s.team),
+      postingFeeManwon: feeManwon,
+      postingFeeEok: feeEok,
+      mlbSeasons: []
+    };
+    context.postingHistory.push(record);
+
+    const msg = `[MLB 포스팅 대형 타결!] ${team.name} ${player.name}(${player.pos}) 선수가 ${record.biddersCount}개 구단 경쟁 끝에 '${mlbTeam}'와 총액 $${finalContractM}M 계약! 포스팅 이적료 +${feeEok}억 원(예산 반영 +${(budgetCredit / 10000).toFixed(1)}억).`;
+    return {
+      ok: true,
+      outcome: "SIGNED",
+      type: "MLB_POSTING_SIGNED",
+      date: curDate,
+      teamId: team.id,
+      playerId: player.id,
+      playerName: player.name,
+      record,
+      message: msg
+    };
+  }
+
+  function advanceActivePostings(context, options = {}) {
+    if (!context) return [];
+    ensurePostingState(context);
+    if (!context.activePostings.length) return [];
+
+    const curDate = String(context.currentDate || "").slice(0, 10);
+    const forceSettle = Boolean(options && options.forceSettle);
+    const events = [];
+    const remaining = [];
+
+    context.activePostings.forEach((p) => {
+      if (!p || p.status !== "BIDDING") return;
+      const elapsed = diffDaysISO(p.startDate, curDate);
+
+      // 10일차(round 1) · 20일차(round 2) 중간 입찰전 라운드
+      const runBidRound = (roundNum) => {
+        p.round = roundNum;
+        (p.suitors || []).forEach((s, idx) => {
+          const r = seededRollExt(`${p.year}:post:r${roundNum}:${p.playerId}:${idx}`);
+          const step = Math.max(1, Math.round((s.maxM - s.bidM) * (0.35 + r * 0.45)));
+          if (s.bidM < s.maxM) s.bidM = Math.min(s.maxM, s.bidM + step);
+        });
+        p.suitors.sort((a, b) => b.bidM - a.bidM);
+        const leader = p.suitors[0];
+        if (leader) {
+          p.leadingTeam = leader.team;
+          p.currentBidM = leader.bidM;
+          p.estFeeEok = +(calcPostingFeeManwon(leader.bidM) / 10000).toFixed(1);
+        }
+        const label = roundNum === 1 ? "1차 중간 입찰" : "막판 경쟁 입찰";
+        const logTxt = `${label}: ${p.leadingTeam} 선두 ($${p.currentBidM}M · 예상 이적료 ${p.estFeeEok}억)`;
+        if (!Array.isArray(p.log)) p.log = [];
+        p.log.push({ date: curDate, text: logTxt });
+        events.push({
+          type: "MLB_POSTING_UPDATE",
+          date: curDate,
+          teamId: p.teamId,
+          playerId: p.playerId,
+          playerName: p.playerName,
+          posting: p,
+          message: `[MLB 포스팅 ${label}] ${p.playerName}(${p.pos}) — ${p.leadingTeam} $${p.currentBidM}M 선두 (예상 이적료 ${p.estFeeEok}억)`
+        });
+      };
+
+      if (!forceSettle && elapsed >= 10 && (p.round || 0) < 1) runBidRound(1);
+      if (!forceSettle && elapsed >= 20 && (p.round || 0) < 2) runBidRound(2);
+
+      if (forceSettle || curDate >= String(p.deadlineDate || "")) {
+        const res = settleMLBPosting(context, p);
+        if (res && res.ok && res.type) {
+          events.push(res);
+        }
+      } else {
+        remaining.push(p);
+      }
+    });
+
+    context.activePostings = remaining;
+    return events;
+  }
+
+  /** MLB 포스팅 진출 선수 연도별 해외 활약 근황 갱신 (연 1회 멱등 · 결정론) */
+  function updateMLBAlumniSeasons(context, seasonYear) {
+    if (!context) return [];
+    ensurePostingState(context);
+    const yr = Number(seasonYear || context.currentYear) || 2025;
+    const updates = [];
+
+    context.postingHistory.forEach((h) => {
+      if (!h || !h.playerId) return;
+      const tenure = yr - (Number(h.year) || yr);
+      if (tenure < 1 || tenure > 8) return;
+      if (!Array.isArray(h.mlbSeasons)) h.mlbSeasons = [];
+      if (h.mlbSeasons.some((s) => Number(s.year) === yr)) return;
+
+      const isPitcher = h.type === "pitcher" || ["SP", "RP", "CP"].includes(h.pos);
+      const ovr = Number(h.trueOvr) || 90;
+      const ageCurve = tenure <= 3 ? 1.0 : tenure <= 5 ? 0.94 : 0.85;
+      const r1 = seededRollExt(`${yr}:mlb:a:${h.playerId}`);
+      const r2 = seededRollExt(`${yr}:mlb:b:${h.playerId}`);
+      const r3 = seededRollExt(`${yr}:mlb:c:${h.playerId}`);
+      const basePerf = clamp(((ovr - 82) / 14) * ageCurve + (r1 - 0.45) * 0.7, 0.1, 1.35);
+
+      let war = +(clamp(basePerf * 4.6 - 0.4, -0.5, 6.8)).toFixed(1);
+      let summary = "";
+      let highlight = "";
+
+      if (isPitcher) {
+        const era = +(clamp(4.8 - basePerf * 1.65 + (r2 - 0.5) * 0.6, 2.05, 5.45)).toFixed(2);
+        const ip = Math.round(clamp(75 + basePerf * 95 + r3 * 25, 55, 205));
+        const w = Math.max(2, Math.round((ip / 15) * (0.42 + basePerf * 0.25)));
+        const l = Math.max(2, Math.round((ip / 16) * (0.55 - basePerf * 0.2)));
+        summary = `${w}승 ${l}패 · ERA ${era.toFixed(2)} · ${ip}이닝 · WAR ${war.toFixed(1)}`;
+        highlight =
+          war >= 4.5 ? "사이영상 득표" : war >= 3.2 ? "MLB 올스타 선정" : war >= 1.5 ? "선발 로테이션 안착" : "불펜·트리플A 조정";
+      } else {
+        const avg = +(clamp(0.225 + basePerf * 0.068 + (r2 - 0.5) * 0.03, 0.205, 0.325)).toFixed(3);
+        const hr = Math.round(clamp(5 + basePerf * 20 + r3 * 10, 3, 38));
+        const ops = +(clamp(0.65 + basePerf * 0.22 + (r3 - 0.5) * 0.06, 0.61, 0.96)).toFixed(3);
+        summary = `타율 ${avg.toFixed(3)} · ${hr}홈런 · OPS ${ops.toFixed(3)} · WAR ${war.toFixed(1)}`;
+        highlight =
+          war >= 4.5 ? "MLB 올스타 · MVP 득표" : war >= 3.0 ? "MLB 올스타 선정" : war >= 1.5 ? "빅리그 주전 안착" : "플래툰·트리플A 조정";
+      }
+
+      const rec = { year: yr, team: h.mlbTeam || "MLB", summary, highlight, war };
+      h.mlbSeasons.push(rec);
+      updates.push({ year: yr, playerName: h.playerName, mlbTeam: rec.team, summary, highlight, war });
+    });
+
+    return updates;
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -7572,6 +7897,11 @@
     evaluateLuxuryTaxAndPenalties,
     getMLBPostingCandidates,
     executeMLBPosting,
+    ensurePostingState,
+    startMLBPosting,
+    advanceActivePostings,
+    settleMLBPosting,
+    updateMLBAlumniSeasons,
     remodelHomePark,
     STAFF_AUTONOMY_MODES,
     getStaffAutonomy,
