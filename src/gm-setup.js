@@ -3479,6 +3479,19 @@
           });
         });
       }
+      // 트레이드 마감일(TDL) 7/17~7/31 일일 카운트다운·AI 빅딜·긴급 오퍼·7/31 결산
+      if (
+        nextDateObj.getUTCMonth() + 1 === 7 &&
+        nextDateObj.getUTCDate() >= 17 &&
+        nextDateObj.getUTCDate() <= 31 &&
+        gm &&
+        gm.AIGM &&
+        typeof gm.AIGM.processDailyTDLRush === "function"
+      ) {
+        gm.AIGM.processDailyTDLRush(context).forEach((tdlEv) => {
+          dailyEvents.push(tdlEv);
+        });
+      }
 
       // 2) 부상 선수 잔여일 및 6주 대체 외국인 계약 잔여일 일일 차감
       //    [수정] 부상은 이 일일 차감이 단독 시계(정규시즌 주간 시뮬은 options.dailyTicked 로 기본 차감 생략).

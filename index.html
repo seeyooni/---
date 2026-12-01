@@ -3728,6 +3728,71 @@
       font-weight: 600;
     }
     .career-global-bar[hidden] { display: none; }
+    .tdl-global-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      padding: 10px 16px;
+      margin-bottom: 12px;
+      border-radius: 12px;
+      background: linear-gradient(90deg, rgba(217, 119, 6, 0.16), rgba(220, 38, 38, 0.16));
+      border: 1px solid rgba(234, 88, 12, 0.42);
+      font-size: 13px;
+      font-weight: 600;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    .tdl-global-bar[hidden] { display: none; }
+    .tdl-global-bar.phase-final {
+      background: linear-gradient(90deg, rgba(220, 38, 38, 0.24), rgba(185, 28, 28, 0.22));
+      border-color: rgba(239, 68, 68, 0.65);
+    }
+    .tdl-phase-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: rgba(220, 38, 38, 0.9);
+      color: #fff;
+      letter-spacing: 0.02em;
+    }
+    .tdl-ticker {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.06);
+      border: 1px solid var(--line, rgba(148, 163, 184, 0.28));
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .tdl-ticker-item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      line-height: 1.4;
+      word-break: keep-all;
+    }
+    .tdl-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .tdl-summary-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-2, rgba(15, 23, 42, 0.04));
+      border: 1px solid var(--line, rgba(148, 163, 184, 0.25));
+    }
     .career-banner {
       display: flex;
       align-items: center;
@@ -4481,6 +4546,7 @@
 
     <div id="careerGlobalBar" class="career-global-bar" hidden></div>
     <div id="ntGlobalBar" class="career-global-bar" hidden></div>
+    <div id="tdlGlobalBar" class="tdl-global-bar" hidden role="region" aria-label="트레이드 마감일 카운트다운"></div>
     <div class="page-head" id="mainContent" tabindex="-1">
       <h1 class="page-title" id="areaPageTitle">단장실</h1>
       <span class="page-desc" id="areaPageDesc"></span>

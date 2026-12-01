@@ -150,6 +150,18 @@ test("8. MLB Posting v2 UI, Alumni archive, data-start-mlb-posting handler, and 
   );
 });
 
+test("9. TDL global bar, trade-room ticker, blockbuster FX, summary modal, and ECHO_TARGET deep-links", () => {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  assert.ok(html.includes('id="tdlGlobalBar"'), "index.html must include #tdlGlobalBar");
+  assert.ok(uiSrc.includes("function renderTDLGlobalBar"), "gm-ui.js must define renderTDLGlobalBar");
+  assert.ok(uiSrc.includes("function openTDLSummaryModal"), "gm-ui.js must define openTDLSummaryModal");
+  assert.ok(uiSrc.includes("tdl-ticker"), "gm-ui.js must render .tdl-ticker");
+  assert.ok(uiSrc.includes('TDL_BIG_DEAL: { tab: "trade" }'), 'ECHO_TARGET.TDL_BIG_DEAL must target { tab: "trade" }');
+  assert.ok(uiSrc.includes('TDL_URGENT_OFFER: { tab: "trade" }'), 'ECHO_TARGET.TDL_URGENT_OFFER must target { tab: "trade" }');
+  assert.ok(uiSrc.includes('TDL_SUMMARY: { tab: "trade" }'), 'ECHO_TARGET.TDL_SUMMARY must target { tab: "trade" }');
+});
+
 let passed = 0;
 for (const t of tests) {
   try {
