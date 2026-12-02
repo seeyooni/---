@@ -1490,7 +1490,7 @@
       title: "지명의 날",
       sub: ctx.getUserTeam().name,
       line: "드래프트 테이블에 앉았습니다 — 오늘의 선택이 3년 뒤 전력을 바꿉니다.",
-      chips: [`지명 풀 ${pool}명`, "1~3R 단장 직접 지명", "4~10R 스카우트팀 위임"],
+      chips: [`지명 풀 ${pool}명`, "1~3R 단장 직접 지명", `4~${Number(GM.Draft && GM.Draft.TOTAL_ROUNDS) || 11}R 스카우트팀 위임`],
       cta: "드래프트룸으로"
     };
   }
@@ -1691,7 +1691,7 @@
     container.innerHTML = ordered
       .map((s) => {
         const slotNum = (String(s.slotId).match(/(\d+)$/) || [])[1];
-        const slotLabel = s.slotId === "auto_save" ? "자동 저장 슬롯" : `단장 ${slotNum || ""}`.trim();
+        const slotLabel = s.slotId === "auto_save" ? "빠른 저장" : `단장 ${slotNum || ""}`.trim();
         if (s.isEmpty || !s.hasSave) {
           return `
             <div class="lobby-slot-card empty">
@@ -1715,7 +1715,7 @@
             <div class="lobby-slot-left">
               <div class="lobby-ball-icon"></div>
               <div>
-                <div class="lobby-slot-name">${esc(s.gmName || "백승수")}</div>
+                <div class="lobby-slot-name">${esc(s.gmName || "백승수")} <span class="tiny muted">[${esc(slotLabel)}]</span></div>
                 <div class="lobby-slot-sub">
                   ${s.currentYear || 2025}시즌 ${s.currentWeek || 1}주차 · <strong>${esc(s.userTeamName)} (${esc(s.userTeamId)}) [구단 고정]</strong> · ${esc(s.gmTraitLabel || "데이터 분석가")} · 난이도 ${esc(s.difficultyLabel || "보통")}<br/>
                   전적 ${rec.w}승 ${rec.l}패 ${rec.d}무 (승률 ${s.winPctFormatted || ".000"}) · 보유 예산 ${fmtMoney(s.budget)} · 신임도 ${s.ownerTrust ?? 60}
@@ -1756,7 +1756,7 @@
       descBox.innerHTML = `
         <strong>[${selMeta.rank2024}위 ${esc(selMeta.name)} (${esc(selMeta.kboName)}) — ${esc(selMeta.goalTitle)}]</strong><br/>
         1군 평균 체급 <strong>${selMeta.tier1G}</strong> · 2군 체급 <strong>${selMeta.tier2G}</strong> · 초기 배정 예산 <strong>${fmtMoney(selMeta.budget)}</strong> (난이도: ${esc(selMeta.difficulty)}).<br/>
-        첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2025년 1월 1일</strong> 비시즌부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
+        첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2024년 11월 1일</strong> 스토브리그부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
       `;
     }
   }
@@ -1785,6 +1785,8 @@
     STATE.notifLog = Array.isArray(ctx.notifNote)
       ? ctx.notifNote.filter((n) => n && typeof n === "object" && typeof n.msg === "string").slice(0, 40)
       : [];
+    STATE.notifUnread = 0;
+    renderNotifBadge();
     // [가시성·사용자 요청] 로드 시점의 기존 AI↔AI 체결은 '알림 완료'로 선(先)마킹 — 구세이브 첫 진행에서 과거 체결이 알림함을 도배하는 것 방지
     (ctx.tradeHistory || []).forEach((t) => {
       if (t && t.byAiLeagueTrade && !t.notified) t.notified = true;
@@ -1911,17 +1913,18 @@
       100
     );
 
-    // 신임도 게이지: 단색, 40 미만일 때만 경고색
+    // 신임도 게이지: 단색, 40 미만일 때만 경고색 (소수점 노출 방지)
     const setGauge = (valId, barId, v) => {
+      const iv = Math.round(Number(v) || 0);
       const valEl = $(valId);
       const barEl = $(barId);
       if (valEl) {
-        valEl.textContent = String(v);
-        valEl.classList.toggle("text-bad", v < 40);
+        valEl.textContent = String(iv);
+        valEl.classList.toggle("text-bad", iv < 40);
       }
       if (barEl) {
-        barEl.style.width = `${v}%`;
-        barEl.classList.toggle("low", v < 40);
+        barEl.style.width = `${iv}%`;
+        barEl.classList.toggle("low", iv < 40);
       }
     };
     setGauge("hdrTrustVal", "hdrTrustBar", trust);
@@ -8041,7 +8044,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         $("gmModalBody").innerHTML = `
           <div style="display:grid;gap:10px;font-size:14.5px;line-height:1.6">
             <div><strong>1. 단장 프로필 &amp; 고정 첫 계약:</strong> 첫 시작 시 단장 이름·특성·담당 구단을 선택하며, <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정 시작합니다. <strong>담당 구단은 한 번 정해지면 변경할 수 없습니다.</strong></div>
-            <div><strong>2. 2025년 1월 1일 개막 &amp; 일자 진행:</strong> 2025년 1월 1일부터 FA·연봉·외국인·코치·트레이드가 즉시 활성화되며, <strong>+1일 진행</strong> 및 <strong>+7일 스킵 · +4주 진행</strong>을 지원합니다. +4주 중 멈출 이벤트(심각 부상·AI 트레이드 오퍼·마감 임박·예산 상한 임박)는 단장실에서 정책으로 켜고 끌 수 있고, <strong>신인 드래프트 당일(9/23)에는 무조건 정지</strong>해 직접 지명을 놓치지 않습니다.</div>
+            <div><strong>2. 2024년 11월 1일 스토브리그 개막 &amp; 일자 진행:</strong> 2024년 11월 1일부터 FA·연봉·외국인·코치·트레이드가 순차 활성화되며, <strong>+1일 진행</strong> 및 <strong>+7일 스킵 · +4주 진행</strong>을 지원합니다. +4주 중 멈출 이벤트(심각 부상·AI 트레이드 오퍼·마감 임박·예산 상한 임박)는 단장실에서 정책으로 켜고 끌 수 있고, <strong>신인 드래프트 당일(9/23)에는 무조건 정지</strong>해 직접 지명을 놓치지 않습니다.</div>
             <div><strong>3. 2024 순위 기반 체급 &amp; 역순 예산:</strong> 1위 KIA(전력 78 / 예산 300억)부터 10위 키움(전력 67 / 예산 437.5억)까지 역순 예산이 배정됩니다. <span class="tiny">※ 실제 KBO와 달리 하위권 구단에 더 많은 예산을 주어 전력 균형(리빌딩 자금)을 만드는 게임적 장치입니다.</span></div>
             <div><strong>3-1. 구단 재정 (난이도: 쉬움·보통·어려움):</strong> 예산은 한 해 운영 봉투이고 <strong>여유 예산 = 예산 − 연봉총액</strong>입니다. FA 계약금·첫해 연봉·시설 투자·현금 트레이드는 여유 예산 안에서만 가능합니다. 매 시즌 예산은 <strong>모기업 지원금(리그 평균 연봉 × 직전 순위 역순 배율: 1위 1.67배 ~ 10위 2.29배) + 이월금</strong>으로 정해지고, 정규시즌에는 매주 자체 수입과 운영비가 정산됩니다. 적자(여유 예산 마이너스)로 주간 정산을 맞으면 구단주 신임도가 깎이며, 상위권을 지키려면 구단주 증액 요청이 필요할 수 있습니다.</div>
             <div><strong>3-2. 전력 평준화 제도:</strong> 신인 드래프트·2차 드래프트·외국인 선수 영입은 순위 역순으로 진행됩니다. 예산 상한은 실제 KBO 고정액(2025년 137.12억, 연 5% 상향)이며, 초과 시 <strong>1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락</strong>(2025-09 이사회 개정)입니다. <span class="tiny">※ 상한액도 실제 KBO와 동일하게 이사회 고정액(2026년 143.97억, 연 5% 상향)을 사용합니다.</span> 비시즌 업무를 직접 처리하지 않으면 마감일(12/1 연봉·FA 공시, 1/15 FA 시장, 1/31 외국인)에 자동 처리됩니다. FA 공시 후 7일은 원소속구단 우선협상 기간으로, 이 기간에도 타 구단 FA는 목록에 공개되지만 협상은 기간이 끝나야 가능합니다.</div>
@@ -8090,7 +8093,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         // 순간 톤-1 입사: 토스트 대신 정점 조판 — 닫으면(어떤 경로든) 기존 튜토리얼이 이어진다
         showMoment({
           label: "부임",
-          kicker: `${String(newCtx.currentDate).slice(0, 4)}년 1월 1일 · 신임 단장 부임`,
+          kicker: `${GM.Setup ? GM.Setup.formatKoreanDate(newCtx.currentDate) : newCtx.currentDate} · 신임 단장 부임`,
           title: `${gmName} 단장`,
           sub: newCtx.getUserTeam().name,
           line: "3년 8억 계약 · 오늘부터 비시즌이 시작됩니다. 계약과 스카우팅으로 첫 시즌을 준비하세요.",
@@ -11038,7 +11041,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         STATE.lastWeeklyReport = null;
         STATE.activeTab = "pennant";
         showToast(
-          `${gmName} 단장 부임! (${newCtx.getUserTeam().name} 고정 · 3년 총액 8억원 계약 · 2025년 1월 1일 비시즌 시작)`,
+          `${gmName} 단장 부임! (${newCtx.getUserTeam().name} 고정 · 3년 총액 8억원 계약 · ${GM.Setup ? GM.Setup.formatKoreanDate(newCtx.currentDate) : newCtx.currentDate} 시작)`,
           "good"
         );
         renderAll();
