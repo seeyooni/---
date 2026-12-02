@@ -250,7 +250,7 @@
                   .join("")}
                 ${
                   ev
-                    ? `<div class="tiny muted tnum" style="margin-top:2px">연간 옵션 합계 <strong>${fmtMoney(ev.annualTotalManwon)}</strong> · 선수 체감 가치 <strong>${fmtMoney(ev.effectiveAnnualManwon)}</strong> (α=${ev.effectiveAlpha})</div>`
+                    ? `<div class="tiny muted tnum" style="margin-top:2px" title="선수가 실제로 달성 가능성을 반영해 체감하는 연간 옵션 가치입니다">연간 옵션 합계 <strong>${fmtMoney(ev.annualTotalManwon)}</strong> · 선수 체감 가치 <strong>${fmtMoney(ev.effectiveAnnualManwon)}</strong> (체감 반영률 ${Math.round((Number(ev.effectiveAlpha) || 0) * 100)}%)</div>`
                     : ""
                 }
               </div>`
@@ -710,7 +710,7 @@
                   <input type="number" class="num-input tnum" id="faTot_${p.id}" step="0.5" min="0.5" value="${toEokNum(bidTot)}">억
                   ${
                     evalPreview
-                      ? `<div class="tiny tnum" style="margin-top:3px">수용확률 P: <strong class="${evalPreview.probabilityPct >= 75 ? "text-good" : evalPreview.probabilityPct <= 25 ? "text-bad" : ""}">${evalPreview.probabilityPct}%</strong> (ratio ${evalPreview.ratio.toFixed(2)})</div>`
+                      ? `<div class="tiny tnum" style="margin-top:3px" title="선수 요구 총액 대비 구단 제시액 비율에 따른 예상 수락 확률입니다">예상 수락률: <strong class="${evalPreview.probabilityPct >= 75 ? "text-good" : evalPreview.probabilityPct <= 25 ? "text-bad" : ""}">${evalPreview.probabilityPct}%</strong> (요구 대비 ${Math.round((evalPreview.ratio || 0) * 100)}%)</div>`
                       : ""
                   }
                 </td>
