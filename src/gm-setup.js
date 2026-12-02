@@ -472,10 +472,12 @@
 
   const SECONDARY_DRAFT_SCHEDULE_CONFIG = {
     month: 11,
-    startDay: 5,
+    submitStartDay: 5,
+    submitEndDay: 10,
+    startDay: 11,
     endDay: 30,
-    officialDay: 5, // 격년(홀수 해) 11월 5일 KBO 2차 드래프트 개최
-    label: "격년 11월 5일 KBO 2차 드래프트"
+    officialDay: 11, // 격년(홀수 해) 11월 5~10일 보호명단 확정 → 11월 11일 본 지명 개막
+    label: "격년 11월 11일 KBO 2차 드래프트 (11/5~10 보호명단 확정)"
   };
 
   function parseDateISO(dateStr) {
@@ -574,9 +576,9 @@
   }
 
   /**
-   * 격년(홀수 해: 2025·2027·2029...) 11월 5일 ~ 11월 30일 KBO 2차 드래프트 지명 가능 여부 확인
-   * - 11월 5일 이전에는 35인 보호선수 명단 사전 관리만 가능하며 드래프트 실행 잠금
-   * - 홀수 해 11월 5일 당일 및 기간(11월 5일 ~ 11월 30일) 도래 시에만 1~3라운드 지명 활성화
+   * 격년(홀수 해: 2025·2027·2029...) KBO 2차 드래프트 일정 상태 확인
+   * - 11월 5일 ~ 11월 10일: 35인 보호선수 명단 제출·확정 기간 (PROTECT_SUBMIT)
+   * - 11월 11일 ~ 11월 30일 (11/14 자동 마감): 1~3R(+하위 3팀 4R) 순번제 본 지명 기간 (DRAFT_LIVE)
    */
   function canPickSecondaryDraftNow(dateStr, context = null) {
     const curDate = dateStr || (context && context.currentDate) || "2025-01-01";
@@ -594,33 +596,57 @@
         Array.isArray(context.biennialDraftHistory) &&
         context.biennialDraftHistory.some((h) => Number(h.year) === yr)
     );
+    const protectLocked = Boolean(context && Number(context.secondaryDraftProtectLockedYear) === yr);
+    const inSubmitPeriod =
+      isBiennialYear &&
+      !isDone &&
+      month === SECONDARY_DRAFT_SCHEDULE_CONFIG.month &&
+      day >= SECONDARY_DRAFT_SCHEDULE_CONFIG.submitStartDay &&
+      day <= SECONDARY_DRAFT_SCHEDULE_CONFIG.submitEndDay;
     const inPeriod =
       isBiennialYear &&
       month === SECONDARY_DRAFT_SCHEDULE_CONFIG.month &&
       day >= SECONDARY_DRAFT_SCHEDULE_CONFIG.startDay &&
       day <= SECONDARY_DRAFT_SCHEDULE_CONFIG.endDay;
     const allowed = inPeriod && !isDone;
+    const phase = isDone
+      ? "DONE"
+      : !isBiennialYear
+        ? "REST_YEAR"
+        : allowed
+          ? "DRAFT_LIVE"
+          : inSubmitPeriod
+            ? "PROTECT_SUBMIT"
+            : month < 11 || (month === 11 && day < SECONDARY_DRAFT_SCHEDULE_CONFIG.submitStartDay)
+              ? "BEFORE"
+              : "CLOSED";
 
     return {
       allowed,
       inPeriod,
+      inSubmitPeriod,
+      protectLocked,
+      phase,
       isBiennialYear,
       isDone,
       alreadyCompleted: isDone,
-      officialDateStr: `${targetYear}-11-05`,
-      officialKoreanDate: `${targetYear}년 11월 5일`,
-      periodLabel: `격년(홀수 해) 11월 5일 ~ 11월 30일`,
+      submitDateStr: `${targetYear}-11-05`,
+      officialDateStr: `${targetYear}-11-11`,
+      officialKoreanDate: `${targetYear}년 11월 11일`,
+      periodLabel: `격년(홀수 해) 11/5~10 보호명단 확정 · 11/11 본 지명`,
       daysUntilSecondaryDraft: Math.max(0, diffDays),
       daysRemaining: Math.max(0, diffDays),
       reason: isDone
         ? `✅ [${yr}년 KBO 2차 드래프트 완료] 금년도 35인 보호명단 외 1~3라운드 지명이 모두 완료되었습니다.`
         : !isBiennialYear
-          ? `🔒 KBO 2차 드래프트는 격년(홀수 해: 2025·2027·2029년) 11월 5일에 열립니다 (차기 개최: ${targetYear}년 11월 5일 · D-${Math.max(1, diffDays)}일).`
+          ? `🔒 KBO 2차 드래프트는 격년(홀수 해: 2025·2027·2029년) 11월 11일에 열립니다 (차기 개최: ${targetYear}년 11월 11일 · D-${Math.max(1, diffDays)}일).`
           : allowed
-            ? `🟢 [${yr}년 11월 5일 KBO 2차 드래프트 개막!] 현재 35인 보호명단 외 1~3라운드 지명을 진행할 수 있습니다.`
-            : month < 11 || (month === 11 && day < SECONDARY_DRAFT_SCHEDULE_CONFIG.startDay)
-              ? `🔒 ${yr}년 KBO 2차 드래프트는 11월 5일에 오픈됩니다 (D-${Math.max(1, diffDays)}일). 개막 전까지 35인 보호선수 명단을 사전 점검하세요.`
-              : `🔒 ${yr}년 KBO 2차 드래프트 기간(11월)이 종료되었습니다.`
+            ? `🟢 [${yr}년 11월 11일 KBO 2차 드래프트 본 지명 개막!] 1~3라운드 순번제 지명을 진행할 수 있습니다.`
+            : inSubmitPeriod
+              ? `📋 [${yr}년 2차 드래프트 보호명단 제출 기간 (11/5~11/10)] 35인 보호명단을 최종 확정하세요. 본 지명은 11월 11일 개막합니다 (D-${Math.max(1, diffDays)}일).`
+              : month < 11 || (month === 11 && day < SECONDARY_DRAFT_SCHEDULE_CONFIG.submitStartDay)
+                ? `🔒 ${yr}년 KBO 2차 드래프트는 11월 5일 보호명단 제출 후 11월 11일 본 지명이 열립니다 (D-${Math.max(1, diffDays)}일).`
+                : `🔒 ${yr}년 KBO 2차 드래프트 기간(11월)이 종료되었습니다.`
     };
   }
 
@@ -3789,7 +3815,22 @@
         }
       }
 
-      // 4-C) [PART 4] 격년(2025·2027·2029) 11월 5일: KBO 2차 드래프트 (35인 보호명단 외 1~3R 지명) 기간 개막 발동
+      // 4-C) [PART 4] 격년(2025·2027·2029) 11/5 보호명단 제출 개시 → 11/11 2차 드래프트 본 지명 개막
+      if (
+        month === 11 &&
+        dayOfMonth === SECONDARY_DRAFT_SCHEDULE_CONFIG.submitStartDay &&
+        gm &&
+        gm.Extensions &&
+        typeof gm.Extensions.isBiennialDraftYear === "function" &&
+        gm.Extensions.isBiennialDraftYear(context.currentYear)
+      ) {
+        dailyEvents.push({
+          date: context.currentDate,
+          type: "SECONDARY_DRAFT_SUBMIT_OPEN",
+          message: `[2차 드래프트 보호명단 제출 개시] ${context.currentYear} KBO 2차 드래프트 35인 보호명단을 11월 10일까지 확정하세요.`
+        });
+      }
+
       if (
         month === 11 &&
         dayOfMonth === SECONDARY_DRAFT_SCHEDULE_CONFIG.officialDay &&
@@ -3798,11 +3839,15 @@
         typeof gm.Extensions.isBiennialDraftYear === "function" &&
         gm.Extensions.isBiennialDraftYear(context.currentYear)
       ) {
+        // 11/10까지 미확정 시 11/11 개막 시점에 현재 보호명단으로 자동 확정
+        if (typeof gm.Extensions.lockSecondaryDraftProtection === "function" && Number(context.secondaryDraftProtectLockedYear) !== Number(context.currentYear)) {
+          gm.Extensions.lockSecondaryDraftProtection(context);
+        }
         secondaryDraftTriggered = true;
         dailyEvents.push({
           date: context.currentDate,
           type: "SECONDARY_DRAFT_OPENED",
-          message: `[11월 5일 KBO 2차 드래프트 개막!] ${context.currentYear} KBO 2차 드래프트(35인 보호명단 외 1~3R 지명) 기간이 오픈되었습니다!`
+          message: `[11월 11일 KBO 2차 드래프트 본 지명 개막!] ${context.currentYear} KBO 2차 드래프트(1~3R 순번제)가 개막했습니다!`
         });
         if (options.autoRunSecondaryDraft && typeof gm.Extensions.runBiennialSecondaryDraft === "function") {
           const bdRes = gm.Extensions.runBiennialSecondaryDraft(context, { bypassScheduleCheck: true });
@@ -3831,7 +3876,12 @@
           Array.isArray(context.biennialDraftHistory) &&
           context.biennialDraftHistory.some((h) => Number(h.year) === Number(context.currentYear));
         if (!alreadyDoneBd) {
-          const bdRes = gm.Extensions.runBiennialSecondaryDraft(context, { bypassScheduleCheck: true });
+          const bdRes =
+            context.secondaryDraftLive &&
+            context.secondaryDraftLive.phase === "LIVE" &&
+            typeof gm.Extensions.finishSecondaryDraftAuto === "function"
+              ? gm.Extensions.finishSecondaryDraftAuto(context)
+              : gm.Extensions.runBiennialSecondaryDraft(context, { bypassScheduleCheck: true });
           if (bdRes && bdRes.ok && bdRes.report) {
             dailyEvents.push({
               date: context.currentDate,

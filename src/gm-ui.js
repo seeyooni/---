@@ -4193,8 +4193,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           const pMode = STATE.protectionMode || "FA_20";
           const pState = ext.getTeamProtectionState(ctx, userTeam.id, pMode);
           if (!pState) return "";
+          const isDraft35Locked =
+            pMode === "DRAFT_35" && Number(ctx.secondaryDraftProtectLockedYear) === Number(ctx.currentYear);
           return `
-            <div class="panel" style="margin-bottom:0">
+            <div class="panel" id="protectionManagerPanel" style="margin-bottom:0">
               <div class="panel-head">
                 <div>
                   <h3 class="panel-title">FA 20인/25인 &amp; 2차 드래프트 35인 보호명단 수동 작성 및 AI 심리전</h3>
@@ -4204,10 +4206,17 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                   <button type="button" class="btn-xs ${pMode === "FA_20" ? "primary" : ""}" data-prot-mode="FA_20">FA A등급 (20인)</button>
                   <button type="button" class="btn-xs ${pMode === "FA_25" ? "primary" : ""}" data-prot-mode="FA_25">FA B등급 (25인)</button>
                   <button type="button" class="btn-xs ${pMode === "DRAFT_35" ? "primary" : ""}" data-prot-mode="DRAFT_35">2차 드래프트 (35인)</button>
-                  <button type="button" class="btn-xs ghost" data-prot-autofill="${pMode}">자동 최적 구성</button>
+                  <button type="button" class="btn-xs ghost" data-prot-autofill="${pMode}" ${isDraft35Locked ? "disabled" : ""}>자동 최적 구성</button>
                   <button type="button" class="btn-xs primary" data-open-protection-mandate="${pMode}">감독 보호명단 외압 이벤트</button>
                 </div>
               </div>
+              ${
+                isDraft35Locked
+                  ? `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--good);background:var(--good-soft)">
+                       <strong>[${ctx.currentYear} 2차 드래프트 35인 보호명단 최종 확정됨]</strong> 제출이 완료되어 금년도 35인 명단은 잠금 상태입니다.
+                     </div>`
+                  : ""
+              }
               <div class="weekly-summary-banner" style="margin-bottom:10px">
                 <strong>[${esc(pState.label)}]</strong> 현재 보호 지정: <strong class="tnum">${pState.currentCount} / ${pState.limit}명</strong>
                 (자동보호 ${pState.autoExemptPlayers.length + (pState.autoProtectedPlayers || []).length}명 별도 — 제외 기준${(pState.autoProtectedPlayers || []).length ? ` + 당해 FA 보상선수 영입자 ${pState.autoProtectedPlayers.length}명 자동보호` : ""})
@@ -4429,35 +4438,183 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         ? GM.Setup.canPickSecondaryDraftNow(ctx.currentDate, ctx)
         : {
             allowed: false,
+            inSubmitPeriod: false,
+            protectLocked: Number(ctx.secondaryDraftProtectLockedYear) === Number(ctx.currentYear),
+            phase: isBiennialYr ? "BEFORE" : "REST_YEAR",
             isBiennialYear: isBiennialYr,
             daysRemaining: 0,
             alreadyCompleted: Boolean(thisYearBd),
-            officialDateStr: `${ctx.currentYear}-11-05`,
+            officialDateStr: `${ctx.currentYear}-11-11`,
             reason: ""
           };
-    const secExposedCands =
-      typeof ext.getSecondaryDraftExposedCandidates === "function"
+    const protectLocked = Boolean(bdGate.protectLocked || Number(ctx.secondaryDraftProtectLockedYear) === Number(ctx.currentYear));
+    const liveStatus =
+      ctx.secondaryDraftLive &&
+      ctx.secondaryDraftLive.phase === "LIVE" &&
+      Number(ctx.secondaryDraftLive.year) === Number(ctx.currentYear) &&
+      typeof ext.getSecondaryDraftLiveStatus === "function"
+        ? ext.getSecondaryDraftLiveStatus(ctx)
+        : null;
+    const coachRec =
+      isBiennialYr && !thisYearBd && typeof ext.getSecondaryDraftCoachRecommendations === "function"
+        ? ext.getSecondaryDraftCoachRecommendations(ctx)
+        : null;
+    const secExposedCands = liveStatus
+      ? (liveStatus.availableTargets || []).slice(0, 60)
+      : typeof ext.getSecondaryDraftExposedCandidates === "function"
         ? ext.getSecondaryDraftExposedCandidates(ctx).slice(0, 60)
         : [];
+    const curSlot = liveStatus && liveStatus.currentSlot ? liveStatus.currentSlot : null;
+    const isUserTurn = Boolean(liveStatus && liveStatus.isUserTurn && curSlot);
+    const curFeeEok = curSlot ? (curSlot.fee / 10000).toFixed(1) : "4.0";
+
+    const coachRecHtml = coachRec
+      ? `
+        <div class="grid-2col" style="margin-bottom:10px">
+          <div class="report-box" style="margin:0;border-left:4px solid var(--accent)">
+            <div style="font-weight:700;margin-bottom:6px">감독·코치진 추천 — 남길 인원 (35인 보호 편입 추천)</div>
+            ${
+              coachRec.keep.length
+                ? coachRec.keep
+                    .map((k) => {
+                      const p = k.player;
+                      const ovr = typeof p.getTrueOvr === "function" ? p.getTrueOvr() : p.ovr;
+                      return `
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)">
+                          <div class="tiny">
+                            <strong>[${esc(k.role)} ${esc(k.coachName)}]</strong>
+                            <button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${userTeam.id}">${esc(p.name)}</button>
+                            (${esc(p.pos)} · ${p.age}세 · OVR ${ovr})
+                            <div class="muted">${esc(k.reason)}</div>
+                          </div>
+                          ${
+                            !protectLocked
+                              ? `<button type="button" class="btn-xs ghost" data-toggle-protect="${p.id}" data-prot-target-mode="DRAFT_35">보호 편입</button>`
+                              : `<span class="tiny muted">확정됨</span>`
+                          }
+                        </div>
+                      `;
+                    })
+                    .join("")
+                : `<div class="tiny muted">현재 비보호 풀에 추가 보호 추천 인원이 없습니다.</div>`
+            }
+            ${
+              coachRec.swapOut.length
+                ? `<div class="tiny muted" style="margin-top:6px">교체 검토(현재 보호 하위): ${coachRec.swapOut
+                    .map((s) => `${esc(s.player.name)}(${esc(s.player.pos)}·${s.player.age}세)`)
+                    .join(", ")}</div>`
+                : ""
+            }
+          </div>
+          <div class="report-box" style="margin:0;border-left:4px solid var(--good)">
+            <div style="font-weight:700;margin-bottom:6px">감독·코치진 추천 — 가져올 인원 (타 구단 비보호 타깃)</div>
+            ${
+              coachRec.targets.length
+                ? coachRec.targets
+                    .map((t) => {
+                      const p = t.player;
+                      const ovr = typeof p.getTrueOvr === "function" ? p.getTrueOvr() : p.ovr;
+                      return `
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)">
+                          <div class="tiny">
+                            <strong>[${esc(t.role)} ${esc(t.coachName)}]</strong>
+                            <button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${t.formerTeamId}">${esc(p.name)}</button>
+                            (${esc(t.formerTeamName)} · ${esc(p.pos)} · ${p.age}세 · OVR ${ovr})
+                            <div class="muted">${esc(t.reason)}</div>
+                          </div>
+                          ${
+                            isUserTurn
+                              ? `<button type="button" class="btn-xs primary" data-sec-draft-pick="${p.id}" ${liveStatus.canAfford ? "" : "disabled"}>${curSlot.round}R 지명</button>`
+                              : `<span class="tiny muted">${liveStatus ? "대기" : "11/11 지명"}</span>`
+                          }
+                        </div>
+                      `;
+                    })
+                    .join("")
+                : `<div class="tiny muted">지명 가능한 타 구단 비보호 후보가 없습니다.</div>`
+            }
+          </div>
+        </div>
+      `
+      : "";
+
+    const liveWarRoomHtml = liveStatus && curSlot
+      ? `
+        <div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid ${isUserTurn ? "var(--good)" : "var(--accent)"};background:${isUserTurn ? "var(--good-soft)" : "var(--surface-2)"}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <div>
+              <strong>[${liveStatus.year} 2차 드래프트 순번제 진행 중 · ${curSlot.round}R${curSlot.isExtra4R ? "(하위3팀 추가)" : ""} #${curSlot.overall}/${liveStatus.totalSlots}]</strong>
+              현재 차례: <strong>${esc(curSlot.teamName)}</strong>${isUserTurn ? " (우리 구단 차례!)" : ""} ·
+              양도금 <strong>${curFeeEok}억 원</strong> ·
+              여유 예산 <strong class="tnum">${(liveStatus.userAvailBudget / 10000).toFixed(1)}억</strong>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${
+                isUserTurn
+                  ? `
+                    <button type="button" class="btn-xs primary" data-sec-draft-auto-pick="1" ${liveStatus.canAfford ? "" : "disabled"}>추천 자동 지명</button>
+                    <button type="button" class="btn-xs ghost" data-sec-draft-pass="1">이번 라운드 패스</button>
+                  `
+                  : `
+                    <button type="button" class="btn-xs primary" data-sec-draft-step="1">다음 순번 진행</button>
+                    <button type="button" class="btn-xs" data-sec-draft-to-user="1">내 차례까지 진행</button>
+                  `
+              }
+              <button type="button" class="btn-xs ghost" data-sec-draft-finish="1">남은 라운드 자동 완료</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px">
+            ${(liveStatus.orderTeamIds || [])
+              .map((tid, idx) => {
+                const tm = ctx.getTeam(tid);
+                const isCur = curSlot.teamId === tid;
+                const isMe = tid === ctx.userTeamId;
+                const lost = (liveStatus.teamLostCount && liveStatus.teamLostCount[tid]) || 0;
+                return `<span class="tiny" style="padding:2px 7px;border-radius:6px;border:1px solid ${isCur ? "var(--good)" : isMe ? "var(--accent)" : "var(--line)"};background:${isCur ? "var(--good-soft)" : "var(--surface)"};font-weight:${isCur || isMe ? 700 : 400}">${idx + 1}. ${esc(tm ? tm.name : tid)} <span class="muted">(유출 ${lost}/4)</span></span>`;
+              })
+              .join("")}
+          </div>
+        </div>
+        ${
+          liveStatus.log && liveStatus.log.length
+            ? `<div class="report-box" style="margin-bottom:8px;max-height:110px;overflow-y:auto">
+                 <div class="tiny" style="font-weight:700;margin-bottom:3px">실시간 지명 현황 (${liveStatus.picks.length}명 지명 · ${liveStatus.passes.length}회 패스)</div>
+                 ${liveStatus.log
+                   .slice(0, 8)
+                   .map((line) => `<div class="tiny">· ${esc(line)}</div>`)
+                   .join("")}
+               </div>`
+            : ""
+        }
+      `
+      : "";
 
     container.innerHTML = `
       <div class="panel" style="margin-bottom:0">
         <div class="panel-head">
           <div>
-            <h3 class="panel-title">KBO 2차 드래프트 (격년 11월 5일 개막 · 35인 보호선수 외 1~3R 양도금 지명)</h3>
-            <div class="tiny">1R 양도금 4억 · 2R 3억 · 3R 2억 원 · 자동 보호(외국인 · FA 자격 · 입단 1~3년차 · 군보류 이력 4년차) 외 35인 보호. 비FA 다년계약 선수와 상무 복무 중인 선수도 명단에 넣어야 보호됩니다 (${ctx.currentYear}년: ${isBiennialYr ? "공식 개최 연도 · 11월 5일 개막" : `격년 휴식기 · ${Number(ctx.currentYear) + 1}년 11월 5일 개최`})</div>
+            <h3 class="panel-title">KBO 2차 드래프트 (11/5~10 보호명단 확정 → 11/11~13 순번제 본 지명)</h3>
+            <div class="tiny">1R 양도금 4억 · 2R 3억 · 3R 2억 · 하위 3팀 4R 추가 2명(1억) · 구단당 피지명 최대 4명 · 1R 50일 / 2R 30일 1군 의무등록 (${ctx.currentYear}년: ${isBiennialYr ? "공식 개최 연도 · 11/5 제출 / 11/11 본 지명" : `격년 휴식기 · ${Number(ctx.currentYear) + 1}년 11월 개최`})</div>
           </div>
-          <button type="button" class="btn-sm primary" data-run-biennial-draft="1" ${bdGate.allowed && !thisYearBd ? "" : "disabled"}>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${
+              isBiennialYr && !thisYearBd && !protectLocked
+                ? `<button type="button" class="btn-sm ${bdGate.inSubmitPeriod ? "primary" : "ghost"}" data-lock-sec-protect="1">35인 보호명단 최종 확정</button>`
+                : ""
+            }
             ${
               thisYearBd
-                ? `${ctx.currentYear} 2차 드래프트 완료`
+                ? `<button type="button" class="btn-sm ghost" disabled>${ctx.currentYear} 2차 드래프트 완료</button>`
                 : !bdGate.isBiennialYear
-                ? `격년 휴식기 (${Number(ctx.currentYear) + 1}년 11/5 개최)`
+                ? `<button type="button" class="btn-sm ghost" disabled>격년 휴식기 (${Number(ctx.currentYear) + 1}년 11월)</button>`
+                : liveStatus
+                ? `<button type="button" class="btn-sm ghost" data-sec-draft-finish="1">남은 라운드 자동 완료</button>`
                 : bdGate.allowed
-                ? `${ctx.currentYear} 2차 드래프트 1~3R 지명 진행`
-                : `11/5 지명 오픈 대기 (D-${bdGate.daysRemaining}일)`
+                ? `<button type="button" class="btn-sm primary" data-sec-draft-start="1">${ctx.currentYear} 2차 드래프트 순번제 시작</button>
+                   <button type="button" class="btn-sm ghost" data-run-biennial-draft="1">일괄 자동 진행</button>`
+                : `<button type="button" class="btn-sm ghost" disabled>11/11 본 지명 대기 (D-${bdGate.daysRemaining}일)</button>`
             }
-          </button>
+          </div>
         </div>
         ${
           thisYearBd
@@ -4466,22 +4623,42 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                </div>`
             : !bdGate.isBiennialYear
             ? `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--text-faint)">
-                 <strong>[${ctx.currentYear}년 2차 드래프트 격년 휴식기]</strong> KBO 2차 드래프트는 격년(홀수 해: 2025·2027·2029년) <strong>11월 5일</strong>에 개최됩니다.
+                 <strong>[${ctx.currentYear}년 2차 드래프트 격년 휴식기]</strong> KBO 2차 드래프트는 격년(홀수 해: 2025·2027·2029년) <strong>11/5~10 보호명단 확정 → 11/11 본 지명</strong>으로 진행됩니다.
                </div>`
+            : liveStatus
+            ? liveWarRoomHtml
             : bdGate.allowed
             ? `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--good);background:var(--good-soft)">
-                 <strong>[${ctx.currentYear} KBO 2차 드래프트 지명 기간 개막!]</strong> 11월 5일 공식 지명일이 도래했습니다! 아래 <strong>[타 9개 구단 35인 보호 제외(비보호 노출) 후보 명단]</strong>에서 원하는 선수를 직접 지명하거나 우측 상단 <strong>'${ctx.currentYear} 2차 드래프트 1~3R 지명 진행'</strong> 버튼을 누르세요. (11월 14일 마감 시 자동 진행)
+                 <strong>[${ctx.currentYear} KBO 2차 드래프트 본 지명 개막!]</strong> 35인 보호명단이 확정되었습니다. 우측 상단 <strong>'순번제 시작'</strong>을 눌러 신인 드래프트처럼 직전 순위 역순(10위→1위)으로 1~3R 지명을 진행하세요. (11/14 미진행 시 자동 마감)
+               </div>`
+            : bdGate.inSubmitPeriod
+            ? `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--accent);background:var(--surface-2)">
+                 <strong>[1단계 · 35인 보호명단 제출·확정 기간 (11/5~11/10)]</strong>
+                 ${
+                   protectLocked
+                     ? `35인 보호명단이 <strong>최종 확정 완료</strong>되었습니다. <strong>11월 11일(D-${bdGate.daysRemaining}일)</strong> 본 지명이 자동 정지되며 개막합니다.`
+                     : `아래 감독·코치진 추천과 하단 35인 보호명단을 점검한 뒤 <strong>[35인 보호명단 최종 확정]</strong>을 눌러 제출하세요. (11/10까지 미확정 시 11/11 자동 확정)`
+                 }
                </div>`
             : `<div class="weekly-summary-banner" style="margin-bottom:8px;border-left:4px solid var(--warn);background:var(--warn-soft)">
-                 <strong>[2차 드래프트 지명 잠금 · D-${bdGate.daysRemaining}일]</strong> ${ctx.currentYear} KBO 2차 드래프트는 포스트시즌 종료 후 <strong>${ctx.currentYear}년 11월 5일</strong>에 공식 개막합니다. 개막 전까지 하단 <strong>[35인 보호선수 명단]</strong>을 정비하고 타 구단 비보호 예상 후보를 확인하세요.
+                 <strong>[2차 드래프트 일정 대기 · D-${bdGate.daysRemaining}일]</strong> ${ctx.currentYear} KBO 2차 드래프트는 <strong>11/5~10 보호명단 제출·확정</strong> 후 <strong>11월 11일 본 지명</strong>이 개막합니다.
                </div>`
         }
-        <div class="weekly-summary-banner" style="margin-bottom:8px">
-          <strong>우리 구단(${esc(userTeam.name)}) 35인 보호 현황:</strong>
-          자동보호 <strong>${protInfo.autoProtectedPlayers.length}명</strong> ·
-          35인 보호명단 <strong>${protInfo.protectedIds.size}명</strong> ·
-          2차 드래프트 노출(비보호 유망주/베테랑) <strong>${protInfo.exposedPool.length}명</strong>
+        <div class="weekly-summary-banner" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div>
+            <strong>우리 구단(${esc(userTeam.name)}) 35인 보호 현황:</strong>
+            자동보호 <strong>${protInfo.autoProtectedPlayers.length}명</strong> ·
+            35인 보호명단 <strong>${protInfo.protectedIds.size}명</strong> ·
+            비보호 노출 <strong>${protInfo.exposedPool.length}명</strong> ·
+            상태 <strong>${protectLocked ? "확정 완료(잠금)" : "편집 가능"}</strong>
+          </div>
+          ${
+            !protectLocked && isBiennialYr && !thisYearBd
+              ? `<button type="button" class="btn-xs ghost" data-goto-draft35-protect="1">하단 35인 보호명단 편집</button>`
+              : ""
+          }
         </div>
+        ${coachRecHtml}
         ${
           isBiennialYr && !thisYearBd && secExposedCands.length
             ? `
@@ -4495,39 +4672,41 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                       <th>나이</th>
                       <th>현재 OVR</th>
                       <th>잠재력</th>
-                      <th>직접 지명</th>
+                      <th>${liveStatus ? "순번 지명" : "비보호 후보"}</th>
                     </tr>
                   </thead>
                   <tbody>
                     ${secExposedCands
                       .map((item) => {
                         const p = item.player;
-                        // [수정] 표기 정본 — 기존엔 p.scoutingReport(쓰기 0회)·updateScoutingReport 반환값을 읽어
-                        //  OVR·잠재력이 'undefined'로 출력되고, 렌더마다 추정치가 재추첨됐다.
-                        //  조사 데이터(scoutError)가 있으면 읽기 전용 정본 리포트로, 없으면 실제값으로 표기.
                         const rep =
                           p.scoutError && GM.Setup && typeof GM.Setup.inspectProspectReport === "function"
                             ? GM.Setup.inspectProspectReport(ctx, p.id)
                             : null;
                         const ovrText = rep ? rep.ovrDisplay : String(typeof p.getTrueOvr === "function" ? p.getTrueOvr() : p.ovr);
                         const potText = rep ? rep.potentialDisplay : String(p.potential != null ? p.potential : "-");
+                        const lostCnt = liveStatus && liveStatus.teamLostCount ? liveStatus.teamLostCount[item.formerTeamId] || 0 : 0;
                         return `
                           <tr>
-                            <td><strong>${esc(item.formerTeamName)}</strong></td>
+                            <td><strong>${esc(item.formerTeamName)}</strong>${liveStatus ? ` <span class="tiny muted">(${lostCnt}/4)</span>` : ""}</td>
                             <td><span class="pos-code">${esc(p.pos)}</span></td>
                             <td><button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${item.formerTeamId}">${esc(p.name)}</button></td>
                             <td class="tnum">${p.age}세</td>
                             <td class="tnum"><strong>${esc(ovrText)}</strong></td>
                             <td class="tnum">${esc(potText)}</td>
                             <td>
-                              <button
-                                type="button"
-                                class="btn-xs ${bdGate.allowed ? "primary" : "ghost"}"
-                                data-sec-draft-pick="${p.id}"
-                                ${bdGate.allowed ? "" : "disabled"}
-                              >
-                                ${bdGate.allowed ? "1R 지명 영입" : "11/5 오픈"}
-                              </button>
+                              ${
+                                liveStatus
+                                  ? `<button
+                                       type="button"
+                                       class="btn-xs ${isUserTurn ? "primary" : "ghost"}"
+                                       data-sec-draft-pick="${p.id}"
+                                       ${isUserTurn && liveStatus.canAfford ? "" : "disabled"}
+                                     >
+                                       ${isUserTurn ? `${curSlot.round}R 지명 (${curFeeEok}억)` : "상대 차례"}
+                                     </button>`
+                                  : `<span class="tiny muted">${bdGate.allowed ? "순번제 시작 후 지명" : "11/11 본 지명"}</span>`
+                              }
                             </td>
                           </tr>
                         `;
@@ -4546,13 +4725,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                 <div><strong>[${latestBd.year} KBO 2차 드래프트 결과]</strong> 총 ${latestBd.totalSelected}명 구단 간 이적 완료</div>
                 <div class="tiny" style="margin-top:4px">
                   ${latestBd.picks
-                    .slice(0, 8)
+                    .slice(0, 12)
                     .map((pk) => `<div>· ${esc(pk.summary)}</div>`)
                     .join("")}
                 </div>
               </div>
             `
-            : `<div class="empty-box">홀수 해(2025·2027·2029년) <strong>11월 5일 2차 드래프트 기간</strong>이 도래하면 신인 드래프트처럼 비보호 선수를 지명할 수 있습니다.</div>`
+            : `<div class="empty-box">홀수 해(2025·2027·2029년) <strong>11/5~10 보호명단 확정 → 11/11 순번제 본 지명</strong> 일정에 맞춰 진행됩니다.</div>`
         }
       </div>
     `;
@@ -7348,21 +7527,37 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       return;
     }
 
-    // [요청] 신인 드래프트 당일(매년 9월 23일) · 주요 국가대표 D-7 차출 통보일 중 더 이른 날짜에서 자동 정지
+    // [요청] 신인 드래프트 당일(9/23) · 격년 2차 드래프트 본 지명(11/11) · 주요 국가대표 D-7 차출 통보일 중 더 이른 날짜에서 자동 정지
     if (days > 1 && GM.Setup && typeof GM.Setup.advanceDays === "function") {
       const draftISO = `${ctx.currentYear}-09-23`;
       const untilDraft = Math.round((Date.parse(draftISO) - Date.parse(ctx.currentDate)) / 86400000);
+      const isBiennialYr = GM.Extensions && typeof GM.Extensions.isBiennialDraftYear === "function" && GM.Extensions.isBiennialDraftYear(ctx.currentYear);
+      const alreadyDoneBd =
+        Array.isArray(ctx.biennialDraftHistory) &&
+        ctx.biennialDraftHistory.some((h) => Number(h.year) === Number(ctx.currentYear));
+      const secDraftISO = `${ctx.currentYear}-11-11`;
+      const untilSecDraft =
+        isBiennialYr && !alreadyDoneBd
+          ? Math.round((Date.parse(secDraftISO) - Date.parse(ctx.currentDate)) / 86400000)
+          : -1;
       const upcomingNt = findUpcomingMajorCallupNoticeDays(ctx, days);
-      const stopForDraft = untilDraft > 0 && untilDraft < days;
-      const stopForNt = Boolean(upcomingNt && upcomingNt.diff > 0 && upcomingNt.diff < days);
-      if (stopForNt && (!stopForDraft || upcomingNt.diff < untilDraft)) {
-        advanceDaysUI(upcomingNt.diff);
-        return;
-      }
-      if (stopForDraft) {
-        advanceDaysUI(untilDraft); // 9/23 당일까지 진행 후 정지
-        pushNotif(`[신인 드래프트] ${ctx.currentYear}년 9월 23일 — 자동 진행을 멈췄습니다. 신인 드래프트를 진행하세요.`, "info");
-        showToast(`신인 드래프트 당일 — 자동 진행을 멈췄습니다 (${draftISO})`, "info");
+
+      const stops = [];
+      if (untilDraft > 0 && untilDraft < days) stops.push({ kind: "DRAFT", diff: untilDraft, iso: draftISO });
+      if (untilSecDraft > 0 && untilSecDraft < days) stops.push({ kind: "SEC_DRAFT", diff: untilSecDraft, iso: secDraftISO });
+      if (upcomingNt && upcomingNt.diff > 0 && upcomingNt.diff < days) stops.push({ kind: "NT", diff: upcomingNt.diff });
+      stops.sort((a, b) => a.diff - b.diff);
+
+      if (stops.length) {
+        const first = stops[0];
+        advanceDaysUI(first.diff);
+        if (first.kind === "DRAFT") {
+          pushNotif(`[신인 드래프트] ${ctx.currentYear}년 9월 23일 — 자동 진행을 멈췄습니다. 신인 드래프트를 진행하세요.`, "info");
+          showToast(`신인 드래프트 당일 — 자동 진행을 멈췄습니다 (${first.iso})`, "info");
+        } else if (first.kind === "SEC_DRAFT") {
+          pushNotif(`[2차 드래프트 본 지명] ${ctx.currentYear}년 11월 11일 — 자동 진행을 멈췄습니다. 순번제 지명을 진행하세요.`, "info");
+          showToast(`2차 드래프트 본 지명 개막 — 자동 진행을 멈췄습니다 (${first.iso})`, "info");
+        }
         return;
       }
     }
@@ -11084,8 +11279,92 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         return;
       }
 
-      // [PART 4-2] KBO 2차 드래프트 (35인 보호선수 외 1~3R 지명 · 11월 5일 기간 검증 적용)
-      if (e.target.closest("[data-run-biennial-draft]")) {
+      // [PART 4-2] KBO 2차 드래프트 — 보호명단 확정 · 순번제 워룸 · 지명/패스/자동완료
+      if (e.target.closest("[data-lock-sec-protect]")) {
+        if (!GM.Extensions || typeof GM.Extensions.lockSecondaryDraftProtection !== "function") return;
+        const res = GM.Extensions.lockSecondaryDraftProtection(STATE.ctx);
+        showToast(res && res.ok ? res.summary : (res && res.reason) || "보호명단 확정 실패", res && res.ok ? "good" : "bad");
+        renderAll();
+        return;
+      }
+
+      if (e.target.closest("[data-goto-draft35-protect]")) {
+        STATE.protectionMode = "DRAFT_35";
+        renderAll();
+        const el = $("protectionManagerPanel");
+        if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+
+      if (e.target.closest("[data-sec-draft-start]")) {
+        if (!GM.Extensions || typeof GM.Extensions.startSecondaryDraftLive !== "function") return;
+        const res = GM.Extensions.startSecondaryDraftLive(STATE.ctx);
+        if (res && res.ok) {
+          showToast("2차 드래프트 순번제 지명이 시작되었습니다! 직전 순위 역순으로 진행됩니다.", "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "2차 드래프트 시작 실패", "bad");
+        }
+        return;
+      }
+
+      if (e.target.closest("[data-sec-draft-step]")) {
+        if (!GM.Extensions || typeof GM.Extensions.stepSecondaryDraftPick !== "function") return;
+        const res = GM.Extensions.stepSecondaryDraftPick(STATE.ctx);
+        if (res && res.ok) {
+          if (res.done && res.report) showToast(res.report.summary, "good");
+          else if (res.event && res.event.summary) showToast(res.event.summary, "info");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "순번 진행 실패", "bad");
+        }
+        return;
+      }
+
+      if (e.target.closest("[data-sec-draft-to-user]")) {
+        if (!GM.Extensions || typeof GM.Extensions.stepSecondaryDraftPick !== "function") return;
+        let last = null;
+        for (let i = 0; i < 45; i++) {
+          const st = GM.Extensions.getSecondaryDraftLiveStatus(STATE.ctx);
+          if (!st || st.phase !== "LIVE" || st.isUserTurn) break;
+          last = GM.Extensions.stepSecondaryDraftPick(STATE.ctx);
+          if (!last || !last.ok || last.done || last.awaitingUser) break;
+        }
+        const stAfter = GM.Extensions.getSecondaryDraftLiveStatus(STATE.ctx);
+        if (last && last.done && last.report) {
+          showToast(last.report.summary, "good");
+        } else if (stAfter && stAfter.isUserTurn && stAfter.currentSlot) {
+          showToast(`우리 구단 차례입니다! (${stAfter.currentSlot.round}R #${stAfter.currentSlot.overall})`, "good");
+        }
+        renderAll();
+        return;
+      }
+
+      if (e.target.closest("[data-sec-draft-pass]")) {
+        if (!GM.Extensions || typeof GM.Extensions.stepSecondaryDraftPick !== "function") return;
+        const res = GM.Extensions.stepSecondaryDraftPick(STATE.ctx, { action: "PASS" });
+        if (res && res.ok) {
+          showToast(res.done && res.report ? res.report.summary : (res.event && res.event.summary) || "이번 라운드를 패스했습니다.", "info");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "패스 실패", "bad");
+        }
+        return;
+      }
+
+      if (e.target.closest("[data-sec-draft-auto-pick]")) {
+        if (!GM.Extensions || typeof GM.Extensions.stepSecondaryDraftPick !== "function") return;
+        const res = GM.Extensions.stepSecondaryDraftPick(STATE.ctx, { action: "AUTO" });
+        if (res && res.ok) {
+          showToast(res.done && res.report ? res.report.summary : (res.event && res.event.summary) || "추천 자동 지명 완료", "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "자동 지명 실패", "bad");
+        }
+        return;
+      }
+
+      if (e.target.closest("[data-sec-draft-finish]") || e.target.closest("[data-run-biennial-draft]")) {
         if (!GM.Extensions) return;
         const ctx = STATE.ctx;
         if (GM.Setup && typeof GM.Setup.canPickSecondaryDraftNow === "function") {
@@ -11095,7 +11374,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             return;
           }
         }
-        const res = GM.Extensions.runBiennialSecondaryDraft(ctx);
+        const res =
+          typeof GM.Extensions.finishSecondaryDraftAuto === "function"
+            ? GM.Extensions.finishSecondaryDraftAuto(ctx)
+            : GM.Extensions.runBiennialSecondaryDraft(ctx);
         if (res && res.ok) {
           showToast(res.summary, "good");
           renderAll();
@@ -11105,37 +11387,23 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         return;
       }
 
-      // [PART 4-2B] KBO 2차 드래프트 특정 비보호 선수 직접 1R 지명 영입 (신인드래프트 방식)
+      // [PART 4-2B] KBO 2차 드래프트 순번제 유저 차례 직접 지명
       const secPickBtn = e.target.closest("[data-sec-draft-pick]");
       if (secPickBtn) {
         if (!GM.Extensions) return;
         const ctx = STATE.ctx;
         const targetPid = secPickBtn.dataset.secDraftPick;
-        if (GM.Setup && typeof GM.Setup.canPickSecondaryDraftNow === "function") {
-          const chk = GM.Setup.canPickSecondaryDraftNow(ctx.currentDate, ctx);
-          if (!chk.allowed) {
-            showToast(chk.reason, "bad");
-            return;
+        if (ctx.secondaryDraftLive && ctx.secondaryDraftLive.phase === "LIVE") {
+          const res = GM.Extensions.stepSecondaryDraftPick(ctx, { action: "PICK", playerId: targetPid });
+          if (res && res.ok) {
+            showToast(res.done && res.report ? res.report.summary : (res.event && res.event.summary) || "지명 완료", "good");
+            renderAll();
+          } else if (res) {
+            showToast(res.reason || "지명 실패", "bad");
           }
+          return;
         }
-        const res = GM.Extensions.runBiennialSecondaryDraft(ctx, {
-          userTargetPlayerIds: [targetPid]
-        });
-        if (res && res.ok) {
-          const myAcq =
-            res.report && Array.isArray(res.report.userAcquired) && res.report.userAcquired.length
-              ? res.report.userAcquired.map((pk) => `${pk.playerName}(${pk.pos})`).join(", ")
-              : "";
-          showToast(
-            myAcq
-              ? `${res.summary} — 우리 구단 영입: ${myAcq}`
-              : res.summary,
-            "good"
-          );
-          renderAll();
-        } else if (res) {
-          showToast(res.reason || "2차 드래프트 지명 실패", "bad");
-        }
+        showToast("먼저 '2차 드래프트 순번제 시작'을 눌러 지명을 개시하세요.", "info");
         return;
       }
 

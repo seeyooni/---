@@ -1160,6 +1160,8 @@
       this.arbitrationResults = Array.isArray(init.arbitrationResults) ? init.arbitrationResults : [];
       this.postseasonHistory = Array.isArray(init.postseasonHistory) ? init.postseasonHistory : [];
       this.biennialDraftHistory = Array.isArray(init.biennialDraftHistory) ? init.biennialDraftHistory : [];
+      this.secondaryDraftProtectLockedYear = init.secondaryDraftProtectLockedYear || null;
+      this.secondaryDraftLive = init.secondaryDraftLive || null;
       this.luxuryTaxPenalties = init.luxuryTaxPenalties || null;
       this.postingHistory = Array.isArray(init.postingHistory) ? init.postingHistory : [];
       this.assistantLogs = Array.isArray(init.assistantLogs) ? init.assistantLogs : [];

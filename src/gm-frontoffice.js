@@ -57,7 +57,8 @@
       add(`${yr}-10-10`, "포스트시즌 개막", "와일드카드 → 준PO → PO → 한국시리즈", "EVENT", "pennant", "rank");
       add(`${yr}-11-04`, "시즌 회고 리포트 도착", "결정 순효과·운·트레이드 장부·드래프트 성과", "EVENT", "records");
       if (g.Extensions && g.Extensions.isBiennialDraftYear && g.Extensions.isBiennialDraftYear(yr)) {
-        add(`${yr}-11-05`, "2차 드래프트", "35인 보호명단 외 지명 (11/14 마감)", "WINDOW", "offseason", "draft2");
+        add(`${yr}-11-05`, "2차 드래프트 보호명단 제출", "35인 보호선수 명단 최종 확정 기간 (11/5~11/10)", "WINDOW", "offseason", "draft2");
+        add(`${yr}-11-11`, "2차 드래프트 본 지명", "1~3R 순번제 지명 개막 (11/14 마감)", "DEADLINE", "offseason", "draft2");
       }
       // [요청·규정] FA 시즌 캘린더 — 11/1 스토브리그 개시(한국시리즈 종료) · 11/5 공시 · 11/6 협상 개시
       add(`${yr}-11-01`, "스토브리그 개시 · FA 시즌 오픈", "한국시리즈 종료 — FA 시장 준비 기간", "EVENT", "offseason", "fa");

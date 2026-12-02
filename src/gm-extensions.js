@@ -857,6 +857,618 @@
     };
   }
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * 2차 드래프트 2단계(11/5~10 보호명단 확정 → 11/11~13 순번제 본 지명) + 감독/코치 추천
+   * ═══════════════════════════════════════════════════════════════════════ */
+  function scoreSecondaryDraftCandidate(player) {
+    if (!player) return 0;
+    const ovr = typeof player.getTrueOvr === "function" ? player.getTrueOvr() : Number(player.ovr) || 60;
+    const pot = Number(player.potential) || 70;
+    const age = Number(player.age) || 25;
+    const svcDiscount = player.status === "MILITARY" ? ((player.militaryDaysLeft || 0) / 365) * 6 : 0;
+    return Math.round((ovr * 0.65 + pot * 0.35 - Math.max(0, age - 28) * 1.2 - svcDiscount) * 10) / 10;
+  }
+
+  function isPitcherPos(pos) {
+    return pos === "SP" || pos === "RP" || pos === "CP" || pos === "P";
+  }
+
+  function getStaffNames(team) {
+    const staff = (team && team.coachingStaff) || {};
+    const coaches = Array.isArray(staff.coaches) ? staff.coaches : [];
+    const managerName = (staff.manager && staff.manager.name) || "감독";
+    const pitCoach = staff.pitchingCoach || coaches.find((c) => c && c.role === "pitching");
+    const hitCoach = staff.hittingCoach || coaches.find((c) => c && c.role === "hitting");
+    return {
+      managerName,
+      pitchingCoachName: (pitCoach && pitCoach.name) || "투수코치",
+      hittingCoachName: (hitCoach && hitCoach.name) || "타격코치"
+    };
+  }
+
+  /**
+   * 35인 보호명단 최종 확정·잠금 (11/5~11/10 제출 또는 11/11 자동 확정)
+   */
+  function lockSecondaryDraftProtection(context) {
+    if (!context || !Array.isArray(context.kboTeams)) {
+      return { ok: false, reason: "유효한 컨텍스트가 없습니다." };
+    }
+    const year = context.currentYear || 2025;
+    if (!isBiennialDraftYear(year)) {
+      return { ok: false, reason: `${year}년은 2차 드래프트 개최 연도가 아닙니다.` };
+    }
+    const userTeam = context.getUserTeam();
+    if (!userTeam) return { ok: false, reason: "담당 구단을 찾을 수 없습니다." };
+
+    const protInfo = buildTeam35ManProtection(context, userTeam);
+    const store = ensureCustomProtectionStore(userTeam);
+    if (!Array.isArray(store.DRAFT_35) || store.DRAFT_35.length === 0) {
+      store.DRAFT_35 = protInfo.protected35Ids.slice(0, 35);
+    }
+    context.secondaryDraftProtectLockedYear = year;
+    return {
+      ok: true,
+      year,
+      protectedCount: store.DRAFT_35.length,
+      autoProtectedCount: protInfo.autoProtectedPlayers.length,
+      exposedCount: protInfo.exposedPool.length,
+      summary: `[${year} 2차 드래프트] 35인 보호명단(${store.DRAFT_35.length}명) 최종 확정 완료! 11월 11일 본 지명에서 이 명단이 적용됩니다.`
+    };
+  }
+
+  /**
+   * 감독·투수코치·타격코치의 2차 드래프트 추천
+   * - keep: 우리 구단 비보호 인원 중 보호(남길 인원) 추천 + 교체 후보(swapOut)
+   * - targets: 타 구단 비보호 노출 인원 중 영입(가져올 인원) 추천
+   */
+  function getSecondaryDraftCoachRecommendations(context) {
+    if (!context || !Array.isArray(context.kboTeams)) {
+      return { managerName: "감독", pitchingCoachName: "투수코치", hittingCoachName: "타격코치", keep: [], swapOut: [], targets: [] };
+    }
+    const userTeam = context.getUserTeam();
+    const staffNames = getStaffNames(userTeam);
+    if (!userTeam) return { ...staffNames, keep: [], swapOut: [], targets: [] };
+
+    const protInfo = buildTeam35ManProtection(context, userTeam);
+    const allUserPlayers = [...userTeam.getAllPlayers(), ...(userTeam.militaryList || [])];
+    const protectedPlayers = allUserPlayers.filter((p) => protInfo.protectedIds.has(p.id));
+    const exposedPlayers = (protInfo.exposedPool || []).slice();
+
+    // 포지션별 1군+2군 뎁스 계산 (얇은 포지션 가산)
+    const posCounts = {};
+    userTeam.getAllPlayers().forEach((p) => {
+      const k = isPitcherPos(p.pos) ? (p.pos === "SP" ? "SP" : "RP") : p.pos;
+      posCounts[k] = (posCounts[k] || 0) + 1;
+    });
+    const posNeedBonus = (pos) => {
+      const k = isPitcherPos(pos) ? (pos === "SP" ? "SP" : "RP") : pos;
+      const cnt = posCounts[k] || 0;
+      const ideal = k === "SP" ? 7 : k === "RP" ? 12 : k === "C" ? 4 : 5;
+      return Math.max(0, ideal - cnt) * 1.8;
+    };
+
+    const pickUnique = (pool, usedIds, scorer) => {
+      const ranked = pool
+        .filter((x) => !usedIds.has(x.id))
+        .slice()
+        .sort((a, b) => scorer(b) - scorer(a));
+      if (!ranked.length) return null;
+      usedIds.add(ranked[0].id);
+      return ranked[0];
+    };
+
+    // 1) 남길 인원 추천 (현재 비보호 선수 중 보호 편입 추천 3명)
+    const usedKeep = new Set();
+    const keep = [];
+    const mgrKeep = pickUnique(exposedPlayers, usedKeep, (p) => scoreSecondaryDraftCandidate(p) + posNeedBonus(p.pos) + p.getTrueOvr() * 0.2);
+    if (mgrKeep) {
+      keep.push({
+        role: "감독",
+        coachName: staffNames.managerName,
+        player: mgrKeep,
+        reason: `비보호 인원 중 즉시전력·팀 포지션(${mgrKeep.pos}) 기여도 최상위 — 유출 시 전력 손실 우려`
+      });
+    }
+    const pitKeep = pickUnique(
+      exposedPlayers.filter((p) => isPitcherPos(p.pos)),
+      usedKeep,
+      (p) => scoreSecondaryDraftCandidate(p) + (p.potential || 70) * 0.15
+    );
+    if (pitKeep) {
+      keep.push({
+        role: "투수코치",
+        coachName: staffNames.pitchingCoachName,
+        player: pitKeep,
+        reason: `마운드 뎁스 핵심(${pitKeep.pos}, ${pitKeep.age}세) — 타 구단 1~2R 지명 유력 자원`
+      });
+    }
+    const hitKeep = pickUnique(
+      exposedPlayers.filter((p) => !isPitcherPos(p.pos)),
+      usedKeep,
+      (p) => scoreSecondaryDraftCandidate(p) + (p.potential || 70) * 0.15
+    );
+    if (hitKeep) {
+      keep.push({
+        role: "타격코치",
+        coachName: staffNames.hittingCoachName,
+        player: hitKeep,
+        reason: `타선·야수진 백업/육성 핵심(${hitKeep.pos}, 잠재력 ${hitKeep.potential || "-"}) — 보호 편입 권장`
+      });
+    }
+
+    // 보호명단 하위 교체 검토 대상(35인 정원이 찼을 때 참고)
+    const swapOut = protectedPlayers
+      .slice()
+      .sort((a, b) => scoreSecondaryDraftCandidate(a) - scoreSecondaryDraftCandidate(b))
+      .slice(0, 3)
+      .map((p) => ({
+        player: p,
+        score: scoreSecondaryDraftCandidate(p),
+        reason: p.age >= 32 ? `고연령(${p.age}세)·지명 위험 낮음` : `보호명단 하위권(OVR ${p.getTrueOvr()})`
+      }));
+
+    // 2) 가져올 인원 추천 (타 구단 비보호 후보)
+    let targetPool = [];
+    const live = context.secondaryDraftLive;
+    if (live && live.phase === "LIVE" && live.exposedByTeam) {
+      Object.keys(live.exposedByTeam).forEach((tid) => {
+        if (tid === userTeam.id) return;
+        if ((live.teamLostCount && live.teamLostCount[tid]) >= 4) return;
+        const t = context.getTeam(tid);
+        if (!t) return;
+        const map = new Map([...t.getAllPlayers(), ...(t.militaryList || [])].map((p) => [p.id, p]));
+        (live.exposedByTeam[tid] || []).forEach((pid) => {
+          const pl = map.get(pid);
+          if (pl) {
+            targetPool.push({
+              id: pl.id,
+              player: pl,
+              formerTeamId: t.id,
+              formerTeamName: t.name,
+              evalScore: scoreSecondaryDraftCandidate(pl)
+            });
+          }
+        });
+      });
+    } else {
+      targetPool = getSecondaryDraftExposedCandidates(context).map((c) => ({ ...c, id: c.player.id }));
+    }
+
+    const usedTargets = new Set();
+    const targets = [];
+    const mgrTarget = pickUnique(
+      targetPool,
+      usedTargets,
+      (c) => c.evalScore + posNeedBonus(c.player.pos) + c.player.getTrueOvr() * 0.2
+    );
+    if (mgrTarget) {
+      targets.push({
+        role: "감독",
+        coachName: staffNames.managerName,
+        ...mgrTarget,
+        reason: `우리 팀 취약 포지션(${mgrTarget.player.pos}) 즉시 보강 1순위 — 바로 1군 활용 가능`
+      });
+    }
+    const pitTarget = pickUnique(
+      targetPool.filter((c) => isPitcherPos(c.player.pos)),
+      usedTargets,
+      (c) => c.evalScore + (c.player.potential || 70) * 0.15
+    );
+    if (pitTarget) {
+      targets.push({
+        role: "투수코치",
+        coachName: staffNames.pitchingCoachName,
+        ...pitTarget,
+        reason: `타 구단 노출 투수 중 최상위(${pitTarget.player.pos}, OVR ${pitTarget.player.getTrueOvr()}) — 마운드 보강 추천`
+      });
+    }
+    const hitTarget = pickUnique(
+      targetPool.filter((c) => !isPitcherPos(c.player.pos)),
+      usedTargets,
+      (c) => c.evalScore + (c.player.potential || 70) * 0.15
+    );
+    if (hitTarget) {
+      targets.push({
+        role: "타격코치",
+        coachName: staffNames.hittingCoachName,
+        ...hitTarget,
+        reason: `야수 비보호 풀 최고 가성비(${hitTarget.player.pos}, ${hitTarget.player.age}세) — 주전 경쟁 자원`
+      });
+    }
+
+    return { ...staffNames, keep, swapOut, targets };
+  }
+
+  /**
+   * 2차 드래프트 단일 선수 이적·양도금·의무등록 처리 (라이브 순번제 공용)
+   */
+  function applySecondaryDraftTransfer(context, pickingTeam, formerTeam, player, round, fee, year) {
+    ["roster1G", "roster2G", "rosterDev", "militaryList"].forEach((rk) => {
+      if (Array.isArray(formerTeam[rk])) formerTeam[rk] = formerTeam[rk].filter((p) => p.id !== player.id);
+    });
+
+    pickingTeam.budget = clamp((pickingTeam.budget || 3000000) - fee, -7500000, 10000000);
+    formerTeam.budget = clamp((formerTeam.budget || 3000000) + fee, -7500000, 10000000);
+
+    player.teamId = pickingTeam.id;
+    player.acquiredVia = { type: "SECONDARY_DRAFT", date: context.currentDate || null, fromTeamId: formerTeam.id };
+    player.teamSinceYear = year;
+
+    if (player.status === "MILITARY") {
+      if (!Array.isArray(pickingTeam.militaryList)) pickingTeam.militaryList = [];
+      pickingTeam.militaryList.push(player);
+    } else if (pickingTeam.roster1G.length < entryRegLimit(pickingTeam) && round === 1) {
+      player.status = "1GUN";
+      pickingTeam.roster1G.push(player);
+    } else if (pickingTeam.roster2G.length < 30) {
+      player.status = "2GUN";
+      pickingTeam.roster2G.push(player);
+    } else {
+      player.status = "YUKSEONG";
+      pickingTeam.rosterDev.push(player);
+    }
+
+    if (typeof player.updateScoutingReport === "function") {
+      player.updateScoutingReport(context.scoutLevel || 1, pickingTeam.id === context.userTeamId);
+    }
+
+    if (round <= 2) {
+      player.secondaryDraftObligation = {
+        year,
+        round,
+        originTeamId: formerTeam.id,
+        pickingTeamId: pickingTeam.id,
+        transferFee: fee,
+        requiredDays: round === 1 ? 50 : 30,
+        registeredDays: 0,
+        ilDays: 0,
+        deadlineYear: year + 2,
+        fulfilled: false
+      };
+    }
+
+    return {
+      year,
+      round,
+      transferFeeManwon: fee,
+      transferFeeEok: +(fee / 10000).toFixed(1),
+      fromTeamId: formerTeam.id,
+      fromTeamName: formerTeam.name,
+      toTeamId: pickingTeam.id,
+      toTeamName: pickingTeam.name,
+      playerId: player.id,
+      playerName: player.name,
+      pos: player.pos,
+      age: player.age,
+      ovr: player.getTrueOvr(),
+      potential: player.potential,
+      summary: `${round}R: ${pickingTeam.name}, ${formerTeam.name} ${player.name}(${player.pos}/${player.age}세) 지명 (양도금 ${(fee / 10000).toFixed(1)}억)`
+    };
+  }
+
+  function finalizeSecondaryDraftLive(context) {
+    const live = context && context.secondaryDraftLive;
+    if (!live) return null;
+    const year = live.year || context.currentYear || 2025;
+    live.phase = "DONE";
+    const picks = Array.isArray(live.picks) ? live.picks : [];
+    const report = {
+      year,
+      totalTransferred: picks.length,
+      totalSelected: picks.length,
+      picks,
+      passes: Array.isArray(live.passes) ? live.passes : [],
+      userAcquired: picks.filter((pk) => pk.toTeamId === context.userTeamId),
+      userLost: picks.filter((pk) => pk.fromTeamId === context.userTeamId),
+      summary: `[${year} KBO 2차 드래프트 완료] 35인 보호명단 외 총 ${picks.length}명 이적 완료!`
+    };
+    if (!Array.isArray(context.biennialDraftHistory)) context.biennialDraftHistory = [];
+    context.biennialDraftHistory = context.biennialDraftHistory.filter((h) => Number(h.year) !== Number(year));
+    context.biennialDraftHistory.push(report);
+
+    const audit = ensureAuditMetrics(context);
+    if (audit) audit.secondaryDraftFiredCount = (audit.secondaryDraftFiredCount || 0) + 1;
+    context.pendingEvents.push({
+      id: `SECONDARY_DRAFT_${year}`,
+      type: "BIENNIAL_SECONDARY_DRAFT",
+      year,
+      totalTransferred: picks.length,
+      resolved: true
+    });
+    return report;
+  }
+
+  /**
+   * 2차 드래프트 순번제 워룸 개시 (직전 순위 역순 10위→1위 · 1~3R + 하위 3팀 4R 추가 2명)
+   */
+  function startSecondaryDraftLive(context, options = {}) {
+    if (!context || !Array.isArray(context.kboTeams)) {
+      return { ok: false, reason: "유효한 컨텍스트가 없습니다." };
+    }
+    const year = context.currentYear || 2025;
+    if (!isBiennialDraftYear(year) && !options.forceRun) {
+      return { ok: false, reason: `${year}년은 2차 드래프트 개최 연도가 아닙니다.` };
+    }
+    if (
+      Array.isArray(context.biennialDraftHistory) &&
+      context.biennialDraftHistory.some((h) => Number(h.year) === Number(year)) &&
+      !options.forceRun
+    ) {
+      return {
+        ok: true,
+        alreadyDone: true,
+        report: context.biennialDraftHistory.find((h) => Number(h.year) === Number(year))
+      };
+    }
+    if (
+      !options.bypassScheduleCheck &&
+      typeof globalThis !== "undefined" &&
+      globalThis.KBO_GM &&
+      globalThis.KBO_GM.Setup &&
+      typeof globalThis.KBO_GM.Setup.canPickSecondaryDraftNow === "function"
+    ) {
+      const gate = globalThis.KBO_GM.Setup.canPickSecondaryDraftNow(context.currentDate, context);
+      if (!gate.allowed) {
+        return { ok: false, reason: gate.reason || "아직 2차 드래프트 본 지명 기간이 아닙니다." };
+      }
+    }
+
+    if (
+      context.secondaryDraftLive &&
+      context.secondaryDraftLive.phase === "LIVE" &&
+      Number(context.secondaryDraftLive.year) === Number(year)
+    ) {
+      return { ok: true, status: getSecondaryDraftLiveStatus(context) };
+    }
+
+    if (Number(context.secondaryDraftProtectLockedYear) !== Number(year)) {
+      lockSecondaryDraftProtection(context);
+    }
+
+    // 10개 구단 35인 보호/노출 풀 ID 스냅샷 고정 (세이브 직렬화 호환)
+    const exposedByTeam = {};
+    const teamLostCount = {};
+    context.kboTeams.forEach((team) => {
+      const prot = buildTeam35ManProtection(context, team);
+      exposedByTeam[team.id] = (prot.exposedPool || []).map((p) => p.id);
+      teamLostCount[team.id] = 0;
+    });
+
+    const standings =
+      Array.isArray(context.standings) && context.standings.length === 10
+        ? context.standings.slice().sort((a, b) => b.rank - a.rank)
+        : context.kboTeams.slice().reverse().map((t, idx) => ({ rank: 10 - idx, teamId: t.id }));
+    const orderTeamIds = standings.map((s) => s.teamId);
+
+    const slots = [];
+    let overall = 0;
+    for (let round = 1; round <= 3; round++) {
+      const fee = SECONDARY_DRAFT_FEES[round] || 20000;
+      orderTeamIds.forEach((tid, idx) => {
+        overall += 1;
+        slots.push({ overall, round, pickInRound: idx + 1, teamId: tid, fee, isExtra4R: false });
+      });
+    }
+    // KBO 2025 규정: 하위 3개 구단 4라운드 추가 지명 최대 2명 (양도금 1억)
+    const extraFee = SECONDARY_DRAFT_FEES.EXTRA || 10000;
+    for (let extraPick = 1; extraPick <= 2; extraPick++) {
+      orderTeamIds.slice(0, 3).forEach((tid, idx) => {
+        overall += 1;
+        slots.push({
+          overall,
+          round: 4,
+          pickInRound: (extraPick - 1) * 3 + idx + 1,
+          teamId: tid,
+          fee: extraFee,
+          isExtra4R: true
+        });
+      });
+    }
+
+    context.secondaryDraftLive = {
+      year,
+      phase: "LIVE",
+      orderTeamIds,
+      slots,
+      cursor: 0,
+      exposedByTeam,
+      teamLostCount,
+      picks: [],
+      passes: [],
+      log: [`[${year} KBO 2차 드래프트 본 지명 개막] 10개 구단 35인 보호명단 확정 완료 — 직전 순위 역순으로 1라운드 지명을 시작합니다.`]
+    };
+
+    return { ok: true, status: getSecondaryDraftLiveStatus(context) };
+  }
+
+  function resolveLiveSecondaryTargets(context, live, pickingTeamId) {
+    const targets = [];
+    if (!live || !live.exposedByTeam) return targets;
+    context.kboTeams.forEach((otherTeam) => {
+      if (otherTeam.id === pickingTeamId) return;
+      if ((live.teamLostCount[otherTeam.id] || 0) >= 4) return;
+      const ids = live.exposedByTeam[otherTeam.id] || [];
+      if (!ids.length) return;
+      const map = new Map([...otherTeam.getAllPlayers(), ...(otherTeam.militaryList || [])].map((p) => [p.id, p]));
+      ids.forEach((pid) => {
+        const pl = map.get(pid);
+        if (pl) {
+          targets.push({
+            player: pl,
+            formerTeam: otherTeam,
+            formerTeamId: otherTeam.id,
+            formerTeamName: otherTeam.name,
+            evalScore: scoreSecondaryDraftCandidate(pl)
+          });
+        }
+      });
+    });
+    targets.sort((a, b) => b.evalScore - a.evalScore);
+    return targets;
+  }
+
+  function getSecondaryDraftLiveStatus(context) {
+    const live = context && context.secondaryDraftLive;
+    if (!live) return null;
+    const slot = live.slots[live.cursor] || null;
+    const curTeam = slot ? context.getTeam(slot.teamId) : null;
+    const userTeam = context.getUserTeam();
+    const isUserTurn = Boolean(live.phase === "LIVE" && slot && slot.teamId === context.userTeamId);
+    const availableTargets =
+      live.phase === "LIVE" && slot
+        ? resolveLiveSecondaryTargets(context, live, isUserTurn ? context.userTeamId : context.userTeamId)
+        : [];
+    const userAvailBudget = userTeam ? userTeam.getAvailableBudget() : 0;
+    const canAfford = Boolean(slot && userAvailBudget - slot.fee >= 0);
+
+    return {
+      year: live.year,
+      phase: live.phase,
+      cursor: live.cursor,
+      totalSlots: live.slots.length,
+      currentSlot: slot
+        ? { ...slot, teamName: curTeam ? curTeam.name : slot.teamId }
+        : null,
+      isUserTurn,
+      canAfford,
+      userAvailBudget,
+      orderTeamIds: live.orderTeamIds,
+      teamLostCount: live.teamLostCount,
+      picks: live.picks,
+      passes: live.passes,
+      log: live.log,
+      availableTargets
+    };
+  }
+
+  /**
+   * 2차 드래프트 순번 1스텝 진행 (AI 1팀 지명/패스, 또는 유저 차례 처리)
+   */
+  function stepSecondaryDraftPick(context, userAction = null) {
+    const live = context && context.secondaryDraftLive;
+    if (!live || live.phase !== "LIVE") {
+      return { ok: false, reason: "진행 중인 2차 드래프트가 없습니다." };
+    }
+    const slot = live.slots[live.cursor];
+    if (!slot) {
+      const report = finalizeSecondaryDraftLive(context);
+      return { ok: true, done: true, report, status: getSecondaryDraftLiveStatus(context) };
+    }
+
+    const pickingTeam = context.getTeam(slot.teamId);
+    const isUser = slot.teamId === context.userTeamId;
+    if (!pickingTeam) {
+      live.cursor += 1;
+      if (live.cursor >= live.slots.length) {
+        const report = finalizeSecondaryDraftLive(context);
+        return { ok: true, done: true, report, status: getSecondaryDraftLiveStatus(context) };
+      }
+      return { ok: true, done: false, status: getSecondaryDraftLiveStatus(context) };
+    }
+
+    const targets = resolveLiveSecondaryTargets(context, live, pickingTeam.id);
+    const availBudget = pickingTeam.getAvailableBudget();
+    const canAfford = availBudget - slot.fee >= 0;
+
+    if (isUser && !userAction) {
+      return { ok: true, awaitingUser: true, done: false, status: getSecondaryDraftLiveStatus(context) };
+    }
+
+    let actionType = "PICK";
+    let chosen = null;
+
+    if (isUser) {
+      const act = String(userAction.action || "PICK").toUpperCase();
+      if (act === "PASS") {
+        actionType = "PASS";
+      } else if (act === "AUTO") {
+        if (!canAfford || targets.length === 0) {
+          actionType = "PASS";
+        } else {
+          chosen = targets[0];
+        }
+      } else {
+        if (!canAfford) {
+          return {
+            ok: false,
+            reason: `여유 예산(${(availBudget / 10000).toFixed(1)}억)이 ${slot.round}R 양도금(${(slot.fee / 10000).toFixed(1)}억)보다 부족합니다. 이번 라운드를 패스하세요.`
+          };
+        }
+        chosen = targets.find((t) => t.player.id === userAction.playerId);
+        if (!chosen) {
+          return { ok: false, reason: "선택한 선수는 이미 지명되었거나 소속 구단 피지명 한도(4명)에 도달했습니다." };
+        }
+      }
+    } else {
+      // AI 지명 판단: 예산 부족·후보 없음·하위 라운드 저가치 시 패스
+      const minScore = slot.round === 1 ? 0 : slot.round === 2 ? 52 : slot.round === 3 ? 58 : 60;
+      if (!canAfford || targets.length === 0 || targets[0].evalScore < minScore) {
+        actionType = "PASS";
+      } else {
+        chosen = targets[0];
+      }
+    }
+
+    let eventItem = null;
+    if (actionType === "PASS" || !chosen) {
+      const reason = !canAfford ? "여유 예산 부족" : targets.length === 0 ? "지명 가능 후보 없음" : "지명 포기(패스)";
+      eventItem = {
+        type: "PASS",
+        round: slot.round,
+        overall: slot.overall,
+        teamId: pickingTeam.id,
+        teamName: pickingTeam.name,
+        reason,
+        summary: `${slot.round}R #${slot.overall}: ${pickingTeam.name} 패스 (${reason})`
+      };
+      live.passes.push(eventItem);
+      live.log.unshift(eventItem.summary);
+    } else {
+      const { player, formerTeam } = chosen;
+      live.exposedByTeam[formerTeam.id] = (live.exposedByTeam[formerTeam.id] || []).filter((id) => id !== player.id);
+      live.teamLostCount[formerTeam.id] = (live.teamLostCount[formerTeam.id] || 0) + 1;
+      const pickRec = applySecondaryDraftTransfer(context, pickingTeam, formerTeam, player, slot.round, slot.fee, live.year);
+      pickRec.overall = slot.overall;
+      live.picks.push(pickRec);
+      live.log.unshift(`#${slot.overall} ${pickRec.summary}`);
+      eventItem = { type: "PICK", ...pickRec };
+    }
+
+    live.cursor += 1;
+    if (live.cursor >= live.slots.length) {
+      const report = finalizeSecondaryDraftLive(context);
+      return { ok: true, done: true, event: eventItem, report, status: getSecondaryDraftLiveStatus(context) };
+    }
+    return { ok: true, done: false, event: eventItem, status: getSecondaryDraftLiveStatus(context) };
+  }
+
+  /**
+   * 2차 드래프트 남은 순번·라운드 전체 자동 완료
+   */
+  function finishSecondaryDraftAuto(context) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    if (!context.secondaryDraftLive || context.secondaryDraftLive.phase !== "LIVE") {
+      const started = startSecondaryDraftLive(context, { bypassScheduleCheck: true });
+      if (!started.ok) return started;
+      if (started.alreadyDone) return { ok: true, alreadyDone: true, report: started.report, summary: started.report.summary };
+    }
+    const maxSteps = (context.secondaryDraftLive.slots ? context.secondaryDraftLive.slots.length : 40) + 5;
+    let lastRes = null;
+    for (let i = 0; i < maxSteps; i++) {
+      if (context.secondaryDraftLive.phase !== "LIVE") break;
+      lastRes = stepSecondaryDraftPick(context, { action: "AUTO" });
+      if (!lastRes.ok || lastRes.done) break;
+    }
+    const report =
+      (lastRes && lastRes.report) ||
+      (context.biennialDraftHistory || []).find((h) => Number(h.year) === Number(context.currentYear));
+    return {
+      ok: true,
+      report,
+      summary: report ? report.summary : "2차 드래프트 완료"
+    };
+  }
+
   /**
    * [규정] 2차 드래프트 지명 선수의 1군 의무등록일수를 주간 누적하고, 2년 기한 도과 시 미이행을 정산한다.
    * - 1군 엔트리(status 1GUN) 주 7일 누적 · 부상/재활 기간은 최대 30일까지 대체 인정
@@ -3554,6 +4166,18 @@
     const store = ensureCustomProtectionStore(team);
     const spec = PROTECTION_MODE_LIMITS[mode] || PROTECTION_MODE_LIMITS.FA_20;
     const curYear = context.currentYear || 2025;
+    if (
+      spec.key === "DRAFT_35" &&
+      team.id === context.userTeamId &&
+      Number(context.secondaryDraftProtectLockedYear) === Number(curYear)
+    ) {
+      return {
+        ok: false,
+        locked: true,
+        protectedIds: store.DRAFT_35.slice(),
+        reason: `${curYear}년 2차 드래프트 35인 보호명단이 이미 최종 확정되어 변경할 수 없습니다.`
+      };
+    }
     const isFaMode = spec.key === "FA_20" || spec.key === "FA_25";
 
     // [요청·규정] FA 보호명단(20인/25인) — KBO 제외 기준 적용(육성·외국인·군복무·당해 신인·당해 FA·
@@ -3676,6 +4300,17 @@
     const list = store[spec.key];
     const idx = list.indexOf(playerId);
     const curYear = context.currentYear || 2025;
+    if (
+      spec.key === "DRAFT_35" &&
+      team.id === context.userTeamId &&
+      Number(context.secondaryDraftProtectLockedYear) === Number(curYear)
+    ) {
+      return {
+        ok: false,
+        locked: true,
+        reason: `${curYear}년 2차 드래프트 35인 보호명단이 이미 최종 확정되어 변경할 수 없습니다.`
+      };
+    }
     const targetPlayer = team.getAllPlayers().find((p) => p.id === playerId);
 
     if (spec.key === "FA_20" || spec.key === "FA_25") {
@@ -7876,6 +8511,12 @@
     buildTeam35ManProtection,
     getSecondaryDraftExposedCandidates,
     runBiennialSecondaryDraft,
+    lockSecondaryDraftProtection,
+    getSecondaryDraftCoachRecommendations,
+    startSecondaryDraftLive,
+    getSecondaryDraftLiveStatus,
+    stepSecondaryDraftPick,
+    finishSecondaryDraftAuto,
     processSecondaryDraftObligations,
     accumulateFAServiceDays,
     ensurePlayerMilitaryStatus,
