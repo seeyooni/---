@@ -671,6 +671,299 @@
   }
 
   /**
+   * 1픽 단위 라이브 드래프트용 결정론적 시드 PRNG (FNV-1a + Mulberry32, Math.random() 미사용)
+   */
+  function createDraftPickRng(year, round, overallPick) {
+    const key = `${Number(year) || 2025}:draft:r${Number(round) || 1}:p${Number(overallPick) || 1}`;
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < key.length; i++) {
+      h ^= key.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    let a = h >>> 0;
+    return function nextRoll() {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /**
+   * 1픽 단위 순수 라이브 진행 — 앞 순위 AI 지명을 한 픽씩 공개하고 유저 차례에서 정지
+   * @param {GMGameContext} context
+   * @param {string|Object|null} userChoice - playerId | "AUTO" | "PASS" | { pass: true } | null
+   * @param {Object} options - { rng, enableManualOverride, forceManual }
+   */
+  function stepSingleDraftPick(context, userChoice = null, options = {}) {
+    if (!context || !Array.isArray(context.kboTeams)) {
+      throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
+    }
+    if (!context.draftState || !Array.isArray(context.draftState.draftOrder)) {
+      initDraftSession(context, options);
+    }
+    const ds = context.draftState;
+    if (!Array.isArray(ds.completedRounds)) ds.completedRounds = [];
+    if (!Array.isArray(ds.allPicks)) ds.allPicks = [];
+
+    if (ds.isCompleted || ds.completedRounds.length >= TOTAL_ROUNDS) {
+      ds.isCompleted = true;
+      return {
+        ok: true,
+        status: "COMPLETED",
+        pick: null,
+        snipedFromUserBoard: false,
+        nextTurn: null,
+        roundCompleted: false,
+        isCompleted: true
+      };
+    }
+
+    const activePending = ds.pending && Number(ds.pending.round) >= 1 ? ds.pending : null;
+    const round = clamp(activePending ? activePending.round : ds.completedRounds.length + 1, 1, TOTAL_ROUNDS);
+    const index = activePending ? Number(activePending.index) || 0 : 0;
+    const roundPicks = activePending && Array.isArray(activePending.picks) ? activePending.picks.slice() : [];
+    const draftOrder =
+      round === 1 && Array.isArray(ds.round1Order) && ds.round1Order.length
+        ? ds.round1Order
+        : ds.draftOrder;
+
+    const buildTurnInfo = (rNum, idx) => {
+      if (rNum > TOTAL_ROUNDS) return null;
+      const ord = rNum === 1 && Array.isArray(ds.round1Order) && ds.round1Order.length ? ds.round1Order : ds.draftOrder;
+      if (!ord || idx < 0 || idx >= ord.length) return null;
+      const origId = ord[idx];
+      const ownerId = getPickOwnerTeamId(context, rNum, origId);
+      return {
+        round: rNum,
+        pickInRound: idx + 1,
+        overallPick: (rNum - 1) * ord.length + idx + 1,
+        teamId: ownerId,
+        originalTeamId: origId,
+        isTradedPick: ownerId !== origId,
+        isUserTurn: ownerId === context.userTeamId
+      };
+    };
+
+    if (options.enableManualOverride === true) {
+      ds.manualRoundsOverride = true;
+    }
+
+    // 4R+ 위임 경계: 수동 연장 미선택 시 4R 진입 지점에서 정지하여 위임/계속 지명 선택 제공
+    if (round >= DELEGATE_FROM_ROUND && !ds.manualRoundsOverride && options.forceManual !== true && userChoice == null) {
+      return {
+        ok: true,
+        status: "DELEGATE_READY",
+        pick: null,
+        snipedFromUserBoard: false,
+        nextTurn: buildTurnInfo(round, index),
+        roundCompleted: false,
+        isCompleted: false
+      };
+    }
+
+    const slotOriginalTeamId = draftOrder[index];
+    const teamId = getPickOwnerTeamId(context, round, slotOriginalTeamId);
+    const team = context.getTeam ? context.getTeam(teamId) : context.kboTeams.find((t) => t.id === teamId);
+    const pickInRound = index + 1;
+    const overallPick = (round - 1) * draftOrder.length + pickInRound;
+    const isUserSlot = teamId === context.userTeamId;
+
+    // 유저 차례인데 선택이 전달되지 않았으면 상태를 변경하지 않고 정지
+    if (isUserSlot && userChoice == null) {
+      ds.pending = { round, index, picks: roundPicks };
+      return {
+        ok: true,
+        status: "AWAITING_USER",
+        pick: null,
+        snipedFromUserBoard: false,
+        nextTurn: buildTurnInfo(round, index),
+        roundCompleted: false,
+        isCompleted: false
+      };
+    }
+
+    const rng = options.rng || createDraftPickRng(context.currentYear || ds.year || 2025, round, overallPick);
+    const pool = Array.isArray(context.draftPool) ? context.draftPool : [];
+    let chosenProspect = null;
+    let selectionMethod = "AI";
+    let isPass = false;
+
+    if (!team || !pool.length) {
+      isPass = true;
+      selectionMethod = isUserSlot ? "USER_PASS" : "EMPTY_POOL";
+    } else if (isUserSlot) {
+      const recs = getRecommendedPicks(context, team.id, 5, round);
+      if (userChoice === "PASS" || (userChoice && userChoice.pass === true)) {
+        isPass = true;
+        selectionMethod = "USER_PASS";
+      } else if (typeof userChoice === "string" && userChoice !== "AUTO") {
+        const manualCand = pool.find((p) => p && p.id === userChoice) || null;
+        if (manualCand && isProspectDraftEligible(manualCand)) {
+          chosenProspect = manualCand;
+          selectionMethod = "USER_MANUAL";
+        }
+      }
+      if (!isPass && !chosenProspect) {
+        const topRecId = recs[0] && recs[0].playerId;
+        chosenProspect = pool.find((p) => p && p.id === topRecId) || pool.find((p) => isProspectDraftEligible(p)) || null;
+        selectionMethod = "USER_AUTO";
+      }
+    } else {
+      const needs = analyzeTeamNeeds(team);
+      let bestScore = -Infinity;
+      for (let pIdx = 0; pIdx < pool.length; pIdx++) {
+        const cand = pool[pIdx];
+        if (!isProspectDraftEligible(cand)) continue;
+        const ev = evaluateProspectForTeam(team, cand, context, round, needs, rng);
+        if (ev.totalScore > bestScore) {
+          bestScore = ev.totalScore;
+          chosenProspect = cand;
+        }
+      }
+    }
+
+    const userBoardIds = Array.isArray(context.draftBoard)
+      ? context.draftBoard
+      : Array.isArray(context.myDraftBoard)
+        ? context.myDraftBoard
+        : [];
+    const snipedFromUserBoard = Boolean(!isUserSlot && chosenProspect && userBoardIds.includes(chosenProspect.id));
+
+    let pickRecord = null;
+    if (isPass || !chosenProspect) {
+      pickRecord = {
+        overallPick,
+        round,
+        pickInRound,
+        teamId,
+        teamName: team ? team.name : teamId,
+        passed: true,
+        selectionMethod,
+        signingBonus: 0
+      };
+    } else {
+      pickRecord = executeSinglePick(context, team, chosenProspect, round, pickInRound, overallPick, selectionMethod);
+    }
+
+    roundPicks.push(pickRecord);
+    ds.allPicks.push(pickRecord);
+
+    let roundCompleted = false;
+    let isCompleted = false;
+    let nextTurn = null;
+    if (index + 1 < draftOrder.length) {
+      ds.pending = { round, index: index + 1, picks: roundPicks };
+      nextTurn = buildTurnInfo(round, index + 1);
+    } else {
+      ds.pending = null;
+      if (!ds.completedRounds.includes(round)) ds.completedRounds.push(round);
+      roundCompleted = true;
+      if (round >= TOTAL_ROUNDS || ds.completedRounds.length >= TOTAL_ROUNDS) {
+        ds.isCompleted = true;
+        isCompleted = true;
+        context._lastDraftCompletedYear = context.currentYear || 2025;
+      } else {
+        nextTurn = buildTurnInfo(round + 1, 0);
+      }
+    }
+
+    return {
+      ok: true,
+      status: isCompleted ? "COMPLETED" : "PICKED",
+      pick: pickRecord,
+      snipedFromUserBoard,
+      nextTurn,
+      roundCompleted,
+      isCompleted
+    };
+  }
+
+  /**
+   * 라이브 드래프트 워룸용 읽기 전용 스냅샷 (컨텍스트 미변경 · 레거시 세이브 호환)
+   */
+  function getLiveDraftStatus(context) {
+    const ds = context && context.draftState ? context.draftState : null;
+    const completedRounds = ds && Array.isArray(ds.completedRounds) ? ds.completedRounds : [];
+    const allPicks = ds && Array.isArray(ds.allPicks) ? ds.allPicks.slice() : [];
+    const isCompleted = Boolean((ds && ds.isCompleted) || completedRounds.length >= TOTAL_ROUNDS);
+    const activePending = ds && ds.pending && Number(ds.pending.round) >= 1 ? ds.pending : null;
+    const currentRound = isCompleted
+      ? TOTAL_ROUNDS
+      : clamp(activePending ? activePending.round : completedRounds.length + 1, 1, TOTAL_ROUNDS);
+    const currentIndex = isCompleted ? -1 : activePending ? Number(activePending.index) || 0 : 0;
+    const manualRoundsOverride = Boolean(ds && ds.manualRoundsOverride);
+    const isDelegateBoundary = Boolean(!isCompleted && currentRound >= DELEGATE_FROM_ROUND && !manualRoundsOverride);
+
+    let order = null;
+    if (ds) {
+      order =
+        currentRound === 1 && Array.isArray(ds.round1Order) && ds.round1Order.length
+          ? ds.round1Order
+          : Array.isArray(ds.draftOrder) && ds.draftOrder.length
+            ? ds.draftOrder
+            : null;
+    }
+    if (!order) {
+      order = getDraftOrder(context, { round: currentRound });
+    }
+
+    const roundPicksBySlot = new Map();
+    for (let i = 0; i < allPicks.length; i++) {
+      const pk = allPicks[i];
+      if (pk && pk.round === currentRound && pk.pickInRound >= 1) {
+        roundPicksBySlot.set(pk.pickInRound, pk);
+      }
+    }
+
+    const slots = order.map((origId, idx) => {
+      const pickInRound = idx + 1;
+      const overallPick = (currentRound - 1) * order.length + pickInRound;
+      const teamId = getPickOwnerTeamId(context, currentRound, origId);
+      const existingPick = roundPicksBySlot.get(pickInRound) || null;
+      let state = "UPCOMING";
+      if (isCompleted || existingPick) state = "DONE";
+      else if (idx === currentIndex) state = "CURRENT";
+      return {
+        pickInRound,
+        overallPick,
+        teamId,
+        originalTeamId: origId,
+        isTradedPick: teamId !== origId,
+        isUserSlot: Boolean(context && teamId === context.userTeamId),
+        state,
+        pick: existingPick
+      };
+    });
+
+    const curSlot = slots.find((s) => s.state === "CURRENT") || null;
+    const currentTurn = curSlot
+      ? {
+          round: currentRound,
+          pickInRound: curSlot.pickInRound,
+          overallPick: curSlot.overallPick,
+          teamId: curSlot.teamId,
+          originalTeamId: curSlot.originalTeamId,
+          isTradedPick: curSlot.isTradedPick,
+          isUserTurn: curSlot.isUserSlot
+        }
+      : null;
+
+    return {
+      isCompleted,
+      currentRound,
+      delegateFromRound: DELEGATE_FROM_ROUND,
+      manualRoundsOverride,
+      isDelegateBoundary,
+      slots,
+      currentTurn,
+      isUserOnTheClock: Boolean(currentTurn && currentTurn.isUserTurn && !isDelegateBoundary),
+      allPicks,
+      totalPicksMade: allPicks.length
+    };
+  }
+
+  /**
    * 드래프트 종료 후 미지명 유망주 중 육성선수(신고선수, 계약금 0원 / 연봉 3,000만원) 추가 계약 헬퍼
    */
   function signUndraftedProspect(context, teamId, playerId) {
@@ -1332,6 +1625,8 @@
     isProspectDraftEligible,
     initDraftSession,
     runDraftRound,
+    stepSingleDraftPick,
+    getLiveDraftStatus,
     runFullDraft,
     signUndraftedProspect,
     // [요청] 육성선수(신고선수) 상시 영입 — 지망생 풀

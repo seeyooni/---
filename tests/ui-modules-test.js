@@ -279,6 +279,31 @@ test("12. KBO_GM.UIOffseason exports all 12 draft/salary/camp methods cleanly in
   }
 });
 
+test("13. Live Draft War Room: unified #draftFace_warroom markup, CSS, and UIOffseason live renderer", () => {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const offSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui-offseason.js"), "utf8");
+  assert.ok(html.includes('id="draftFace_warroom"'), "index.html must include #draftFace_warroom");
+  assert.ok(html.includes('data-draft-face="warroom"'), 'index.html must include data-draft-face="warroom"');
+  assert.ok(!html.includes('id="draftFace_board"'), "index.html must remove separated #draftFace_board");
+  assert.ok(!html.includes('id="draftFace_ops"'), "index.html must remove separated #draftFace_ops");
+  assert.ok(html.includes(".draft-warroom-grid"), "index.html must define .draft-warroom-grid CSS");
+  assert.ok(html.includes(".draft-round-track"), "index.html must define .draft-round-track CSS");
+  assert.ok(offSrc.includes("getLiveDraftStatus"), "gm-ui-offseason.js must call GM.Draft.getLiveDraftStatus");
+  assert.ok(offSrc.includes("draft-round-track"), "gm-ui-offseason.js must render .draft-round-track");
+  assert.ok(offSrc.includes("ON THE CLOCK"), "gm-ui-offseason.js must render ON THE CLOCK banner");
+  assert.ok(offSrc.includes("btnDraftLiveStart"), "gm-ui-offseason.js must render #btnDraftLiveStart");
+  assert.ok(offSrc.includes("btnDraftSkipToTurn"), "gm-ui-offseason.js must render #btnDraftSkipToTurn");
+  assert.ok(offSrc.includes("btnDraftDelegateRest"), "gm-ui-offseason.js must render #btnDraftDelegateRest");
+  assert.ok(offSrc.includes("btnDraftContinueManual"), "gm-ui-offseason.js must render #btnDraftContinueManual");
+  assert.ok(offSrc.includes("draftLiveFeed"), "gm-ui-offseason.js must render #draftLiveFeed");
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  assert.ok(uiSrc.includes("function startDraftLiveLoop"), "gm-ui.js must define startDraftLiveLoop");
+  assert.ok(uiSrc.includes("function stopDraftLiveLoop"), "gm-ui.js must define stopDraftLiveLoop");
+  assert.ok(uiSrc.includes("function skipDraftToUserTurn"), "gm-ui.js must define skipDraftToUserTurn");
+  assert.ok(uiSrc.includes("function executeUserWarroomPick"), "gm-ui.js must define executeUserWarroomPick");
+  assert.ok(uiSrc.includes('"warroom"'), 'gm-ui.js must support draftFace "warroom"');
+});
+
 let passed = 0;
 for (const t of tests) {
   try {
