@@ -714,10 +714,11 @@
               </div>
             </div>
 
-            <div class="report-box" style="border-left:4px solid var(--est)">
-              <strong>연봉 패키지 협상 (출전보장+옵션+다년 전환) &amp; 1월 말 연봉조정위원회</strong>
+            <details class="report-box" style="border-left:4px solid var(--est)">
+              <summary style="cursor:pointer;font-weight:700">연봉 패키지 협상 &amp; 1월 말 연봉조정위원회 <span class="tiny muted">(계약 연동 · 펼쳐서 실행)</span></summary>
               <div class="tiny muted" style="margin:6px 0 10px">
                 보장 출전 타석/이닝 + 성과 옵션 + 비FA 다년 전환 패키지 협상 또는 연봉조정위원회 회부를 결단합니다.
+                <button type="button" class="notif-inline-link" data-goto-tab="contracts" data-goto-sub="salary" style="margin-left:4px">연봉 재계약 탭으로 이동</button>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                 <select id="batnaUsageSel" class="gm-select" style="font-size:13px" aria-label="출전 보장 조항">
@@ -743,7 +744,7 @@
                   연봉조정위원회 판결 실행
                 </button>
               </div>
-            </div>
+            </details>
           </div>
         </div>
         ${buildCoachStaffTableHtml(userTeam)}

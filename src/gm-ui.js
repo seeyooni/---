@@ -4249,14 +4249,20 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                   </div>
                 </div>
                 <div>
-                  <h4 style="font-size:14px;margin:0 0 6px">보호 제외(노출) 선수 상위 15명 (클릭 시 보호명단 편입)</h4>
-                  <div style="display:flex;flex-wrap:wrap;gap:6px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+                    <h4 style="font-size:14px;margin:0">보호 제외(노출) 선수 전체 (${pState.exposedPlayers.length}명 · 클릭 시 보호명단 편입)</h4>
+                    <input type="text" id="protectExposeSearch" class="gm-select" style="width:130px;padding:3px 8px;font-size:12px" maxlength="20" value="${esc(STATE.protectExposeSearch || "")}" placeholder="이름/포지션 검색" aria-label="노출 선수 검색">
+                  </div>
+                  <div id="protectExposedList" style="display:flex;flex-wrap:wrap;gap:6px;max-height:260px;overflow-y:auto;padding-right:4px">
                     ${pState.exposedPlayers
-                      .slice(0, 15)
+                      .filter((ep) => {
+                        const q = String(STATE.protectExposeSearch || "").trim().toLowerCase();
+                        return !q || String(ep.name || "").toLowerCase().includes(q) || String(ep.pos || "").toLowerCase().includes(q);
+                      })
                       .map(
                         (ep, idx) => `
                         <button type="button" class="btn-xs ${idx === 0 ? "text-bad" : "ghost"}" data-toggle-protect="${ep.id}" data-prot-target-mode="${pMode}">
-                          ${esc(ep.name)} (${ep.pos}/${ep.age}세·OVR ${ep.getTrueOvr()}) +보호
+                          ${esc(ep.name)} (${ep.pos}/${ep.age}세·OVR ${ep.getTrueOvr()}/잠재 ${Number(ep.potential) || "-"}) +보호
                         </button>
                       `
                       )
@@ -4268,6 +4274,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           `;
         
     })();
+    const protSearch = $("protectExposeSearch");
+    if (protSearch) {
+      protSearch.addEventListener("change", () => {
+        STATE.protectExposeSearch = protSearch.value || "";
+        renderProtectSubPanel();
+      });
+    }
   }
 
   // [T3 조각 6] GM 직무 보고서 5대 메카닉 — front5 섹션 12에서 단장실 홈으로 이관(이동만)
@@ -4607,13 +4620,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const box = $("playerLookupBox");
     const ctx = STATE.ctx;
     if (!box || !ctx) return;
-    const cap = 60;
+    const cap = 100;
     const num = (v, d) => (v === "" || v == null || isNaN(Number(v)) ? d : Number(v));
     const minOvr = num(STATE.lookupOvrMin, 0);
     const maxOvr = num(STATE.lookupOvrMax, 110);
     const minPot = num(STATE.lookupPotMin, 0);
     const maxPot = num(STATE.lookupPotMax, 110);
     const nameQ = String(STATE.lookupName || "").trim().toLowerCase();
+    const sortKey = STATE.lookupSort || "ovr";
     const rows = [];
     ctx.kboTeams.forEach((t) => {
       [...(t.roster1G || []), ...(t.roster2G || []), ...(t.rosterDev || [])].forEach((p) => rows.push({ p, team: t }));
@@ -4630,7 +4644,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         if (nameQ && !String(p.name || "").toLowerCase().includes(nameQ)) return false;
         return true;
       })
-      .sort((a, b) => b.p.getTrueOvr() - a.p.getTrueOvr());
+      .sort((a, b) => {
+        if (sortKey === "pot") return (Number(b.p.potential) || 0) - (Number(a.p.potential) || 0) || b.p.getTrueOvr() - a.p.getTrueOvr();
+        if (sortKey === "age") return (a.p.age || 99) - (b.p.age || 99) || b.p.getTrueOvr() - a.p.getTrueOvr();
+        if (sortKey === "salary") return (b.p.salary || 0) - (a.p.salary || 0);
+        if (sortKey === "fa") return (b.p.faYears || 0) - (a.p.faYears || 0) || b.p.getTrueOvr() - a.p.getTrueOvr();
+        return b.p.getTrueOvr() - a.p.getTrueOvr();
+      });
 
     box.innerHTML = `
       <div class="panel" style="margin-bottom:0">
@@ -4658,7 +4678,16 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             <input type="number" id="lookupPotMax" class="num-input-xs tnum" style="width:58px" min="0" max="110" value="${esc(STATE.lookupPotMax)}">
           </label>
           <label class="tiny">이름<br>
-            <input type="text" id="lookupName" class="gm-select" style="width:130px" maxlength="20" value="${esc(STATE.lookupName)}" placeholder="이름 일부">
+            <input type="text" id="lookupName" class="gm-select" style="width:120px" maxlength="20" value="${esc(STATE.lookupName)}" placeholder="이름 일부">
+          </label>
+          <label class="tiny">정렬<br>
+            <select id="lookupSortSel" class="gm-select">
+              <option value="ovr" ${sortKey === "ovr" ? "selected" : ""}>OVR 높은 순</option>
+              <option value="pot" ${sortKey === "pot" ? "selected" : ""}>잠재력 높은 순</option>
+              <option value="age" ${sortKey === "age" ? "selected" : ""}>나이 어린 순</option>
+              <option value="salary" ${sortKey === "salary" ? "selected" : ""}>연봉 높은 순</option>
+              <option value="fa" ${sortKey === "fa" ? "selected" : ""}>FA 임박 순</option>
+            </select>
           </label>
         </div>
         ${
@@ -4690,7 +4719,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       </div>`;
 
     // 필터 조작 — 값 확정(change) 시 상태 저장 후 재렌더 (입력 중 포커스 보존을 위해 input 이벤트는 쓰지 않는다)
-    ["lookupTeamSel", "lookupPosSel", "lookupOvrMin", "lookupOvrMax", "lookupPotMin", "lookupPotMax", "lookupName"].forEach((id) => {
+    ["lookupTeamSel", "lookupPosSel", "lookupOvrMin", "lookupOvrMax", "lookupPotMin", "lookupPotMax", "lookupName", "lookupSortSel"].forEach((id) => {
       const el = $(id);
       if (!el) return;
       el.addEventListener("change", () => {
@@ -4701,6 +4730,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         STATE.lookupPotMin = ($("lookupPotMin") || {}).value || "";
         STATE.lookupPotMax = ($("lookupPotMax") || {}).value || "";
         STATE.lookupName = ($("lookupName") || {}).value || "";
+        STATE.lookupSort = ($("lookupSortSel") || {}).value || "ovr";
         renderLookupSubPanel();
       });
     });
@@ -5348,6 +5378,20 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       g.items.push(x);
     });
     const latestYear = groups.length ? groups[0].year : null; // 정렬이 최신 우선 — 첫 그룹이 최신
+    // 활성 KBO 선수 빠른 조회 맵 (리그 뉴스 → 선수 상세 모달 원클릭 연결)
+    const activePlayersByName = [];
+    (ctx.kboTeams || []).forEach((t) => {
+      (t.getAllPlayers ? t.getAllPlayers() : []).forEach((p) => {
+        if (p && p.name && p.name.length >= 2) activePlayersByName.push({ name: p.name, id: p.id, teamId: t.id });
+      });
+    });
+    const findMentionedPlayer = (txt) => {
+      const s = String(txt || "");
+      for (let i = 0; i < activePlayersByName.length; i++) {
+        if (s.includes(activePlayersByName[i].name)) return activePlayersByName[i];
+      }
+      return null;
+    };
     box.innerHTML = `
       <div class="news-summary">${esc(summary)}</div>
       <div class="tiny muted" style="margin-bottom:8px">
@@ -5360,14 +5404,18 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           <summary class="tiny"><strong>${g.year ? `${g.year}년` : "연도 미상"}</strong> · ${g.items.length}건</summary>
           <div class="news-feed">
             ${g.items
-              .map(
-                (x) => `
+              .map((x) => {
+                const hit = findMentionedPlayer(x.text);
+                const linkBtn = hit
+                  ? ` <button type="button" class="notif-inline-link" data-player-modal="${esc(hit.id)}" data-team-id="${esc(hit.teamId)}" title="${esc(hit.name)} 상세 보기">${esc(hit.name)} 보기</button>`
+                  : "";
+                return `
               <div class="news-row">
                 <div class="news-when">${esc(x.date || (x.year ? x.year + "년" : "-"))}</div>
                 <div class="news-badge">${esc(x.badge || "")}</div>
-                <div class="news-text ${toneClass(x.tone)}">${esc(x.text)}</div>
-              </div>`
-              )
+                <div class="news-text ${toneClass(x.tone)}">${esc(x.text)}${linkBtn}</div>
+              </div>`;
+              })
               .join("")}
           </div>
         </details>`
@@ -7349,13 +7397,21 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       const res = GM.Setup.advanceDays(ctx, days);
       STATE.lastAdvanceResult = res; // [정지 조건] 청크 결과를 정지 판정에 쓴다
       runDelegation(); // 진행 중 새로 생긴 일도 이어서 처리
-      // 팀장이 마친 일을 알림함에 주간 요약 1줄로 적재(스펙 §7) — 부서별 처리 건수
+      // 팀장이 마친 일을 알림함에 주간 요약 + 세부 처리 항목까지 함께 적재
       if (weekReports.length) {
         const byDept = {};
+        const details = [];
         weekReports.forEach((r) => {
           byDept[r.label] = (byDept[r.label] || 0) + (Number(r.handled) || 0);
+          if (r.summary && details.length < 3) details.push(r.summary);
+          else if (Array.isArray(r.titles)) {
+            r.titles.forEach((t) => {
+              if (t && details.length < 3) details.push(t);
+            });
+          }
         });
-        pushNotif(`[부서 보고] 팀장 처리 — ${Object.keys(byDept).map((k) => `${k} ${byDept[k]}건`).join(" · ")}`, "info");
+        const detailSuffix = details.length ? ` (${details.join(", ")})` : "";
+        pushNotif(`[부서 보고] 팀장 처리 — ${Object.keys(byDept).map((k) => `${k} ${byDept[k]}건`).join(" · ")}${detailSuffix}`, "info");
       }
       const afterDate = String(ctx.currentDate || "");
       if (res.latestWeeklyReport) {
@@ -7652,73 +7708,29 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     {
       title: "단장님, 부임을 환영합니다",
       body:
-        "이 게임에서 당신은 KBO 구단의 단장입니다. 경기는 감독이 하고, 단장은 <strong>돈·사람·계약</strong>을 결정합니다.<br>목표는 구단주가 정한 성적을 내면서 예산과 신임을 지키는 것입니다. 2분이면 화면 읽는 법을 익힐 수 있습니다.",
+        "당신은 KBO 구단의 단장입니다. 경기는 감독이 하고, 단장은 <strong>돈·사람·계약</strong>을 결정합니다.<br>30초 핵심 안내만 빠르게 훑고 바로 시작해 보세요. (상세 규칙은 ⚙ 설정 → 도움말 · 야구 용어사전에서 언제든 볼 수 있습니다)",
       target: null
     },
     {
-      title: "상태 바 — 매일 확인하는 숫자",
-      body: "오늘 날짜, 순위, <strong>예산 · 연봉 · 여유 예산</strong>, 그리고 구단주·감독·팬의 신임이 있습니다. 신임이 40 아래로 떨어지면 빨갛게 바뀝니다. '재정'을 누르면 장부와 구단주 증액 요청이 열립니다.",
+      title: "상태 바 · 다음 마감 · 날짜 진행",
+      body: "오늘 날짜, 순위, <strong>예산·여유 예산</strong>, 민심 지표, 그리고 가장 가까운 마감이 한눈에 보입니다.<br>오른쪽 <strong>+1일 · +1주 · +4주</strong>로 날짜를 진행합니다. 마감을 놓치면 비서가 기본안으로 자동 처리합니다.",
       target: ".status-bar"
     },
     {
-      title: "다음 마감과 날짜 진행",
-      body: "가장 가까운 마감이 D-day로 보입니다. 누르면 그 업무 화면으로 갑니다.<br>오른쪽 <strong>+1일 · +1주 · +4주</strong>로 날짜를 넘깁니다. 마감을 놓치면 비서가 무난한 기본안으로 자동 처리합니다.",
-      target: "#hdrNextDeadline"
-    },
-    {
-      title: "업무 영역 두 줄",
-      body: "위 줄 <strong>오늘의 업무</strong>(단장실 · 선수단 1군 · 2군·육성 · 계약·연봉 · 트레이드)와 아래 줄 <strong>주간·월간 확인</strong>(스카우팅 · 코칭스태프 · 구단 운영 · 기록실 · 리그 뉴스)로 나뉩니다. 이름 옆 빨간 숫자는 그 영역에서 <strong>꼭 결정해야 할 일</strong>의 개수입니다.",
+      title: "업무 영역 & 프런트 부서장 인선",
+      body: "위 줄은 <strong>매일 보는 업무</strong>, 아래 줄은 <strong>주간·월간 확인</strong>입니다. 빨간 숫자는 처리할 결정 건수입니다.<br>매 시즌 첫 업무로 <strong>단장실 → 부서장 · 구단주</strong>에서 부서 팀장을 선임하면 반복 업무를 위임할 수 있습니다.",
       target: ".area-nav"
     },
     {
-      title: "프런트 부서장 — 인선이 단장의 첫 일",
-      body: "매 시즌 첫 업무는 <strong>부서 팀장 선임</strong>입니다. 계약·연봉 / 스카우팅 / 트레이드 팀장을 직접 고르세요.<br>선임한 부서의 반복 업무(연봉 재계약·스카우트 파견·드래프트 지명 등)는 팀장이 기본안으로 처리하고, <strong>되돌릴 수 없거나 큰 결정만 예외로</strong> 단장에게 보고됩니다. <strong>단장실 → 프런트 부서장</strong> 면에서 언제든 교체할 수 있습니다.",
-      target: "#deptHeadsBox",
-      pennantSub: "heads"
-    },
-    {
-      title: "결정 대기함 — 한 번 처리하면 끝나는 일",
-      body: "드래프트 지명, 비시즌 계약처럼 <strong>마감이 있고 한 번 처리하면 사라지는 일</strong>만 모았습니다. '직접 처리'로 화면에 가거나, '비서에게 맡기기'로 기본안을 고를 수 있습니다.",
+      title: "결정 대기함 & 비서 추천",
+      body: "<strong>결정 대기함</strong>에는 마감이 있는 핵심 결정만 모입니다. <strong>비서 추천</strong>은 참고용 의견이므로 필요 없으면 보류해도 됩니다.<br>스카우팅 화면의 범위 숫자는 추정치이며 조사도가 오르면 정확해집니다.",
       target: "#foDecisionTitle",
       pennantSub: "home",
       box: "section"
     },
     {
-      title: "비서 추천 — 의견입니다",
-      body: "비서의 제안과 시기별 조언입니다. <span class=\"it it-opinion\">의견</span> 표시가 붙은 정보는 <strong>따를지 말지 단장이 판단</strong>합니다. 지금 필요 없으면 '2주 보류'를 누르세요. 오래 떠 있던 추천은 저절로 쉬고 다른 추천이 올라옵니다.",
-      target: "#foAdviceTitle",
-      pennantSub: "home",
-      box: "section"
-    },
-    {
-      title: "계속 지켜볼 지표",
-      body: "엔트리·부상, 여유 예산, 구단주 신임, 예산 상한, 2군 육성처럼 <strong>매일 바뀌는 상태</strong>입니다. 초록은 정상, 노랑은 주의, 빨강은 경고. 누르면 관련 화면으로 갑니다.",
-      target: "#foWatchTitle",
-      pennantSub: "schedule",
-      box: "section"
-    },
-    {
-      title: "받은 보고 — 누가, 얼마나 믿을 만한가",
-      body: "보고마다 출처와 정보 유형이 붙습니다.<br><span class=\"it it-fact\">확정</span> 기록·경기 결과 &nbsp; <span class=\"it it-est\">추정</span> 스카우트 평가(오차 있음) &nbsp; <span class=\"it it-opinion\">의견</span> 이해관계가 있는 주장<br>스카우팅 화면의 <span class=\"est-val\">60~66</span> 같은 범위 숫자도 추정치입니다. 스카우트 수준·조사도·단장 직관이 오르면 범위가 좁아집니다.",
-      target: "#foInboxTitle",
-      pennantSub: "week",
-      box: "section"
-    },
-    {
-      title: "마감 · 일정",
-      body: "앞으로 60일 안의 마감과 행사입니다. 1월이라면 <strong>연봉 재계약 · FA · 외국인 계약</strong>이 차례로 마감됩니다. 계약·이적 화면 위쪽의 '비시즌 단계'에서도 진행 중/예정/완료를 볼 수 있습니다.",
-      target: "#foTimelineTitle",
-      pennantSub: "schedule",
-      box: "section"
-    },
-    {
-      title: "설정 메뉴",
-      body: "저장 · 불러오기, 어두운 화면, 게임 설명, <strong>이 튜토리얼 다시 보기</strong>가 여기 있습니다. 상단의 '저장' 버튼으로 언제든 빠르게 저장하세요.",
-      target: "#btnSystemMenu"
-    },
-    {
-      title: "첫 할 일",
-      body: "1) <strong>단장실 → 부서장 · 구단주</strong>에서 프런트 부서 팀장을 선임하세요.<br>2) <strong>계약·연봉</strong>에서 연봉 재계약과 FA 시장을 살펴보세요.<br>3) <strong>스카우팅</strong>에서 외국인 · 아시아쿼터 계약을 확인하세요.<br>4) <strong>코칭스태프</strong>에서 코치진과 스프링캠프를 정하세요.<br>준비가 끝나면 +1주로 날짜를 넘기며 3월 22일 개막을 맞이하세요. 행운을 빕니다, 단장님.",
+      title: "첫 할 일 — 바로 시작하세요!",
+      body: "1) <strong>단장실 → 부서장 · 구단주</strong>에서 프런트 부서 팀장을 선임하세요.<br>2) <strong>계약·연봉</strong>에서 연봉 재계약과 FA 시장을 살펴보세요.<br>3) <strong>스카우팅</strong>에서 외국인 · 아시아쿼터 계약을 확인하세요.<br>4) <strong>코칭스태프</strong>에서 코치진과 스프링캠프를 정하고 +1주로 개막(3월 22일)을 맞이하세요!",
       target: null
     }
   ];
@@ -7954,14 +7966,17 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         if (bd && !bd.hidden) bd.hidden = true;
         return;
       }
-      if (e.target && e.target.tagName === "INPUT") return; // 입력 중에는 단축키 무효
+      if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return; // 입력 중에는 단축키 무효
       const pressBd = $("pressConfModal");
       if (pressBd && !pressBd.hidden) return;
       const bd = $("gmModalBackdrop");
       if (bd && !bd.hidden) return; // 모달 열려 있으면 단축키 무효
       if (e.key === "1") { $("btnNextDay")?.click(); return; }
       if (e.key === "7") { $("btnNextWeek")?.click(); return; }
-      if (e.key === "4") { $("btnNext4Weeks")?.click(); return; }
+      if (e.key === "4") {
+        if (!e.repeat && confirm("단축키(4): 4주(28일)를 바로 진행할까요?")) $("btnNext4Weeks")?.click();
+        return;
+      }
       if (e.key === "s" || e.key === "S") { $("btnQuickAutoSave")?.click(); return; }
       if (e.key === "f" || e.key === "F") { openFeatureSearch(); return; } // [요청] 화면·기능 검색
     });

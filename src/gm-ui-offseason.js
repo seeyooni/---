@@ -217,9 +217,13 @@ if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function")
       poolBody.innerHTML = `<tr><td colspan="7" class="empty-cell">아직 스카우트한 유망주가 없습니다. 좌측 '파견 · 조사' 면에서 스카우트를 보내 유망주를 조사하세요.</td></tr>`;
       return;
     }
-    const filtered = ctx.draftPool.filter((p) => matchesDraftPosFilter(p, posFilter));
+    const STATE = B().STATE;
+    const searchQ = String((STATE && STATE.draftPoolSearch) || "").trim().toLowerCase();
+    const filtered = ctx.draftPool.filter(
+      (p) => matchesDraftPosFilter(p, posFilter) && (!searchQ || String(p.name || "").toLowerCase().includes(searchQ))
+    );
     if (!filtered.length) {
-      poolBody.innerHTML = `<tr><td colspan="7" class="empty-cell">선택한 포지션 조건에 맞는 잔여 유망주가 없습니다.</td></tr>`;
+      poolBody.innerHTML = `<tr><td colspan="7" class="empty-cell">선택한 포지션·검색 조건에 맞는 잔여 유망주가 없습니다.</td></tr>`;
       return;
     }
     const boardIdSet = new Set(
@@ -229,7 +233,7 @@ if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function")
       GM.Draft && typeof GM.Draft.getWorkoutStatus === "function" ? GM.Draft.getWorkoutStatus(ctx).playerIds : []
     );
     poolBody.innerHTML = filtered
-      .slice(0, 45)
+      .slice(0, 200)
       .map((p, idx) => {
         const se = p.scoutError || { ovrMin: 50, ovrMax: 65 };
         const proj = p.draftProjection ? p.draftProjection.tierLabel : `${idx + 1}순위권 유망주`;
@@ -516,10 +520,24 @@ if (logEl) {
           activeView === "pool"
             ? `<div class="draft-toolbar-group" role="group" aria-label="포지션 필터">
                  ${posList.map((pf) => `<button type="button" class="btn-xs ${activePos === pf.k ? "primary" : ""}" data-draft-pos="${pf.k}">${esc(pf.label)}</button>`).join("")}
+                 <input type="text" id="draftPoolSearch" class="gm-select" style="width:120px;padding:3px 8px;font-size:12px" maxlength="20" value="${esc(STATE.draftPoolSearch || "")}" placeholder="유망주 이름 검색" aria-label="유망주 이름 검색">
                </div>`
             : ""
         }
       `;
+      const dpSearch = $("draftPoolSearch");
+      if (dpSearch) {
+        dpSearch.addEventListener("change", () => {
+          STATE.draftPoolSearch = dpSearch.value || "";
+          renderDraftPoolTableHtml(ctx, {
+            isDone,
+            canPickNow,
+            nextRound,
+            isUserOnTheClock,
+            posFilter: STATE.draftPosFilter || "ALL"
+          });
+        });
+      }
     }
     const viewPoolEl = $("draftView_pool");
     const viewBoardEl = $("draftView_board");
@@ -598,9 +616,9 @@ if (logEl) {
           <div>
             <strong>아마추어 &amp; 독립리그 스카우트 팀 파견 배정 (9월 23일 드래프트 전 상시 운영)</strong>
             <span class="sep">·</span>
-            <span class="tnum">배정 인원: <strong>${totS} / ${maxS}명</strong> (스카우트 Lv.${ctx.scoutLevel})</span>
+            <span id="scoutAllocLiveStatus" class="tnum" data-max-scouts="${maxS}">배정 인원: <strong>${totS} / ${maxS}명</strong> (잔여 ${Math.max(0, maxS - totS)}명 · 스카우트 Lv.${ctx.scoutLevel})</span>
             <span class="sep">·</span>
-            <span class="tiny muted">파견된 리그 유망주의 조사도(%)는 <strong>날짜가 지날 때마다</strong> 상승합니다 (스카우트 1명당 하루 +1.25%p) — 시간이 지나야 오차(Fog of War)가 줄어듭니다.</span>
+            <span class="tiny muted" title="스카우트 조사도가 높을수록 능력치 추정 오차(Fog of War)가 좁아집니다">파견된 리그 유망주의 조사도(%)는 <strong>날짜가 지날 때마다</strong> 상승합니다 (스카우트 1명당 하루 +1.25%p) — 시간이 지나야 추정 오차가 줄어듭니다.</span>
           </div>
           <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
             <label class="tiny">고교 1학년 <input type="number" id="scDisp_HS1" class="num-input-xs tnum" min="0" max="5" value="${alloc.HS_1 || 0}">명</label>
@@ -648,6 +666,21 @@ if (logEl) {
           </table>
         </div>
       `;
+      const dispIds = ["scDisp_HS1", "scDisp_HS2", "scDisp_HS3", "scDisp_UNIV", "scDisp_IND"];
+      const updateLiveAlloc = () => {
+        const stEl = $("scoutAllocLiveStatus");
+        if (!stEl) return;
+        const sum = dispIds.reduce((s, id) => s + Math.max(0, Number(($(id) || {}).value) || 0), 0);
+        const rem = maxS - sum;
+        stEl.innerHTML =
+          rem < 0
+            ? `<span class="text-bad">배정 인원: <strong>${sum} / ${maxS}명</strong> (${Math.abs(rem)}명 초과!)</span>`
+            : `배정 인원: <strong>${sum} / ${maxS}명</strong> (잔여 ${rem}명 · 스카우트 Lv.${ctx.scoutLevel})`;
+      };
+      dispIds.forEach((id) => {
+        const inp = $(id);
+        if (inp) inp.addEventListener("input", updateLiveAlloc);
+      });
     }
 
     // 스카우트 추천 Top 6 유망주
