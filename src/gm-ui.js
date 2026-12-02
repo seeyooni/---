@@ -774,6 +774,22 @@
     return String(teamIdOrName || "");
   }
 
+  // ?debug=1 쿼리일 때만 개발/테스트 도구 노출 (기능 삭제 없이 일반 화면 깔끔화)
+  function isDebugMode() {
+    try {
+      return typeof location !== "undefined" && /(?:^|[?&])debug=1(?:&|$)/.test(location.search || "");
+    } catch (_) {
+      return false;
+    }
+  }
+  GM.isDebugMode = isDebugMode;
+  function syncDebugElements() {
+    const on = isDebugMode();
+    document.querySelectorAll("[data-debug-only]").forEach((el) => {
+      el.hidden = !on;
+    });
+  }
+
   // 상태 관리 객체
   const STATE = {
     ctx: null,
@@ -898,7 +914,8 @@
         { key: "salary", label: "연봉 재계약", tab: "contracts", off: "salary" },
         { key: "fa", label: "FA 시장", tab: "contracts", off: "fa" },
         { key: "nonfa", label: "비FA 다년계약 · 예산 상한", tab: "contracts", off: "nonfa" },
-        { key: "protect", label: "보호명단", tab: "contracts", off: "protect" }
+        { key: "protect", label: "보호명단", tab: "contracts", off: "protect" },
+        { key: "posting", label: "MLB 포스팅", tab: "contracts", off: "posting" }
       ]
     },
     {
@@ -1069,7 +1086,7 @@
       const k = btn.dataset.area;
       const a = AREAS.find((x) => x.key === k);
       if (!a) return;
-      const n = k === "office" ? (hasCareerPendingDecision(ctx) ? 1 : 0) : mustByArea[k] || 0;
+      const n = k === "office" ? (mustByArea[k] || 0) + (hasCareerPendingDecision(ctx) ? 1 : 0) : mustByArea[k] || 0;
       btn.innerHTML = `${esc(a.label)}${n ? `<span class="nav-count" aria-label="필수 결정 ${n}건">${n}</span>` : ""}`;
       if (k === area.key) btn.setAttribute("aria-current", "page");
       else btn.removeAttribute("aria-current");
@@ -1077,13 +1094,26 @@
 
     const subNav = $("areaSubNav");
     if (subNav) {
+      const curDate = (ctx && ctx.currentDate) || "";
+      const curMonth = curDate ? Number(curDate.slice(5, 7)) : 0;
+      const curYear = curDate ? Number(curDate.slice(0, 4)) : 0;
+      const inOffseason = curMonth === 11 || curMonth === 12 || curMonth === 1 || curMonth === 2;
+      const subHint = (sb) => {
+        if (!curDate) return "";
+        if (sb.key === "salary" && !(curMonth === 11 || curMonth === 12 || curMonth === 1)) return "비시즌";
+        if (sb.key === "fa" && !(curMonth === 11 || curMonth === 12 || curMonth === 1)) return "비시즌";
+        if (sb.key === "camp" && !inOffseason) return "비시즌";
+        if (sb.key === "draft2" && (curYear % 2 === 0 || curMonth < 11)) return "홀수해 11월";
+        if (sb.key === "draft" && curDate.slice(5) < "09-23" && curMonth >= 3) return "9/23~";
+        return "";
+      };
       subNav.innerHTML =
         area.subs.length > 1
           ? area.subs
-              .map(
-                (sb) =>
-                  `<button type="button" class="sub-link" data-area-sub="${area.key}:${sb.key}" ${sub && sub.key === sb.key ? 'aria-current="page"' : ""}>${esc(sb.label)}</button>`
-              )
+              .map((sb) => {
+                const hint = subHint(sb);
+                return `<button type="button" class="sub-link" data-area-sub="${area.key}:${sb.key}" ${sub && sub.key === sb.key ? 'aria-current="page"' : ""}>${esc(sb.label)}${hint ? ` <span class="tiny muted" style="font-size:10px;opacity:.75">(${esc(hint)})</span>` : ""}</button>`;
+              })
               .join("")
           : "";
     }
@@ -1542,12 +1572,16 @@
     { label: "단장실 · 일정·지표 (마감 · 워치)", aliases: "일정 지표 마감 워치 캘린더 데드라인", target: { tab: "pennant", pennantSub: "schedule" } },
     { label: "단장실 · 현황 (KPI)", aliases: "현황 지표 kpi", target: { tab: "pennant", pennantSub: "status" } },
     { label: "단장실 · 순위 (포스트시즌)", aliases: "순위 성적 가을야구 포스트시즌", target: { tab: "pennant", pennantSub: "rank" } },
+    { label: "단장실 · 구단주 · 커리어", aliases: "구단주 커리어 재계약 신임도 명예의전당", target: { tab: "pennant", pennantSub: "career" } },
+    { label: "단장실 · 홍보실 (기자회견)", aliases: "홍보실 기자회견 미디어 언론 여론", target: { tab: "pennant", pennantSub: "press" } },
+    { label: "단장실 · 프런트 부서장", aliases: "부서장 팀장 위임 프런트 인선", target: { tab: "pennant", pennantSub: "heads" } },
     { label: "선수단 1군 엔트리", aliases: "1군 엔트리 라인업 등록 선발", target: { tab: "roster1g", rosterSub: "1GUN" } },
     { label: "선수단 2군 · 육성군", aliases: "2군 육성 육성군 퓨처스 재활 상무 육성선수", target: { tab: "roster2g", rosterSub: "2GUN" } },
     { label: "계약·연봉 · 연봉 재계약", aliases: "연봉 재계약 조정위 인상", target: { tab: "contracts", off: "salary" } },
     { label: "계약·연봉 · FA 시장", aliases: "fa 자유계약 보상 fa 시장 영입", target: { tab: "contracts", off: "fa", faFace: "market" } },
     { label: "계약·연봉 · 비FA 다년계약", aliases: "다년계약 비fa 예산 상한", target: { tab: "contracts", off: "nonfa" } },
     { label: "계약·연봉 · 보호명단", aliases: "보호명단 20인 25인 35인", target: { tab: "contracts", off: "protect" } },
+    { label: "계약·연봉 · MLB 포스팅", aliases: "mlb 포스팅 메이저리그 해외진출 동문", target: { tab: "contracts", off: "posting" } },
     { label: "트레이드 협상실", aliases: "트레이드 현금 지명권 협상 교환", target: { tab: "trade", off: "trade" } },
     { label: "스카우팅 · 파견 · 조사", aliases: "스카우트 파견 조사 스카우팅 정밀", target: { tab: "scouting", off: "draft", draftFace: "dispatch" } },
     { label: "스카우팅 · 드래프트 워룸 (유망주 보드 · 실시간 지명)", aliases: "드래프트 신인 지명 지명권 워룸 유망주 보드 랭킹 아마추어 드래프트 운영", target: { tab: "scouting", off: "draft", draftFace: "warroom" } },
@@ -2315,27 +2349,47 @@
 
     box.innerHTML = `
       <div class="kpi"><dt>리그 타율</dt><dd class="tnum">${num(L.avg, 3)}</dd></div>
-      <div class="kpi"><dt>리그 OPS <small>목표 .710~.775</small></dt><dd class="tnum ${band(L.ops, 0.71, 0.775)}">${num(L.ops, 3)}</dd></div>
-      <div class="kpi"><dt>리그 ERA <small>목표 4.00~5.00</small></dt><dd class="tnum ${band(L.era, 4.0, 5.0)}">${num(L.era, 2)}</dd></div>
-      <div class="kpi"><dt>K/9 <small>목표 ≥7.0</small></dt><dd class="tnum ${!steady ? "" : L.k9 >= 7 ? "text-good" : "text-bad"}">${num(L.k9, 2)}</dd></div>
-      <div class="kpi"><dt>팀 OPS 격차 <small>목표 .100~.150</small></dt><dd class="tnum ${band(s.teamOps.gap, 0.1, 0.15)}">${num(s.teamOps.gap, 3)}</dd></div>
+      <div class="kpi"><dt>리그 OPS <small>KBO 기준 .710~.775</small></dt><dd class="tnum ${band(L.ops, 0.71, 0.775)}">${num(L.ops, 3)}</dd></div>
+      <div class="kpi"><dt>리그 ERA <small>KBO 기준 4.00~5.00</small></dt><dd class="tnum ${band(L.era, 4.0, 5.0)}">${num(L.era, 2)}</dd></div>
+      <div class="kpi"><dt>K/9 <small>평균 ≥7.0</small></dt><dd class="tnum ${!steady ? "" : L.k9 >= 7 ? "text-good" : "text-bad"}">${num(L.k9, 2)}</dd></div>
+      <div class="kpi"><dt>팀 OPS 격차 <small>기준 .100~.150</small></dt><dd class="tnum ${band(s.teamOps.gap, 0.1, 0.15)}">${num(s.teamOps.gap, 3)}</dd></div>
       <div class="kpi"><dt>스타 선수 <small>OVR 85+</small></dt><dd class="tnum">${stars}명</dd></div>
       <div class="kpi"><dt>적자 구단</dt><dd class="tnum ${deficitTeams ? "text-bad" : "text-good"}">${deficitTeams}개</dd></div>
       <div class="kpi"><dt>예산 상한 초과 구단 <small>직전 심사</small></dt><dd class="tnum">${cbtOver}개</dd></div>
-      <div class="kpi"><dt>표본 <small>최다 진행 경기</small></dt><dd class="tnum">${maxGames}경기${steady ? "" : " <small>(표본 부족·목표 비교 보류)</small>"}</dd></div>
+      <div class="kpi"><dt>진행 경기 <small>최다 기준</small></dt><dd class="tnum">${maxGames}경기${steady ? "" : " <small>(시즌 초반 · 누적 중)</small>"}</dd></div>
     `;
   }
 
-  // [T3 조각 1] 단장실 서브탭 — 패널 표시·버튼 활성만 담당
+  // [T3 조각 1] 단장실 서브탭 — 4개 대분류(오늘·주간 / 순위·현황 / 부서장·구단주 / 홍보실) + 8개 세부 패널 전부 유지
   const PENNANT_SUBS = ["home", "heads", "career", "week", "schedule", "status", "rank", "press"];
+  const PENNANT_GROUPS = {
+    today: ["home", "week", "schedule"],
+    league: ["rank", "status"],
+    front: ["heads", "career"],
+    press: ["press"]
+  };
+  function pennantGroupOf(sub) {
+    return Object.keys(PENNANT_GROUPS).find((g) => PENNANT_GROUPS[g].includes(sub)) || "today";
+  }
   function applyPennantSub() {
     const sub = PENNANT_SUBS.includes(STATE.pennantSubTab) ? STATE.pennantSubTab : "home";
     STATE.pennantSubTab = sub;
+    const grp = pennantGroupOf(sub);
     PENNANT_SUBS.forEach((k) => {
       const panel = $(`pennantPanel_${k}`);
       if (panel) panel.hidden = k !== sub;
     });
+    document.querySelectorAll("[data-pennant-group]").forEach((b) => {
+      const on = b.dataset.pennantGroup === grp;
+      b.classList.toggle("active", on);
+      if (on) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
+    });
+    const subRow = $("pennantSubRow");
+    if (subRow) subRow.hidden = (PENNANT_GROUPS[grp] || []).length <= 1;
     document.querySelectorAll("[data-pennant-sub]").forEach((b) => {
+      const parent = b.dataset.pennantParent;
+      if (parent) b.hidden = parent !== grp;
       const on = b.dataset.pennantSub === sub;
       b.classList.toggle("active", on);
       if (on) b.setAttribute("aria-current", "true");
@@ -3222,8 +3276,23 @@
       const valEl = $(`myOfficeCard${slotId}Value`);
       const noteEl = $(`myOfficeCard${slotId}Note`);
       const labelEl = $(`myOfficeCard${slotId}Label`);
+      const gaugeEl = $(`myOfficeCard${slotId}Gauge`);
+      const gaugeTextEl = $(`myOfficeCard${slotId}GaugeText`);
+      const cardEl = $(`myOfficeCard${slotId}`);
+      const setGauge = (pct, color) => {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct || 0)));
+        if (gaugeEl) {
+          gaugeEl.style.width = `${clamped}%`;
+          gaugeEl.style.background = color || "var(--accent)";
+        }
+        if (gaugeTextEl) gaugeTextEl.textContent = `${clamped}%`;
+      };
 
       if (labelEl) labelEl.textContent = label;
+      if (cardEl) {
+        cardEl.dataset.officeCardGoto = sel.value;
+        cardEl.style.cursor = "pointer";
+      }
 
       switch (sel.value) {
         case "roster1g": {
@@ -3231,65 +3300,51 @@
           const totalOVR = roster.reduce((sum, p) => sum + (p.getTrueOvr ? p.getTrueOvr() : p.ovr || 0), 0);
           const avgOVR = roster.length ? (totalOVR / roster.length).toFixed(1) : "0.0";
           if (valEl) valEl.textContent = avgOVR;
-          if (noteEl) noteEl.textContent = `평균 OVR · ${roster.length}명`;
-          const gaugeEl = $("myOfficeCard1Gauge");
-          const gaugeTextEl = $("myOfficeCard1GaugeText");
+          if (noteEl) noteEl.textContent = `평균 OVR · ${roster.length}명 (클릭하여 이동)`;
           const pct = roster.length ? Math.round(avgOVR) : 0;
-          if (gaugeEl) {
-            gaugeEl.style.width = `${pct}%`;
-            gaugeEl.style.background = pct >= 80 ? "var(--good)" : pct >= 60 ? "var(--accent)" : "var(--text-muted)";
-          }
-          if (gaugeTextEl) gaugeTextEl.textContent = `${pct}%`;
+          setGauge(pct, pct >= 80 ? "var(--good)" : pct >= 60 ? "var(--accent)" : "var(--text-muted)");
           return avgOVR;
         }
         case "contracts": {
           const faPool = ctx.faPool || [];
           if (valEl) valEl.textContent = faPool.length;
-          if (noteEl) noteEl.textContent = "FA 시장 선수";
-          const gaugeEl = $("myOfficeCard2Gauge");
-          const gaugeTextEl = $("myOfficeCard2GaugeText");
+          if (noteEl) noteEl.textContent = "FA 시장 선수 (클릭하여 이동)";
           const pct = Math.min(100, Math.round((faPool.length / 20) * 100));
-          if (gaugeEl) {
-            gaugeEl.style.width = `${pct}%`;
-            gaugeEl.style.background = pct >= 80 ? "var(--bad)" : pct >= 50 ? "var(--warn)" : "var(--accent)";
-          }
-          if (gaugeTextEl) gaugeTextEl.textContent = `${pct}%`;
+          setGauge(pct, pct >= 80 ? "var(--bad)" : pct >= 50 ? "var(--warn)" : "var(--accent)");
           return faPool.length;
         }
         case "trade": {
           const tradeHistory = ctx.tradeHistory || [];
           if (valEl) valEl.textContent = tradeHistory.length;
-          if (noteEl) noteEl.textContent = "성사된 트레이드";
-          const gaugeEl = $("myOfficeCard3Gauge");
-          const gaugeTextEl = $("myOfficeCard3GaugeText");
+          if (noteEl) noteEl.textContent = "성사된 트레이드 (클릭하여 이동)";
           const pct = Math.min(100, Math.round((tradeHistory.length / 10) * 100));
-          if (gaugeEl) {
-            gaugeEl.style.width = `${pct}%`;
-            gaugeEl.style.background = pct >= 80 ? "var(--good)" : pct >= 50 ? "var(--accent)" : "var(--text-muted)";
-          }
-          if (gaugeTextEl) gaugeTextEl.textContent = `${pct}%`;
+          setGauge(pct, pct >= 80 ? "var(--good)" : pct >= 50 ? "var(--accent)" : "var(--text-muted)");
           return tradeHistory.length;
         }
         case "scouting": {
           const draftPool = ctx.draftPool || [];
           if (valEl) valEl.textContent = draftPool.length;
-          if (noteEl) noteEl.textContent = "조사된 유망주";
+          if (noteEl) noteEl.textContent = "조사 대상 유망주 (클릭하여 이동)";
+          setGauge(Math.min(100, Math.round((draftPool.length / 120) * 100)), "var(--accent)");
           return draftPool.length;
         }
         case "records": {
           const awards = (ctx.awardsHistory || []).length;
           if (valEl) valEl.textContent = awards;
-          if (noteEl) noteEl.textContent = "시즌 어워드";
+          if (noteEl) noteEl.textContent = "시즌 어워드 기록 (클릭하여 이동)";
+          setGauge(Math.min(100, awards * 10), "var(--good)");
           return awards;
         }
         case "news": {
           // [수정] ctx.leagueNews 는 생성처가 없어 항상 0 — 실제 원천(collectLeagueNews)에서 건수를 읽는다
           const newsLen = typeof collectLeagueNews === "function" ? collectLeagueNews(ctx).length : (ctx.leagueNews || []).length;
           if (valEl) valEl.textContent = newsLen;
-          if (noteEl) noteEl.textContent = "리그 뉴스";
+          if (noteEl) noteEl.textContent = "리그 뉴스 (클릭하여 이동)";
+          setGauge(Math.min(100, Math.round((newsLen / 50) * 100)), "var(--accent)");
           return newsLen;
         }
         default:
+          setGauge(0, "var(--text-muted)");
           return null;
       }
     };
@@ -3308,8 +3363,24 @@
       const sel = $(`myOfficeSlot${i}`);
       if (sel) {
         sel.addEventListener("change", () => {
-          if (STATE.ctx) STATE.ctx.myOfficeSlots = [1, 2, 3].map((i) => (($(`myOfficeSlot${i}`) || {}).value || ""));
+          if (STATE.ctx) STATE.ctx.myOfficeSlots = [1, 2, 3].map((j) => (($(`myOfficeSlot${j}`) || {}).value || ""));
           renderMyOfficeCards();
+        });
+      }
+      const card = $(`myOfficeCard${i}`);
+      if (card) {
+        card.addEventListener("click", () => {
+          const dest = card.dataset.officeCardGoto;
+          if (!dest) return;
+          const map = {
+            roster1g: { tab: "roster1g", rosterSub: "1GUN" },
+            contracts: { tab: "contracts", off: "fa" },
+            trade: { tab: "trade", off: "trade" },
+            scouting: { tab: "scouting", off: "draft" },
+            records: { tab: "records" },
+            news: { tab: "news" }
+          };
+          if (map[dest]) navigateTo(map[dest]);
         });
       }
     }
@@ -4062,7 +4133,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
   function applyFaFace() { STATE.faFace = applyPanelFace("fa", FA_FACES, STATE.faFace); }
   function applyForeignFace() { STATE.foreignFace = applyPanelFace("foreign", FOREIGN_FACES, STATE.foreignFace); }
   // [T3 조각 8] 구단 운영 2탭(시설/감독) 면 서브탭
-  const FACILITIES_FACES = ["stadium", "rnd"];
+  const FACILITIES_FACES = ["stadium", "park", "rnd"];
   const MANAGER_FACES = ["style", "morale", "tower"];
   function applyFacilitiesFace() { STATE.facilitiesFace = applyPanelFace("facilities", FACILITIES_FACES, STATE.facilitiesFace); }
   function applyManagerFace() { STATE.managerFace = applyPanelFace("manager", MANAGER_FACES, STATE.managerFace); }
@@ -4230,8 +4301,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             <div class="panel card-important" style="margin-bottom:0;border:1px solid var(--est)">
               <div class="panel-head">
                 <div>
-                  <h3 class="panel-title">프런트 심화 운영</h3>
-                  <div class="tiny">③ 예비 FA 보상금 방어 · ④ 7/31 마감일 스탠스 — 감독 갈등·기용 면담·연봉 패키지 협상·집단 항명 대응은 <button type="button" class="notif-inline-link" data-goto-tab="manager" title="코칭스태프 탭으로 이동">코칭스태프 탭</button>에서 처리합니다.</div>
+                  <h3 class="panel-title">프런트 심화 전략</h3>
+                  <div class="tiny">예비 FA 보상금 방어 · 7/31 마감일 스탠스 — 감독 갈등·기용 면담·집단 항명 대응은 <button type="button" class="notif-inline-link" data-goto-tab="manager" title="코칭스태프 탭으로 이동">코칭스태프 탭</button>에서 처리합니다.</div>
                 </div>
               </div>
 
@@ -4246,13 +4317,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
               </div>
 
               <div style="display:grid;gap:12px">
-                <!-- (3) 예비 FA(faYears === 7) 보상금 뻥튀기 사전 방어 전략 -->
+                <!-- 예비 FA(7년차) 보상금 뻥튀기 사전 방어 전략 -->
                 <div class="report-box" style="border-left:4px solid var(--good)">
                   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
                     <div>
-                      <strong>③ 예비 FA(faYears=7) 보상금 뻥튀기 사전 방어 전략 (150~200% 인상)</strong>
+                      <strong>예비 FA(7년차) 보상금 사전 방어 전략 (150~200% 인상)</strong>
                       <div class="tiny muted" style="margin-top:2px">FA 1년 전 핵심 선수의 연봉을 고의로 150~200% 대폭 인상해 타 구단 AI의 보상금(200~300%) 부담을 폭증시켜 FA 입찰 확률을 축소합니다.</div>
                     </div>
+                    <button type="button" class="btn-xs ghost" data-goto-tab="contracts" data-goto-sub="fa">FA 시장 보기</button>
                   </div>
                   <div class="scout-grid">
                     ${preFaList
@@ -4282,16 +4354,17 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                   </div>
                 </div>
 
-                <!-- (4) 7월 31일 트레이드 마감일 Buyer / Seller 스탠스 엔진 -->
+                <!-- 7월 31일 트레이드 마감일 Buyer / Seller 스탠스 엔진 -->
                 <div class="report-box" style="border-left:4px solid var(--opinion)">
                   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
                     <div>
-                      <strong>④ 7월 31일 트레이드 마감일 Buyer / Seller 스탠스 엔진 (현 순위 ${myDeadlineRow.rank}위 · ${esc(myDeadlineRow.stanceLabel)})</strong>
-                      <div class="tiny muted" style="margin-top:2px">Buyer(유망주 지불 &amp; 렌탈 베테랑 영입) vs Seller(베테랑 양도 &amp; 특급 유망주·2R 지명권 수급) AI 자동 스탠스 전환 및 마감일 블록버스터 딜</div>
+                      <strong>7월 31일 트레이드 마감일 스탠스 — 우승 도전(BUYER) / 리빌딩(SELLER) (현 순위 ${myDeadlineRow.rank}위 · ${esc(myDeadlineRow.stanceLabel)})</strong>
+                      <div class="tiny muted" style="margin-top:2px">우승 도전(유망주 지불 &amp; 렌탈 베테랑 영입) vs 리빌딩(베테랑 양도 &amp; 특급 유망주·2R 지명권 수급) AI 자동 스탠스 전환 및 마감일 빅딜</div>
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="btn-xs primary" data-rgm-deadline-stance="BUYER">BUYER(윈나우 매수) 오퍼 생성</button>
-                      <button type="button" class="btn-xs" data-rgm-deadline-stance="SELLER">SELLER(리빌딩 매각) 오퍼 생성</button>
+                      <button type="button" class="btn-xs primary" data-rgm-deadline-stance="BUYER">BUYER(우승 도전) 오퍼 생성</button>
+                      <button type="button" class="btn-xs" data-rgm-deadline-stance="SELLER">SELLER(리빌딩) 오퍼 생성</button>
+                      <button type="button" class="btn-xs ghost" data-goto-tab="trade" data-goto-sub="trade">트레이드 협상실</button>
                     </div>
                   </div>
                   ${
@@ -5738,6 +5811,27 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         }
       }
       ownDevSummaryHtml = devLines.join("");
+      if (player.status !== "MILITARY") {
+        const qa = [];
+        if (player.status === "1GUN") {
+          qa.push(`<button type="button" class="btn-xs ghost" data-move-player="${player.id}" data-target-status="2GUN">2군 말소</button>`);
+        } else if (player.status === "2GUN" || player.status === "YUKSEONG") {
+          qa.push(`<button type="button" class="btn-xs primary" data-move-player="${player.id}" data-target-status="1GUN">1군 콜업</button>`);
+        }
+        qa.push(`<button type="button" class="btn-xs ghost" data-focus-train="${player.id}">${player.focusTrain ? "집중 육성 해제" : "집중 육성 지정"}</button>`);
+        if (player.injury && player.injury.active && player.status === "1GUN" && !player.ilActive) {
+          qa.push(`<button type="button" class="btn-xs ghost" data-il-register="${player.id}" data-il-type="10">IL 등재 (10일)</button>`);
+        }
+        if (player.injury && player.injury.active && !player.inRehab && (player.status === "2GUN" || player.status === "YUKSEONG")) {
+          qa.push(`<button type="button" class="btn-xs ghost" data-rehab-enter="${player.id}">재활군 전념</button>`);
+        }
+        if (player.inRehab) {
+          qa.push(`<button type="button" class="btn-xs ghost" data-rehab-exit="${player.id}">재활군 복귀</button>`);
+        }
+        if (qa.length) {
+          ownDevSummaryHtml += `<div class="scout-actions" style="margin-top:8px">${qa.join("")}</div>`;
+        }
+      }
     }
 
     $("gmModalTitle").textContent = `${player.name} · ${report ? report.positionDetail : player.pos} · ${player.age}세 · ${fmtHand(player)}`;
@@ -6209,7 +6303,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         <div class="tiny muted" style="margin-top:6px">다른 구단에서 방출된 국내 선수는 다음 해 2월 1일까지 1년 계약으로 영입할 수 있고, 비FA 계약과 달리 계약금(요구액의 50%까지)을 줄 수 있습니다. 선수는 계약금+연봉 합계를 봅니다. 능력치는 스카우트 추정치입니다.${allMarket.length > market.length ? ` (상위 ${market.length}명 표시)` : ""}</div>
         ${
           market.length
-            ? `<div class="table-wrap"><table class="gm-table compact" style="margin-top:6px"><thead><tr><th>선수</th><th>나이</th><th>OVR</th><th>전 소속</th><th>요구 총액</th><th>계약금</th><th>연봉</th><th></th></tr></thead><tbody>
+            ? `<div class="table-wrap"><table class="gm-table compact" style="margin-top:6px"><thead><tr><th>선수</th><th>나이</th><th>OVR</th><th>전 소속</th><th>요구 총액</th><th>계약금(만원)</th><th>연봉(만원)</th><th></th></tr></thead><tbody>
               ${market
                 .map((e) => {
                   const p = e.player;
@@ -6899,9 +6993,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const bd = $("gmModalBackdrop");
     if (!bd || !items.length) return;
     const cleanTitle = (t) => String(t || "").replace(/^\[[^\]]*\]\s*/, "");
-    $("gmModalTitle").textContent = `이번 주, 새 결정 ${items.length}건이 필요해졌습니다`;
+    $("gmModalTitle").textContent = `이번 주, 결정이 필요한 항목 ${items.length}건`;
     $("gmModalBody").innerHTML = `
-      <div class="tiny" style="margin-bottom:8px">주간 진행 중 결정 대기함에 새 항목이 올라왔습니다. 처리하지 않아도 진행은 막히지 않습니다.</div>
+      <div class="tiny" style="margin-bottom:8px">주간 진행 중 결정 대기함에 새 항목이 올라왔습니다. 지금 처리하지 않아도 진행할 수 있으며, 마감 시 비서가 기본안으로 자동 처리합니다.</div>
       <ul class="decision-list">
         ${items
           .slice(0, 3)
@@ -6911,7 +7005,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             const attrs = `${deepLinkAttrs({ tab: tg.tab, sub, draftFace: tg.draftFace })} data-sheet-goto="1"`;
             return `
         <li class="decision is-must">
-          <span class="it it-action">결정 · 필수</span>
+          <span class="it it-action">결정 필요</span>
           <div>
             <p class="decision-title">${esc(cleanTitle(t.title))}</p>
             <div class="decision-desc">${esc(t.desc || "")}</div>
@@ -7624,7 +7718,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     },
     {
       title: "첫 할 일",
-      body: "1) 계약·연봉 → 연봉 재계약과 FA 시장을 살펴보세요.<br>2) 스카우팅 → 외국인 · 아시아쿼터 계약을 확인하세요.<br>3) 코칭스태프 → 코치진과 스프링캠프를 정하세요.<br>준비가 끝나면 +1주로 날짜를 넘기며 3월 22일 개막을 맞이하세요. 행운을 빕니다, 단장님.",
+      body: "1) <strong>단장실 → 부서장 · 구단주</strong>에서 프런트 부서 팀장을 선임하세요.<br>2) <strong>계약·연봉</strong>에서 연봉 재계약과 FA 시장을 살펴보세요.<br>3) <strong>스카우팅</strong>에서 외국인 · 아시아쿼터 계약을 확인하세요.<br>4) <strong>코칭스태프</strong>에서 코치진과 스프링캠프를 정하세요.<br>준비가 끝나면 +1주로 날짜를 넘기며 3월 22일 개막을 맞이하세요. 행운을 빕니다, 단장님.",
       target: null
     }
   ];
@@ -7888,6 +7982,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
   }
 
   function bindEvents() {
+    syncDebugElements();
     bindFrontOfficeNav();
 
     // 메인 탭 전환 (설정 메뉴의 '저장 · 불러오기' 등)
@@ -8357,6 +8452,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     // 연봉협상 정책 & 실행 버튼
     document.querySelectorAll("[data-salary-policy]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (Object.keys(STATE.userSalaryOffers || {}).length > 0) {
+          if (!confirm("수동으로 입력한 개별 연봉 제시액이 모두 초기화됩니다. 정책 프리셋을 적용할까요?")) return;
+        }
         STATE.userSalaryPolicy = btn.dataset.salaryPolicy;
         STATE.userSalaryOffers = {};
         document.querySelectorAll("[data-salary-policy]").forEach((b) => b.classList.toggle("active", b === btn));
@@ -8368,6 +8466,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     if (btnRunSalary) {
       btnRunSalary.addEventListener("click", () => {
         if (guardCareerMutation(STATE.ctx)) return;
+        if (!confirm("전 구단 연봉 재계약 및 연봉 조정 심사를 일괄 실행할까요? (실행 후 되돌릴 수 없습니다)")) return;
         const salReport = GM.Offseason.processSalaryRenewals(STATE.ctx, {
           userOffers: STATE.userSalaryOffers,
           userPolicy: STATE.userSalaryPolicy
@@ -8420,6 +8519,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           );
           return;
         }
+        if (!confirm("FA 시장 입찰을 마감하고 결과를 확정할까요? (실행 후 되돌릴 수 없습니다)")) return;
         STATE.lastFAReport = GM.Offseason.runFAMarketSession(STATE.ctx, STATE.userFABids, {
           autoDeclareFromRosters: STATE.ctx.faPool.length === 0
         });
@@ -8458,6 +8558,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     if (btnRunForeign) {
       btnRunForeign.addEventListener("click", () => {
         if (guardCareerMutation(STATE.ctx)) return;
+        if (!confirm("현재 선택된 유지/교체 및 타겟 기준으로 외국인 선수 계약을 일괄 확정할까요?")) return;
         const userTeam = STATE.ctx.getUserTeam();
         const curForeigns = userTeam.getAllPlayers().filter((p) => p.nationality !== "KOR" && !p.isAsianQuarter);
         const keepIds = Array.from(STATE.userForeignKeepIds);
@@ -8997,7 +9098,16 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         renderTodaysTodoPanel();
         return;
       }
-      // 단장실 5면 서브탭 [T3 조각 1]
+      // 단장실 대분류/세부 서브탭
+      const pennantGrpBtn = e.target.closest("[data-pennant-group]");
+      if (pennantGrpBtn) {
+        const g = pennantGrpBtn.dataset.pennantGroup;
+        const list = PENNANT_GROUPS[g] || ["home"];
+        if (!list.includes(STATE.pennantSubTab)) STATE.pennantSubTab = list[0];
+        applyPennantSub();
+        renderPennantTab();
+        return;
+      }
       const pennantSubBtn = e.target.closest("[data-pennant-sub]");
       if (pennantSubBtn) {
         STATE.pennantSubTab = pennantSubBtn.dataset.pennantSub;
@@ -9894,6 +10004,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         stopDraftLiveLoop();
         const ctx = STATE.ctx;
         if (!ensureDraftPickAllowed(ctx)) return;
+        if (!confirm("남은 라운드를 11라운드까지 전 구단 자동 지명으로 일괄 완료할까요?")) return;
         if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
         const draftTotalA = Number(GM.Draft.TOTAL_ROUNDS) || 11;
         while (ctx.draftState.completedRounds.length < draftTotalA) {
@@ -10541,6 +10652,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         const idx = Number(accExpBtn.dataset.acceptExploredTrade || 0);
         const of = (STATE.exploredTradeOffers || [])[idx];
         if (of) {
+          if (!confirm(`${of.partnerTeamName || "상대 구단"}의 트레이드 제안을 즉시 수락할까요?`)) return;
           const res = GM.Setup.executePackageTrade(STATE.ctx, {
             partnerTeamId: of.partnerTeamId,
             myPlayerIds: of.myPlayerIds,
@@ -10688,6 +10800,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       // [신규 요청 2] 신인 드래프트 입단 수만큼 기존 하위 전력 자동 방출 정리
       if (e.target.closest("#btnAutoTrimDraftees") || e.target.closest("#btnDraftAutoTrimNow")) {
         if (guardCareerMutation(STATE.ctx)) return;
+        if (!confirm("입단 신인 수만큼 기존 하위 전력 선수를 자동 방출 정리할까요?")) return;
         const res = GM.Setup.autoTrimRosterForDraftees(STATE.ctx, STATE.ctx.userTeamId);
         if (res.ok) {
           showToast(res.summary, "good");
@@ -10702,6 +10815,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       const signAqBtn = e.target.closest("[data-sign-asian-quarter]");
       if (signAqBtn) {
         if (guardCareerMutation(STATE.ctx)) return;
+        if (!confirm("선택한 아시아 쿼터 선수를 즉시 영입할까요?")) return;
         const pid = signAqBtn.dataset.signAsianQuarter;
         const res = GM.Setup.signAsianQuarterPlayer(STATE.ctx, STATE.ctx.userTeamId, pid);
         if (res.ok) {
@@ -10861,6 +10975,15 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         document
           .querySelectorAll("[data-create-difficulty]")
           .forEach((b) => b.classList.toggle("active", b === diffBtn));
+        const descEl = $("createDifficultyDesc");
+        if (descEl) {
+          const map = {
+            EASY: "쉬움: 모기업 지원 +37.5억 · 초기 예산 +25억 · 수입 ×1.25 · 증액 승인 +15%p · 적자 페널티 없음",
+            NORMAL: "보통: 상위권을 지키려면 구단주 추가 지원이 필요한 표준 밸런스입니다.",
+            HARD: "어려움: 모기업 지원 -25억 · 초기 예산 -20억 · 수입 ×0.8 · 증액 승인 -12%p · 적자 시 신임도 급락"
+          };
+          descEl.textContent = map[createSelectedDifficulty] || "";
+        }
         return;
       }
 

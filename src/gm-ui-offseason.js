@@ -329,8 +329,9 @@ if (logEl) {
       GM.Draft.initDraftSession(ctx);
     }
     const state = ctx.draftState;
+    const totalRounds = Number(GM.Draft && GM.Draft.TOTAL_ROUNDS) || 11;
     const nextRound = state.completedRounds.length + 1;
-    const isDone = state.isCompleted || nextRound > 10 || ctx.draftPool.length === 0;
+    const isDone = state.isCompleted || nextRound > totalRounds || ctx.draftPool.length === 0;
 
     // [요청 2] 신인드래프트 '직접 지명'은 매년 9월 23일부터 가능 (9월 23일 전에는 스카우트 파견 및 리포트 열람만 가능)
     const canPickRes =
@@ -357,7 +358,6 @@ if (logEl) {
           };
     const activeRound = live.currentRound || nextRound;
     const isUserOnTheClock = Boolean(canPickNow && live.isUserOnTheClock);
-    const totalRounds = Number(GM.Draft && GM.Draft.TOTAL_ROUNDS) || 11;
 
     // 드래프트 등급 리포트
     const gradeRep =
@@ -725,6 +725,19 @@ if (logEl) {
     applySalaryFace();
     const ctx = STATE.ctx;
     const userTeam = ctx.getUserTeam();
+    const winBanner = $("salaryWindowBanner");
+    if (winBanner) {
+      const m = Number(String(ctx.currentDate || "").slice(5, 7)) || 0;
+      const inWin = m === 11 || m === 12 || m === 1;
+      const done = Boolean(ctx.salaryRenewedYear === ctx.currentYear || (STATE.lastSalaryReport && STATE.lastSalaryReport.year === ctx.currentYear));
+      if (!inWin) {
+        winBanner.innerHTML = `<div class="weekly-summary-banner" style="border-left:4px solid var(--warn)"><strong>비시즌 전용 (11월~1월)</strong> — 현재(${esc(ctx.currentDate)})는 정규시즌 중이라 적정 연봉을 미리 검토만 할 수 있습니다. 실제 연봉 재계약 일괄 실행은 비시즌에 열립니다.</div>`;
+      } else if (done) {
+        winBanner.innerHTML = `<div class="weekly-summary-banner"><strong>이번 비시즌 연봉 재계약 완료</strong> — 정책·일괄 면에서 결과 리포트를 다시 확인할 수 있습니다.</div>`;
+      } else {
+        winBanner.innerHTML = `<div class="weekly-summary-banner" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><strong>연봉 재계약 진행 중 (11월~1월)</strong> — 선수별 제시액을 조정한 뒤 <strong>정책 · 일괄</strong> 면에서 일괄 실행하세요.</span><button type="button" class="btn-xs primary" data-salary-face="policy">정책 · 일괄 실행으로 이동</button></div>`;
+      }
+    }
     const domesticPlayers = userTeam
       .getAllPlayers()
       .filter((p) => p.nationality === "KOR" && (p.contractYears || 1) <= 1)

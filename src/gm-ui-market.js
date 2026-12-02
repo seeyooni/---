@@ -1057,7 +1057,9 @@
                       ${
                         isLongInj
                           ? `<button type="button" class="btn-xs primary" data-sign-6wk-foreign="${fp.id}">6주 대체 외국인 영입</button>`
-                          : `<button type="button" class="btn-xs ghost" data-sim-6wk-injury="${fp.id}" title="6주 장기부상 대체외국인 제도 테스트">6주 부상 발생(테스트)</button>`
+                          : GM.isDebugMode && GM.isDebugMode()
+                            ? `<button type="button" class="btn-xs ghost" data-sim-6wk-injury="${fp.id}" title="6주 장기부상 대체외국인 제도 테스트">6주 부상 발생(테스트)</button>`
+                            : ""
                       }
                     </div>
                   </div>
@@ -1265,7 +1267,10 @@
                       </div>
                       <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
                         <button type="button" class="btn-xs primary" data-foreign-neg-open="${c.playerId}">멀티라운드 협상</button>
-                        <button type="button" class="btn-xs ghost" data-toggle-foreign-sign="${c.playerId}" title="오프시즌 일괄 처리(외국인 계약 확정)에 포함">타겟</button>
+                        ${(() => {
+                          const isTargeted = Boolean(STATE.userForeignSignIds && STATE.userForeignSignIds.has(c.playerId));
+                          return `<button type="button" class="btn-xs ${isTargeted ? "primary" : "ghost"}" data-toggle-foreign-sign="${c.playerId}" title="오프시즌 일괄 처리(외국인 계약 확정)에 포함">${isTargeted ? "★ 타겟 지정됨" : "☆ 타겟"}</button>`;
+                        })()}
                         ${negBadge}
                       </div>
                     </div>
