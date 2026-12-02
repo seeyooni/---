@@ -725,6 +725,19 @@ if (logEl) {
     applySalaryFace();
     const ctx = STATE.ctx;
     const userTeam = ctx.getUserTeam();
+    const winBanner = $("salaryWindowBanner");
+    if (winBanner) {
+      const m = Number(String(ctx.currentDate || "").slice(5, 7)) || 0;
+      const inWin = m === 11 || m === 12 || m === 1;
+      const done = Boolean(ctx.salaryRenewedYear === ctx.currentYear || (STATE.lastSalaryReport && STATE.lastSalaryReport.year === ctx.currentYear));
+      if (!inWin) {
+        winBanner.innerHTML = `<div class="weekly-summary-banner" style="border-left:4px solid var(--warn)"><strong>비시즌 전용 (11월~1월)</strong> — 현재(${esc(ctx.currentDate)})는 정규시즌 중이라 적정 연봉을 미리 검토만 할 수 있습니다. 실제 연봉 재계약 일괄 실행은 비시즌에 열립니다.</div>`;
+      } else if (done) {
+        winBanner.innerHTML = `<div class="weekly-summary-banner"><strong>이번 비시즌 연봉 재계약 완료</strong> — 정책·일괄 면에서 결과 리포트를 다시 확인할 수 있습니다.</div>`;
+      } else {
+        winBanner.innerHTML = `<div class="weekly-summary-banner" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><strong>연봉 재계약 진행 중 (11월~1월)</strong> — 선수별 제시액을 조정한 뒤 <strong>정책 · 일괄</strong> 면에서 일괄 실행하세요.</span><button type="button" class="btn-xs primary" data-salary-face="policy">정책 · 일괄 실행으로 이동</button></div>`;
+      }
+    }
     const domesticPlayers = userTeam
       .getAllPlayers()
       .filter((p) => p.nationality === "KOR" && (p.contractYears || 1) <= 1)

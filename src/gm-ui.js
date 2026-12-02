@@ -1086,7 +1086,7 @@
       const k = btn.dataset.area;
       const a = AREAS.find((x) => x.key === k);
       if (!a) return;
-      const n = k === "office" ? (hasCareerPendingDecision(ctx) ? 1 : 0) : mustByArea[k] || 0;
+      const n = k === "office" ? (mustByArea[k] || 0) + (hasCareerPendingDecision(ctx) ? 1 : 0) : mustByArea[k] || 0;
       btn.innerHTML = `${esc(a.label)}${n ? `<span class="nav-count" aria-label="필수 결정 ${n}건">${n}</span>` : ""}`;
       if (k === area.key) btn.setAttribute("aria-current", "page");
       else btn.removeAttribute("aria-current");
@@ -1094,13 +1094,26 @@
 
     const subNav = $("areaSubNav");
     if (subNav) {
+      const curDate = (ctx && ctx.currentDate) || "";
+      const curMonth = curDate ? Number(curDate.slice(5, 7)) : 0;
+      const curYear = curDate ? Number(curDate.slice(0, 4)) : 0;
+      const inOffseason = curMonth === 11 || curMonth === 12 || curMonth === 1 || curMonth === 2;
+      const subHint = (sb) => {
+        if (!curDate) return "";
+        if (sb.key === "salary" && !(curMonth === 11 || curMonth === 12 || curMonth === 1)) return "비시즌";
+        if (sb.key === "fa" && !(curMonth === 11 || curMonth === 12 || curMonth === 1)) return "비시즌";
+        if (sb.key === "camp" && !inOffseason) return "비시즌";
+        if (sb.key === "draft2" && (curYear % 2 === 0 || curMonth < 11)) return "홀수해 11월";
+        if (sb.key === "draft" && curDate.slice(5) < "09-23" && curMonth >= 3) return "9/23~";
+        return "";
+      };
       subNav.innerHTML =
         area.subs.length > 1
           ? area.subs
-              .map(
-                (sb) =>
-                  `<button type="button" class="sub-link" data-area-sub="${area.key}:${sb.key}" ${sub && sub.key === sb.key ? 'aria-current="page"' : ""}>${esc(sb.label)}</button>`
-              )
+              .map((sb) => {
+                const hint = subHint(sb);
+                return `<button type="button" class="sub-link" data-area-sub="${area.key}:${sb.key}" ${sub && sub.key === sb.key ? 'aria-current="page"' : ""}>${esc(sb.label)}${hint ? ` <span class="tiny muted" style="font-size:10px;opacity:.75">(${esc(hint)})</span>` : ""}</button>`;
+              })
               .join("")
           : "";
     }
@@ -2336,27 +2349,47 @@
 
     box.innerHTML = `
       <div class="kpi"><dt>리그 타율</dt><dd class="tnum">${num(L.avg, 3)}</dd></div>
-      <div class="kpi"><dt>리그 OPS <small>목표 .710~.775</small></dt><dd class="tnum ${band(L.ops, 0.71, 0.775)}">${num(L.ops, 3)}</dd></div>
-      <div class="kpi"><dt>리그 ERA <small>목표 4.00~5.00</small></dt><dd class="tnum ${band(L.era, 4.0, 5.0)}">${num(L.era, 2)}</dd></div>
-      <div class="kpi"><dt>K/9 <small>목표 ≥7.0</small></dt><dd class="tnum ${!steady ? "" : L.k9 >= 7 ? "text-good" : "text-bad"}">${num(L.k9, 2)}</dd></div>
-      <div class="kpi"><dt>팀 OPS 격차 <small>목표 .100~.150</small></dt><dd class="tnum ${band(s.teamOps.gap, 0.1, 0.15)}">${num(s.teamOps.gap, 3)}</dd></div>
+      <div class="kpi"><dt>리그 OPS <small>KBO 기준 .710~.775</small></dt><dd class="tnum ${band(L.ops, 0.71, 0.775)}">${num(L.ops, 3)}</dd></div>
+      <div class="kpi"><dt>리그 ERA <small>KBO 기준 4.00~5.00</small></dt><dd class="tnum ${band(L.era, 4.0, 5.0)}">${num(L.era, 2)}</dd></div>
+      <div class="kpi"><dt>K/9 <small>평균 ≥7.0</small></dt><dd class="tnum ${!steady ? "" : L.k9 >= 7 ? "text-good" : "text-bad"}">${num(L.k9, 2)}</dd></div>
+      <div class="kpi"><dt>팀 OPS 격차 <small>기준 .100~.150</small></dt><dd class="tnum ${band(s.teamOps.gap, 0.1, 0.15)}">${num(s.teamOps.gap, 3)}</dd></div>
       <div class="kpi"><dt>스타 선수 <small>OVR 85+</small></dt><dd class="tnum">${stars}명</dd></div>
       <div class="kpi"><dt>적자 구단</dt><dd class="tnum ${deficitTeams ? "text-bad" : "text-good"}">${deficitTeams}개</dd></div>
       <div class="kpi"><dt>예산 상한 초과 구단 <small>직전 심사</small></dt><dd class="tnum">${cbtOver}개</dd></div>
-      <div class="kpi"><dt>표본 <small>최다 진행 경기</small></dt><dd class="tnum">${maxGames}경기${steady ? "" : " <small>(표본 부족·목표 비교 보류)</small>"}</dd></div>
+      <div class="kpi"><dt>진행 경기 <small>최다 기준</small></dt><dd class="tnum">${maxGames}경기${steady ? "" : " <small>(시즌 초반 · 누적 중)</small>"}</dd></div>
     `;
   }
 
-  // [T3 조각 1] 단장실 서브탭 — 패널 표시·버튼 활성만 담당
+  // [T3 조각 1] 단장실 서브탭 — 4개 대분류(오늘·주간 / 순위·현황 / 부서장·구단주 / 홍보실) + 8개 세부 패널 전부 유지
   const PENNANT_SUBS = ["home", "heads", "career", "week", "schedule", "status", "rank", "press"];
+  const PENNANT_GROUPS = {
+    today: ["home", "week", "schedule"],
+    league: ["rank", "status"],
+    front: ["heads", "career"],
+    press: ["press"]
+  };
+  function pennantGroupOf(sub) {
+    return Object.keys(PENNANT_GROUPS).find((g) => PENNANT_GROUPS[g].includes(sub)) || "today";
+  }
   function applyPennantSub() {
     const sub = PENNANT_SUBS.includes(STATE.pennantSubTab) ? STATE.pennantSubTab : "home";
     STATE.pennantSubTab = sub;
+    const grp = pennantGroupOf(sub);
     PENNANT_SUBS.forEach((k) => {
       const panel = $(`pennantPanel_${k}`);
       if (panel) panel.hidden = k !== sub;
     });
+    document.querySelectorAll("[data-pennant-group]").forEach((b) => {
+      const on = b.dataset.pennantGroup === grp;
+      b.classList.toggle("active", on);
+      if (on) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
+    });
+    const subRow = $("pennantSubRow");
+    if (subRow) subRow.hidden = (PENNANT_GROUPS[grp] || []).length <= 1;
     document.querySelectorAll("[data-pennant-sub]").forEach((b) => {
+      const parent = b.dataset.pennantParent;
+      if (parent) b.hidden = parent !== grp;
       const on = b.dataset.pennantSub === sub;
       b.classList.toggle("active", on);
       if (on) b.setAttribute("aria-current", "true");
@@ -7645,7 +7678,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     },
     {
       title: "첫 할 일",
-      body: "1) 계약·연봉 → 연봉 재계약과 FA 시장을 살펴보세요.<br>2) 스카우팅 → 외국인 · 아시아쿼터 계약을 확인하세요.<br>3) 코칭스태프 → 코치진과 스프링캠프를 정하세요.<br>준비가 끝나면 +1주로 날짜를 넘기며 3월 22일 개막을 맞이하세요. 행운을 빕니다, 단장님.",
+      body: "1) <strong>단장실 → 부서장 · 구단주</strong>에서 프런트 부서 팀장을 선임하세요.<br>2) <strong>계약·연봉</strong>에서 연봉 재계약과 FA 시장을 살펴보세요.<br>3) <strong>스카우팅</strong>에서 외국인 · 아시아쿼터 계약을 확인하세요.<br>4) <strong>코칭스태프</strong>에서 코치진과 스프링캠프를 정하세요.<br>준비가 끝나면 +1주로 날짜를 넘기며 3월 22일 개막을 맞이하세요. 행운을 빕니다, 단장님.",
       target: null
     }
   ];
@@ -9025,7 +9058,16 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         renderTodaysTodoPanel();
         return;
       }
-      // 단장실 5면 서브탭 [T3 조각 1]
+      // 단장실 대분류/세부 서브탭
+      const pennantGrpBtn = e.target.closest("[data-pennant-group]");
+      if (pennantGrpBtn) {
+        const g = pennantGrpBtn.dataset.pennantGroup;
+        const list = PENNANT_GROUPS[g] || ["home"];
+        if (!list.includes(STATE.pennantSubTab)) STATE.pennantSubTab = list[0];
+        applyPennantSub();
+        renderPennantTab();
+        return;
+      }
       const pennantSubBtn = e.target.closest("[data-pennant-sub]");
       if (pennantSubBtn) {
         STATE.pennantSubTab = pennantSubBtn.dataset.pennantSub;
@@ -10893,6 +10935,15 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         document
           .querySelectorAll("[data-create-difficulty]")
           .forEach((b) => b.classList.toggle("active", b === diffBtn));
+        const descEl = $("createDifficultyDesc");
+        if (descEl) {
+          const map = {
+            EASY: "쉬움: 모기업 지원 +37.5억 · 초기 예산 +25억 · 수입 ×1.25 · 증액 승인 +15%p · 적자 페널티 없음",
+            NORMAL: "보통: 상위권을 지키려면 구단주 추가 지원이 필요한 표준 밸런스입니다.",
+            HARD: "어려움: 모기업 지원 -25억 · 초기 예산 -20억 · 수입 ×0.8 · 증액 승인 -12%p · 적자 시 신임도 급락"
+          };
+          descEl.textContent = map[createSelectedDifficulty] || "";
+        }
         return;
       }
 

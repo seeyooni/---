@@ -4481,11 +4481,11 @@
         <button type="button" class="create-choice-pill active" data-create-difficulty="NORMAL" title="상위권을 지키려면 구단주 추가 지원이 필요한 수준">보통 (권장)</button>
         <button type="button" class="create-choice-pill" data-create-difficulty="HARD" title="모기업 지원 -25억 · 초기 예산 -20억 · 수입 ×0.8 · 증액 승인 -12%p · 적자 시 신임도 급락">어려움 (긴축 경영)</button>
       </div>
+      <div id="createDifficultyDesc" class="tiny muted" style="margin:-4px 0 10px">보통: 상위권을 지키려면 구단주 추가 지원이 필요한 표준 밸런스입니다.</div>
 
       <div class="create-field-label">단장 첫 계약 조건 (고정)</div>
-      <div class="create-pill-row" style="grid-template-columns: 1fr 1fr;">
-        <div class="create-choice-pill active" style="cursor:default">3년 계약 · 총액 8억 원</div>
-        <div class="create-choice-pill active" style="cursor:default">계약금 2억 원 + 연봉 2억 원</div>
+      <div class="tiny" style="padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg-soft);margin-bottom:10px;color:var(--ink-2)">
+        <strong>3년 계약 · 총액 8억 원</strong> (계약금 2억 원 + 연봉 2억 원)
       </div>
 
       <div class="create-field-label">담당 구단 선택 (한 번 정해지면 변경 불가 · 2024 순위 역순 예산)</div>
@@ -4726,15 +4726,21 @@
          [T3 조각 1] 기존 블록 이동만(기능 불변) — 데이터 렌더는 종전 렌더러들이 그대로 담당
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="tab_pennant">
-      <div class="subtab-bar" role="group" aria-label="단장실 화면 전환">
-        <button type="button" class="subtab-btn active" data-pennant-sub="home">홈</button>
-        <button type="button" class="subtab-btn" data-pennant-sub="heads">프런트 부서장</button>
-        <button type="button" class="subtab-btn" data-pennant-sub="career">구단주·커리어</button>
-        <button type="button" class="subtab-btn" data-pennant-sub="week">이번 주</button>
-        <button type="button" class="subtab-btn" data-pennant-sub="schedule">일정·지표</button>
-        <button type="button" class="subtab-btn" data-pennant-sub="status">현황</button>
-        <button type="button" class="subtab-btn" data-pennant-sub="rank">순위</button>
-        <button type="button" class="subtab-btn" data-pennant-sub="press">홍보실</button>
+      <div class="subtab-bar" id="pennantGroupBar" role="group" aria-label="단장실 대분류 전환">
+        <button type="button" class="subtab-btn active" data-pennant-group="today">오늘 · 주간</button>
+        <button type="button" class="subtab-btn" data-pennant-group="league">순위 · 현황</button>
+        <button type="button" class="subtab-btn" data-pennant-group="front">부서장 · 구단주</button>
+        <button type="button" class="subtab-btn" data-pennant-group="press">홍보실</button>
+      </div>
+      <div class="subtab-bar" id="pennantSubRow" role="group" aria-label="단장실 세부 화면 전환" style="margin-top:-6px;margin-bottom:12px">
+        <button type="button" class="subtab-btn active" data-pennant-sub="home" data-pennant-parent="today">홈</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="week" data-pennant-parent="today">이번 주</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="schedule" data-pennant-parent="today">일정·지표</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="rank" data-pennant-parent="league" hidden>순위</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="status" data-pennant-parent="league" hidden>현황</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="heads" data-pennant-parent="front" hidden>프런트 부서장</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="career" data-pennant-parent="front" hidden>구단주·커리어</button>
+        <button type="button" class="subtab-btn" data-pennant-sub="press" data-pennant-parent="press" hidden>홍보실</button>
       </div>
 
       <div id="pennantPanel_home">
@@ -4762,14 +4768,13 @@
           </div>
         </div>
 
-        <!-- 나만의 사무실 — 사용자가 자주 보는 3개 항목 + 비서 제안 -->
-        <section class="my-office" aria-label="나만의 사무실">
-          <div class="my-office-head">
-            <div>
-              <h2 class="my-office-title">나만의 사무실</h2>
-              <p class="my-office-sub">자주 보는 항목을 3개까지 선택해 한 곳에서 진행 상황을 확인하세요.</p>
-            </div>
-          </div>
+        <!-- 나만의 사무실 — 기본 접힘으로 홈 3대 핵심(결정 대기함·비서 추천·보고서)에 시선 집중 -->
+        <details class="fo-card" id="myOfficeDetails" style="margin-bottom:var(--sp-4)">
+          <summary class="fo-card-head" style="cursor:pointer">
+            <h2 class="fo-card-title">나만의 사무실 <span class="tiny muted">자주 보는 현황 3카드</span></h2>
+            <span class="fo-card-note tiny muted">펼쳐서 확인·변경</span>
+          </summary>
+          <section class="my-office" aria-label="나만의 사무실" style="margin:8px 0 0;padding:0;border:0;background:transparent">
 
           <!-- 사용자 맞춤 선택자 — [복잡도 P1·감사6] 슬롯 3종 접기(현재 선택은 카드 라벨에 상시 표시) -->
           <details class="front-deep" style="margin-bottom:var(--sp-3)">
@@ -4852,7 +4857,8 @@
             <!-- [복잡도 P1·감사6] '비서 제안' 카드 제거 — 게이지는 "고른 슬롯 수/3"(0/33/67/100%)로 정보가
                  아니었고 안내 문구는 정적 힌트(비서 추천 카드·결정 대기함이 같은 역할) -->
           </div>
-        </section>
+          </section>
+        </details>
 
         <!-- [디자인] 보고 1장 — 오늘 요약(팀장 처리·이슈·알림)과 부서 현황(누적·로그)을 탭으로 통합 (밀도·중복 해소) -->
         <section class="fo-card card-important" aria-labelledby="todayReportTitle" style="margin-bottom:var(--sp-4)">
@@ -5207,6 +5213,8 @@
             <button type="button" class="subtab-btn" data-salary-face="policy">정책 · 일괄</button>
           </div>
         </div>
+
+        <div id="salaryWindowBanner" style="margin-bottom:10px"></div>
 
         <div id="salaryFace_summary">
         <div class="table-wrap">
