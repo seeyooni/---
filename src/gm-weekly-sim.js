@@ -1085,6 +1085,21 @@
       (g) => g.series === targetSeries && Number(g.gameOfSeries) === targetGameNum
     );
 
+    const userTeamPre = context.getUserTeam();
+    const prevStandings = calculateKBOStandings(context);
+    const prevUserRow = userTeamPre ? prevStandings.find((r) => r.teamId === userTeamPre.id) : null;
+    const computeStreakFromArr = (arr) => {
+      if (!Array.isArray(arr) || !arr.length) return null;
+      const last = arr[arr.length - 1];
+      let cnt = 0;
+      for (let i = arr.length - 1; i >= 0; i--) {
+        if (arr[i] === last) cnt += 1;
+        else break;
+      }
+      return cnt >= 2 ? { type: last === 1 ? "W" : "L", count: cnt } : null;
+    };
+    const prevUserStreak = userTeamPre ? computeStreakFromArr(userTeamPre._recentResults) : null;
+
     const dayMatches = [];
     daySchedule.forEach((gameMeta) => {
       const homeTeam = context.getTeam(gameMeta.homeId);
@@ -1157,6 +1172,174 @@
     const userTeam = context.getUserTeam();
     const userMatch =
       dayMatches.find((m) => userTeam && (m.homeTeamId === userTeam.id || m.awayTeamId === userTeam.id)) || null;
+
+    // [오늘의 야구 서사] 연승/연패 · 순위 변동 · 수훈 선수(MVP) · 내일 선발 매치업 예고 · 리그 화제
+    const pickMatchMvp = (m, focusTeamId) => {
+      if (!m) return null;
+      const isHomeFocus = m.homeTeamId === focusTeamId;
+      const focusWon = isHomeFocus ? m.homeScore > m.awayScore : m.awayScore > m.homeScore;
+      const draw = m.homeScore === m.awayScore;
+      const box =
+        focusWon || draw
+          ? isHomeFocus
+            ? m.homeBoxScore
+            : m.awayBoxScore
+          : m.homeScore > m.awayScore
+            ? m.homeBoxScore
+            : m.awayBoxScore;
+      if (!Array.isArray(box) || !box.length) return null;
+      let best = null;
+      let bestScore = -999;
+      box.forEach((row) => {
+        if (!row) return;
+        if (row.role === "batter") {
+          const sc = (row.h || 0) * 2 + (row.hr || 0) * 5 + (row.rbi || 0) * 2.5 + (row.bb || 0) * 0.8;
+          if (sc > bestScore) {
+            bestScore = sc;
+            const hrTxt = row.hr > 0 ? ` ${row.hr}홈런` : "";
+            const rbiTxt = row.rbi > 0 ? ` ${row.rbi}타점` : "";
+            best = `${row.name} (${row.ab}타수 ${row.h}안타${hrTxt}${rbiTxt})`;
+          }
+        } else if (row.role === "pitcher") {
+          const ipNum = Number(row.ip) || 0;
+          const decBonus = row.decision === "W" ? 3 : row.decision === "SV" ? 2.5 : 0;
+          const sc = ipNum * 2.2 + (row.k || 0) * 0.9 - (row.er || 0) * 2.5 + decBonus;
+          if (sc > bestScore) {
+            bestScore = sc;
+            const erTxt = (row.er || 0) === 0 ? "무실점" : `${row.er}실점`;
+            best = `${row.name} (${row.ip}이닝 ${erTxt} ${row.k || 0}K)`;
+          }
+        }
+      });
+      return best;
+    };
+
+    const pickProbableStarter = (team) => {
+      if (!team || typeof team.getAllPlayers !== "function") return null;
+      const basePool = Array.isArray(team.roster1G) && team.roster1G.length ? team.roster1G : team.getAllPlayers();
+      const avail = basePool.filter(
+        (p) =>
+          p &&
+          p.type === "pitcher" &&
+          !(p.injury && p.injury.active) &&
+          !(p.discipline && p.discipline.gamesLeft > 0) &&
+          !(p.joinDate && String(p.joinDate) > String(context.currentDate || ""))
+      );
+      const spPool = avail.filter((p) => p.pos === "SP");
+      const cand = spPool.length ? spPool : avail;
+      if (!cand.length) return null;
+      cand.sort((a, b) => (b.getTrueOvr() - (b.fatigue || 0) * 0.45) - (a.getTrueOvr() - (a.fatigue || 0) * 0.45));
+      const sp = cand[0];
+      const st = sp.seasonStats || {};
+      const era = Number.isFinite(st.era) && (st.ip || 0) > 0 ? Number(st.era).toFixed(2) : null;
+      return {
+        name: sp.name,
+        ovr: Math.round(sp.getTrueOvr()),
+        era,
+        w: st.w || 0,
+        l: st.l || 0
+      };
+    };
+
+    let nextMatchup = null;
+    if (userTeam) {
+      if (daySlot < 6) {
+        const nextSlot = daySlot + 1;
+        const nextSeries = nextSlot <= 3 ? "MIDWEEK" : "WEEKEND";
+        const nextGameNum = nextSlot <= 3 ? nextSlot : nextSlot - 3;
+        const nextMeta = (active.schedule || []).find(
+          (g) =>
+            g.series === nextSeries &&
+            Number(g.gameOfSeries) === nextGameNum &&
+            (g.homeId === userTeam.id || g.awayId === userTeam.id)
+        );
+        if (nextMeta) {
+          const isNextHome = nextMeta.homeId === userTeam.id;
+          const oppId = isNextHome ? nextMeta.awayId : nextMeta.homeId;
+          const oppTeam = context.getTeam(oppId);
+          const oppRow = standings.find((r) => r.teamId === oppId);
+          nextMatchup = {
+            isRestNext: false,
+            seriesLabel: `${nextSeries === "MIDWEEK" ? "주중" : "주말"} ${nextGameNum}차전`,
+            isHome: isNextHome,
+            opponentId: oppId,
+            opponentName: oppTeam ? oppTeam.name : oppId,
+            opponentRank: oppRow ? oppRow.rank : null,
+            myStarter: pickProbableStarter(userTeam),
+            oppStarter: pickProbableStarter(oppTeam)
+          };
+        }
+      } else {
+        nextMatchup = {
+          isRestNext: true,
+          label: `${week}주차 이동일(휴식) · 주간 정산 예정`
+        };
+      }
+    }
+
+    let leagueBuzz = null;
+    const otherMatches = dayMatches.filter((m) => !userTeam || (m.homeTeamId !== userTeam.id && m.awayTeamId !== userTeam.id));
+    if (otherMatches.length) {
+      let topGame = null;
+      let topWeight = -1;
+      let topTag = "";
+      otherMatches.forEach((m) => {
+        const diff = Math.abs((m.homeScore || 0) - (m.awayScore || 0));
+        const inn = (m.innings && m.innings.total) || 9;
+        let weight = 0;
+        let tag = "";
+        if (inn > 9) {
+          weight = 100 + inn;
+          tag = `연장 ${inn}회 접전`;
+        } else if (m.homeScore === 0 || m.awayScore === 0) {
+          weight = 70 + diff;
+          tag = "영봉승";
+        } else if (diff === 1) {
+          weight = 60 + (m.homeScore + m.awayScore);
+          tag = "1점 차 혈투";
+        } else if (diff >= 7) {
+          weight = 50 + diff;
+          tag = "대승";
+        } else {
+          weight = 10 + (m.homeScore + m.awayScore);
+          tag = "주요 경기";
+        }
+        if (weight > topWeight) {
+          topWeight = weight;
+          topGame = m;
+          topTag = tag;
+        }
+      });
+      if (topGame) {
+        const aT = context.getTeam(topGame.awayTeamId);
+        const hT = context.getTeam(topGame.homeTeamId);
+        leagueBuzz = `${topTag} — ${aT ? aT.name : topGame.awayTeamId} ${topGame.awayScore} : ${topGame.homeScore} ${hT ? hT.name : topGame.homeTeamId}`;
+      }
+    }
+
+    const userRowAfter = userTeam ? standings.find((r) => r.teamId === userTeam.id) : null;
+    const curUserStreak = userTeam ? computeStreakFromArr(userTeam._recentResults) : null;
+    let streakBroken = null;
+    if (prevUserStreak && userMatch && userTeam) {
+      const isHome = userMatch.homeTeamId === userTeam.id;
+      const won = isHome ? userMatch.homeScore > userMatch.awayScore : userMatch.awayScore > userMatch.homeScore;
+      const lost = isHome ? userMatch.homeScore < userMatch.awayScore : userMatch.awayScore < userMatch.homeScore;
+      if (prevUserStreak.type === "L" && won) streakBroken = `${prevUserStreak.count}연패 탈출!`;
+      else if (prevUserStreak.type === "W" && lost) streakBroken = `${prevUserStreak.count}연승 마감`;
+    }
+    const mvpText = userTeam && userMatch ? pickMatchMvp(userMatch, userTeam.id) : null;
+    const narrative = {
+      streak: curUserStreak,
+      streakBroken,
+      rankBefore: prevUserRow ? prevUserRow.rank : null,
+      rankAfter: userRowAfter ? userRowAfter.rank : null,
+      rankDelta: prevUserRow && userRowAfter ? prevUserRow.rank - userRowAfter.rank : 0,
+      gb: userRowAfter ? userRowAfter.gb : 0,
+      mvpText,
+      nextMatchup,
+      leagueBuzz
+    };
+
     let summary = `${context.currentDate} 리그 ${dayMatches.length}경기 완료`;
     if (userMatch && userTeam) {
       const isHome = userMatch.homeTeamId === userTeam.id;
@@ -1165,8 +1348,13 @@
       const oppTeam = context.getTeam(isHome ? userMatch.awayTeamId : userMatch.homeTeamId);
       const resTxt = myScore > oppScore ? "승" : myScore < oppScore ? "패" : "무";
       const seriesTxt = `${userMatch.series === "MIDWEEK" ? "주중" : "주말"} ${userMatch.gameOfSeries}차전`;
+      const streakTxt = streakBroken
+        ? ` · ${streakBroken}`
+        : curUserStreak
+          ? ` · ${curUserStreak.count}연${curUserStreak.type === "W" ? "승" : "패"}`
+          : "";
       const wpTxt = userMatch.winPitcher ? ` · 승: ${userMatch.winPitcher.name}` : "";
-      summary = `${userTeam.name} ${myScore} - ${oppScore} ${oppTeam ? oppTeam.name : ""} (${resTxt} · ${seriesTxt}${wpTxt})`;
+      summary = `${userTeam.name} ${myScore} - ${oppScore} ${oppTeam ? oppTeam.name : ""} (${resTxt} · ${seriesTxt}${streakTxt}${wpTxt})`;
     }
 
     const dailyRecord = {
@@ -1178,6 +1366,7 @@
       matches: dayMatches,
       userMatch,
       standings,
+      narrative,
       summary
     };
 

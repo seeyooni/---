@@ -73,17 +73,29 @@ const GM = loadGameSandbox();
   assert(res1.latestWeeklyReport === null, "weekly report must not fire on day 1");
   assert(ctx.currentWeek === 1, `expected week 1, got ${ctx.currentWeek}`);
   assert(ctx.recentDailyGames.length === 1, `expected 1 daily record, got ${ctx.recentDailyGames.length}`);
+  // [2단계 서사 검증] 오늘의 야구 브리핑(수훈 선수·순위·내일 선발 매치업·리그 화제)
+  const nar1 = res1.latestDailyMatchReport.narrative;
+  assert(nar1 && typeof nar1.mvpText === "string" && nar1.mvpText.length > 0, "expected mvpText on day 1");
+  assert(nar1.rankAfter >= 1 && nar1.rankAfter <= 10, `expected valid rankAfter, got ${nar1.rankAfter}`);
+  assert(
+    nar1.nextMatchup && !nar1.nextMatchup.isRestNext && nar1.nextMatchup.seriesLabel === "주중 2차전" && nar1.nextMatchup.myStarter && nar1.nextMatchup.oppStarter,
+    "expected nextMatchup with probable starters on day 1"
+  );
+  assert(typeof nar1.leagueBuzz === "string" && nar1.leagueBuzz.includes("—"), "expected leagueBuzz on day 1");
   ctx.kboTeams.forEach((t) => {
     assert(totalGamesPlayed(t) === 1, `team ${t.id} expected 1 game on day 1, got ${totalGamesPlayed(t)}`);
   });
-  console.log("PASS 1: +1일 리그 5경기(팀당 1경기) 즉시 반영 및 recentDailyGames 적재");
+  console.log("PASS 1: +1일 리그 5경기(팀당 1경기) 즉시 반영 + 오늘의 야구 서사(수훈·내일 선발·리그 화제)");
 
-  // 2. 2~6일차 진행: 총 6경기/팀, 아직 주간 정산 전
+  // 2. 2~6일차 진행: 총 6경기/팀, 아직 주간 정산 전, 6일차 내일 예고는 이동일(휴식)
+  let day6Nar = null;
   for (let d = 2; d <= 6; d++) {
     const r = GM.Setup.advanceDays(ctx, 1);
     assert(r.matchesSimulated === 5, `day ${d} expected 5 matches, got ${r.matchesSimulated}`);
     assert(r.latestWeeklyReport === null, `day ${d} must not settle week yet`);
+    if (d === 6) day6Nar = r.latestDailyMatchReport && r.latestDailyMatchReport.narrative;
   }
+  assert(day6Nar && day6Nar.nextMatchup && day6Nar.nextMatchup.isRestNext === true, "day 6 nextMatchup must indicate rest day");
   assert(ctx.currentWeek === 1, `expected still week 1 after 6 game days, got ${ctx.currentWeek}`);
   ctx.kboTeams.forEach((t) => {
     assert(totalGamesPlayed(t) === 6, `team ${t.id} expected 6 games after day 6, got ${totalGamesPlayed(t)}`);

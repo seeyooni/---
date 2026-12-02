@@ -2067,6 +2067,59 @@
     }
   }
 
+  /* ── [오늘의 야구 브리핑] 연승/연패 · 순위 변동 · 수훈 선수 · 내일 선발 매치업 예고 · 리그 화제 ── */
+  function renderDailyNarrativeHtml(dayRec) {
+    const nar = dayRec && dayRec.narrative;
+    if (!nar) return "";
+    const pills = [];
+    if (nar.streakBroken) {
+      const isBreakWin = nar.streakBroken.includes("탈출");
+      pills.push(`<span class="badge ${isBreakWin ? "good" : "warn"}">${esc(nar.streakBroken)}</span>`);
+    } else if (nar.streak && nar.streak.count >= 2) {
+      pills.push(
+        `<span class="badge ${nar.streak.type === "W" ? "good" : "bad"}">${nar.streak.count}연${nar.streak.type === "W" ? "승" : "패"} 중</span>`
+      );
+    }
+    if (nar.rankAfter) {
+      const deltaTxt =
+        nar.rankDelta > 0
+          ? ` <strong style="color:var(--good)">▲${nar.rankDelta}</strong>`
+          : nar.rankDelta < 0
+            ? ` <strong style="color:var(--bad)">▼${Math.abs(nar.rankDelta)}</strong>`
+            : "";
+      const gbTxt = nar.rankAfter === 1 ? "선두" : nar.gb > 0 ? `1위와 ${nar.gb}G` : "공동 선두";
+      pills.push(`<span class="tiny tnum">현재 <strong>${nar.rankAfter}위</strong>${deltaTxt} (${gbTxt})</span>`);
+    }
+
+    const lines = [];
+    if (nar.mvpText) {
+      lines.push(`<div><strong>오늘의 수훈:</strong> ${esc(nar.mvpText)}</div>`);
+    }
+    if (nar.nextMatchup) {
+      const nm = nar.nextMatchup;
+      if (nm.isRestNext) {
+        lines.push(`<div><strong>내일 일정:</strong> ${esc(nm.label)}</div>`);
+      } else {
+        const fmtSp = (sp) =>
+          sp ? `${esc(sp.name)}(${sp.era ? `ERA ${sp.era}` : `OVR ${sp.ovr}`})` : "미정";
+        const rankPart = nm.opponentRank ? `(${nm.opponentRank}위)` : "";
+        lines.push(
+          `<div><strong>내일 선발 예고:</strong> ${esc(nm.seriesLabel)} vs ${esc(nm.opponentName)}${rankPart} [${nm.isHome ? "홈" : "원정"}] · ${fmtSp(nm.myStarter)} vs ${fmtSp(nm.oppStarter)}</div>`
+        );
+      }
+    }
+    if (nar.leagueBuzz) {
+      lines.push(`<div class="muted"><strong>리그 화제:</strong> ${esc(nar.leagueBuzz)}</div>`);
+    }
+    if (!pills.length && !lines.length) return "";
+    return `
+      <div class="weekly-summary-banner" style="margin:6px 0 8px;padding:8px 10px;border-left:3px solid var(--accent)">
+        ${pills.length ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:${lines.length ? "5px" : "0"}">${pills.join("")}</div>` : ""}
+        ${lines.length ? `<div class="tiny" style="display:flex;flex-direction:column;gap:3px;line-height:1.45">${lines.join("")}</div>` : ""}
+      </div>
+    `;
+  }
+
   /* ── [요청] 오늘의 보고서 — 그날 팀장 처리 내역·부서 이슈·알림을 문서형으로 (파생 뷰, 저장 없음) ── */
   function renderTodayReport() {
     const box = $("todayReportBox");
@@ -2133,6 +2186,7 @@
                 <span class="tiny muted" style="margin-left:6px">· 클릭해 박스스코어 보기</span>
               </div>
             </button>
+            ${renderDailyNarrativeHtml(latestDay)}
           </div>
         `);
       }
@@ -2812,7 +2866,7 @@
         const heroHtml = latestDay.isRestDay
           ? `<div class="weekly-summary-banner" style="margin-bottom:10px"><strong>${esc(latestDay.date)}</strong> · ${esc(latestDay.summary || `${latestDay.week}주차 이동일(휴식)`)}</div>`
           : latestDay.userMatch
-            ? `<div style="margin-bottom:10px"><div class="tiny muted" style="margin-bottom:4px"><strong>${latestDay.date === ctx.currentDate ? "오늘의 경기" : `최근 경기 (${esc(latestDay.date)})`}</strong></div>${renderUserMatchCard(latestDay, latestDay.userMatch, true)}</div>`
+            ? `<div style="margin-bottom:10px"><div class="tiny muted" style="margin-bottom:4px"><strong>${latestDay.date === ctx.currentDate ? "오늘의 경기" : `최근 경기 (${esc(latestDay.date)})`}</strong></div>${renderUserMatchCard(latestDay, latestDay.userMatch, true)}${renderDailyNarrativeHtml(latestDay)}</div>`
             : "";
 
         const leagueBoardHtml = latestActiveDay
