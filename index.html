@@ -5422,11 +5422,23 @@
           </div>
         </div>
 
-        <!-- [요청] 전 직책 코치 임명 (1군·2군·육성) — 감독·투수/타격 코치 외 모든 슬롯 교체 선임 -->
-        <div id="fullStaffAppointBox" style="margin-top:14px"></div>
+        <!-- [요청] 전 직책 코치 임명 (1군·2군·육성) — 기본 접힘으로 캠프 화면 스크롤 다이어트 -->
+        <details class="fo-card" style="margin-top:14px">
+          <summary class="fo-card-head" style="cursor:pointer">
+            <h3 class="panel-title">전 직책 코치 교체 · 코치 이적시장 · 은퇴 선수 연수</h3>
+            <span class="fo-card-note tiny muted">펼쳐서 관리</span>
+          </summary>
+          <div id="fullStaffAppointBox" style="margin-top:10px"></div>
+        </details>
 
         <!-- [신규] 비시즌 해외 유학·연수 신청 (일본·호주·미국 드라이브라인, 최대 4명) -->
-        <div id="offseasonOverseasBox" style="margin-top:14px"></div>
+        <details class="fo-card" style="margin-top:14px">
+          <summary class="fo-card-head" style="cursor:pointer">
+            <h3 class="panel-title">비시즌 해외 유학 · 연수 (일본 · 호주 · 미국)</h3>
+            <span class="fo-card-note tiny muted">펼쳐서 신청 (최대 4명)</span>
+          </summary>
+          <div id="offseasonOverseasBox" style="margin-top:10px"></div>
+        </details>
 
         <div id="campResultReport" style="margin-top:14px"></div>
       </div>
@@ -5472,9 +5484,10 @@
          [탭 4-A] R&D 시설 & 2군 육성 (스포츠 사이언스 재활센터 · 2군 바이오메카닉스 랩 · 데이터 스카우트 본부 · 2군 맞춤 훈련 · 상무 병역)
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="tab_facilities" class="card-muted" hidden="">
-      <!-- [T3 조각 8] 구단 운영 소분 — 2면 서브탭 구장 운영 / R&D 시설 (블록 이동만) -->
+      <!-- 구단 운영 3면: 일상 운영(티켓·마케팅) / 장기 투자(구장 프로젝트·파크팩터) / R&D 시설 -->
       <div class="subtab-bar" role="group" aria-label="시설 화면 전환" style="margin-bottom:12px">
-        <button type="button" class="subtab-btn active" data-facilities-face="stadium">구장 운영</button>
+        <button type="button" class="subtab-btn active" data-facilities-face="stadium">티켓 · 마케팅</button>
+        <button type="button" class="subtab-btn" data-facilities-face="park">구장 프로젝트 · 파크팩터</button>
         <button type="button" class="subtab-btn" data-facilities-face="rnd">R&D 시설</button>
       </div>
 
@@ -5502,6 +5515,9 @@
       </div>
       <!-- [스폰서·유니폼 마케팅 경영] 구단 직영 스토어 · 메인 스폰서 · 컬래버 유니폼 · 선수별 판매 TOP 5 -->
       <div class="panel" id="marketingOpsPanel" style="margin-bottom:16px"></div>
+      </div>
+
+      <div id="facilitiesFace_park" hidden>
       <div id="parkRemodelBox"></div>
       </div>
 

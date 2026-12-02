@@ -3276,8 +3276,23 @@
       const valEl = $(`myOfficeCard${slotId}Value`);
       const noteEl = $(`myOfficeCard${slotId}Note`);
       const labelEl = $(`myOfficeCard${slotId}Label`);
+      const gaugeEl = $(`myOfficeCard${slotId}Gauge`);
+      const gaugeTextEl = $(`myOfficeCard${slotId}GaugeText`);
+      const cardEl = $(`myOfficeCard${slotId}`);
+      const setGauge = (pct, color) => {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct || 0)));
+        if (gaugeEl) {
+          gaugeEl.style.width = `${clamped}%`;
+          gaugeEl.style.background = color || "var(--accent)";
+        }
+        if (gaugeTextEl) gaugeTextEl.textContent = `${clamped}%`;
+      };
 
       if (labelEl) labelEl.textContent = label;
+      if (cardEl) {
+        cardEl.dataset.officeCardGoto = sel.value;
+        cardEl.style.cursor = "pointer";
+      }
 
       switch (sel.value) {
         case "roster1g": {
@@ -3285,65 +3300,51 @@
           const totalOVR = roster.reduce((sum, p) => sum + (p.getTrueOvr ? p.getTrueOvr() : p.ovr || 0), 0);
           const avgOVR = roster.length ? (totalOVR / roster.length).toFixed(1) : "0.0";
           if (valEl) valEl.textContent = avgOVR;
-          if (noteEl) noteEl.textContent = `평균 OVR · ${roster.length}명`;
-          const gaugeEl = $("myOfficeCard1Gauge");
-          const gaugeTextEl = $("myOfficeCard1GaugeText");
+          if (noteEl) noteEl.textContent = `평균 OVR · ${roster.length}명 (클릭하여 이동)`;
           const pct = roster.length ? Math.round(avgOVR) : 0;
-          if (gaugeEl) {
-            gaugeEl.style.width = `${pct}%`;
-            gaugeEl.style.background = pct >= 80 ? "var(--good)" : pct >= 60 ? "var(--accent)" : "var(--text-muted)";
-          }
-          if (gaugeTextEl) gaugeTextEl.textContent = `${pct}%`;
+          setGauge(pct, pct >= 80 ? "var(--good)" : pct >= 60 ? "var(--accent)" : "var(--text-muted)");
           return avgOVR;
         }
         case "contracts": {
           const faPool = ctx.faPool || [];
           if (valEl) valEl.textContent = faPool.length;
-          if (noteEl) noteEl.textContent = "FA 시장 선수";
-          const gaugeEl = $("myOfficeCard2Gauge");
-          const gaugeTextEl = $("myOfficeCard2GaugeText");
+          if (noteEl) noteEl.textContent = "FA 시장 선수 (클릭하여 이동)";
           const pct = Math.min(100, Math.round((faPool.length / 20) * 100));
-          if (gaugeEl) {
-            gaugeEl.style.width = `${pct}%`;
-            gaugeEl.style.background = pct >= 80 ? "var(--bad)" : pct >= 50 ? "var(--warn)" : "var(--accent)";
-          }
-          if (gaugeTextEl) gaugeTextEl.textContent = `${pct}%`;
+          setGauge(pct, pct >= 80 ? "var(--bad)" : pct >= 50 ? "var(--warn)" : "var(--accent)");
           return faPool.length;
         }
         case "trade": {
           const tradeHistory = ctx.tradeHistory || [];
           if (valEl) valEl.textContent = tradeHistory.length;
-          if (noteEl) noteEl.textContent = "성사된 트레이드";
-          const gaugeEl = $("myOfficeCard3Gauge");
-          const gaugeTextEl = $("myOfficeCard3GaugeText");
+          if (noteEl) noteEl.textContent = "성사된 트레이드 (클릭하여 이동)";
           const pct = Math.min(100, Math.round((tradeHistory.length / 10) * 100));
-          if (gaugeEl) {
-            gaugeEl.style.width = `${pct}%`;
-            gaugeEl.style.background = pct >= 80 ? "var(--good)" : pct >= 50 ? "var(--accent)" : "var(--text-muted)";
-          }
-          if (gaugeTextEl) gaugeTextEl.textContent = `${pct}%`;
+          setGauge(pct, pct >= 80 ? "var(--good)" : pct >= 50 ? "var(--accent)" : "var(--text-muted)");
           return tradeHistory.length;
         }
         case "scouting": {
           const draftPool = ctx.draftPool || [];
           if (valEl) valEl.textContent = draftPool.length;
-          if (noteEl) noteEl.textContent = "조사된 유망주";
+          if (noteEl) noteEl.textContent = "조사 대상 유망주 (클릭하여 이동)";
+          setGauge(Math.min(100, Math.round((draftPool.length / 120) * 100)), "var(--accent)");
           return draftPool.length;
         }
         case "records": {
           const awards = (ctx.awardsHistory || []).length;
           if (valEl) valEl.textContent = awards;
-          if (noteEl) noteEl.textContent = "시즌 어워드";
+          if (noteEl) noteEl.textContent = "시즌 어워드 기록 (클릭하여 이동)";
+          setGauge(Math.min(100, awards * 10), "var(--good)");
           return awards;
         }
         case "news": {
           // [수정] ctx.leagueNews 는 생성처가 없어 항상 0 — 실제 원천(collectLeagueNews)에서 건수를 읽는다
           const newsLen = typeof collectLeagueNews === "function" ? collectLeagueNews(ctx).length : (ctx.leagueNews || []).length;
           if (valEl) valEl.textContent = newsLen;
-          if (noteEl) noteEl.textContent = "리그 뉴스";
+          if (noteEl) noteEl.textContent = "리그 뉴스 (클릭하여 이동)";
+          setGauge(Math.min(100, Math.round((newsLen / 50) * 100)), "var(--accent)");
           return newsLen;
         }
         default:
+          setGauge(0, "var(--text-muted)");
           return null;
       }
     };
@@ -3362,8 +3363,24 @@
       const sel = $(`myOfficeSlot${i}`);
       if (sel) {
         sel.addEventListener("change", () => {
-          if (STATE.ctx) STATE.ctx.myOfficeSlots = [1, 2, 3].map((i) => (($(`myOfficeSlot${i}`) || {}).value || ""));
+          if (STATE.ctx) STATE.ctx.myOfficeSlots = [1, 2, 3].map((j) => (($(`myOfficeSlot${j}`) || {}).value || ""));
           renderMyOfficeCards();
+        });
+      }
+      const card = $(`myOfficeCard${i}`);
+      if (card) {
+        card.addEventListener("click", () => {
+          const dest = card.dataset.officeCardGoto;
+          if (!dest) return;
+          const map = {
+            roster1g: { tab: "roster1g", rosterSub: "1GUN" },
+            contracts: { tab: "contracts", off: "fa" },
+            trade: { tab: "trade", off: "trade" },
+            scouting: { tab: "scouting", off: "draft" },
+            records: { tab: "records" },
+            news: { tab: "news" }
+          };
+          if (map[dest]) navigateTo(map[dest]);
         });
       }
     }
@@ -4116,7 +4133,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
   function applyFaFace() { STATE.faFace = applyPanelFace("fa", FA_FACES, STATE.faFace); }
   function applyForeignFace() { STATE.foreignFace = applyPanelFace("foreign", FOREIGN_FACES, STATE.foreignFace); }
   // [T3 조각 8] 구단 운영 2탭(시설/감독) 면 서브탭
-  const FACILITIES_FACES = ["stadium", "rnd"];
+  const FACILITIES_FACES = ["stadium", "park", "rnd"];
   const MANAGER_FACES = ["style", "morale", "tower"];
   function applyFacilitiesFace() { STATE.facilitiesFace = applyPanelFace("facilities", FACILITIES_FACES, STATE.facilitiesFace); }
   function applyManagerFace() { STATE.managerFace = applyPanelFace("manager", MANAGER_FACES, STATE.managerFace); }
@@ -4284,8 +4301,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             <div class="panel card-important" style="margin-bottom:0;border:1px solid var(--est)">
               <div class="panel-head">
                 <div>
-                  <h3 class="panel-title">프런트 심화 운영</h3>
-                  <div class="tiny">③ 예비 FA 보상금 방어 · ④ 7/31 마감일 스탠스 — 감독 갈등·기용 면담·연봉 패키지 협상·집단 항명 대응은 <button type="button" class="notif-inline-link" data-goto-tab="manager" title="코칭스태프 탭으로 이동">코칭스태프 탭</button>에서 처리합니다.</div>
+                  <h3 class="panel-title">프런트 심화 전략</h3>
+                  <div class="tiny">예비 FA 보상금 방어 · 7/31 마감일 스탠스 — 감독 갈등·기용 면담·집단 항명 대응은 <button type="button" class="notif-inline-link" data-goto-tab="manager" title="코칭스태프 탭으로 이동">코칭스태프 탭</button>에서 처리합니다.</div>
                 </div>
               </div>
 
@@ -4300,13 +4317,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
               </div>
 
               <div style="display:grid;gap:12px">
-                <!-- (3) 예비 FA(faYears === 7) 보상금 뻥튀기 사전 방어 전략 -->
+                <!-- 예비 FA(7년차) 보상금 뻥튀기 사전 방어 전략 -->
                 <div class="report-box" style="border-left:4px solid var(--good)">
                   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
                     <div>
-                      <strong>③ 예비 FA(faYears=7) 보상금 뻥튀기 사전 방어 전략 (150~200% 인상)</strong>
+                      <strong>예비 FA(7년차) 보상금 사전 방어 전략 (150~200% 인상)</strong>
                       <div class="tiny muted" style="margin-top:2px">FA 1년 전 핵심 선수의 연봉을 고의로 150~200% 대폭 인상해 타 구단 AI의 보상금(200~300%) 부담을 폭증시켜 FA 입찰 확률을 축소합니다.</div>
                     </div>
+                    <button type="button" class="btn-xs ghost" data-goto-tab="contracts" data-goto-sub="fa">FA 시장 보기</button>
                   </div>
                   <div class="scout-grid">
                     ${preFaList
@@ -4336,16 +4354,17 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                   </div>
                 </div>
 
-                <!-- (4) 7월 31일 트레이드 마감일 Buyer / Seller 스탠스 엔진 -->
+                <!-- 7월 31일 트레이드 마감일 Buyer / Seller 스탠스 엔진 -->
                 <div class="report-box" style="border-left:4px solid var(--opinion)">
                   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
                     <div>
-                      <strong>④ 7월 31일 트레이드 마감일 Buyer / Seller 스탠스 엔진 (현 순위 ${myDeadlineRow.rank}위 · ${esc(myDeadlineRow.stanceLabel)})</strong>
-                      <div class="tiny muted" style="margin-top:2px">Buyer(유망주 지불 &amp; 렌탈 베테랑 영입) vs Seller(베테랑 양도 &amp; 특급 유망주·2R 지명권 수급) AI 자동 스탠스 전환 및 마감일 블록버스터 딜</div>
+                      <strong>7월 31일 트레이드 마감일 스탠스 — 우승 도전(BUYER) / 리빌딩(SELLER) (현 순위 ${myDeadlineRow.rank}위 · ${esc(myDeadlineRow.stanceLabel)})</strong>
+                      <div class="tiny muted" style="margin-top:2px">우승 도전(유망주 지불 &amp; 렌탈 베테랑 영입) vs 리빌딩(베테랑 양도 &amp; 특급 유망주·2R 지명권 수급) AI 자동 스탠스 전환 및 마감일 빅딜</div>
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="btn-xs primary" data-rgm-deadline-stance="BUYER">BUYER(윈나우 매수) 오퍼 생성</button>
-                      <button type="button" class="btn-xs" data-rgm-deadline-stance="SELLER">SELLER(리빌딩 매각) 오퍼 생성</button>
+                      <button type="button" class="btn-xs primary" data-rgm-deadline-stance="BUYER">BUYER(우승 도전) 오퍼 생성</button>
+                      <button type="button" class="btn-xs" data-rgm-deadline-stance="SELLER">SELLER(리빌딩) 오퍼 생성</button>
+                      <button type="button" class="btn-xs ghost" data-goto-tab="trade" data-goto-sub="trade">트레이드 협상실</button>
                     </div>
                   </div>
                   ${
@@ -5792,6 +5811,27 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         }
       }
       ownDevSummaryHtml = devLines.join("");
+      if (player.status !== "MILITARY") {
+        const qa = [];
+        if (player.status === "1GUN") {
+          qa.push(`<button type="button" class="btn-xs ghost" data-move-player="${player.id}" data-target-status="2GUN">2군 말소</button>`);
+        } else if (player.status === "2GUN" || player.status === "YUKSEONG") {
+          qa.push(`<button type="button" class="btn-xs primary" data-move-player="${player.id}" data-target-status="1GUN">1군 콜업</button>`);
+        }
+        qa.push(`<button type="button" class="btn-xs ghost" data-focus-train="${player.id}">${player.focusTrain ? "집중 육성 해제" : "집중 육성 지정"}</button>`);
+        if (player.injury && player.injury.active && player.status === "1GUN" && !player.ilActive) {
+          qa.push(`<button type="button" class="btn-xs ghost" data-il-register="${player.id}" data-il-type="10">IL 등재 (10일)</button>`);
+        }
+        if (player.injury && player.injury.active && !player.inRehab && (player.status === "2GUN" || player.status === "YUKSEONG")) {
+          qa.push(`<button type="button" class="btn-xs ghost" data-rehab-enter="${player.id}">재활군 전념</button>`);
+        }
+        if (player.inRehab) {
+          qa.push(`<button type="button" class="btn-xs ghost" data-rehab-exit="${player.id}">재활군 복귀</button>`);
+        }
+        if (qa.length) {
+          ownDevSummaryHtml += `<div class="scout-actions" style="margin-top:8px">${qa.join("")}</div>`;
+        }
+      }
     }
 
     $("gmModalTitle").textContent = `${player.name} · ${report ? report.positionDetail : player.pos} · ${player.age}세 · ${fmtHand(player)}`;
@@ -6953,9 +6993,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const bd = $("gmModalBackdrop");
     if (!bd || !items.length) return;
     const cleanTitle = (t) => String(t || "").replace(/^\[[^\]]*\]\s*/, "");
-    $("gmModalTitle").textContent = `이번 주, 새 결정 ${items.length}건이 필요해졌습니다`;
+    $("gmModalTitle").textContent = `이번 주, 결정이 필요한 항목 ${items.length}건`;
     $("gmModalBody").innerHTML = `
-      <div class="tiny" style="margin-bottom:8px">주간 진행 중 결정 대기함에 새 항목이 올라왔습니다. 처리하지 않아도 진행은 막히지 않습니다.</div>
+      <div class="tiny" style="margin-bottom:8px">주간 진행 중 결정 대기함에 새 항목이 올라왔습니다. 지금 처리하지 않아도 진행할 수 있으며, 마감 시 비서가 기본안으로 자동 처리합니다.</div>
       <ul class="decision-list">
         ${items
           .slice(0, 3)
@@ -6965,7 +7005,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             const attrs = `${deepLinkAttrs({ tab: tg.tab, sub, draftFace: tg.draftFace })} data-sheet-goto="1"`;
             return `
         <li class="decision is-must">
-          <span class="it it-action">결정 · 필수</span>
+          <span class="it it-action">결정 필요</span>
           <div>
             <p class="decision-title">${esc(cleanTitle(t.title))}</p>
             <div class="decision-desc">${esc(t.desc || "")}</div>
