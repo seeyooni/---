@@ -2095,6 +2095,49 @@
     const quiet = (t) => `<div class="tiny muted" style="margin:2px 0 6px">${esc(t)}</div>`;
     const blocks = [];
 
+    // 0. [일간 경기 결과] 정규시즌 당일/최근 경기 즉시 표시 (클릭 시 박스스코어)
+    const dailyList = Array.isArray(ctx.recentDailyGames) ? ctx.recentDailyGames : [];
+    const latestDay = dailyList[0] || null;
+    if (latestDay) {
+      blocks.push(secHead(latestDay.date === ctx.currentDate ? "오늘의 경기" : `최근 경기 (${latestDay.date})`));
+      if (latestDay.isRestDay) {
+        blocks.push(
+          `<div class="weekly-summary-banner" style="margin-bottom:8px"><strong>${esc(latestDay.date)}</strong> · ${esc(latestDay.summary || `${latestDay.week}주차 이동일(휴식)`)}</div>`
+        );
+      } else if (latestDay.userMatch) {
+        const m = latestDay.userMatch;
+        const isHome = m.homeTeamId === team.id;
+        const myScore = isHome ? m.homeScore : m.awayScore;
+        const oppScore = isHome ? m.awayScore : m.homeScore;
+        const oppTeam = ctx.getTeam(isHome ? m.awayTeamId : m.homeTeamId);
+        const resLabel = myScore > oppScore ? "승" : myScore < oppScore ? "패" : "무";
+        const resCls = myScore > oppScore ? "win" : myScore < oppScore ? "lose" : "draw";
+        const mIdx = Array.isArray(latestDay.matches) ? latestDay.matches.indexOf(m) : -1;
+        const hlTag = Fx.getMatchCardTag(m, team.id);
+        blocks.push(`
+          <div style="margin-bottom:8px">
+            <button type="button" class="match-result-card ${resCls}" style="width:100%" data-daily-match-date="${esc(latestDay.date)}" data-daily-match-idx="${mIdx}">
+              <div class="match-card-top">
+                <span>${esc(latestDay.date)} · ${m.series === "MIDWEEK" ? "주중" : "주말"} ${m.gameOfSeries}차전 (${isHome ? "홈" : "원정"})</span>
+                <span class="match-badge-group">${hlTag ? `<span class="match-hl-tag">${esc(hlTag)}</span>` : ""}<span class="match-badge ${resCls}">${resLabel}</span></span>
+              </div>
+              <div class="match-score-line tnum">
+                <span>${esc(team.name)} <strong>${myScore}</strong></span>
+                <span class="vs">:</span>
+                <span><strong>${oppScore}</strong> ${esc(oppTeam ? oppTeam.name : m.awayTeamId)}</span>
+              </div>
+              <div class="match-Pitcher-line">
+                ${m.winPitcher ? `승: ${esc(m.winPitcher.name)}(${m.winPitcher.ip}이닝)` : "무승부"}
+                ${m.savePitcher ? ` · 세: ${esc(m.savePitcher.name)}` : ""}
+                ${m.losePitcher ? ` · 패: ${esc(m.losePitcher.name)}` : ""}
+                <span class="tiny muted" style="margin-left:6px">· 클릭해 박스스코어 보기</span>
+              </div>
+            </button>
+          </div>
+        `);
+      }
+    }
+
     // 1. 팀장 처리 내역 — 일을 마친 팀장의 그날 보고
     blocks.push(secHead("팀장 처리 내역"));
     blocks.push(
@@ -2720,14 +2763,151 @@
       `;
     }
 
-    // 3) 주간 경기 결과 (내 구단 6경기 상세 + 전체 경기)
+    // 3) 일간·주간 경기 결과 (오늘/최근 경기 + 당일 리그 5경기 + 최근 7일 기록, 구세이브는 주간 리포트 폴백)
     const matchBoxEl = sub === "week" ? $("pennantWeeklyMatches") : null;
     const rep = STATE.lastWeeklyReport;
+    const dailyGames = Array.isArray(ctx.recentDailyGames) ? ctx.recentDailyGames : [];
     if (matchBoxEl) {
-      if (!rep || !rep.kbo || !Array.isArray(rep.kbo.matchResults)) {
+      if (dailyGames.length > 0) {
+        const latestDay = dailyGames[0];
+        const latestActiveDay = dailyGames.find((d) => d && !d.isRestDay && Array.isArray(d.matches) && d.matches.length > 0) || null;
+
+        const renderUserMatchCard = (dayRec, m, isHero = false) => {
+          const isHome = m.homeTeamId === userTeam.id;
+          const myScore = isHome ? m.homeScore : m.awayScore;
+          const oppScore = isHome ? m.awayScore : m.homeScore;
+          const oppTeam = ctx.getTeam(isHome ? m.awayTeamId : m.homeTeamId);
+          const resLabel = myScore > oppScore ? "승" : myScore < oppScore ? "패" : "무";
+          const resCls = myScore > oppScore ? "win" : myScore < oppScore ? "lose" : "draw";
+          const matchIdx = Array.isArray(dayRec.matches) ? dayRec.matches.indexOf(m) : -1;
+          const hlTag = Fx.getMatchCardTag(m, userTeam.id);
+          const rivInfo =
+            GM.Events && typeof GM.Events.getRivalryInfo === "function"
+              ? GM.Events.getRivalryInfo(ctx, m.homeTeamId, m.awayTeamId)
+              : null;
+          const rivBadgeHtml =
+            rivInfo && rivInfo.isRivalry
+              ? `<span class="rivalry-badge ${rivInfo.intensity === "HIGH" ? "rivalry-badge-high" : ""}" style="margin-left:4px">${esc(rivInfo.name)}</span>`
+              : "";
+          return `
+            <button type="button" class="match-result-card ${resCls}"${isHero ? ' style="width:100%"' : ""} data-daily-match-date="${esc(dayRec.date)}" data-daily-match-idx="${matchIdx}">
+              <div class="match-card-top">
+                <span>${esc(dayRec.date)} · ${m.series === "MIDWEEK" ? "주중" : "주말"} ${m.gameOfSeries}차전 (${isHome ? "홈" : "원정"})${rivBadgeHtml}</span>
+                <span class="match-badge-group">${hlTag ? `<span class="match-hl-tag">${esc(hlTag)}</span>` : ""}<span class="match-badge ${resCls}">${resLabel}</span></span>
+              </div>
+              <div class="match-score-line tnum">
+                <span>${esc(userTeam.name)} <strong>${myScore}</strong></span>
+                <span class="vs">:</span>
+                <span><strong>${oppScore}</strong> ${esc(oppTeam ? oppTeam.name : m.awayTeamId)}</span>
+              </div>
+              <div class="match-Pitcher-line">
+                ${m.winPitcher ? `승: ${esc(m.winPitcher.name)}(${m.winPitcher.ip}이닝)` : "무승부"}
+                ${m.savePitcher ? ` · 세: ${esc(m.savePitcher.name)}` : ""}
+                ${m.losePitcher ? ` · 패: ${esc(m.losePitcher.name)}` : ""}
+              </div>
+            </button>
+          `;
+        };
+
+        const heroHtml = latestDay.isRestDay
+          ? `<div class="weekly-summary-banner" style="margin-bottom:10px"><strong>${esc(latestDay.date)}</strong> · ${esc(latestDay.summary || `${latestDay.week}주차 이동일(휴식)`)}</div>`
+          : latestDay.userMatch
+            ? `<div style="margin-bottom:10px"><div class="tiny muted" style="margin-bottom:4px"><strong>${latestDay.date === ctx.currentDate ? "오늘의 경기" : `최근 경기 (${esc(latestDay.date)})`}</strong></div>${renderUserMatchCard(latestDay, latestDay.userMatch, true)}</div>`
+            : "";
+
+        const leagueBoardHtml = latestActiveDay
+          ? `
+            <div style="margin-bottom:12px">
+              <div class="tiny muted" style="margin-bottom:4px"><strong>${esc(latestActiveDay.date)} 리그 전체 스코어보드 (${latestActiveDay.matches.length}경기)</strong></div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px">
+                ${latestActiveDay.matches
+                  .map((m, idx) => {
+                    const awayT = ctx.getTeam(m.awayTeamId);
+                    const homeT = ctx.getTeam(m.homeTeamId);
+                    const isMine = m.homeTeamId === userTeam.id || m.awayTeamId === userTeam.id;
+                    return `
+                      <button type="button" class="btn-xs ghost" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border:1px solid ${isMine ? "var(--accent)" : "var(--border)"};border-radius:6px;text-align:left" data-daily-match-date="${esc(latestActiveDay.date)}" data-daily-match-idx="${idx}">
+                        <span class="tnum">${esc(awayT ? awayT.name : m.awayTeamId)} <strong>${m.awayScore}</strong> : <strong>${m.homeScore}</strong> ${esc(homeT ? homeT.name : m.homeTeamId)}</span>
+                        <span class="tiny muted">${m.innings && m.innings.total > 9 ? `연장${m.innings.total}` : "종료"}</span>
+                      </button>
+                    `;
+                  })
+                  .join("")}
+              </div>
+            </div>
+          `
+          : "";
+
+        const recentFeedDays = dailyGames.slice(0, 7);
+        const recentCardsHtml = recentFeedDays
+          .map((d) => {
+            if (d.isRestDay) {
+              return `<div class="weekly-summary-banner" style="padding:8px 10px;margin:0"><strong>${esc(d.date)}</strong> · ${esc(d.week)}주차 이동일(휴식)</div>`;
+            }
+            if (!d.userMatch) return "";
+            return renderUserMatchCard(d, d.userMatch, false);
+          })
+          .filter(Boolean)
+          .join("");
+
+        const myDelta =
+          rep && rep.kbo && rep.kbo.teamWeeklyDelta ? rep.kbo.teamWeeklyDelta[userTeam.id] : null;
+        const weeklyBannerHtml =
+          rep && myDelta
+            ? `
+              <div class="weekly-summary-banner" style="margin-bottom:8px">
+                <strong>최근 정산 (${rep.weekPlayed}주차 ${esc(userTeam.name)}):</strong>
+                <span class="tnum font-bold">${myDelta.w}승 ${myDelta.l}패 ${myDelta.d}무</span>
+                <span class="sep">·</span>
+                <span class="tnum">득점 ${myDelta.rs} / 실점 ${myDelta.ra}</span>
+              </div>
+            `
+            : "";
+
+        const rivHighlights =
+          rep && rep.kbo && rep.kbo.rivalryReport && Array.isArray(rep.kbo.rivalryReport.userHighlights)
+            ? rep.kbo.rivalryReport.userHighlights
+            : [];
+        const rivSummaryHtml = rivHighlights.length
+          ? rivHighlights
+              .map((h) => {
+                const resTxt =
+                  h.result === "SWEEP_WIN"
+                    ? "시리즈 스윕 승리!"
+                    : h.result === "SERIES_WIN"
+                      ? "시리즈 우세"
+                      : h.result === "SWEEP_LOSS"
+                        ? "시리즈 피스윕"
+                        : h.result === "SERIES_LOSS"
+                          ? "시리즈 열세"
+                          : "시리즈 무승부";
+                const parts = [];
+                if (h.revenueBonus > 0) parts.push(`흥행 +${fmtMoney(h.revenueBonus)}`);
+                if (h.fanDelta) parts.push(`팬심 ${h.fanDelta > 0 ? "+" : ""}${h.fanDelta}`);
+                if (h.trustDelta) parts.push(`신임 ${h.trustDelta > 0 ? "+" : ""}${h.trustDelta}`);
+                if (h.moraleDelta) parts.push(`1군 사기 ${h.moraleDelta > 0 ? "+" : ""}${h.moraleDelta}`);
+                return `
+                  <div class="rivalry-summary-card">
+                    <span class="rivalry-badge ${h.intensity === "HIGH" ? "rivalry-badge-high" : ""}">${esc(h.name)}</span>
+                    <strong style="margin-left:6px">vs ${esc(h.opponentName)} (${h.w}승 ${h.l}패${h.d ? ` ${h.d}무` : ""}) — ${resTxt}</strong>
+                    ${parts.length ? `<div class="tiny muted tnum" style="margin-top:4px">${parts.join(" · ")}</div>` : ""}
+                  </div>`;
+              })
+              .join("")
+          : "";
+
+        matchBoxEl.innerHTML = `
+          ${heroHtml}
+          ${leagueBoardHtml}
+          ${weeklyBannerHtml}
+          ${rivSummaryHtml}
+          <div class="tiny muted" style="margin:6px 0 4px"><strong>최근 ${recentFeedDays.length}일 경기 기록</strong></div>
+          <div class="match-card-grid">${recentCardsHtml}</div>
+        `;
+      } else if (!rep || !rep.kbo || !Array.isArray(rep.kbo.matchResults)) {
         matchBoxEl.innerHTML = `
           <div class="empty-box">
-            아직 진행된 주간 경기가 없습니다. 상단의 <strong>+1일 · +1주</strong> 버튼으로 일정을 진행하세요.
+            아직 진행된 경기가 없습니다. 상단의 <strong>+1일 · +1주</strong> 버튼으로 일정을 진행하세요.
           </div>
         `;
       } else {
@@ -6164,10 +6344,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     $("gmModalBackdrop").hidden = false;
   }
 
-  function openMatchBoxModal(matchIndex) {
-    const rep = STATE.lastWeeklyReport;
-    if (!rep || !rep.kbo || !rep.kbo.matchResults[matchIndex]) return;
-    const m = rep.kbo.matchResults[matchIndex];
+  function openMatchBoxModalFromMatch(m) {
+    if (!m || !STATE.ctx) return;
     const awayTeam = STATE.ctx.getTeam(m.awayTeamId);
     const homeTeam = STATE.ctx.getTeam(m.homeTeamId);
 
@@ -6232,6 +6410,20 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       </div>
     `;
     $("gmModalBackdrop").hidden = false;
+  }
+
+  function openMatchBoxModal(matchIndex) {
+    const rep = STATE.lastWeeklyReport;
+    if (!rep || !rep.kbo || !rep.kbo.matchResults[matchIndex]) return;
+    openMatchBoxModalFromMatch(rep.kbo.matchResults[matchIndex]);
+  }
+
+  function openDailyMatchBoxModal(dateStr, matchIndex) {
+    const ctx = STATE.ctx;
+    if (!ctx || !Array.isArray(ctx.recentDailyGames)) return;
+    const dayRec = ctx.recentDailyGames.find((d) => d && String(d.date) === String(dateStr));
+    if (!dayRec || !Array.isArray(dayRec.matches) || !dayRec.matches[matchIndex]) return;
+    openMatchBoxModalFromMatch(dayRec.matches[matchIndex]);
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -7076,6 +7268,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     ROOKIE_DRAFT: { tab: "offseason", sub: "draft", draftFace: "warroom" },
     ROOKIE_DRAFT_CLOSED: { tab: "offseason", sub: "draft", draftFace: "warroom" },
     YOUTH_VIEWING_OPEN: { tab: "offseason", sub: "draft", draftFace: "dispatch" },
+    DAILY_MATCH: { tab: "pennant", sub: "week" },
     EXHIBITION: { tab: "pennant", sub: "week" },
     OFFSEASON_TRANSITION: { tab: "pennant", sub: "rank" },
     POSTSEASON_OPENED: { tab: "pennant", sub: "rank" },
@@ -7147,6 +7340,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const userTeamNameForEcho = typeof ctx.getUserTeam === "function" && ctx.getUserTeam() ? ctx.getUserTeam().name : "";
     (res.dailyEvents || []).forEach((ev) => {
       if (!ev.message) return;
+      if (ev.type === "DAILY_MATCH" && (res.daysAdvanced || 0) > 1) return;
       const msg = plainText(ev.message);
       pushNotif(msg, "info", ECHO_TARGET[ev.type] || null, ev.date); // [요청] 알림 클릭 진입 ? 메아리와 동일 딥링크 · 발생일 표기 // [요청] 알림 클릭 직통 — 메아리와 같은 딥링크
       if (ECHO_NOISE_TYPES[ev.type]) {
@@ -7661,7 +7855,17 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       } else if (res.secondaryDraftTriggered) {
         STATE.activeTab = "offseason";
         STATE.offseasonSubTab = "draft2"; // [T3 조각 3] 2차 드래프트 전용 패널
-        showToast(`[11월 5일 2차 드래프트 개막] ${ctx.currentYear} KBO 2차 드래프트(35인 보호 외 지명) 기간이 개막했습니다!`, "good");
+        showToast(`[11월 11일 2차 드래프트 본 지명 개막] ${ctx.currentYear} KBO 2차 드래프트(35인 보호 외 지명)가 개막했습니다!`, "good");
+      } else if (days === 1 && res.latestDailyMatchReport && res.latestDailyMatchReport.summary) {
+        const dRep = res.latestDailyMatchReport;
+        let tone = "info";
+        if (!dRep.isRestDay && dRep.userMatch) {
+          const isHome = dRep.userMatch.homeTeamId === ctx.userTeamId;
+          const myS = isHome ? dRep.userMatch.homeScore : dRep.userMatch.awayScore;
+          const opS = isHome ? dRep.userMatch.awayScore : dRep.userMatch.homeScore;
+          tone = myS > opS ? "good" : myS < opS ? "bad" : "info";
+        }
+        showToast(dRep.summary, tone);
       }
       // 그 밖의 일반 진행은 토스트 없이 조용히 — 회신은 주간 메아리 스트립이 맡는다 (2026-10-23 디자인 개편)
       renderAll();
@@ -9633,6 +9837,12 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       if (e.target.closest(".toast-close")) {
         const t = $("gmToast");
         if (t) t.classList.remove("show");
+        return;
+      }
+
+      const dailyMatchCard = e.target.closest("[data-daily-match-date]");
+      if (dailyMatchCard) {
+        openDailyMatchBoxModal(dailyMatchCard.dataset.dailyMatchDate, Number(dailyMatchCard.dataset.dailyMatchIdx));
         return;
       }
 

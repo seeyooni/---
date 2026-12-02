@@ -3413,6 +3413,7 @@
 
     const dailyEvents = [];
     let latestWeeklyReport = null;
+    let latestDailyMatchReport = null;
     let draftWeekTriggered = false;
     let postseasonWeekTriggered = false;
     let secondaryDraftTriggered = false;
@@ -3702,12 +3703,26 @@
         });
       }
 
-      // 4) 정규시즌 기간(3월 22일 ~ 9월 30일) 주간 경기 시뮬레이션 연동
-      // 매 7일 경과 또는 정규시즌 주간 단위로 advanceOneWeek 호출하여 24주(144경기) 소화 및 24주차 완료 시 오프시즌 전환 트리거
+      // 4) 정규시즌 기간(3월 22일 ~ 9월 30일) 일간 경기 시뮬레이션 연동
+      // 1~6일차: 당일 리그 5경기(팀당 1경기) 즉시 시뮬레이션 → 7일차(이동일/휴식일): 주간 정산(재정·퓨처스·사기·라이벌리·마일스톤) 1회 실행
       const phase = getSeasonPhaseByDate(context.currentDate);
       if (phase.isRegularSeason && (context.currentWeek || 1) <= 24) {
         context._regSeasonDayCounter = (context._regSeasonDayCounter || 0) + 1;
-        if (context._regSeasonDayCounter >= 7) {
+        if (context._regSeasonDayCounter <= 6) {
+          if (!options.fastSimMode && gm && typeof gm.runKBOSingleMatchDay === "function") {
+            const dayRep = gm.runKBOSingleMatchDay(context, context._regSeasonDayCounter, { ...options });
+            if (dayRep) {
+              latestDailyMatchReport = dayRep;
+              matchesSimulated += Array.isArray(dayRep.matches) ? dayRep.matches.length : 0;
+              dailyEvents.push({
+                date: context.currentDate,
+                type: "DAILY_MATCH",
+                report: dayRep,
+                message: dayRep.summary
+              });
+            }
+          }
+        } else {
           context._regSeasonDayCounter = 0;
           if (gm && typeof gm.advanceOneWeek === "function") {
             // [수정·I-06] 자동 시뮬 유저 구단 최소 로스터 관리: context.autoSimUserAssist 가 true 면
@@ -3716,15 +3731,38 @@
               options.autoReplaceUserTeam = true;
               options.autoReplacePendingEvents = true;
             }
+            const usedPreSim = Boolean(!options.fastSimMode && context._activeWeekSim);
             // 일간 진행에서는 신인 드래프트를 주간 시뮬이 자동 진행하지 않는다 (9/23 당일 단장 직접 지명 보장)
             // [수정] dailyTicked — 이 경로는 일일 루프가 7일을 각각 차감하므로 주간 시뮬은 부상 기본·상무 복무일을 건너뛴다(이중 시계 제거)
-            latestWeeklyReport = gm.advanceOneWeek(context, { autoRunDraft: false, ...options, dailyTicked: true });
+            latestWeeklyReport = gm.advanceOneWeek(context, {
+              autoRunDraft: false,
+              ...options,
+              dailyTicked: true,
+              usePreSimulatedWeek: usedPreSim
+            });
             if (latestWeeklyReport && latestWeeklyReport.kbo && Array.isArray(latestWeeklyReport.kbo.foreignAdaptationEvents)) {
               latestWeeklyReport.kbo.foreignAdaptationEvents.forEach((fEv) => {
                 dailyEvents.push(fEv);
               });
             }
-            matchesSimulated += (latestWeeklyReport.kbo && latestWeeklyReport.kbo.matchResults.length) || 30;
+            if (!usedPreSim) {
+              matchesSimulated += (latestWeeklyReport.kbo && latestWeeklyReport.kbo.matchResults.length) || 30;
+            }
+            // 이동일(휴식일) 일간 기록 적재
+            const restEntry = {
+              date: context.currentDate,
+              year: context.currentYear,
+              week: latestWeeklyReport.weekPlayed || context.currentWeek,
+              daySlot: 7,
+              isRestDay: true,
+              matches: [],
+              userMatch: null,
+              summary: `${latestWeeklyReport.weekPlayed}주차 이동일(휴식) · 주간 정산 완료`
+            };
+            if (!Array.isArray(context.recentDailyGames)) context.recentDailyGames = [];
+            context.recentDailyGames = [restEntry, ...context.recentDailyGames.filter((d) => d && d.date !== context.currentDate)].slice(0, 14);
+            latestDailyMatchReport = restEntry;
+
             // [T1 조각 5] 주간 마일스톤 소식 1줄 — 메아리/알림함으로 (요약은 Legacy가 선별, 없으면 조용한 주)
             if (latestWeeklyReport.milestoneNotice) {
               dailyEvents.push({
@@ -4408,6 +4446,7 @@
       secondaryDraftTriggered,
       offseasonTriggered: (context.currentWeek || 1) > 24,
       latestWeeklyReport,
+      latestDailyMatchReport,
       dailyEvents,
       todaysBriefing
     };

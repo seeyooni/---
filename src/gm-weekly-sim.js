@@ -857,72 +857,90 @@
       };
     }
 
-    const schedule = week <= 24 ? generateWeeklyKBOSchedule(context, week, options) : [];
+    let matchResults = [];
+    let teamWeeklyDelta = {};
+    const preSim =
+      options.usePreSimulatedWeek &&
+      context._activeWeekSim &&
+      Number(context._activeWeekSim.week) === Number(week) &&
+      Number(context._activeWeekSim.year) === Number(context.currentYear)
+        ? context._activeWeekSim
+        : null;
 
-    const matchResults = [];
-    const teamWeeklyDelta = {};
-    context.kboTeams.forEach((t) => {
-      teamWeeklyDelta[t.id] = { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
-    });
-
-    // 주간 전체 경기 일괄 연산
-    schedule.forEach((gameMeta) => {
-      const homeTeam = context.getTeam(gameMeta.homeId);
-      const awayTeam = context.getTeam(gameMeta.awayId);
-      if (!homeTeam || !awayTeam) return;
-
-      // [E-8 D] 감독 교체 버프는 1군 정규시즌 경기당 1경기씩 소모
-      // [논문 반영] 시즌 중 감독 교체 혼란 — 경기당 1경기 소모. 구버전 _managerBuffGamesLeft는 소비하지 않음(진행 버프 소멸).
-      if (homeTeam._managerShockGamesLeft > 0) homeTeam._managerShockGamesLeft -= 1;
-      if (awayTeam._managerShockGamesLeft > 0) awayTeam._managerShockGamesLeft -= 1;
-
-      const res = options.fastSimMode
-        ? simulateQuickMatchForAudit(homeTeam, awayTeam, rng)
-        : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true, currentDate: context.currentDate }); // [수정·감사] joinDate 합류 게이트용 날짜
-
-      // [논문 반영 2-B] 최근 폼(연승·연패) — 최대 10경기 W/L 윈도우. 관중 수요의 폼 항(허태성·오민석 2025, 중요도 8.60%)
-      const pushForm = (t, won) => {
-        if (!t) return;
-        if (!Array.isArray(t._recentResults)) t._recentResults = [];
-        t._recentResults.push(won ? 1 : 0);
-        if (t._recentResults.length > 10) t._recentResults.shift();
-      };
-      pushForm(homeTeam, res.homeScore > res.awayScore);
-      pushForm(awayTeam, res.awayScore > res.homeScore);
-
-      // [규약 §151] 경기당 출장정지 1경기 차감 — 양 구단 모두
-      const fo = gmRoot && gmRoot.FrontOffice;
-      if (fo && typeof fo.consumeDisciplineGame === "function") {
-        fo.consumeDisciplineGame(homeTeam);
-        fo.consumeDisciplineGame(awayTeam);
-      }
-
-      matchResults.push({
-        week,
-        series: gameMeta.series,
-        gameOfSeries: gameMeta.gameOfSeries,
-        homeId: gameMeta.homeId,
-        awayId: gameMeta.awayId,
-        ...res
+    if (preSim) {
+      matchResults = Array.isArray(preSim.matchResults) ? preSim.matchResults : [];
+      teamWeeklyDelta = preSim.teamWeeklyDelta || {};
+      context.kboTeams.forEach((t) => {
+        if (!teamWeeklyDelta[t.id]) teamWeeklyDelta[t.id] = { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
+      });
+      context._activeWeekSim = null;
+    } else {
+      context._activeWeekSim = null;
+      const schedule = week <= 24 ? generateWeeklyKBOSchedule(context, week, options) : [];
+      context.kboTeams.forEach((t) => {
+        teamWeeklyDelta[t.id] = { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
       });
 
-      const hDelta = teamWeeklyDelta[homeTeam.id];
-      const aDelta = teamWeeklyDelta[awayTeam.id];
-      hDelta.rs += res.homeScore;
-      hDelta.ra += res.awayScore;
-      aDelta.rs += res.awayScore;
-      aDelta.ra += res.homeScore;
-      if (res.homeScore > res.awayScore) {
-        hDelta.w += 1;
-        aDelta.l += 1;
-      } else if (res.awayScore > res.homeScore) {
-        aDelta.w += 1;
-        hDelta.l += 1;
-      } else {
-        hDelta.d += 1;
-        aDelta.d += 1;
-      }
-    });
+      // 주간 전체 경기 일괄 연산
+      schedule.forEach((gameMeta) => {
+        const homeTeam = context.getTeam(gameMeta.homeId);
+        const awayTeam = context.getTeam(gameMeta.awayId);
+        if (!homeTeam || !awayTeam) return;
+
+        // [E-8 D] 감독 교체 버프는 1군 정규시즌 경기당 1경기씩 소모
+        // [논문 반영] 시즌 중 감독 교체 혼란 — 경기당 1경기 소모. 구버전 _managerBuffGamesLeft는 소비하지 않음(진행 버프 소멸).
+        if (homeTeam._managerShockGamesLeft > 0) homeTeam._managerShockGamesLeft -= 1;
+        if (awayTeam._managerShockGamesLeft > 0) awayTeam._managerShockGamesLeft -= 1;
+
+        const res = options.fastSimMode
+          ? simulateQuickMatchForAudit(homeTeam, awayTeam, rng)
+          : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true, currentDate: context.currentDate }); // [수정·감사] joinDate 합류 게이트용 날짜
+
+        // [논문 반영 2-B] 최근 폼(연승·연패) — 최대 10경기 W/L 윈도우. 관중 수요의 폼 항(허태성·오민석 2025, 중요도 8.60%)
+        const pushForm = (t, won) => {
+          if (!t) return;
+          if (!Array.isArray(t._recentResults)) t._recentResults = [];
+          t._recentResults.push(won ? 1 : 0);
+          if (t._recentResults.length > 10) t._recentResults.shift();
+        };
+        pushForm(homeTeam, res.homeScore > res.awayScore);
+        pushForm(awayTeam, res.awayScore > res.homeScore);
+
+        // [규약 §151] 경기당 출장정지 1경기 차감 — 양 구단 모두
+        const fo = gmRoot && gmRoot.FrontOffice;
+        if (fo && typeof fo.consumeDisciplineGame === "function") {
+          fo.consumeDisciplineGame(homeTeam);
+          fo.consumeDisciplineGame(awayTeam);
+        }
+
+        matchResults.push({
+          week,
+          date: context.currentDate || null,
+          series: gameMeta.series,
+          gameOfSeries: gameMeta.gameOfSeries,
+          homeId: gameMeta.homeId,
+          awayId: gameMeta.awayId,
+          ...res
+        });
+
+        const hDelta = teamWeeklyDelta[homeTeam.id];
+        const aDelta = teamWeeklyDelta[awayTeam.id];
+        hDelta.rs += res.homeScore;
+        hDelta.ra += res.awayScore;
+        aDelta.rs += res.awayScore;
+        aDelta.ra += res.homeScore;
+        if (res.homeScore > res.awayScore) {
+          hDelta.w += 1;
+          aDelta.l += 1;
+        } else if (res.awayScore > res.homeScore) {
+          aDelta.w += 1;
+          hDelta.l += 1;
+        } else {
+          hDelta.d += 1;
+          aDelta.d += 1;
+        }
+      });
+    }
 
     // 구단별 주간 성적에 따른 구단주 신임도(ownerTrust), 팬 민심(fanRatio) 및 주간 입장/중계권 수익 반영
     // [수정] 적자 신임 페널티(trustPenalty)를 회수해 주간 보고로 피드백한다 — 기존엔 반환값을 버려 원인 귀속이 안 됐다
@@ -1018,6 +1036,154 @@
       rivalryReport,
       foreignAdaptationEvents
     };
+  }
+
+  /**
+   * [일간 경기 시뮬레이션] 정규시즌 1일치(리그 5경기 · 팀당 1경기)를 실행하고
+   * 당일 순위·선수 지표·일간 결과 로그(context.recentDailyGames)를 즉시 반영한다.
+   * - daySlot 1~3: 주중 3연전 1~3차전 / daySlot 4~6: 주말 3연전 1~3차전
+   * - 7일차(이동일/휴식일)에는 advanceOneWeek(..., { usePreSimulatedWeek: true })가 누적 결과를 정산한다.
+   */
+  function runKBOSingleMatchDay(context, daySlot = 1, options = {}) {
+    if (!context || !Array.isArray(context.kboTeams)) return null;
+    const week = context.currentWeek || 1;
+    if (week > 24 || daySlot < 1 || daySlot > 6) return null;
+
+    const gmRoot =
+      KBO_GM ||
+      (typeof globalThis !== "undefined" && globalThis.KBO_GM) ||
+      (typeof window !== "undefined" && window.KBO_GM);
+    const simulateMatchFn =
+      (KBO_GM && KBO_GM.simulateMatch) ||
+      (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.simulateMatch);
+    if (typeof simulateMatchFn !== "function") return null;
+
+    const rng = options.rng || Math.random;
+
+    if (
+      !context._activeWeekSim ||
+      Number(context._activeWeekSim.week) !== Number(week) ||
+      Number(context._activeWeekSim.year) !== Number(context.currentYear)
+    ) {
+      const teamWeeklyDelta = {};
+      context.kboTeams.forEach((t) => {
+        teamWeeklyDelta[t.id] = { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
+      });
+      context._activeWeekSim = {
+        year: context.currentYear,
+        week,
+        schedule: generateWeeklyKBOSchedule(context, week, options),
+        matchResults: [],
+        teamWeeklyDelta
+      };
+    }
+
+    const active = context._activeWeekSim;
+    const targetSeries = daySlot <= 3 ? "MIDWEEK" : "WEEKEND";
+    const targetGameNum = daySlot <= 3 ? daySlot : daySlot - 3;
+    const daySchedule = (active.schedule || []).filter(
+      (g) => g.series === targetSeries && Number(g.gameOfSeries) === targetGameNum
+    );
+
+    const dayMatches = [];
+    daySchedule.forEach((gameMeta) => {
+      const homeTeam = context.getTeam(gameMeta.homeId);
+      const awayTeam = context.getTeam(gameMeta.awayId);
+      if (!homeTeam || !awayTeam) return;
+
+      if (homeTeam._managerShockGamesLeft > 0) homeTeam._managerShockGamesLeft -= 1;
+      if (awayTeam._managerShockGamesLeft > 0) awayTeam._managerShockGamesLeft -= 1;
+
+      const res = simulateMatchFn(homeTeam, awayTeam, {
+        rng,
+        updateSeasonRecord: true,
+        currentDate: context.currentDate
+      });
+
+      const pushForm = (t, won) => {
+        if (!t) return;
+        if (!Array.isArray(t._recentResults)) t._recentResults = [];
+        t._recentResults.push(won ? 1 : 0);
+        if (t._recentResults.length > 10) t._recentResults.shift();
+      };
+      pushForm(homeTeam, res.homeScore > res.awayScore);
+      pushForm(awayTeam, res.awayScore > res.homeScore);
+
+      const fo = gmRoot && gmRoot.FrontOffice;
+      if (fo && typeof fo.consumeDisciplineGame === "function") {
+        fo.consumeDisciplineGame(homeTeam);
+        fo.consumeDisciplineGame(awayTeam);
+      }
+
+      const matchEntry = {
+        week,
+        date: context.currentDate || null,
+        daySlot,
+        series: gameMeta.series,
+        gameOfSeries: gameMeta.gameOfSeries,
+        homeId: gameMeta.homeId,
+        awayId: gameMeta.awayId,
+        ...res
+      };
+      dayMatches.push(matchEntry);
+      active.matchResults.push(matchEntry);
+
+      const hDelta = active.teamWeeklyDelta[homeTeam.id] || (active.teamWeeklyDelta[homeTeam.id] = { w: 0, l: 0, d: 0, rs: 0, ra: 0 });
+      const aDelta = active.teamWeeklyDelta[awayTeam.id] || (active.teamWeeklyDelta[awayTeam.id] = { w: 0, l: 0, d: 0, rs: 0, ra: 0 });
+      hDelta.rs += res.homeScore;
+      hDelta.ra += res.awayScore;
+      aDelta.rs += res.awayScore;
+      aDelta.ra += res.homeScore;
+      if (res.homeScore > res.awayScore) {
+        hDelta.w += 1;
+        aDelta.l += 1;
+      } else if (res.awayScore > res.homeScore) {
+        aDelta.w += 1;
+        hDelta.l += 1;
+      } else {
+        hDelta.d += 1;
+        aDelta.d += 1;
+      }
+    });
+
+    // 당일 경기 후 선수 파생 지표·순위표 즉시 갱신
+    if (!options.fastSimMode) {
+      context.kboTeams.forEach((team) => {
+        team.getAllPlayers().forEach((p) => updatePlayerMetrics(p));
+      });
+    }
+    const standings = calculateKBOStandings(context);
+
+    const userTeam = context.getUserTeam();
+    const userMatch =
+      dayMatches.find((m) => userTeam && (m.homeTeamId === userTeam.id || m.awayTeamId === userTeam.id)) || null;
+    let summary = `${context.currentDate} 리그 ${dayMatches.length}경기 완료`;
+    if (userMatch && userTeam) {
+      const isHome = userMatch.homeTeamId === userTeam.id;
+      const myScore = isHome ? userMatch.homeScore : userMatch.awayScore;
+      const oppScore = isHome ? userMatch.awayScore : userMatch.homeScore;
+      const oppTeam = context.getTeam(isHome ? userMatch.awayTeamId : userMatch.homeTeamId);
+      const resTxt = myScore > oppScore ? "승" : myScore < oppScore ? "패" : "무";
+      const seriesTxt = `${userMatch.series === "MIDWEEK" ? "주중" : "주말"} ${userMatch.gameOfSeries}차전`;
+      const wpTxt = userMatch.winPitcher ? ` · 승: ${userMatch.winPitcher.name}` : "";
+      summary = `${userTeam.name} ${myScore} - ${oppScore} ${oppTeam ? oppTeam.name : ""} (${resTxt} · ${seriesTxt}${wpTxt})`;
+    }
+
+    const dailyRecord = {
+      date: context.currentDate,
+      year: context.currentYear,
+      week,
+      daySlot,
+      isRestDay: false,
+      matches: dayMatches,
+      userMatch,
+      standings,
+      summary
+    };
+
+    if (!Array.isArray(context.recentDailyGames)) context.recentDailyGames = [];
+    context.recentDailyGames = [dailyRecord, ...context.recentDailyGames.filter((d) => d && d.date !== context.currentDate)].slice(0, 14);
+    return dailyRecord;
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -1889,6 +2055,7 @@
     updatePlayerMetrics,
     calculateKBOStandings,
     runKBOWeeklySim,
+    runKBOSingleMatchDay,
     runFuturesWeeklySim,
     runNPBWeeklySim,
     runAmateurWeeklySim,
