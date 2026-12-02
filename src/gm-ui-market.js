@@ -1928,7 +1928,6 @@
           <strong class="tiny">단장 직접 지정</strong>
           <select id="${selPrefix}PlayerSel" class="gm-select" style="min-width:190px;max-width:260px" aria-label="해외 유학 선수 선택">
             ${manualPool
-              .slice(0, 45)
               .map(
                 (p) => `<option value="${esc(p.id)}">${p.focusTrain ? "★ " : ""}${esc(p.name)} (${esc(p.pos)} · ${p.age}세 · OVR ${p.getTrueOvr()}/${p.potential || 75})</option>`
               )

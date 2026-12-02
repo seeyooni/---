@@ -4434,7 +4434,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           };
     const secExposedCands =
       typeof ext.getSecondaryDraftExposedCandidates === "function"
-        ? ext.getSecondaryDraftExposedCandidates(ctx).slice(0, 12)
+        ? ext.getSecondaryDraftExposedCandidates(ctx).slice(0, 60)
         : [];
 
     container.innerHTML = `
@@ -5378,19 +5378,30 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       g.items.push(x);
     });
     const latestYear = groups.length ? groups[0].year : null; // 정렬이 최신 우선 — 첫 그룹이 최신
-    // 활성 KBO 선수 빠른 조회 맵 (리그 뉴스 → 선수 상세 모달 원클릭 연결)
+    // 활성 KBO 선수 빠른 조회 맵 (리그 뉴스 → 선수 상세 모달 원클릭 연결, 최대 3명 · 등장 순)
     const activePlayersByName = [];
     (ctx.kboTeams || []).forEach((t) => {
       (t.getAllPlayers ? t.getAllPlayers() : []).forEach((p) => {
         if (p && p.name && p.name.length >= 2) activePlayersByName.push({ name: p.name, id: p.id, teamId: t.id });
       });
     });
-    const findMentionedPlayer = (txt) => {
+    activePlayersByName.sort((a, b) => b.name.length - a.name.length);
+    const findMentionedPlayers = (txt) => {
       const s = String(txt || "");
+      const hits = [];
+      const usedIds = new Set();
       for (let i = 0; i < activePlayersByName.length; i++) {
-        if (s.includes(activePlayersByName[i].name)) return activePlayersByName[i];
+        const pl = activePlayersByName[i];
+        if (usedIds.has(pl.id)) continue;
+        const pos = s.indexOf(pl.name);
+        if (pos === -1) continue;
+        // 앞 글자가 한글이면 일반 단어 내부 오탐 방지
+        if (pos > 0 && /[가-힣]/.test(s[pos - 1])) continue;
+        usedIds.add(pl.id);
+        hits.push({ pl, pos });
       }
-      return null;
+      hits.sort((a, b) => a.pos - b.pos);
+      return hits.slice(0, 3).map((h) => h.pl);
     };
     box.innerHTML = `
       <div class="news-summary">${esc(summary)}</div>
@@ -5405,10 +5416,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           <div class="news-feed">
             ${g.items
               .map((x) => {
-                const hit = findMentionedPlayer(x.text);
-                const linkBtn = hit
-                  ? ` <button type="button" class="notif-inline-link" data-player-modal="${esc(hit.id)}" data-team-id="${esc(hit.teamId)}" title="${esc(hit.name)} 상세 보기">${esc(hit.name)} 보기</button>`
-                  : "";
+                const hits = findMentionedPlayers(x.text);
+                const linkBtn = hits
+                  .map(
+                    (hit) =>
+                      ` <button type="button" class="notif-inline-link" data-player-modal="${esc(hit.id)}" data-team-id="${esc(hit.teamId)}" title="${esc(hit.name)} 상세 보기">${esc(hit.name)} 보기</button>`
+                  )
+                  .join("");
                 return `
               <div class="news-row">
                 <div class="news-when">${esc(x.date || (x.year ? x.year + "년" : "-"))}</div>
@@ -6341,7 +6355,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const NF = GM.NonFA;
     if (!NF || typeof NF.getReleasedMarket !== "function") return "";
     const allMarket = NF.getReleasedMarket(ctx);
-    const market = allMarket.slice(0, 24);
+    const market = allMarket.slice(0, 100);
     // [복잡도 2차-12·승인] 방출 선수 시장은 접힘 — 요약 1줄 상시("N명 · 요구 총액 X~Y"), 8열 표·입력은 펼침 안(마크업·판정 불변)
     const lo = market.length ? Math.min(...market.map((e) => e.demandTotal)) : 0;
     const hi = market.length ? Math.max(...market.map((e) => e.demandTotal)) : 0;
@@ -8034,7 +8048,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             <div><strong>3-3. 상무 · MLB 포스팅:</strong> 시작 시 만 25세 이상은 군필, 21~24세는 군필·미필이 섞여 있습니다. 상무는 구단당 4명까지이며 우리 구단 입대는 단장이 직접 결정합니다. MLB 포스팅 제안은 11월 1일~12월 5일에 KBO 7시즌 이상 · 만 31세 이하 · OVR 90+ 또는 단일 능력치 95+ 선수 중 구단당 1명에게만 들어옵니다. 선수는 매 시즌 나이·잠재력·출전 시간에 따라 성장하며, 가끔 각성 시즌이 찾아옵니다.</div>
             <div><strong>3-4. 신인 드래프트:</strong> <strong>9월 23일 당일</strong> 개최. 1~3라운드는 앞 순번 구단 지명 후 단장 차례에서 직접 고르고, 4~${Number(GM.Draft.TOTAL_ROUNDS) || 11}라운드는 스카우트팀이 스카우트 추정치로 지명합니다(번복 불가). 유망주 잠재력은 스카우트 레벨·조사도·단장 직관에 따라 정확도가 달라지며, 청소년 국가대표 경기(대학 대표 선발전·U-18 평가전·U-18 아시아 선수권·U-16 대회)를 연 3회까지 직관할 수 있습니다. 조사도는 시간이 지나면 낡습니다(주당 −4%p·하한 40%) — 파견을 이어가고, 주가가 급변한 유망주는 '재조사 필요' 배지를 확인하세요.</div>
             <div><strong>3-5. 비FA 다년계약:</strong> 계약금 없이 보장 연봉 + 성과 옵션(시즌 WAR 2.0 이상 지급), 2~11년, 균등·앞쪽·뒤쪽 몰아주기. 요구액은 FA 시장가 × FA까지 남은 기간 × 포지션 희소성 × 부상 이력 × 우리 여유 예산. 포스팅 허용 조항이 없으면 계약 중 포스팅 불가. 7시즌 이상 프랜차이즈 선수 1명은 예산 상한 산정 시 연봉 50% 제외. 32세 이상 5년+ 계약은 에이징 커브 파동 위험.</div>
-            <div><strong>4. 9월 23일 신인 드래프트 &amp; 스카우트 파견:</strong> 고교 1~3학년 및 대학 리그에 스카우트를 파견해 유망주 오차(Fog of War)를 줄이고 9월 23일에 드래프트를 진행합니다.</div>
+            <div><strong>4. 9월 23일 신인 드래프트 &amp; 스카우트 파견:</strong> 고교 1~3학년 및 대학 리그에 스카우트를 파견해 유망주 능력치 추정 오차를 줄이고 9월 23일에 드래프트를 진행합니다.</div>
             <div><strong>5. 외국인 선수 엄격 제한 &amp; 6주 대체 외인:</strong> 외국인은 육성군 등록이 절대 불가하며 방출 시 영구 퇴출됩니다. 6주 이상 장기 부상 시 6주 단기 대체 외국인을 영입할 수 있습니다. 외국인 후보 조사는 파견제입니다 — <strong>정밀 조사(3일 후 보고·조사도 +25%p)</strong>와 <strong>추가 스카우트(1주 후 보고·조사도 +30%p)</strong> 중 하나를 후보당 1건 진행할 수 있습니다.</div>
             <div><strong>6. 코칭스태프 · 편의 기능:</strong> 감독·투수/타격 코치 외에 <strong>1군·2군·육성 전 직책 코치를 교체 선임</strong>할 수 있습니다(스토브 캠프 패널, 후보 연봉 증액분은 여유 예산 차감). 상단 <strong>[검색](키보드 F)</strong>으로 '2군·구장·FA' 같은 화면을 찾아 바로 이동하고, <strong>스카우팅 › 선수 조회</strong>에서 포지션·OVR·잠재력으로 전 구단 선수를 찾습니다. 단장실 홈에는 팀장 처리·부서 이슈·알림을 정리한 <strong>보고서</strong>(오늘 요약·부서 현황 탭)가 있고, 상단 업무 밴드 <strong>'오늘의 업무'</strong> 줄 끝의 <strong>단장의 노트</strong>는 어느 화면에서든 클릭 한 번으로 펼쳐 메모를 쓰고 볼 수 있습니다(FA/트레이드 바로가기 포함). 선수단 로스터의 <strong>[더보기]</strong> 메뉴에서는 투수 보직(선발/불펜/마무리)과 야수 수비 포지션을 즉시 전환할 수 있습니다(1군·2군·육성군 공통). 스카우팅의 <strong>육성선수 계약</strong>에서는 지명과 무관하게 지망생(고졸 탈락·대졸 미지명·독립리그)을 계약금 0원·연봉 3,000만원으로 연중 상시 육성군에 영입합니다.</div>
           </div>
