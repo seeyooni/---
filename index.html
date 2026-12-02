@@ -4455,7 +4455,7 @@
           </div>
         </div>
 
-      <div class="lobby-bottom-bar">
+      <div class="lobby-bottom-bar" data-debug-only="1" hidden>
         <button type="button" class="lobby-row-action" id="btnLobbyExportHtml">
           <span>Netlify 배포용 단일 index.html 다운로드</span>
           <span>&gt;</span>
@@ -4611,10 +4611,12 @@
           <button type="button" role="menuitem" id="btnOpenGuideInGame">게임 설명</button>
           <button type="button" role="menuitem" id="btnHelpGuide">도움말 · 야구 용어사전</button>
           <button type="button" role="menuitem" id="btnBackToLobby">슬롯 화면으로 나가기</button>
-          <hr>
-          <div class="menu-label">개발 도구</div>
-          <button type="button" role="menuitem" id="btnHeaderWiringAudit">1,000회 진단</button>
-          <button type="button" role="menuitem" id="btnHeaderBalanceCheck">8시즌 밸런스 진단</button>
+          <div data-debug-only="1" hidden>
+            <hr>
+            <div class="menu-label">개발 도구</div>
+            <button type="button" role="menuitem" id="btnHeaderWiringAudit">1,000회 진단</button>
+            <button type="button" role="menuitem" id="btnHeaderBalanceCheck">8시즌 밸런스 진단</button>
+          </div>
         </div>
       </div>
     </div>

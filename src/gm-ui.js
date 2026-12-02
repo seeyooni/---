@@ -774,6 +774,22 @@
     return String(teamIdOrName || "");
   }
 
+  // ?debug=1 쿼리일 때만 개발/테스트 도구 노출 (기능 삭제 없이 일반 화면 깔끔화)
+  function isDebugMode() {
+    try {
+      return typeof location !== "undefined" && /(?:^|[?&])debug=1(?:&|$)/.test(location.search || "");
+    } catch (_) {
+      return false;
+    }
+  }
+  GM.isDebugMode = isDebugMode;
+  function syncDebugElements() {
+    const on = isDebugMode();
+    document.querySelectorAll("[data-debug-only]").forEach((el) => {
+      el.hidden = !on;
+    });
+  }
+
   // 상태 관리 객체
   const STATE = {
     ctx: null,
@@ -898,7 +914,8 @@
         { key: "salary", label: "연봉 재계약", tab: "contracts", off: "salary" },
         { key: "fa", label: "FA 시장", tab: "contracts", off: "fa" },
         { key: "nonfa", label: "비FA 다년계약 · 예산 상한", tab: "contracts", off: "nonfa" },
-        { key: "protect", label: "보호명단", tab: "contracts", off: "protect" }
+        { key: "protect", label: "보호명단", tab: "contracts", off: "protect" },
+        { key: "posting", label: "MLB 포스팅", tab: "contracts", off: "posting" }
       ]
     },
     {
@@ -1542,12 +1559,16 @@
     { label: "단장실 · 일정·지표 (마감 · 워치)", aliases: "일정 지표 마감 워치 캘린더 데드라인", target: { tab: "pennant", pennantSub: "schedule" } },
     { label: "단장실 · 현황 (KPI)", aliases: "현황 지표 kpi", target: { tab: "pennant", pennantSub: "status" } },
     { label: "단장실 · 순위 (포스트시즌)", aliases: "순위 성적 가을야구 포스트시즌", target: { tab: "pennant", pennantSub: "rank" } },
+    { label: "단장실 · 구단주 · 커리어", aliases: "구단주 커리어 재계약 신임도 명예의전당", target: { tab: "pennant", pennantSub: "career" } },
+    { label: "단장실 · 홍보실 (기자회견)", aliases: "홍보실 기자회견 미디어 언론 여론", target: { tab: "pennant", pennantSub: "press" } },
+    { label: "단장실 · 프런트 부서장", aliases: "부서장 팀장 위임 프런트 인선", target: { tab: "pennant", pennantSub: "heads" } },
     { label: "선수단 1군 엔트리", aliases: "1군 엔트리 라인업 등록 선발", target: { tab: "roster1g", rosterSub: "1GUN" } },
     { label: "선수단 2군 · 육성군", aliases: "2군 육성 육성군 퓨처스 재활 상무 육성선수", target: { tab: "roster2g", rosterSub: "2GUN" } },
     { label: "계약·연봉 · 연봉 재계약", aliases: "연봉 재계약 조정위 인상", target: { tab: "contracts", off: "salary" } },
     { label: "계약·연봉 · FA 시장", aliases: "fa 자유계약 보상 fa 시장 영입", target: { tab: "contracts", off: "fa", faFace: "market" } },
     { label: "계약·연봉 · 비FA 다년계약", aliases: "다년계약 비fa 예산 상한", target: { tab: "contracts", off: "nonfa" } },
     { label: "계약·연봉 · 보호명단", aliases: "보호명단 20인 25인 35인", target: { tab: "contracts", off: "protect" } },
+    { label: "계약·연봉 · MLB 포스팅", aliases: "mlb 포스팅 메이저리그 해외진출 동문", target: { tab: "contracts", off: "posting" } },
     { label: "트레이드 협상실", aliases: "트레이드 현금 지명권 협상 교환", target: { tab: "trade", off: "trade" } },
     { label: "스카우팅 · 파견 · 조사", aliases: "스카우트 파견 조사 스카우팅 정밀", target: { tab: "scouting", off: "draft", draftFace: "dispatch" } },
     { label: "스카우팅 · 드래프트 워룸 (유망주 보드 · 실시간 지명)", aliases: "드래프트 신인 지명 지명권 워룸 유망주 보드 랭킹 아마추어 드래프트 운영", target: { tab: "scouting", off: "draft", draftFace: "warroom" } },
@@ -6209,7 +6230,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         <div class="tiny muted" style="margin-top:6px">다른 구단에서 방출된 국내 선수는 다음 해 2월 1일까지 1년 계약으로 영입할 수 있고, 비FA 계약과 달리 계약금(요구액의 50%까지)을 줄 수 있습니다. 선수는 계약금+연봉 합계를 봅니다. 능력치는 스카우트 추정치입니다.${allMarket.length > market.length ? ` (상위 ${market.length}명 표시)` : ""}</div>
         ${
           market.length
-            ? `<div class="table-wrap"><table class="gm-table compact" style="margin-top:6px"><thead><tr><th>선수</th><th>나이</th><th>OVR</th><th>전 소속</th><th>요구 총액</th><th>계약금</th><th>연봉</th><th></th></tr></thead><tbody>
+            ? `<div class="table-wrap"><table class="gm-table compact" style="margin-top:6px"><thead><tr><th>선수</th><th>나이</th><th>OVR</th><th>전 소속</th><th>요구 총액</th><th>계약금(만원)</th><th>연봉(만원)</th><th></th></tr></thead><tbody>
               ${market
                 .map((e) => {
                   const p = e.player;
@@ -7888,6 +7909,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
   }
 
   function bindEvents() {
+    syncDebugElements();
     bindFrontOfficeNav();
 
     // 메인 탭 전환 (설정 메뉴의 '저장 · 불러오기' 등)
@@ -8357,6 +8379,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     // 연봉협상 정책 & 실행 버튼
     document.querySelectorAll("[data-salary-policy]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (Object.keys(STATE.userSalaryOffers || {}).length > 0) {
+          if (!confirm("수동으로 입력한 개별 연봉 제시액이 모두 초기화됩니다. 정책 프리셋을 적용할까요?")) return;
+        }
         STATE.userSalaryPolicy = btn.dataset.salaryPolicy;
         STATE.userSalaryOffers = {};
         document.querySelectorAll("[data-salary-policy]").forEach((b) => b.classList.toggle("active", b === btn));
@@ -8368,6 +8393,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     if (btnRunSalary) {
       btnRunSalary.addEventListener("click", () => {
         if (guardCareerMutation(STATE.ctx)) return;
+        if (!confirm("전 구단 연봉 재계약 및 연봉 조정 심사를 일괄 실행할까요? (실행 후 되돌릴 수 없습니다)")) return;
         const salReport = GM.Offseason.processSalaryRenewals(STATE.ctx, {
           userOffers: STATE.userSalaryOffers,
           userPolicy: STATE.userSalaryPolicy
@@ -8420,6 +8446,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           );
           return;
         }
+        if (!confirm("FA 시장 입찰을 마감하고 결과를 확정할까요? (실행 후 되돌릴 수 없습니다)")) return;
         STATE.lastFAReport = GM.Offseason.runFAMarketSession(STATE.ctx, STATE.userFABids, {
           autoDeclareFromRosters: STATE.ctx.faPool.length === 0
         });
@@ -8458,6 +8485,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     if (btnRunForeign) {
       btnRunForeign.addEventListener("click", () => {
         if (guardCareerMutation(STATE.ctx)) return;
+        if (!confirm("현재 선택된 유지/교체 및 타겟 기준으로 외국인 선수 계약을 일괄 확정할까요?")) return;
         const userTeam = STATE.ctx.getUserTeam();
         const curForeigns = userTeam.getAllPlayers().filter((p) => p.nationality !== "KOR" && !p.isAsianQuarter);
         const keepIds = Array.from(STATE.userForeignKeepIds);
@@ -9894,6 +9922,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         stopDraftLiveLoop();
         const ctx = STATE.ctx;
         if (!ensureDraftPickAllowed(ctx)) return;
+        if (!confirm("남은 라운드를 11라운드까지 전 구단 자동 지명으로 일괄 완료할까요?")) return;
         if (!ctx.draftState) GM.Draft.initDraftSession(ctx);
         const draftTotalA = Number(GM.Draft.TOTAL_ROUNDS) || 11;
         while (ctx.draftState.completedRounds.length < draftTotalA) {
@@ -10541,6 +10570,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         const idx = Number(accExpBtn.dataset.acceptExploredTrade || 0);
         const of = (STATE.exploredTradeOffers || [])[idx];
         if (of) {
+          if (!confirm(`${of.partnerTeamName || "상대 구단"}의 트레이드 제안을 즉시 수락할까요?`)) return;
           const res = GM.Setup.executePackageTrade(STATE.ctx, {
             partnerTeamId: of.partnerTeamId,
             myPlayerIds: of.myPlayerIds,
@@ -10688,6 +10718,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       // [신규 요청 2] 신인 드래프트 입단 수만큼 기존 하위 전력 자동 방출 정리
       if (e.target.closest("#btnAutoTrimDraftees") || e.target.closest("#btnDraftAutoTrimNow")) {
         if (guardCareerMutation(STATE.ctx)) return;
+        if (!confirm("입단 신인 수만큼 기존 하위 전력 선수를 자동 방출 정리할까요?")) return;
         const res = GM.Setup.autoTrimRosterForDraftees(STATE.ctx, STATE.ctx.userTeamId);
         if (res.ok) {
           showToast(res.summary, "good");
@@ -10702,6 +10733,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       const signAqBtn = e.target.closest("[data-sign-asian-quarter]");
       if (signAqBtn) {
         if (guardCareerMutation(STATE.ctx)) return;
+        if (!confirm("선택한 아시아 쿼터 선수를 즉시 영입할까요?")) return;
         const pid = signAqBtn.dataset.signAsianQuarter;
         const res = GM.Setup.signAsianQuarterPlayer(STATE.ctx, STATE.ctx.userTeamId, pid);
         if (res.ok) {

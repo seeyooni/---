@@ -451,7 +451,7 @@
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn-xs primary" data-open-protection-mandate="${STATE.protectionMode || "FA_20"}">보호명단 감독 외압 모달</button>
             <button type="button" class="btn-xs" data-issue-trade-directive="1">약점포지션 수혈 공문 발행</button>
-            <button type="button" class="btn-xs ghost" data-sim-manager-crisis="1">갈등 파국(신임도≤20) 시뮬레이션</button>
+            ${GM.isDebugMode && GM.isDebugMode() ? `<button type="button" class="btn-xs ghost" data-sim-manager-crisis="1">갈등 파국(신임도≤20) 시뮬레이션</button>` : ""}
           </div>
         </div>
 
@@ -703,7 +703,7 @@
                 고강도 연봉 삭감 시 선수단 집단 항명(팀 컨디션 저하 · 팬심 하락)이 발생하며, 단장의 공식 미디어 인터뷰 스탠스에 따라 구단주 신임도와 언론 여론이 결정됩니다.
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="btn-xs text-bad" data-rgm-trigger-rebellion="1">감봉 집단 항명 발생 시뮬레이션</button>
+                ${GM.isDebugMode && GM.isDebugMode() ? `<button type="button" class="btn-xs text-bad" data-rgm-trigger-rebellion="1">감봉 집단 항명 발생 시뮬레이션</button>` : ""}
                 ${
                   rgm.activeSquadRebellion && !rgm.activeSquadRebellion.resolved
                     ? `<button type="button" class="btn-xs ghost" data-rgm-media-response="HARDLINE_PRINCIPLE">강경 원칙론 인터뷰 (구단주+10 / 여론-18)</button>

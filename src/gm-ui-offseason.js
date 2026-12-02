@@ -329,8 +329,9 @@ if (logEl) {
       GM.Draft.initDraftSession(ctx);
     }
     const state = ctx.draftState;
+    const totalRounds = Number(GM.Draft && GM.Draft.TOTAL_ROUNDS) || 11;
     const nextRound = state.completedRounds.length + 1;
-    const isDone = state.isCompleted || nextRound > 10 || ctx.draftPool.length === 0;
+    const isDone = state.isCompleted || nextRound > totalRounds || ctx.draftPool.length === 0;
 
     // [요청 2] 신인드래프트 '직접 지명'은 매년 9월 23일부터 가능 (9월 23일 전에는 스카우트 파견 및 리포트 열람만 가능)
     const canPickRes =
@@ -357,7 +358,6 @@ if (logEl) {
           };
     const activeRound = live.currentRound || nextRound;
     const isUserOnTheClock = Boolean(canPickNow && live.isUserOnTheClock);
-    const totalRounds = Number(GM.Draft && GM.Draft.TOTAL_ROUNDS) || 11;
 
     // 드래프트 등급 리포트
     const gradeRep =
