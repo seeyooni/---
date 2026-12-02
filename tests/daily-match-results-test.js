@@ -154,4 +154,38 @@ const GM = loadGameSandbox();
   console.log("PASS 5: 직접 advanceOneWeek() 레거시 호출 하위 호환성 유지");
 }
 
-console.log("\nALL DAILY MATCH RESULTS TESTS PASSED (5/5)");
+// 6. [3단계] 포스트시즌 1경기씩 라이브 진행(WC → 준PO → PO → KS) 및 결산 정합성
+{
+  const ctx = GM.Setup.createNewGameContext({ userTeamId: "KIA", seed: 2029 });
+  ctx.currentYear = 2026;
+  ctx.currentDate = "2026-10-10";
+  const startRes = GM.Extensions.startPostseasonLive(ctx);
+  assert(startRes.ok && ctx.postseasonLive && ctx.postseasonLive.currentSeries.stageCode === "WC", "expected WC live start");
+  assert(ctx.postseasonLive.currentSeries.higherWins === 1, "WC higher seed must start with 1 advantage win");
+
+  // 1경기씩 진행하여 토너먼트 완주
+  let gamesPlayed = 0;
+  let finalReport = null;
+  const stagesSeen = new Set(["WC"]);
+  while (ctx.postseasonLive && gamesPlayed < 30) {
+    const step = GM.Extensions.playPostseasonNextGame(ctx);
+    assert(step && step.ok && step.game, `live postseason game ${gamesPlayed + 1} failed`);
+    assert(step.game.homeScore !== step.game.awayScore, "postseason game must not end in tie");
+    gamesPlayed += 1;
+    if (ctx.postseasonLive && ctx.postseasonLive.currentSeries) {
+      stagesSeen.add(ctx.postseasonLive.currentSeries.stageCode);
+    }
+    if (step.tournamentCompleted) {
+      finalReport = step.report;
+      break;
+    }
+  }
+  assert(finalReport && finalReport.championTeamId && finalReport.runnerUpTeamId, "expected finalized postseason report");
+  assert(ctx.postseasonLive === null, "postseasonLive must be cleared after KS finishes");
+  assert(stagesSeen.has("WC") && stagesSeen.has("SEMI_PO") && stagesSeen.has("PO") && stagesSeen.has("KS"), "all 4 stages must execute");
+  assert(gamesPlayed >= 11 && gamesPlayed <= 19, `unexpected total postseason games: ${gamesPlayed}`);
+  assert(ctx.postseasonHistory.some((h) => h.year === 2026), "postseasonHistory must record 2026 report");
+  console.log(`PASS 6: 포스트시즌 1경기씩 라이브 진행(총 ${gamesPlayed}경기 · WC→준PO→PO→KS) 및 통합 우승 결산 완료`);
+}
+
+console.log("\nALL DAILY MATCH RESULTS & LIVE POSTSEASON TESTS PASSED (6/6)");

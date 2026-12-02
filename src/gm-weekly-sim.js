@@ -1328,6 +1328,18 @@
       else if (prevUserStreak.type === "W" && lost) streakBroken = `${prevUserStreak.count}연승 마감`;
     }
     const mvpText = userTeam && userMatch ? pickMatchMvp(userMatch, userTeam.id) : null;
+    let crisisAlert = null;
+    if (curUserStreak && curUserStreak.type === "L" && curUserStreak.count >= 5) {
+      crisisAlert = {
+        tone: "bad",
+        text: `[위기 경보] ${curUserStreak.count}연패 수렁 — 구단 안팎의 위기감이 커지고 있습니다. 선발 로테이션·타순 점검을 고려하세요.`
+      };
+    } else if (curUserStreak && curUserStreak.type === "W" && curUserStreak.count >= 5) {
+      crisisAlert = {
+        tone: "good",
+        text: `[상승세 폭발] ${curUserStreak.count}연승 질주! 팀 분위기와 홈 구장 열기가 최고조에 달했습니다.`
+      };
+    }
     const narrative = {
       streak: curUserStreak,
       streakBroken,
@@ -1337,7 +1349,8 @@
       gb: userRowAfter ? userRowAfter.gb : 0,
       mvpText,
       nextMatchup,
-      leagueBuzz
+      leagueBuzz,
+      crisisAlert
     };
 
     let summary = `${context.currentDate} 리그 ${dayMatches.length}경기 완료`;

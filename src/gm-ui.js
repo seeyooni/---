@@ -2111,6 +2111,10 @@
     if (nar.leagueBuzz) {
       lines.push(`<div class="muted"><strong>리그 화제:</strong> ${esc(nar.leagueBuzz)}</div>`);
     }
+    if (nar.crisisAlert && nar.crisisAlert.text) {
+      const cColor = nar.crisisAlert.tone === "good" ? "var(--good)" : "var(--bad)";
+      lines.push(`<div style="margin-top:2px;font-weight:600;color:${cColor}">${esc(nar.crisisAlert.text)}</div>`);
+    }
     if (!pills.length && !lines.length) return "";
     return `
       <div class="weekly-summary-banner" style="margin:6px 0 8px;padding:8px 10px;border-left:3px solid var(--accent)">
@@ -3169,23 +3173,81 @@
         .map((s) => `${s.rank}위 ${esc(s.teamName)}(${s.w}승 ${s.l}패)`)
         .join(" · ");
 
+      const psLive =
+        !thisYearPs && ctx.postseasonLive && Number(ctx.postseasonLive.year) === Number(ctx.currentYear)
+          ? ctx.postseasonLive
+          : null;
+
       const psBtnLabel = thisYearPs
         ? `${ctx.currentYear} 포스트시즌 종료 (우승: ${esc(thisYearPs.championTeamName)})`
         : psGate.allowed
-        ? `${ctx.currentYear} KBO 포스트시즌 진행 (WC → 준PO → PO → KS)`
+        ? `전체 일괄 진행`
         : `10월 10일 가을야구 개막 시 활성화 (D-${psGate.daysRemaining}일)`;
+
+      const psActionBtnsHtml = thisYearPs
+        ? `<button type="button" class="btn-primary" disabled>${psBtnLabel}</button>`
+        : psLive
+          ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
+               <button type="button" class="btn-primary" data-ps-live-next="1">다음 경기 진행 (${(psLive.currentSeries.games || []).length + 1}차전)</button>
+               <button type="button" class="btn-xs ghost" data-ps-live-finish="1">남은 가을야구 일괄 완료</button>
+             </div>`
+          : psGate.allowed
+            ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
+                 <button type="button" class="btn-primary" data-ps-live-start="1">가을야구 1경기씩 라이브 개막</button>
+                 <button type="button" class="btn-xs ghost" data-run-postseason="1">전체 일괄 진행</button>
+               </div>`
+            : `<button type="button" class="btn-primary" disabled>${psBtnLabel}</button>`;
 
       const psGateBannerHtml = thisYearPs
         ? `<div class="weekly-summary-banner" style="margin-bottom:10px;border-left:4px solid var(--good)">
              <strong>[${ctx.currentYear} KBO 포스트시즌 종료]</strong> 한국시리즈 통합 우승: <strong>${esc(thisYearPs.championTeamName)}</strong> · 준우승: <strong>${esc(thisYearPs.runnerUpTeamName)}</strong>
            </div>`
-        : psGate.allowed
-        ? `<div class="weekly-summary-banner" style="margin-bottom:10px;border-left:4px solid var(--good);background:var(--good-soft)">
-             <strong>[${ctx.currentYear} KBO 가을야구 포스트시즌 개막!]</strong> 페넌트레이스가 종료되고 가을야구 시즌(10월 10일~)이 도래했습니다! 우측 상단 <strong>'${ctx.currentYear} KBO 포스트시즌 진행'</strong> 버튼을 눌러 와일드카드부터 한국시리즈까지 진행하세요. (10월 31일 비시즌 전환 시 자동 결산)
-           </div>`
-        : `<div class="weekly-summary-banner" style="margin-bottom:10px;border-left:4px solid var(--warn);background:var(--warn-soft)">
-             <strong>[가을야구 개막 대기 · D-${psGate.daysRemaining}일]</strong> KBO 포스트시즌은 페넌트레이스 종료 후 <strong>${ctx.currentYear}년 10월 10일</strong>에 공식 개막합니다. 정규시즌 일정을 진행해 상위 5개 시드를 확정하세요.
-           </div>`;
+        : psLive
+          ? `<div class="weekly-summary-banner" style="margin-bottom:10px;border-left:4px solid var(--accent);background:var(--surface-2)">
+               <strong>[가을야구 라이브 진행 중 · ${esc(psLive.currentSeries.stageName)}]</strong>
+               ${esc(psLive.currentSeries.higherSeed.name)} <strong class="tnum">${psLive.currentSeries.higherWins}승</strong> : <strong class="tnum">${psLive.currentSeries.lowerWins}승</strong> ${esc(psLive.currentSeries.lowerSeed.name)}
+               <span class="tiny muted" style="margin-left:6px">(${psLive.currentSeries.winsNeeded}선승제)</span>
+             </div>`
+          : psGate.allowed
+          ? `<div class="weekly-summary-banner" style="margin-bottom:10px;border-left:4px solid var(--good);background:var(--good-soft)">
+               <strong>[${ctx.currentYear} KBO 가을야구 포스트시즌 개막!]</strong> <strong>'가을야구 1경기씩 라이브 개막'</strong>으로 매 경기 긴장감을 느끼거나, <strong>'전체 일괄 진행'</strong>으로 한 번에 결산할 수 있습니다. (10월 31일 비시즌 전환 시 자동 결산)
+             </div>`
+          : `<div class="weekly-summary-banner" style="margin-bottom:10px;border-left:4px solid var(--warn);background:var(--warn-soft)">
+               <strong>[가을야구 개막 대기 · D-${psGate.daysRemaining}일]</strong> KBO 포스트시즌은 페넌트레이스 종료 후 <strong>${ctx.currentYear}년 10월 10일</strong>에 공식 개막합니다. 정규시즌 일정을 진행해 상위 5개 시드를 확정하세요.
+             </div>`;
+
+      let psBodyHtml = "";
+      if (psLive) {
+        const cur = psLive.currentSeries;
+        const doneKeys = Object.keys(psLive.completedSeries || {});
+        const doneHtml = doneKeys.length
+          ? `<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">${doneKeys
+              .map((k) => {
+                const s = psLive.completedSeries[k];
+                return `<div class="weekly-summary-banner" style="margin:0;border-left:3px solid var(--good)"><strong>${esc(s.summaryText)}</strong></div>`;
+              })
+              .join("")}</div>`
+          : "";
+        const gamesHtml =
+          cur.games && cur.games.length
+            ? `<div style="display:flex;flex-direction:column;gap:6px">${cur.games
+                .map((g) => {
+                  const isUserGame = g.homeTeamId === userTeam.id || g.awayTeamId === userTeam.id;
+                  return `
+                    <div class="weekly-summary-banner" style="margin:0;border-left:3px solid ${isUserGame ? "var(--accent)" : "var(--border-strong)"}">
+                      <div class="tnum"><strong>${g.gameNumber}차전</strong> · ${esc(g.awayTeamName)} <strong>${g.awayScore}</strong> : <strong>${g.homeScore}</strong> ${esc(g.homeTeamName)} <span class="tiny muted">(${esc(g.seriesScoreAfter)})</span></div>
+                      <div class="tiny muted" style="margin-top:2px">선발: ${esc(g.awayStarter)} vs ${esc(g.homeStarter)}${g.mvpText ? ` · <strong>수훈: ${esc(g.mvpText)}</strong>` : ""}</div>
+                    </div>
+                  `;
+                })
+                .join("")}</div>`
+            : `<div class="empty-box">${esc(cur.stageName)} 1차전 개시 대기 중입니다. 상단의 <strong>다음 경기 진행 (1차전)</strong> 버튼을 눌러 경기를 시작하세요.</div>`;
+        psBodyHtml = `${doneHtml}${gamesHtml}`;
+      } else {
+        psBodyHtml = latestPs
+          ? Fx.buildPostseasonBracketHtml(latestPs, userTeam.id)
+          : `<div class="empty-box">페넌트레이스 종료 후 <strong>10월 10일 가을야구 개막일</strong>이 도래하면 포스트시즌 토너먼트가 활성화됩니다.</div>`;
+      }
 
       psPanel.innerHTML = `
         <div class="panel-head">
@@ -3193,19 +3255,13 @@
             <h2 class="panel-title">KBO 포스트시즌(가을야구) 계단식 토너먼트 (와일드카드 → 준PO → PO → 한국시리즈)</h2>
             <div class="tiny">정규시즌 상위 5개 구단 진출 · 4인 선발 압축 로테이션 &amp; 불펜 총력전 · 배당금(+15억~+50억 원) 및 구단주 신임도(+5~+25) 지급</div>
           </div>
-          <button type="button" class="btn-primary" data-run-postseason="1" ${psGate.allowed && !thisYearPs ? "" : "disabled"}>
-            ${psBtnLabel}
-          </button>
+          ${psActionBtnsHtml}
         </div>
         ${psGateBannerHtml}
         <div class="weekly-summary-banner" style="margin-bottom:10px">
           <strong>현재 가을야구 진출권 (Top 5):</strong> ${top5Str}
         </div>
-        ${
-          latestPs
-            ? Fx.buildPostseasonBracketHtml(latestPs, userTeam.id)
-            : `<div class="empty-box">페넌트레이스 종료 후 <strong>10월 10일 가을야구 개막일</strong>이 도래하면 포스트시즌 토너먼트가 활성화됩니다.</div>`
-        }
+        ${psBodyHtml}
       `;
     }
   }
@@ -11507,7 +11563,79 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         return;
       }
 
-      // [PART 4-1] 포스트시즌 계단식 토너먼트 진행 (10월 10일 가을야구 기간 검증 적용)
+      // [PART 4-1] 포스트시즌 계단식 토너먼트 진행 (일괄 + 1경기씩 라이브 진행)
+      const showPostseasonCompletedFx = (report, ctx) => {
+        if (!report) return;
+        if (report.championTeamId === ctx.userTeamId) {
+          showMoment(championMomentPayload(report, ctx));
+        } else {
+          showToast(report.headline, "good", { silent: true });
+          const isRunnerUp = report.runnerUpTeamId === ctx.userTeamId;
+          Fx.reveal({
+            kind: "POSTSEASON",
+            badge: `${report.year} KBO 가을야구 결산`,
+            stamp: isRunnerUp ? "RUNNER-UP" : "SERIES FINAL",
+            title: `한국시리즈 우승: ${report.championTeamName}`,
+            subtitle: `준우승: ${report.runnerUpTeamName}`,
+            chips: [isRunnerUp ? "한국시리즈 준우승" : "포스트시즌 종료", "브래킷 결과 확정"],
+            durationMs: 2400
+          });
+        }
+      };
+
+      if (e.target.closest("[data-ps-live-start]")) {
+        if (!GM.Extensions || typeof GM.Extensions.startPostseasonLive !== "function") return;
+        const ctx = STATE.ctx;
+        if (GM.Setup && typeof GM.Setup.canPlayPostseasonNow === "function") {
+          const chk = GM.Setup.canPlayPostseasonNow(ctx.currentDate, ctx);
+          if (!chk.allowed) {
+            showToast(chk.reason, "bad");
+            return;
+          }
+        }
+        const res = GM.Extensions.startPostseasonLive(ctx);
+        if (res && res.ok) {
+          showToast(`[가을야구 라이브 개막] 와일드카드 결정전 1차전부터 1경기씩 진행합니다.`, "good");
+          renderAll();
+        } else if (res) {
+          showToast(res.reason || "가을야구 라이브 개막 실패", "bad");
+        }
+        return;
+      }
+
+      if (e.target.closest("[data-ps-live-next]")) {
+        if (!GM.Extensions || typeof GM.Extensions.playPostseasonNextGame !== "function") return;
+        const ctx = STATE.ctx;
+        const res = GM.Extensions.playPostseasonNextGame(ctx);
+        if (res && res.ok) {
+          renderAll();
+          if (res.tournamentCompleted && res.report) {
+            showPostseasonCompletedFx(res.report, ctx);
+          } else if (res.stageCompleted && res.stageSummary) {
+            showToast(res.stageSummary, "good");
+          } else if (res.game) {
+            const g = res.game;
+            showToast(`${g.gameNumber}차전: ${g.awayTeamName} ${g.awayScore} : ${g.homeScore} ${g.homeTeamName} (${g.seriesScoreAfter})`, "info");
+          }
+        } else if (res) {
+          showToast(res.reason || "다음 경기 진행 실패", "bad");
+        }
+        return;
+      }
+
+      if (e.target.closest("[data-ps-live-finish]")) {
+        if (!GM.Extensions || typeof GM.Extensions.finishPostseasonLive !== "function") return;
+        const ctx = STATE.ctx;
+        const res = GM.Extensions.finishPostseasonLive(ctx);
+        if (res && res.ok && res.report) {
+          renderAll();
+          showPostseasonCompletedFx(res.report, ctx);
+        } else if (res) {
+          showToast(res.reason || "가을야구 일괄 완료 실패", "bad");
+        }
+        return;
+      }
+
       if (e.target.closest("[data-run-postseason]")) {
         if (!GM.Extensions) return;
         const ctx = STATE.ctx;
@@ -11521,22 +11649,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         const res = GM.Extensions.runPostseasonTournament(ctx);
         if (res && res.ok && res.report) {
           renderAll();
-          // 순간 톤-3 우승: 유저 구단이 챔피언이면 정점 조판, 아니면 가을야구 브로드캐스트 리빌 카드
-          if (res.report.championTeamId === ctx.userTeamId) {
-            showMoment(championMomentPayload(res.report, ctx));
-          } else {
-            showToast(res.report.headline, "good", { silent: true });
-            const isRunnerUp = res.report.runnerUpTeamId === ctx.userTeamId;
-            Fx.reveal({
-              kind: "POSTSEASON",
-              badge: `${res.report.year} KBO 가을야구 결산`,
-              stamp: isRunnerUp ? "RUNNER-UP" : "SERIES FINAL",
-              title: `한국시리즈 우승: ${res.report.championTeamName}`,
-              subtitle: `준우승: ${res.report.runnerUpTeamName}`,
-              chips: [isRunnerUp ? "한국시리즈 준우승" : "포스트시즌 종료", "브래킷 결과 확정"],
-              durationMs: 2400
-            });
-          }
+          showPostseasonCompletedFx(res.report, ctx);
         } else if (res) {
           showToast(res.reason || "포스트시즌 진행 실패", "bad");
         }

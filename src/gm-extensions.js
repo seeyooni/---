@@ -241,105 +241,22 @@
     };
   }
 
-  /**
-   * KBO 포스트시즌 전체 계단식 토너먼트 실행 및 배당금/신임도 지급
-   */
-  function runPostseasonTournament(context, options = {}) {
-    if (!context || !Array.isArray(context.kboTeams)) {
-      return { ok: false, reason: "유효한 GMGameContext가 없습니다." };
-    }
-    const gm = getGM();
-    const rng = options.rng || Math.random;
-    const year = context.currentYear || 2025;
+  const POSTSEASON_STAGE_CONFIGS = [
+    { key: "wildCard", stageCode: "WC", stageName: "와일드카드 결정전", winsNeeded: 2, maxGames: 2, higherAdvantageWins: 1 },
+    { key: "semiPlayoff", stageCode: "SEMI_PO", stageName: "준플레이오프 (5전 3선승)", winsNeeded: 3, maxGames: 5, higherAdvantageWins: 0 },
+    { key: "playoff", stageCode: "PO", stageName: "플레이오프 (5전 3선승)", winsNeeded: 3, maxGames: 5, higherAdvantageWins: 0 },
+    { key: "koreanSeries", stageCode: "KS", stageName: "한국시리즈 (7전 4선승)", winsNeeded: 4, maxGames: 7, higherAdvantageWins: 0 }
+  ];
 
-    if (Array.isArray(context.postseasonHistory) && context.postseasonHistory.some((h) => h.year === year) && !options.forceReRun) {
-      const existing = context.postseasonHistory.find((h) => h.year === year);
-      return { ok: true, alreadyRun: true, report: existing };
-    }
-
-    if (gm && typeof gm.calculateKBOStandings === "function") {
-      gm.calculateKBOStandings(context);
-    }
-
-    const standings = Array.isArray(context.standings) && context.standings.length >= 5
-      ? context.standings
-      : context.kboTeams.map((t, i) => ({ rank: i + 1, teamId: t.id, teamName: t.name }));
-
-    const seed1 = context.getTeam(standings[0].teamId);
-    const seed2 = context.getTeam(standings[1].teamId);
-    const seed3 = context.getTeam(standings[2].teamId);
-    const seed4 = context.getTeam(standings[3].teamId);
-    const seed5 = context.getTeam(standings[4].teamId);
-
-    if (!seed1 || !seed2 || !seed3 || !seed4 || !seed5) {
-      return { ok: false, reason: "포스트시즌 상위 5개 시드 구단을 확인할 수 없습니다." };
-    }
-
-    // 1) 와일드카드 결정전: 4위(1승 어드밴티지) vs 5위 (2선승제, 최대 2경기)
-    const wcSeries = simulatePostseasonSeries(
-      seed4,
-      seed5,
-      {
-        stageCode: "WC",
-        stageName: "와일드카드 결정전",
-        winsNeeded: 2,
-        maxGames: 2,
-        higherAdvantageWins: 1
-      },
-      rng
-    );
-    const wcWinner = context.getTeam(wcSeries.winnerId);
+  function finalizePostseasonReport(context, year, seedTeams, seriesBundle) {
+    const [seed1, seed2, seed3, seed4, seed5] = seedTeams;
+    const { wildCard: wcSeries, semiPlayoff: semiSeries, playoff: poSeries, koreanSeries: ksSeries } = seriesBundle;
     const wcLoser = context.getTeam(wcSeries.loserId);
-
-    // 2) 준플레이오프: 3위 vs WC 승리팀 (5전 3선승제)
-    const semiSeries = simulatePostseasonSeries(
-      seed3,
-      wcWinner,
-      {
-        stageCode: "SEMI_PO",
-        stageName: "준플레이오프 (5전 3선승)",
-        winsNeeded: 3,
-        maxGames: 5,
-        higherAdvantageWins: 0
-      },
-      rng
-    );
-    const semiWinner = context.getTeam(semiSeries.winnerId);
     const semiLoser = context.getTeam(semiSeries.loserId);
-
-    // 3) 플레이오프: 2위 vs 준PO 승리팀 (5전 3선승제)
-    const poSeries = simulatePostseasonSeries(
-      seed2,
-      semiWinner,
-      {
-        stageCode: "PO",
-        stageName: "플레이오프 (5전 3선승)",
-        winsNeeded: 3,
-        maxGames: 5,
-        higherAdvantageWins: 0
-      },
-      rng
-    );
-    const poWinner = context.getTeam(poSeries.winnerId);
     const poLoser = context.getTeam(poSeries.loserId);
-
-    // 4) 한국시리즈: 정규시즌 1위 vs PO 승리팀 (7전 4선승제)
-    const ksSeries = simulatePostseasonSeries(
-      seed1,
-      poWinner,
-      {
-        stageCode: "KS",
-        stageName: "한국시리즈 (7전 4선승)",
-        winsNeeded: 4,
-        maxGames: 7,
-        higherAdvantageWins: 0
-      },
-      rng
-    );
     const ksChampion = context.getTeam(ksSeries.winnerId);
     const ksRunnerUp = context.getTeam(ksSeries.loserId);
 
-    // 5) 포스트시즌 진출 5개 구단 배당금(총 80억 · 50/24/14/9/3%) 및 구단주 신임도/팬심 보상 반영
     const rewardAssignments = [
       { team: ksChampion, reward: POSTSEASON_REWARDS.KS_CHAMPION, finalStage: "한국시리즈 우승" },
       { team: ksRunnerUp, reward: POSTSEASON_REWARDS.KS_RUNNER_UP, finalStage: "한국시리즈 준우승" },
@@ -367,7 +284,6 @@
       });
     });
 
-    // 배당금 반영 후 시즌 장부 마감: 이 시점의 여유 예산이 차기 시즌 이월금 기준 (KBO_GM.Economy)
     const economyMod = getGM() && getGM().Economy;
     if (economyMod && typeof economyMod.closeSeasonBooks === "function") {
       economyMod.closeSeasonBooks(context, {
@@ -376,7 +292,6 @@
       });
     }
 
-    // 한국시리즈 MVP 선정 (우승팀 내 최고 WAR/OVR 핵심 선수)
     const ksMvpPlayer = ksChampion.roster1G
       .slice()
       .sort((a, b) => (b.getWar() * 4 + b.getTrueOvr() * 0.5) - (a.getWar() * 4 + a.getTrueOvr() * 0.5))[0];
@@ -419,9 +334,301 @@
     }
     context.postseasonHistory = context.postseasonHistory.filter((h) => h.year !== year);
     context.postseasonHistory.push(report);
+    context.postseasonLive = null;
     if (KBO_GM.Events && typeof KBO_GM.Events.recordKoreanSeriesMatchup === "function") {
       KBO_GM.Events.recordKoreanSeriesMatchup(context, report.championTeamId, report.runnerUpTeamId);
     }
+    return report;
+  }
+
+  function createLivePostseasonSeriesState(higherTeam, lowerTeam, cfg) {
+    return {
+      key: cfg.key,
+      stageCode: cfg.stageCode,
+      stageName: cfg.stageName,
+      winsNeeded: cfg.winsNeeded,
+      maxGames: cfg.maxGames,
+      higherSeed: { id: higherTeam.id, name: higherTeam.name },
+      lowerSeed: { id: lowerTeam.id, name: lowerTeam.name },
+      higherWins: cfg.higherAdvantageWins || 0,
+      lowerWins: 0,
+      games: []
+    };
+  }
+
+  /**
+   * [가을야구 라이브] 포스트시즌 1경기씩 진행 세션 개시 (WC 1차전 대기 상태로 초기화)
+   */
+  function startPostseasonLive(context, options = {}) {
+    if (!context || !Array.isArray(context.kboTeams)) {
+      return { ok: false, reason: "유효한 GMGameContext가 없습니다." };
+    }
+    const gm = getGM();
+    const year = context.currentYear || 2025;
+    if (Array.isArray(context.postseasonHistory) && context.postseasonHistory.some((h) => h.year === year) && !options.forceReRun) {
+      return { ok: true, alreadyRun: true, report: context.postseasonHistory.find((h) => h.year === year) };
+    }
+    if (context.postseasonLive && Number(context.postseasonLive.year) === Number(year) && !options.forceReRun) {
+      return { ok: true, alreadyStarted: true, state: context.postseasonLive };
+    }
+    if (gm && typeof gm.calculateKBOStandings === "function") {
+      gm.calculateKBOStandings(context);
+    }
+    const standings = Array.isArray(context.standings) && context.standings.length >= 5
+      ? context.standings
+      : context.kboTeams.map((t, i) => ({ rank: i + 1, teamId: t.id, teamName: t.name }));
+    const seeds = standings.slice(0, 5).map((s, idx) => {
+      const t = context.getTeam(s.teamId);
+      return t ? { seed: idx + 1, teamId: t.id, teamName: t.name } : null;
+    });
+    if (seeds.some((x) => !x)) {
+      return { ok: false, reason: "포스트시즌 상위 5개 시드 구단을 확인할 수 없습니다." };
+    }
+    const seed4 = context.getTeam(seeds[3].teamId);
+    const seed5 = context.getTeam(seeds[4].teamId);
+    context.postseasonLive = {
+      year,
+      seeds,
+      stageIndex: 0,
+      completedSeries: {},
+      currentSeries: createLivePostseasonSeriesState(seed4, seed5, POSTSEASON_STAGE_CONFIGS[0])
+    };
+    return { ok: true, state: context.postseasonLive };
+  }
+
+  /**
+   * [가을야구 라이브] 현재 시리즈의 다음 1경기를 시뮬레이션하고, 시리즈/토너먼트 종료 시 자동 승격·결산한다.
+   */
+  function playPostseasonNextGame(context, options = {}) {
+    if (!context || !context.postseasonLive) {
+      return { ok: false, reason: "진행 중인 라이브 포스트시즌이 없습니다." };
+    }
+    const gm = getGM();
+    const simMatch = gm && gm.simulateMatch;
+    const rng = options.rng || Math.random;
+    const live = context.postseasonLive;
+    const cur = live.currentSeries;
+    if (!cur) return { ok: false, reason: "현재 시리즈 상태를 찾을 수 없습니다." };
+
+    const higherTeam = context.getTeam(cur.higherSeed.id);
+    const lowerTeam = context.getTeam(cur.lowerSeed.id);
+    if (!higherTeam || !lowerTeam) return { ok: false, reason: "시리즈 출전 구단을 찾을 수 없습니다." };
+
+    const gameNum = cur.games.length + 1;
+    const isHigherHome = cur.stageCode === "WC" ? true : [1, 2, 5, 6, 7].includes(gameNum);
+    const homeTeam = isHigherHome ? higherTeam : lowerTeam;
+    const awayTeam = isHigherHome ? lowerTeam : higherTeam;
+
+    const originalHigherRoster = applyPostseasonRoster(higherTeam);
+    const originalLowerRoster = applyPostseasonRoster(lowerTeam);
+    let homeScore = 4;
+    let awayScore = 3;
+    let homeStarter = null;
+    let awayStarter = null;
+    let mvpText = null;
+    try {
+      homeStarter = preparePostseasonRotation(homeTeam, gameNum - 1);
+      awayStarter = preparePostseasonRotation(awayTeam, gameNum - 1);
+      if (typeof simMatch === "function") {
+        const matchRes = simMatch(homeTeam, awayTeam, {
+          rng,
+          updateSeasonRecord: false,
+          isPostseason: true
+        });
+        homeScore = matchRes.homeScore;
+        awayScore = matchRes.awayScore;
+        const winBox = homeScore >= awayScore ? matchRes.homeBoxScore : matchRes.awayBoxScore;
+        if (Array.isArray(winBox) && winBox.length) {
+          let best = null;
+          let bestSc = -999;
+          winBox.forEach((r) => {
+            if (!r) return;
+            if (r.role === "batter") {
+              const sc = (r.h || 0) * 2 + (r.hr || 0) * 5 + (r.rbi || 0) * 2.5;
+              if (sc > bestSc) {
+                bestSc = sc;
+                mvpText = `${r.name} (${r.ab}타수 ${r.h}안타${r.hr ? ` ${r.hr}홈런` : ""}${r.rbi ? ` ${r.rbi}타점` : ""})`;
+              }
+            } else if (r.role === "pitcher") {
+              const sc = (Number(r.ip) || 0) * 2.2 + (r.k || 0) * 0.9 - (r.er || 0) * 2.5 + (r.decision === "W" ? 3 : 0);
+              if (sc > bestSc) {
+                bestSc = sc;
+                mvpText = `${r.name} (${r.ip}이닝 ${(r.er || 0) === 0 ? "무실점" : `${r.er}실점`} ${r.k || 0}K)`;
+              }
+            }
+          });
+        }
+      }
+      if (homeScore === awayScore) {
+        const homePower = homeTeam.roster1G.reduce((s, p) => s + p.getTrueOvr(), 0);
+        const awayPower = awayTeam.roster1G.reduce((s, p) => s + p.getTrueOvr(), 0);
+        if (rng() < homePower / Math.max(1, homePower + awayPower)) homeScore += 1;
+        else awayScore += 1;
+      }
+    } finally {
+      if (originalHigherRoster) higherTeam.roster1G = originalHigherRoster;
+      if (originalLowerRoster) lowerTeam.roster1G = originalLowerRoster;
+    }
+
+    const higherWonGame = (isHigherHome && homeScore > awayScore) || (!isHigherHome && awayScore > homeScore);
+    if (higherWonGame) cur.higherWins += 1;
+    else cur.lowerWins += 1;
+
+    const gameEntry = {
+      gameNumber: gameNum,
+      homeTeamId: homeTeam.id,
+      homeTeamName: homeTeam.name,
+      awayTeamId: awayTeam.id,
+      awayTeamName: awayTeam.name,
+      homeScore,
+      awayScore,
+      homeStarter: homeStarter ? homeStarter.name : "선발투수",
+      awayStarter: awayStarter ? awayStarter.name : "선발투수",
+      winnerTeamId: higherWonGame ? higherTeam.id : lowerTeam.id,
+      seriesScoreAfter: `${higherTeam.name} ${cur.higherWins}승 - ${cur.lowerWins}승 ${lowerTeam.name}`,
+      mvpText
+    };
+    cur.games.push(gameEntry);
+
+    const seriesDone =
+      cur.higherWins >= cur.winsNeeded ||
+      cur.lowerWins >= cur.winsNeeded ||
+      cur.games.length >= cur.maxGames;
+
+    if (!seriesDone) {
+      return {
+        ok: true,
+        game: gameEntry,
+        stageCompleted: false,
+        tournamentCompleted: false,
+        state: live
+      };
+    }
+
+    const winner = cur.higherWins >= cur.lowerWins ? higherTeam : lowerTeam;
+    const loser = winner.id === higherTeam.id ? lowerTeam : higherTeam;
+    const finalizedSeries = {
+      stageCode: cur.stageCode,
+      stageName: cur.stageName,
+      higherSeed: cur.higherSeed,
+      lowerSeed: cur.lowerSeed,
+      higherWins: cur.higherWins,
+      lowerWins: cur.lowerWins,
+      winnerId: winner.id,
+      winnerName: winner.name,
+      loserId: loser.id,
+      loserName: loser.name,
+      games: cur.games,
+      summaryText: `[${cur.stageName}] ${winner.name} (${winner.id === higherTeam.id ? cur.higherWins : cur.lowerWins}승 ${winner.id === higherTeam.id ? cur.lowerWins : cur.higherWins}패) 승리 진출!`
+    };
+    live.completedSeries[cur.key] = finalizedSeries;
+
+    const nextIdx = live.stageIndex + 1;
+    if (nextIdx < POSTSEASON_STAGE_CONFIGS.length) {
+      live.stageIndex = nextIdx;
+      const nextCfg = POSTSEASON_STAGE_CONFIGS[nextIdx];
+      const nextHigherSeedIdx = nextIdx === 1 ? 2 : nextIdx === 2 ? 1 : 0; // 준PO=3위(idx2), PO=2위(idx1), KS=1위(idx0)
+      const nextHigher = context.getTeam(live.seeds[nextHigherSeedIdx].teamId);
+      live.currentSeries = createLivePostseasonSeriesState(nextHigher, winner, nextCfg);
+      return {
+        ok: true,
+        game: gameEntry,
+        stageCompleted: true,
+        stageSummary: finalizedSeries.summaryText,
+        tournamentCompleted: false,
+        state: live
+      };
+    }
+
+    // 한국시리즈 종료 → 전체 결산
+    const seedTeams = live.seeds.map((s) => context.getTeam(s.teamId));
+    const report = finalizePostseasonReport(context, live.year, seedTeams, live.completedSeries);
+    return {
+      ok: true,
+      game: gameEntry,
+      stageCompleted: true,
+      stageSummary: finalizedSeries.summaryText,
+      tournamentCompleted: true,
+      report
+    };
+  }
+
+  /**
+   * [가을야구 라이브] 진행 중인 포스트시즌의 남은 경기를 일괄 완료한다.
+   */
+  function finishPostseasonLive(context, options = {}) {
+    if (!context) return { ok: false, reason: "유효한 GMGameContext가 없습니다." };
+    if (!context.postseasonLive) {
+      const startRes = startPostseasonLive(context, options);
+      if (!startRes.ok) return startRes;
+      if (startRes.alreadyRun) return startRes;
+    }
+    let lastRes = null;
+    let guard = 0;
+    while (context.postseasonLive && guard < 30) {
+      guard += 1;
+      lastRes = playPostseasonNextGame(context, options);
+      if (!lastRes || !lastRes.ok) return lastRes || { ok: false, reason: "포스트시즌 진행 오류" };
+      if (lastRes.tournamentCompleted) return { ok: true, report: lastRes.report };
+    }
+    return { ok: false, reason: "포스트시즌 결산에 도달하지 못했습니다." };
+  }
+
+  /**
+   * KBO 포스트시즌 전체 계단식 토너먼트 실행 및 배당금/신임도 지급
+   */
+  function runPostseasonTournament(context, options = {}) {
+    if (!context || !Array.isArray(context.kboTeams)) {
+      return { ok: false, reason: "유효한 GMGameContext가 없습니다." };
+    }
+    const gm = getGM();
+    const rng = options.rng || Math.random;
+    const year = context.currentYear || 2025;
+
+    if (Array.isArray(context.postseasonHistory) && context.postseasonHistory.some((h) => h.year === year) && !options.forceReRun) {
+      const existing = context.postseasonHistory.find((h) => h.year === year);
+      return { ok: true, alreadyRun: true, report: existing };
+    }
+
+    if (context.postseasonLive && Number(context.postseasonLive.year) === Number(year) && !options.forceReRun) {
+      return finishPostseasonLive(context, options);
+    }
+
+    if (gm && typeof gm.calculateKBOStandings === "function") {
+      gm.calculateKBOStandings(context);
+    }
+
+    const standings = Array.isArray(context.standings) && context.standings.length >= 5
+      ? context.standings
+      : context.kboTeams.map((t, i) => ({ rank: i + 1, teamId: t.id, teamName: t.name }));
+
+    const seed1 = context.getTeam(standings[0].teamId);
+    const seed2 = context.getTeam(standings[1].teamId);
+    const seed3 = context.getTeam(standings[2].teamId);
+    const seed4 = context.getTeam(standings[3].teamId);
+    const seed5 = context.getTeam(standings[4].teamId);
+
+    if (!seed1 || !seed2 || !seed3 || !seed4 || !seed5) {
+      return { ok: false, reason: "포스트시즌 상위 5개 시드 구단을 확인할 수 없습니다." };
+    }
+
+    const wcSeries = simulatePostseasonSeries(seed4, seed5, POSTSEASON_STAGE_CONFIGS[0], rng);
+    const wcWinner = context.getTeam(wcSeries.winnerId);
+
+    const semiSeries = simulatePostseasonSeries(seed3, wcWinner, POSTSEASON_STAGE_CONFIGS[1], rng);
+    const semiWinner = context.getTeam(semiSeries.winnerId);
+
+    const poSeries = simulatePostseasonSeries(seed2, semiWinner, POSTSEASON_STAGE_CONFIGS[2], rng);
+    const poWinner = context.getTeam(poSeries.winnerId);
+
+    const ksSeries = simulatePostseasonSeries(seed1, poWinner, POSTSEASON_STAGE_CONFIGS[3], rng);
+
+    const report = finalizePostseasonReport(context, year, [seed1, seed2, seed3, seed4, seed5], {
+      wildCard: wcSeries,
+      semiPlayoff: semiSeries,
+      playoff: poSeries,
+      koreanSeries: ksSeries
+    });
 
     return {
       ok: true,
@@ -8492,6 +8699,9 @@
     preparePostseasonRotation,
     simulatePostseasonSeries,
     runPostseasonTournament,
+    startPostseasonLive,
+    playPostseasonNextGame,
+    finishPostseasonLive,
     // [규약 제12조] 국가대표 포상 포인트제 · 차출 라이프사이클 · 병역 특례
     NT_SQUAD_SIZE,
     NATIONAL_TOURNAMENTS,

@@ -1162,6 +1162,7 @@
       this.biennialDraftHistory = Array.isArray(init.biennialDraftHistory) ? init.biennialDraftHistory : [];
       this.secondaryDraftProtectLockedYear = init.secondaryDraftProtectLockedYear || null;
       this.secondaryDraftLive = init.secondaryDraftLive || null;
+      this.postseasonLive = init.postseasonLive || null;
       this.recentDailyGames = Array.isArray(init.recentDailyGames) ? init.recentDailyGames : [];
       this._activeWeekSim = init._activeWeekSim || null;
       this.luxuryTaxPenalties = init.luxuryTaxPenalties || null;
