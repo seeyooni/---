@@ -1,0 +1,72 @@
+import fs from "node:fs";
+import vm from "node:vm";
+import assert from "node:assert";
+
+const sandbox = {
+  console, Math, Date, Number, String, Boolean, Array, Object, JSON, Map, Set, RegExp, Error,
+  parseInt, parseFloat, isNaN, isFinite
+};
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+
+for (const f of ["src/gm-schema.js", "src/gm-setup.js"]) {
+  vm.runInContext(fs.readFileSync(f, "utf8"), sandbox, { filename: f });
+}
+
+const GM = sandbox.KBO_GM;
+const ctx = GM.Setup.createNewGameContext({ userTeamId: "KIA", seed: 2026 });
+
+// 1. 10개 구단 29인 로스터 존재 및 평균 OVR 밸런스 범위(70~79)
+assert.strictEqual(ctx.kboTeams.length, 10, "10 teams required");
+for (const t of ctx.kboTeams) {
+  assert.strictEqual(t.roster1G.length, 29, `${t.id} must have 29 players in 1G`);
+  const avg = t.roster1G.reduce((s, p) => s + p.getTrueOvr(), 0) / t.roster1G.length;
+  assert(avg >= 70 && avg <= 79, `${t.id} avg OVR out of calibrated range: ${avg.toFixed(1)}`);
+}
+
+// 2. 2026 주요 타이틀홀더/스타 능력치 및 나이 검증
+const findPlayer = (teamId, name) => ctx.getTeam(teamId).roster1G.find((p) => p.name === name);
+
+const kimDoYoung = findPlayer("KIA", "김도영");
+assert(kimDoYoung && kimDoYoung.age === 23 && kimDoYoung.getTrueOvr() >= 87, "KIA 김도영 MVP 스펙 오류");
+const oller = findPlayer("KIA", "올러");
+assert(oller && oller.age === 31 && oller.getTrueOvr() >= 82, "KIA 올러(윌러 오타 수정) 스펙 오류");
+
+const gwakBin = findPlayer("DOO", "곽빈");
+assert(gwakBin && gwakBin.age === 27 && gwakBin.getTrueOvr() >= 85, "DOO 곽빈 스펙 오류");
+
+const guJaWook = findPlayer("SAM", "구자욱");
+assert(guJaWook && guJaWook.age === 33 && guJaWook.getTrueOvr() >= 85, "SAM 구자욱 스펙 오류");
+const wonTaeIn = findPlayer("SAM", "원태인");
+assert(wonTaeIn && wonTaeIn.age === 26 && wonTaeIn.getTrueOvr() >= 83, "SAM 원태인 스펙 오류");
+
+const austin = findPlayer("LG", "오스틴");
+assert(austin && austin.age === 33 && austin.getTrueOvr() >= 85, "LG 오스틴 스펙 오류");
+const sonJuYoung = findPlayer("LG", "손주영");
+assert(sonJuYoung && sonJuYoung.age === 28 && sonJuYoung.getTrueOvr() >= 78, "LG 손주영 스펙 오류");
+
+const koYoungPyo = findPlayer("KT", "고영표");
+assert(koYoungPyo && koYoungPyo.age === 35 && koYoungPyo.getTrueOvr() >= 83, "KT 고영표 스펙 오류");
+const hilliard = findPlayer("KT", "힐리어드");
+assert(hilliard && hilliard.age === 32 && hilliard.getTrueOvr() >= 82, "KT 힐리어드 스펙 오류");
+
+const heoInSeo = findPlayer("HAN", "허인서");
+assert(heoInSeo && heoInSeo.age === 23 && heoInSeo.getTrueOvr() >= 76, "HAN 신인왕 허인서 스펙 오류");
+const moonDongJu = findPlayer("HAN", "문동주");
+assert(moonDongJu && moonDongJu.age === 23 && moonDongJu.getTrueOvr() >= 80, "HAN 문동주 스펙 오류");
+
+const anWooJin = findPlayer("KIW", "안우진");
+assert(anWooJin && anWooJin.age === 27 && anWooJin.getTrueOvr() >= 85, "KIW 안우진 스펙 오류");
+
+// 3. 동명이인 구분 검증 (KT 최원준 외야수 vs DOO 최원준 선발투수, SSG 화이트 vs HAN 화이트)
+const ktChoi = findPlayer("KT", "최원준");
+const dooChoi = findPlayer("DOO", "최원준");
+assert(ktChoi && ktChoi.type === "batter" && ktChoi.age === 29 && ktChoi.getTrueOvr() >= 79, "KT 최원준(타자) 오류");
+assert(dooChoi && dooChoi.type === "pitcher" && dooChoi.age === 32 && dooChoi.getTrueOvr() >= 74, "DOO 최원준(투수) 오류");
+
+const ssgWhite = findPlayer("SSG", "화이트");
+const hanWhite = findPlayer("HAN", "화이트");
+assert(ssgWhite && ssgWhite.age === 31 && hanWhite && hanWhite.age === 27, "SSG/HAN 화이트 동명이인 구분 오류");
+
+console.log("ALL 2026 ROSTER & RATINGS TESTS PASSED (3/3)");
