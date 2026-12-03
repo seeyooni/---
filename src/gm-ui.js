@@ -1688,48 +1688,72 @@
       ? slots.filter((s) => s.slotId !== "auto_save").concat(slots.filter((s) => s.slotId === "auto_save"))
       : [{ slotId: "slot_1", isEmpty: true }];
 
-    container.innerHTML = ordered
-      .map((s) => {
-        const slotNum = (String(s.slotId).match(/(\d+)$/) || [])[1];
-        const slotLabel = s.slotId === "auto_save" ? "빠른 저장" : `단장 ${slotNum || ""}`.trim();
-        if (s.isEmpty || !s.hasSave) {
-          return `
-            <div class="lobby-slot-card empty">
-              <div class="lobby-slot-left">
-                <div class="lobby-plus-icon">+</div>
-                <div>
-                  <div class="lobby-slot-name" style="font-size:15px">${esc(slotLabel)} — 빈 슬롯</div>
-                  <div class="lobby-slot-sub">새 단장 프로필을 생성하고 담당 구단에 부임하세요 (3년 8억 계약)</div>
-                </div>
-              </div>
-              <div class="lobby-slot-right">
-                <button type="button" class="btn-new-gm-pill" data-lobby-new="${esc(s.slotId)}">새 단장 만들기</button>
-              </div>
-            </div>
-          `;
-        }
-
-        const rec = s.record || { w: 0, l: 0, d: 0 };
+    const hasAnySave = ordered.some((s) => !(s.isEmpty || !s.hasSave));
+    const renderSlotCard = (s) => {
+      const slotNum = (String(s.slotId).match(/(\d+)$/) || [])[1];
+      const slotLabel = s.slotId === "auto_save" ? "빠른 저장" : `단장 ${slotNum || ""}`.trim();
+      if (s.isEmpty || !s.hasSave) {
         return `
-          <div class="lobby-slot-card" data-team="${esc(s.userTeamId)}">
+          <div class="lobby-slot-card empty">
             <div class="lobby-slot-left">
-              <div class="lobby-ball-icon"></div>
+              <div class="lobby-plus-icon">+</div>
               <div>
-                <div class="lobby-slot-name">${esc(s.gmName || "백승수")} <span class="tiny muted">[${esc(slotLabel)}]</span></div>
-                <div class="lobby-slot-sub">
-                  ${s.currentYear || 2025}시즌 ${s.currentWeek || 1}주차 · <strong>${esc(s.userTeamName)} (${esc(s.userTeamId)}) [구단 고정]</strong> · ${esc(s.gmTraitLabel || "데이터 분석가")} · 난이도 ${esc(s.difficultyLabel || "보통")}<br/>
-                  전적 ${rec.w}승 ${rec.l}패 ${rec.d}무 (승률 ${s.winPctFormatted || ".000"}) · 보유 예산 ${fmtMoney(s.budget)} · 신임도 ${s.ownerTrust ?? 60}
-                </div>
+                <div class="lobby-slot-name" style="font-size:15px">${esc(slotLabel)} — 빈 슬롯</div>
+                <div class="lobby-slot-sub">새 단장 프로필을 생성하고 담당 구단에 부임하세요 (3년 8억 계약)</div>
               </div>
             </div>
             <div class="lobby-slot-right">
-              <button type="button" class="btn-continue-link" data-lobby-continue="${esc(s.slotId)}">이어하기</button>
-              <button type="button" class="btn-clear-pill" data-lobby-clear="${esc(s.slotId)}">비우기</button>
+              <button type="button" class="btn-new-gm-pill" data-lobby-new="${esc(s.slotId)}">새 단장 만들기</button>
             </div>
           </div>
         `;
-      })
-      .join("");
+      }
+
+      const rec = s.record || { w: 0, l: 0, d: 0 };
+      return `
+        <div class="lobby-slot-card" data-team="${esc(s.userTeamId)}">
+          <div class="lobby-slot-left">
+            <div class="lobby-ball-icon"></div>
+            <div>
+              <div class="lobby-slot-name">${esc(s.gmName || "백승수")} <span class="tiny muted">[${esc(slotLabel)}]</span></div>
+              <div class="lobby-slot-sub">
+                ${s.currentYear || 2025}시즌 ${s.currentWeek || 1}주차 · <strong>${esc(s.userTeamName)} (${esc(s.userTeamId)}) [구단 고정]</strong> · ${esc(s.gmTraitLabel || "데이터 분석가")} · 난이도 ${esc(s.difficultyLabel || "보통")}<br/>
+                전적 ${rec.w}승 ${rec.l}패 ${rec.d}무 (승률 ${s.winPctFormatted || ".000"}) · 보유 예산 ${fmtMoney(s.budget)} · 신임도 ${s.ownerTrust ?? 60}
+              </div>
+            </div>
+          </div>
+          <div class="lobby-slot-right">
+            <button type="button" class="btn-continue-link" data-lobby-continue="${esc(s.slotId)}">이어하기</button>
+            <button type="button" class="btn-clear-pill" data-lobby-clear="${esc(s.slotId)}">비우기</button>
+          </div>
+        </div>
+      `;
+    };
+
+    if (!hasAnySave) {
+      const firstSlot = ordered[0] ? ordered[0].slotId : "slot_1";
+      container.innerHTML = `
+        <div class="lobby-slot-card" style="border-style:solid;border-color:var(--accent)">
+          <div class="lobby-slot-left">
+            <div class="lobby-plus-icon">+</div>
+            <div>
+              <div class="lobby-slot-name" style="font-size:17px">KBO 프로야구 단장 커리어 시작</div>
+              <div class="lobby-slot-sub">원하는 KBO 구단에 부임해 선수단 운영·FA·드래프트·가을야구를 이끌어 보세요 (3년 8억 계약 · 슬롯 1 자동 배정)</div>
+            </div>
+          </div>
+          <div class="lobby-slot-right">
+            <button type="button" class="btn-continue-link" data-lobby-new="${esc(firstSlot)}">새 단장 시작</button>
+          </div>
+        </div>
+        <details style="margin-top:6px">
+          <summary class="tiny muted" style="cursor:pointer;padding:4px 2px">다른 슬롯 직접 선택 (${ordered.length}개)</summary>
+          <div class="lobby-slot-list" style="margin-top:8px">${ordered.map(renderSlotCard).join("")}</div>
+        </details>
+      `;
+      return;
+    }
+
+    container.innerHTML = ordered.map(renderSlotCard).join("");
   }
 
   function renderCreateTeamGrid() {
@@ -1755,7 +1779,7 @@
     if (descBox && selMeta) {
       descBox.innerHTML = `
         <strong>[${selMeta.rank2024}위 ${esc(selMeta.name)} (${esc(selMeta.kboName)}) — ${esc(selMeta.goalTitle)}]</strong><br/>
-        1군 평균 체급 <strong>${selMeta.tier1G}</strong> · 2군 체급 <strong>${selMeta.tier2G}</strong> · 초기 배정 예산 <strong>${fmtMoney(selMeta.budget)}</strong> (난이도: ${esc(selMeta.difficulty)}).<br/>
+        1군 평균 체급 <strong>${selMeta.tier1G}</strong> · 2군 체급 <strong>${selMeta.tier2G}</strong> · 초기 배정 예산 <strong>${fmtMoney(selMeta.budget)}</strong> (구단 난이도: ${esc(selMeta.difficulty)}).<br/>
         첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2024년 11월 1일</strong> 스토브리그부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
       `;
     }
@@ -2113,7 +2137,10 @@
     }
     if (nar.crisisAlert && nar.crisisAlert.text) {
       const cColor = nar.crisisAlert.tone === "good" ? "var(--good)" : "var(--bad)";
-      lines.push(`<div style="margin-top:2px;font-weight:600;color:${cColor}">${esc(nar.crisisAlert.text)}</div>`);
+      const ctaBtn = nar.crisisAlert.tone !== "good"
+        ? ` <button type="button" class="btn-xs ghost" data-goto-tab="roster" style="margin-left:6px">1군 로테이션/엔트리 점검</button>`
+        : "";
+      lines.push(`<div style="margin-top:2px;font-weight:600;color:${cColor};display:flex;align-items:center;flex-wrap:wrap;gap:4px"><span>${esc(nar.crisisAlert.text)}</span>${ctaBtn}</div>`);
     }
     if (!pills.length && !lines.length) return "";
     return `
@@ -4044,16 +4071,20 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                 ${opt(key, "COACH", "감독·코치진 위임")}
               </select>
             </div>`;
+        const modeLbl = (k) => (rc[k] === "COACH" ? "코치 위임" : "직접");
         rcBox.hidden = false;
         rcBox.innerHTML = `
-          <div class="report-box" style="border-left:4px solid var(--est)">
-            <div style="margin-bottom:8px"><strong>전력 운영 권한</strong> <span class="tiny muted">— 각 항목을 감독·코치진에게 맡기거나 단장이 직접 결정합니다 (변경 즉시 적용)</span></div>
-            <div style="display:flex;flex-direction:column;gap:8px">
+          <details class="report-box" style="border-left:4px solid var(--est)">
+            <summary style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <span><strong>전력 운영 권한</strong> <span class="tiny muted">— 승강(${modeLbl("moves")}) · 부상(${modeLbl("injury")}) · 선발(${modeLbl("lineup")})</span></span>
+              <span class="tiny muted">설정 열기 ▾</span>
+            </summary>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
               ${row("moves", "1군·2군 승강", "위임: 매주 1군 정원 미달분을 2군 최고 OVR로 자동 보충 · 직접: 승격·말소를 단장이 직접")}
               ${row("injury", "부상자 처리", "위임: 부상자 자동 말소 + 같은 보직 2군 최고 OVR 콜업 · 직접: 알림만 — 직접 처리 (IL 등재는 항상 수동)")}
               ${row("lineup", "주전-백업 선발", "위임: 주전·백업 지정을 무시하고 OVR 자동 배치 · 직접: 지정한 주전/백업 우선(미지정 자동)")}
             </div>
-          </div>`;
+          </details>`;
       }
     }
 
@@ -7599,6 +7630,16 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     };
     setHint(week, 7, "btnNextWeek");
     setHint(four, 28, "btnNext4Weeks");
+    const phaseInfo = GM.Setup && typeof GM.Setup.getSeasonPhaseByDate === "function"
+      ? GM.Setup.getSeasonPhaseByDate(ctx.currentDate)
+      : null;
+    const isOffseason = Boolean(phaseInfo && !phaseInfo.isRegularSeason);
+    const btnDay = $("btnNextDay");
+    const btnWk = $("btnNextWeek");
+    if (btnDay && btnWk) {
+      btnDay.className = isOffseason ? "btn-secondary" : "btn-primary";
+      btnWk.className = isOffseason ? "btn-primary" : "btn-secondary";
+    }
   }
 
   /* ── 자동 진행 정지 조건 (4안) ──
@@ -7831,10 +7872,15 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       return;
     }
 
-    // [요청] 신인 드래프트 당일(9/23) · 격년 2차 드래프트 본 지명(11/11) · 주요 국가대표 D-7 차출 통보일 중 더 이른 날짜에서 자동 정지
+    // [요청] 신인 드래프트 당일(9/23) · 가을야구 개막일(10/10) · 격년 2차 드래프트 본 지명(11/11) · 주요 국가대표 D-7 차출 통보일 중 더 이른 날짜에서 자동 정지
     if (days > 1 && GM.Setup && typeof GM.Setup.advanceDays === "function") {
       const draftISO = `${ctx.currentYear}-09-23`;
       const untilDraft = Math.round((Date.parse(draftISO) - Date.parse(ctx.currentDate)) / 86400000);
+      const psAlreadyDone =
+        Array.isArray(ctx.postseasonHistory) &&
+        ctx.postseasonHistory.some((h) => Number(h.year) === Number(ctx.currentYear));
+      const psISO = `${ctx.currentYear}-10-10`;
+      const untilPs = !psAlreadyDone ? Math.round((Date.parse(psISO) - Date.parse(ctx.currentDate)) / 86400000) : -1;
       const isBiennialYr = GM.Extensions && typeof GM.Extensions.isBiennialDraftYear === "function" && GM.Extensions.isBiennialDraftYear(ctx.currentYear);
       const alreadyDoneBd =
         Array.isArray(ctx.biennialDraftHistory) &&
@@ -7848,6 +7894,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
 
       const stops = [];
       if (untilDraft > 0 && untilDraft < days) stops.push({ kind: "DRAFT", diff: untilDraft, iso: draftISO });
+      if (untilPs > 0 && untilPs < days) stops.push({ kind: "POSTSEASON", diff: untilPs, iso: psISO });
       if (untilSecDraft > 0 && untilSecDraft < days) stops.push({ kind: "SEC_DRAFT", diff: untilSecDraft, iso: secDraftISO });
       if (upcomingNt && upcomingNt.diff > 0 && upcomingNt.diff < days) stops.push({ kind: "NT", diff: upcomingNt.diff });
       stops.sort((a, b) => a.diff - b.diff);
@@ -7858,6 +7905,12 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         if (first.kind === "DRAFT") {
           pushNotif(`[신인 드래프트] ${ctx.currentYear}년 9월 23일 — 자동 진행을 멈췄습니다. 신인 드래프트를 진행하세요.`, "info");
           showToast(`신인 드래프트 당일 — 자동 진행을 멈췄습니다 (${first.iso})`, "info");
+        } else if (first.kind === "POSTSEASON") {
+          STATE.activeTab = "pennant";
+          STATE.pennantSubTab = "rank";
+          renderAll();
+          pushNotif(`[가을야구 개막] ${ctx.currentYear}년 10월 10일 — 자동 진행을 멈췄습니다. 포스트시즌을 진행하세요.`, "good");
+          showToast(`가을야구 개막일(10/10) — 자동 진행을 멈췄습니다!`, "good");
         } else if (first.kind === "SEC_DRAFT") {
           pushNotif(`[2차 드래프트 본 지명] ${ctx.currentYear}년 11월 11일 — 자동 진행을 멈췄습니다. 순번제 지명을 진행하세요.`, "info");
           showToast(`2차 드래프트 본 지명 개막 — 자동 진행을 멈췄습니다 (${first.iso})`, "info");
@@ -7977,6 +8030,15 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           tone = myS > opS ? "good" : myS < opS ? "bad" : "info";
         }
         showToast(dRep.summary, tone);
+      } else if (days === 1) {
+        const dateK = GM.Setup && typeof GM.Setup.formatKoreanDate === "function" ? GM.Setup.formatKoreanDate(ctx.currentDate) : ctx.currentDate;
+        const upcoming = GM.FrontOffice && typeof GM.FrontOffice.getUpcomingCalendar === "function"
+          ? GM.FrontOffice.getUpcomingCalendar(ctx, 60)
+          : [];
+        const nextEv = upcoming.find((c) => c && c.date && String(c.date) > String(ctx.currentDate));
+        const dDiff = nextEv ? Math.max(1, Math.round((Date.parse(nextEv.date) - Date.parse(ctx.currentDate)) / 86400000)) : 0;
+        const nextHint = nextEv ? ` (다음 일정: ${nextEv.title} D-${dDiff})` : "";
+        showToast(`${dateK} 진행 · 특이사항 없음${nextHint}`, "info");
       }
       // 그 밖의 일반 진행은 토스트 없이 조용히 — 회신은 주간 메아리 스트립이 맡는다 (2026-10-23 디자인 개편)
       renderAll();
@@ -11616,7 +11678,12 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             showToast(res.stageSummary, "good");
           } else if (res.game) {
             const g = res.game;
-            showToast(`${g.gameNumber}차전: ${g.awayTeamName} ${g.awayScore} : ${g.homeScore} ${g.homeTeamName} (${g.seriesScoreAfter})`, "info");
+            const isUserGame = g.homeTeamId === ctx.userTeamId || g.awayTeamId === ctx.userTeamId;
+            const userWon =
+              (g.homeTeamId === ctx.userTeamId && g.homeScore > g.awayScore) ||
+              (g.awayTeamId === ctx.userTeamId && g.awayScore > g.homeScore);
+            const psTone = isUserGame ? (userWon ? "good" : "bad") : "info";
+            showToast(`${g.gameNumber}차전: ${g.awayTeamName} ${g.awayScore} : ${g.homeScore} ${g.homeTeamName} (${g.seriesScoreAfter})`, psTone);
           }
         } else if (res) {
           showToast(res.reason || "다음 경기 진행 실패", "bad");
