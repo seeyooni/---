@@ -2326,9 +2326,12 @@
     //  헤더의 '알림 N건' 카운트와 상단 알림함 버튼이 단일 창구(요청 딥링크도 알림함에서 동일 동작).
 
     box.innerHTML = `
-      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:2px">
-        <strong class="tnum">${esc(todayK)}</strong>
-        <span class="tiny muted">${esc(team.name)} · 단장 ${esc(gmName)}</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:2px">
+        <div>
+          <strong class="tnum">${esc(todayK)}</strong>
+          <span class="tiny muted" style="margin-left:6px">${esc(team.name)} · 단장 ${esc(gmName)}</span>
+        </div>
+        <button type="button" class="btn-xs primary" data-open-dept-meeting="" title="부서 팀장들과 현재 구단 이슈를 토론하고 최종 의결합니다">팀장 전략회의 소집</button>
       </div>
       ${blocks.join("")}`;
   }
@@ -9849,6 +9852,32 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         } else {
           showToast(res.reason || "거부에 실패했습니다.", "bad");
         }
+        return;
+      }
+      // [프런트 전략회의] 모달 열기 · 안건 전환 · 추가 질의 · 최종 의결 · 닫기
+      const openMeetingBtn = e.target.closest("[data-open-dept-meeting]");
+      if (openMeetingBtn && GM.UIFacilities && typeof GM.UIFacilities.openDeptMeetingModal === "function") {
+        GM.UIFacilities.openDeptMeetingModal(openMeetingBtn.dataset.openDeptMeeting || "");
+        return;
+      }
+      const switchMeetingBtn = e.target.closest("[data-meeting-switch]");
+      if (switchMeetingBtn && GM.UIFacilities && typeof GM.UIFacilities.openDeptMeetingModal === "function") {
+        GM.UIFacilities.openDeptMeetingModal(switchMeetingBtn.dataset.meetingSwitch || "");
+        return;
+      }
+      const askMeetingBtn = e.target.closest("[data-meeting-ask]");
+      if (askMeetingBtn && GM.UIFacilities && typeof GM.UIFacilities.askDeptMeetingQuestion === "function") {
+        GM.UIFacilities.askDeptMeetingQuestion(askMeetingBtn.dataset.meetingAsk || "");
+        return;
+      }
+      const decideMeetingBtn = e.target.closest("[data-meeting-decide]");
+      if (decideMeetingBtn && GM.UIFacilities && typeof GM.UIFacilities.decideDeptMeeting === "function") {
+        GM.UIFacilities.decideDeptMeeting(decideMeetingBtn.dataset.meetingDecide || "");
+        return;
+      }
+      if (e.target.closest("[data-meeting-close]")) {
+        const bd = $("gmModalBackdrop");
+        if (bd) bd.hidden = true;
         return;
       }
       // [요청] 부서 위임 정책 — 위임(자동 처리) ↔ 승인(보고만)

@@ -875,6 +875,1575 @@
     return list.reverse().slice(0, limit);
   }
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [프런트 전략회의] 16개 실전 시나리오 기반 대화형 팀장 회의 시스템
+   *   - 실제 구단 데이터(선수명·OVR·연봉·예산·순위·연패·부상·외국인·2군 유망주)와
+   *     선임된 부서장(이름·성향·능력치)을 결합해 발제 → 반론 → 중재 → 단장 질의(2종) → 3지선다 결재 → 반응까지 진행.
+   *   - 100% 결정론/로컬 실행(외부 API·추가 모듈 0).
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const MEETING_HISTORY_CAP = 30;
+  const MEETING_COOLDOWN_DAYS = 21;
+
+  function fmtEokShort(manwon) {
+    const n = Number(manwon) || 0;
+    return `${(n / 10000).toFixed(1)}억`;
+  }
+
+  function headSpeaker(heads, dept) {
+    const meta = DEPT_META[dept] || { label: dept, archetypes: [] };
+    const h = heads && heads[dept];
+    const arch = h ? (meta.archetypes || []).find((a) => a.key === h.archetype) : null;
+    return {
+      dept,
+      role: `${meta.label} 팀장`,
+      speaker: h ? h.name : `${meta.label} 대행`,
+      archKey: h ? h.archetype : "",
+      archLabel: arch ? arch.label : "실무 대행",
+      skill: h ? h.skill : 65
+    };
+  }
+
+  function applyMeetingDeltas(context, team, d) {
+    if (!team || !d) return [];
+    const logs = [];
+    if (d.budget) {
+      team.budget = Math.max(0, Math.round((Number(team.budget) || 0) + d.budget));
+      logs.push(`예산 ${d.budget > 0 ? "+" : ""}${fmtEokShort(d.budget)}`);
+    }
+    if (d.ownerTrust) {
+      team.ownerTrust = clamp((Number(team.ownerTrust) || 60) + d.ownerTrust, 0, 100);
+      logs.push(`구단주 ${d.ownerTrust > 0 ? "+" : ""}${d.ownerTrust}`);
+    }
+    if (d.managerTrust) {
+      const cur = team.managerConflictState && Number.isFinite(team.managerConflictState.managerTrust)
+        ? team.managerConflictState.managerTrust
+        : Number(team.managerTrust ?? 75);
+      const next = clamp(cur + d.managerTrust, 0, 100);
+      team.managerTrust = next;
+      if (team.managerConflictState) {
+        team.managerConflictState.managerTrust = next;
+        team.managerConflictState.conflictGauge = 100 - next;
+      }
+      logs.push(`감독 ${d.managerTrust > 0 ? "+" : ""}${d.managerTrust}`);
+    }
+    if (d.fanRatio) {
+      team.fanRatio = clamp((Number(team.fanRatio) || 55) + d.fanRatio, 0, 100);
+      logs.push(`팬심 ${d.fanRatio > 0 ? "+" : ""}${d.fanRatio}`);
+    }
+    if (d.morale && Array.isArray(team.roster1G)) {
+      team.roster1G.forEach((p) => {
+        if (p) p.morale = clamp((Number(p.morale) || 75) + d.morale, 15, 100);
+      });
+      logs.push(`1군 사기 ${d.morale > 0 ? "+" : ""}${d.morale}`);
+    }
+    if (d.fatigue && Array.isArray(team.roster1G)) {
+      team.roster1G.forEach((p) => {
+        if (p && (!d.pitchersOnly || p.type === "pitcher")) {
+          p.fatigue = clamp((Number(p.fatigue) || 0) + d.fatigue, 0, 100);
+        }
+      });
+      logs.push(`${d.pitchersOnly ? "투수진" : "1군"} 피로 ${d.fatigue > 0 ? "+" : ""}${d.fatigue}`);
+    }
+    if (d.prospectBoost && d.prospectPlayer) {
+      const p = d.prospectPlayer;
+      if (p.st) {
+        Object.keys(p.st).forEach((k) => {
+          p.st[k] = clamp(Math.round((Number(p.st[k]) || 50) + d.prospectBoost), 25, 105);
+        });
+      }
+      p.morale = clamp((Number(p.morale) || 75) + 6, 15, 100);
+      logs.push(`${p.name} 기량 +${d.prospectBoost}`);
+    }
+    if (d.callupPlayer && Array.isArray(team.roster2G) && Array.isArray(team.roster1G)) {
+      const idx = team.roster2G.findIndex((p) => p && p.id === d.callupPlayer.id);
+      if (idx >= 0) {
+        const [moved] = team.roster2G.splice(idx, 1);
+        moved.status = "1G";
+        moved.morale = clamp((Number(moved.morale) || 75) + 8, 15, 100);
+        team.roster1G.push(moved);
+        logs.push(`${moved.name} 1군 즉시 콜업`);
+      }
+    }
+    if (d.vetBoost && d.vetPlayer) {
+      d.vetPlayer.morale = clamp((Number(d.vetPlayer.morale) || 75) + d.vetBoost, 15, 100);
+      logs.push(`${d.vetPlayer.name} 사기 ${d.vetBoost > 0 ? "+" : ""}${d.vetBoost}`);
+    }
+    return logs;
+  }
+
+  function extractMeetingContext(context, team) {
+    const standings = Array.isArray(context && context.standings) ? context.standings : [];
+    const myRow = standings.find((s) => s && s.teamId === team.id) || {};
+    const rank = Number(myRow.rank) || 5;
+    const w = Number(myRow.w ?? (team.record && team.record.w) ?? 0);
+    const l = Number(myRow.l ?? (team.record && team.record.l) ?? 0);
+    const d = Number(myRow.d ?? (team.record && team.record.d) ?? 0);
+    const gamesPlayed = w + l + d;
+    const dateStr = String((context && context.currentDate) || "2026-04-01");
+    const month = Number(dateStr.slice(5, 7)) || 4;
+    const phaseInfo = gm().Setup && typeof gm().Setup.getSeasonPhaseByDate === "function"
+      ? gm().Setup.getSeasonPhaseByDate(dateStr)
+      : { isRegularSeason: month >= 4 && month <= 10, label: "시즌" };
+
+    // 연승/연패 추정
+    let streak = 0;
+    const daily = Array.isArray(context && context.recentDailyGames) ? context.recentDailyGames : [];
+    for (let i = daily.length - 1; i >= 0; i--) {
+      const day = daily[i];
+      const matches = (day && day.matches) || [];
+      const m = matches.find((x) => x && (x.homeTeamId === team.id || x.awayTeamId === team.id));
+      if (!m) continue;
+      const isHome = m.homeTeamId === team.id;
+      const myS = isHome ? m.homeScore : m.awayScore;
+      const opS = isHome ? m.awayScore : m.homeScore;
+      if (myS === opS) break;
+      const win = myS > opS;
+      if (streak === 0) streak = win ? 1 : -1;
+      else if ((streak > 0 && win) || (streak < 0 && !win)) streak += win ? 1 : -1;
+      else break;
+    }
+
+    const r1 = Array.isArray(team.roster1G) ? team.roster1G.filter(Boolean) : [];
+    const r2 = Array.isArray(team.roster2G) ? team.roster2G.filter(Boolean) : [];
+    const ovrOf = (p) => (p && typeof p.getTrueOvr === "function" ? Math.round(p.getTrueOvr()) : 70);
+    const batters1 = r1.filter((p) => p.type === "batter").sort((a, b) => ovrOf(b) - ovrOf(a));
+    const pitchers1 = r1.filter((p) => p.type === "pitcher").sort((a, b) => ovrOf(b) - ovrOf(a));
+    const topBatter = batters1[0] || r1[0] || { name: "주전 타자", pos: "3B", age: 27, salary: 30000, getTrueOvr: () => 80 };
+    const topPitcher = pitchers1[0] || r1[0] || { name: "에이스 투수", pos: "SP", age: 28, salary: 40000, getTrueOvr: () => 82 };
+    const topProspect = r2
+      .slice()
+      .sort((a, b) => (ovrOf(b) + (b.age <= 24 ? 6 : 0)) - (ovrOf(a) + (a.age <= 24 ? 6 : 0)))[0] || null;
+    const agingVet = r1
+      .filter((p) => (p.age || 25) >= 34)
+      .sort((a, b) => (b.salary || 0) - (a.salary || 0))[0] || null;
+    const tiredPitcher = pitchers1
+      .slice()
+      .sort((a, b) => (Number(b.fatigue) || 0) - (Number(a.fatigue) || 0))[0] || null;
+    const injuredPlayer = r1.find((p) => p.injury && p.injury.active) || null;
+    const foreignPlayers = r1.filter((p) => p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter);
+    const foreignPlayer = foreignPlayers.sort((a, b) => ovrOf(a) - ovrOf(b))[0] || null;
+    const pendingOffers = Array.isArray(context && context.pendingTradeOffers)
+      ? context.pendingTradeOffers.filter((o) => o && o.status === "PENDING")
+      : [];
+    const payroll = typeof team.getTotalPayroll === "function" ? team.getTotalPayroll() : 0;
+    const budget = Number(team.budget) || 0;
+    const payrollRatio = budget > 0 ? payroll / budget : 0.8;
+    const gmName = (context && context.gmProfile && context.gmProfile.name) || "단장";
+    const mgrName = (team.coachingStaff && team.coachingStaff.manager && team.coachingStaff.manager.name) || "감독";
+
+    return {
+      team,
+      teamName: team.name || team.id,
+      gmName,
+      mgrName,
+      dateStr,
+      month,
+      isRegularSeason: Boolean(phaseInfo.isRegularSeason),
+      phaseLabel: phaseInfo.label || "시즌",
+      rank,
+      w,
+      l,
+      d,
+      gamesPlayed,
+      streak,
+      budget,
+      payroll,
+      payrollRatio,
+      ownerTrust: Number(team.ownerTrust ?? 60),
+      fanRatio: Number(team.fanRatio ?? 55),
+      topBatter,
+      topPitcher,
+      topProspect,
+      agingVet,
+      tiredPitcher,
+      injuredPlayer,
+      foreignPlayer,
+      pendingOffers,
+      ovrOf
+    };
+  }
+
+  function turn(h, stance, text) {
+    return { dept: h.dept, speaker: h.speaker, role: h.role, archLabel: h.archLabel, skill: h.skill, stance, text };
+  }
+
+  const MEETING_SCENARIOS = [
+    // 1. 연패 위기 긴급 대책 회의
+    {
+      id: "LOSING_STREAK_CRISIS",
+      tag: "긴급 대책",
+      priority: (m) => (m.isRegularSeason && m.streak <= -3 ? 100 + Math.abs(m.streak) * 5 : 0),
+      build: (m, heads) => {
+        const c = headSpeaker(heads, "coaching");
+        const t = headSpeaker(heads, "trade");
+        const o = headSpeaker(heads, "ops");
+        const lossCnt = Math.abs(m.streak);
+        return {
+          id: "LOSING_STREAK_CRISIS",
+          tag: "긴급 대책",
+          urgency: "HIGH",
+          title: `${lossCnt}연패 탈출 긴급 프런트 회의`,
+          subtitle: `현재 ${m.rank}위 (${m.w}승 ${m.l}패) · 연패가 길어지며 라커룸과 팬 여론이 동요하고 있습니다.`,
+          participants: ["coaching", "trade", "ops"],
+          turns: [
+            turn(c, "발제", `단장님, 벌써 ${lossCnt}연패입니다. ${m.mgrName} 감독도 타선 침체와 불펜 부담으로 고심이 깊습니다. 지금 흐름을 끊지 못하면 시즌 전체가 흔들립니다. 선수단 긴급 미팅과 기용 재정비가 시급합니다.`),
+            turn(t, "반론", `내부 다독이기만으로는 한계가 뚜렷합니다. ${m.topBatter.name}(OVR ${m.ovrOf(m.topBatter)}) 혼자 끌고 가기엔 뎁스가 얇아요. 지금이라도 트레이드 시장에 매물을 내놓고 즉시전력 한 명을 데려와 분위기를 뒤집어야 합니다.`),
+            turn(o, "중재", `두 분 말씀 다 일리 있지만, 현재 가용 예산이 ${fmtEokShort(m.budget)}이고 팬심도 ${m.fanRatio}까지 내려왔습니다. 패닉 바이로 미래 자산을 날리면 구단주 신임도(${m.ownerTrust})까지 타격을 입습니다.`)
+          ],
+          questions: [
+            {
+              id: "q_clubhouse",
+              label: "현장 라커룸 분위기와 감독 입장은 어떤가?",
+              replies: [
+                turn(c, "답변", `${m.mgrName} 감독은 선수들이 위축돼 스윙이 작아졌다고 보고 있습니다. 단장님이 직접 신뢰 메시지를 주시거나, 2군에서 활력소 한두 명을 올려 경쟁 구도를 만들면 반등할 수 있다는 의견입니다.`)
+              ]
+            },
+            {
+              id: "q_trade_cost",
+              label: "지금 외부 영입에 나서면 재정·자산 출혈이 어느 정도인가?",
+              replies: [
+                turn(t, "답변", `당장 주전급을 데려오려면 유망주나 현금 15~20억 규모는 각오해야 합니다. 다만 연패 중이라 상대 구단들이 우리를 급하게 보고 높은 값을 부를 가능성이 큽니다.`),
+                turn(o, "보충", `맞습니다. 지금 무리한 지출보다는 코칭스태프 지원이나 선수단 컨디션 회복에 소액(3억)을 쓰는 편이 리스크가 적습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "rally_team",
+              label: "현장 신뢰 선언 + 선수단 격려금 집행",
+              summary: "감독·선수단에 전폭 신뢰를 보내고 컨디션 회복·팀 미팅을 지원합니다.",
+              effectsLabel: "예산 -3.0억 · 감독 +5 · 1군 사기 +7 · 피로 -5",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -30000, managerTrust: 5, morale: 7, fatigue: -5 }),
+              reactions: [
+                turn(c, "찬성", `감사합니다 단장님. ${m.mgrName} 감독과 선수단에 즉시 전달해 오늘 경기부터 분위기를 바꾸겠습니다.`),
+                turn(t, "수용", `내부 반등을 우선하신다면 저도 트레이드 시장 동향만 조용히 모니터링하겠습니다.`)
+              ]
+            },
+            {
+              id: "aggressive_shakeup",
+              label: "강도 높은 쇄신 주문 + 외부 영입 검토 지시",
+              summary: "현장에 강한 위기의식을 전달하고 트레이드팀에 보강안 마련을 지시합니다.",
+              effectsLabel: "구단주 +4 · 팬심 +4 · 감독 -4 · 1군 사기 -2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 4, fanRatio: 4, managerTrust: -4, morale: -2 }),
+              reactions: [
+                turn(t, "찬성", `즉시 타 구단 단장들과 접촉해 보강 카드를 추려 올리겠습니다.`),
+                turn(c, "우려", `현장 압박이 커지겠지만, 결과를 내야 하는 시기인 만큼 감독님께 잘 설명드리겠습니다.`)
+              ]
+            },
+            {
+              id: "hold_steady",
+              label: "패닉 금지 — 기존 플랜·예산 원칙 고수",
+              summary: "단기 연패에 흔들리지 않고 장기 페이스를 유지합니다.",
+              effectsLabel: "구단주 +3 · 감독 +2 · 팬심 -3",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 3, managerTrust: 2, fanRatio: -3 }),
+              reactions: [
+                turn(o, "찬성", `현명한 판단입니다. 재무와 중장기 기조를 지키는 것이 결국 시즌 후반에 빛을 봅니다.`),
+                turn(c, "수용", `조급해하지 않고 기본기부터 다시 다잡겠습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 2. 상승세 / 우승 도전 가속 회의
+    {
+      id: "WIN_STREAK_PUSH",
+      tag: "우승 전략",
+      priority: (m) => (m.isRegularSeason && (m.streak >= 3 || (m.gamesPlayed >= 20 && m.rank <= 3)) ? 85 : 0),
+      build: (m, heads) => {
+        const t = headSpeaker(heads, "trade");
+        const o = headSpeaker(heads, "ops");
+        const k = headSpeaker(heads, "contracts");
+        return {
+          id: "WIN_STREAK_PUSH",
+          tag: "우승 전략",
+          urgency: "NORMAL",
+          title: `상위권 질주(${m.rank}위) — 우승 승부수 논의`,
+          subtitle: `${m.w}승 ${m.l}패로 흐름을 탔습니다. 지금 액셀을 밟을지, 가을까지 체력을 아낄지 결정합니다.`,
+          participants: ["trade", "ops", "contracts"],
+          turns: [
+            turn(t, "발제", `단장님, 현재 ${m.rank}위입니다. ${m.topPitcher.name}(OVR ${m.ovrOf(m.topPitcher)})과 ${m.topBatter.name}이 제 몫을 해주고 있을 때 우승 창구를 열어야 합니다. 지금 과감히 치고 나가죠.`),
+            turn(o, "반론", `분위기는 좋지만 시즌은 144경기 장기전입니다. 벌써 예산을 소진하거나 무리한 보너스를 풀면 8~9월 체력전과 내년 연봉 협상에서 발목 잡힙니다.`),
+            turn(k, "중재", `예산(${fmtEokShort(m.budget)}) 여력을 보면 전면 올인까지는 아니더라도, 선수단 승리 수당이나 원정 지원 강화로 기세를 이어가는 절충안이 가능해 보입니다.`)
+          ],
+          questions: [
+            {
+              id: "q_fan_heat",
+              label: "요즘 팬 반응과 구장 흥행 추이는 어떤가?",
+              replies: [
+                turn(o, "답변", `현재 팬심이 ${m.fanRatio}입니다. 연승 기세를 타면 주말 홈경기 매진과 굿즈 매출이 확 뛰는 구간이라, 팬 친화 이벤트를 얹으면 수익 회수도 가능합니다.`)
+              ]
+            },
+            {
+              id: "q_owner_mood",
+              label: "구단주님은 올해 우승 투자를 어떻게 보시나?",
+              replies: [
+                turn(k, "답변", `구단주 신임도가 ${m.ownerTrust}입니다. 성적이 뒷받침될 때 명분 있는 투자를 제안하면 긍정적이지만, 적자 폭이 커지면 바로 제동을 거실 겁니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "bonus_push",
+              label: "승리 격려금 & 원정 컨디셔닝 전폭 지원",
+              summary: "상승세에 기름을 붓고 팬·선수단 결속을 극대화합니다.",
+              effectsLabel: "예산 -5.0억 · 1군 사기 +8 · 팬심 +6 · 구단주 +2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -50000, morale: 8, fanRatio: 6, ownerTrust: 2 }),
+              reactions: [
+                turn(t, "찬성", `좋습니다! 이 기세로 선두권 굳히기에 들어가겠습니다.`),
+                turn(o, "수용", `집행 예산은 홈경기 흥행 마케팅으로 최대한 회수해 보겠습니다.`)
+              ]
+            },
+            {
+              id: "pace_control",
+              label: "체력 안배 최우선 — 가을야구 대비 로테이션 관리",
+              summary: "지출을 아끼고 주축 선수들의 피로를 미리 관리합니다.",
+              effectsLabel: "1군 피로 -8 · 감독 +4 · 구단주 +3",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { fatigue: -8, managerTrust: 4, ownerTrust: 3 }),
+              reactions: [
+                turn(o, "찬성", `긴 호흡으로 보는 최고의 선택입니다.`),
+                turn(t, "수용", `체력을 아껴두면 8월 이후 승부처에서 확실히 유리할 겁니다.`)
+              ]
+            },
+            {
+              id: "fan_festival",
+              label: "흥행 우선 — 팬 감사 데이 & 마케팅 캠페인",
+              summary: "상위권 성적을 구단 수익과 팬덤 확장으로 연결합니다.",
+              effectsLabel: "예산 +4.0억 · 팬심 +8 · 1군 피로 +3",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: 40000, fanRatio: 8, fatigue: 3 }),
+              reactions: [
+                turn(o, "찬성", `흥행 수익과 팬심을 동시에 잡는 알짜 기획입니다. 바로 추진하겠습니다.`),
+                turn(k, "보충", `늘어난 수익은 시즌 후 내부 FA 단속 실탄으로 묶어두겠습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 3. 2군 핵심 유망주 콜업 논쟁
+    {
+      id: "PROSPECT_CALLUP_DEBATE",
+      tag: "육성·엔트리",
+      priority: (m) => (m.topProspect ? (m.isRegularSeason ? 78 : 55) : 0),
+      build: (m, heads) => {
+        const f = headSpeaker(heads, "futures");
+        const c = headSpeaker(heads, "coaching");
+        const k = headSpeaker(heads, "contracts");
+        const pr = m.topProspect;
+        const prOvr = m.ovrOf(pr);
+        return {
+          id: "PROSPECT_CALLUP_DEBATE",
+          tag: "육성·엔트리",
+          urgency: "NORMAL",
+          title: `2군 유망주 ${pr.name}(${pr.pos}, ${pr.age}세) 1군 콜업 논쟁`,
+          subtitle: `2군 최고 기대주 ${pr.name}(OVR ${prOvr} / 포텐셜 ${pr.potential || prOvr + 8})의 승격 시점을 두고 의견이 갈립니다.`,
+          participants: ["futures", "coaching", "contracts"],
+          turns: [
+            turn(f, "발제", `단장님, 2군에서 ${pr.name}(${pr.pos}, OVR ${prOvr})의 성장세가 눈부십니다. 이제 퓨처스 무대는 좁습니다. 1군에 올려 실전 경험을 먹여야 다음 단계로 올라섭니다.`),
+            turn(c, "반론", `1군은 결과로 증명하는 곳입니다. 지금 1군에 올려놓고 벤치에만 앉혀두면 오히려 경기 감각이 떨어집니다. 확실한 자리가 날 때까지 2군에서 풀타임 출장시키는 게 낫습니다.`),
+            turn(k, "중재", `구단 장기 자산 관점에서도 중요한 분기점입니다. 지금 올리면 팬들 기대감은 확 오르겠지만, 실패 시 자신감이 꺾일 위험도 고려해야 합니다.`)
+          ],
+          questions: [
+            {
+              id: "q_prospect_ready",
+              label: `${pr.name}의 현재 완성도와 약점은 뭔가?`,
+              replies: [
+                turn(f, "답변", `현재 OVR ${prOvr}, 포텐셜 ${pr.potential || prOvr + 8}입니다. 기본 툴은 1군 백업 이상이고, 특히 1군 투수/타자들과 부딪혀 보며 템포만 적응하면 주전 경쟁도 가능합니다.`)
+              ]
+            },
+            {
+              id: "q_mgr_plan",
+              label: `콜업하면 ${m.mgrName} 감독이 실제로 기용할 자리가 있나?`,
+              replies: [
+                turn(c, "답변", `단장님이 콜업을 지시하시면 대타·교체 혹은 로테이션 틈새로 기용은 가능합니다. 다만 기존 1군 베테랑들의 출전 시간이 줄어드는 점은 감수해야 합니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "callup_now",
+              label: `${pr.name} 1군 즉시 콜업 실행`,
+              summary: `${pr.name}을 실제로 2군에서 1군 엔트리로 즉시 승격시킵니다.`,
+              effectsLabel: `${pr.name} 1군 콜업 · 팬심 +4 · 1군 사기 +2 · 감독 -2`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { callupPlayer: pr, fanRatio: 4, morale: 2, managerTrust: -2 }),
+              reactions: [
+                turn(f, "찬성", `과감한 결단 감사합니다! ${pr.name}에게 바로 1군 합류 통보하겠습니다.`),
+                turn(c, "수용", `감독님께 잘 조율해 부담 덜한 상황부터 실전 투입하도록 하겠습니다.`)
+              ]
+            },
+            {
+              id: "intensive_dev",
+              label: "2군 잔류 + 집중 맞춤 육성 프로그램 지원",
+              summary: "조기 콜업 대신 2군에서 핵심 툴을 집중 끌어올립니다.",
+              effectsLabel: `예산 -2.0억 · ${pr.name} 전 능력치 +2 · 감독 +3`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -20000, prospectPlayer: pr, prospectBoost: 2, managerTrust: 3 }),
+              reactions: [
+                turn(c, "찬성", `현장 입장에서도 준비된 상태로 올라오는 편이 훨씬 쓰기 좋습니다.`),
+                turn(f, "수용", `아쉽지만 집중 코칭 예산이 붙었으니 한 달 안에 확실히 완성도를 끌어올리겠습니다.`)
+              ]
+            },
+            {
+              id: "defer_check",
+              label: "2주 더 관찰 후 재보고 지시",
+              summary: "성급한 결정을 미루고 2군 성적 추이를 조금 더 지켜봅니다.",
+              effectsLabel: "구단주 +1 · 감독 +1",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 1, managerTrust: 1 }),
+              reactions: [
+                turn(k, "찬성", `신중한 접근입니다. 2주 뒤 리포트로 다시 올리겠습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 4. 고연봉 베테랑 역할·세대교체 논쟁
+    {
+      id: "VETERAN_DECLINE_ROLE",
+      tag: "세대교체",
+      priority: (m) => (m.agingVet ? 72 : 0),
+      build: (m, heads) => {
+        const k = headSpeaker(heads, "contracts");
+        const c = headSpeaker(heads, "coaching");
+        const f = headSpeaker(heads, "futures");
+        const vet = m.agingVet;
+        const vetOvr = m.ovrOf(vet);
+        return {
+          id: "VETERAN_DECLINE_ROLE",
+          tag: "세대교체",
+          urgency: "NORMAL",
+          title: `베테랑 ${vet.name}(${vet.age}세) 기용 비중과 세대교체`,
+          subtitle: `연봉 ${fmtEokShort(vet.salary)} · OVR ${vetOvr} 베테랑의 체력 관리와 후배 육성 사이의 균형을 논의합니다.`,
+          participants: ["contracts", "coaching", "futures"],
+          turns: [
+            turn(k, "발제", `단장님, ${vet.name}(${vet.age}세, 연봉 ${fmtEokShort(vet.salary)}) 선수의 고연봉 대비 향후 에이징 커브를 냉정히 봐야 합니다. 지금부터 차세대 주전에게 비중을 넘기지 않으면 절벽이 한꺼번에 옵니다.`),
+            turn(c, "반론", `숫자만 보시면 안 됩니다. ${vet.name}은 라커룸의 중심이고 큰 경기 경험이 대체 불가입니다. 구단 프랜차이즈급 베테랑을 흔들면 선수단 전체 사기가 꺾입니다.`),
+            turn(f, "중재", `전면 배제가 아니라 주 1~2회 휴식을 보장하면서 젊은 선수와 플래툰으로 돌리는 방식이면 ${vet.name}의 체력도 아끼고 세대교체도 자연스럽게 진행할 수 있습니다.`)
+          ],
+          questions: [
+            {
+              id: "q_vet_fans",
+              label: `팬덤에서 ${vet.name} 선수의 상징성은 어느 정도인가?`,
+              replies: [
+                turn(c, "답변", `팬들이 가장 아끼는 선수 중 하나입니다. 예우 없는 교체는 팬심 하락으로 직결되니, 명분과 존중이 반드시 필요합니다.`)
+              ]
+            },
+            {
+              id: "q_vet_successor",
+              label: `뒤를 이을 대체 자원은 준비되어 있나?`,
+              replies: [
+                turn(f, "답변", m.topProspect
+                  ? `2군에 ${m.topProspect.name}(${m.topProspect.pos}, OVR ${m.ovrOf(m.topProspect)}) 등 젊은 자원들이 대기 중입니다. 조금씩 실전을 맡기면 내년부터 주전급으로 올라설 수 있습니다.`
+                  : `아직 완벽한 대체자는 부족하지만, 지금부터 백업 자원을 키워두지 않으면 내년엔 아예 공백이 생깁니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "respect_veteran",
+              label: "베테랑 리더십 존중 — 주전 지위 신뢰",
+              summary: `${vet.name}의 경험과 팀 내 리더십을 공개적으로 지지합니다.`,
+              effectsLabel: `${vet.name} 사기 +10 · 1군 사기 +4 · 팬심 +4 · 구단주 -1`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { vetPlayer: vet, vetBoost: 10, morale: 4, fanRatio: 4, ownerTrust: -1 }),
+              reactions: [
+                turn(c, "찬성", `라커룸이 크게 안정될 겁니다. ${vet.name} 선수도 책임감을 갖고 더 뛸 겁니다.`),
+                turn(k, "수용", `알겠습니다. 다만 다음 시즌 연봉·계약 설계 시에는 에이징 리스크를 반드시 반영하겠습니다.`)
+              ]
+            },
+            {
+              id: "platoon_transition",
+              label: "체력 안배형 플래툰 — 점진적 세대교체",
+              summary: "베테랑의 체력을 아끼며 젊은 선수와 출전 시간을 나눕니다.",
+              effectsLabel: "1군 피로 -4 · 감독 +3 · 구단주 +2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { fatigue: -4, managerTrust: 3, ownerTrust: 2 }),
+              reactions: [
+                turn(f, "찬성", `가장 이상적인 연착륙입니다. 젊은 선수들에게도 확실한 동기부여가 됩니다.`),
+                turn(c, "수용", `${vet.name} 선수에게도 '가을까지 뛰기 위한 관리'로 잘 설득하겠습니다.`)
+              ]
+            },
+            {
+              id: "hard_rebuild",
+              label: "과감한 세대교체 선언 — 젊은 피 우선 기용",
+              summary: "미래 전력을 위해 성적과 여론 부담을 감수하고 리빌딩 기조를 분명히 합니다.",
+              effectsLabel: `구단주 +4 · ${vet.name} 사기 -8 · 팬심 -4 · 유망주 성장`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, {
+                ownerTrust: 4,
+                vetPlayer: vet,
+                vetBoost: -8,
+                fanRatio: -4,
+                prospectPlayer: m.topProspect,
+                prospectBoost: m.topProspect ? 1 : 0
+              }),
+              reactions: [
+                turn(k, "찬성", `냉정하지만 구단의 3년 뒤를 살리는 결단입니다.`),
+                turn(c, "우려", `선수단 동요가 없도록 면담을 꼼꼼히 챙기겠습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 5. 불펜·투수진 과부하 회의
+    {
+      id: "BULLPEN_OVERWORK",
+      tag: "투수 운용",
+      priority: (m) => (m.isRegularSeason && m.tiredPitcher && (m.tiredPitcher.fatigue || 0) >= 35 ? 88 : (m.isRegularSeason ? 52 : 0)),
+      build: (m, heads) => {
+        const c = headSpeaker(heads, "coaching");
+        const f = headSpeaker(heads, "futures");
+        const o = headSpeaker(heads, "ops");
+        const tp = m.tiredPitcher || m.topPitcher;
+        const fat = Math.round(Number(tp.fatigue) || 35);
+        return {
+          id: "BULLPEN_OVERWORK",
+          tag: "투수 운용",
+          urgency: fat >= 55 ? "HIGH" : "NORMAL",
+          title: `마운드 과부하 점검 — ${tp.name}(피로도 ${fat}) 관리 대책`,
+          subtitle: "접전이 이어지며 1군 투수진 피로도가 누적되고 있습니다. 부상 위험과 승수 사이에서 결단이 필요합니다.",
+          participants: ["coaching", "futures", "ops"],
+          turns: [
+            turn(c, "발제", `단장님, ${tp.name}(${tp.pos}, 피로도 ${fat})을 비롯해 1군 투수진 팔 상태가 경고등에 가까워졌습니다. 이대로 연투를 계속하면 여름 전에 장기 부상자가 나올 수 있습니다.`),
+            turn(f, "보충", `2군에서 대기 중인 싱싱한 투수들을 엔트리 순환으로 돌려주면 1군 필승조가 숨을 돌릴 수 있습니다. 지금 바로 순환 가동을 건의드립니다.`),
+            turn(o, "반론", `마운드 회복은 중요하지만, 당장 1~2경기 승수를 놓치면 순위 싸움(${m.rank}위)에서 밀립니다. 외부 스포츠과학 리커버리 장비를 긴급 지원하는 방법도 있습니다.`)
+          ],
+          questions: [
+            {
+              id: "q_injury_risk",
+              label: "지금 페이스면 주축 투수 부상 위험이 어느 정도인가?",
+              replies: [
+                turn(c, "답변", `피로도가 60을 넘기면 부상 확률이 눈에 띄게 뜁니다. 특히 ${tp.name} 같은 핵심 투수가 4주 이상 빠지면 대체 불가입니다.`)
+              ]
+            },
+            {
+              id: "q_recovery_cost",
+              label: "스포츠과학 회복 지원 비용과 효과는?",
+              replies: [
+                turn(o, "답변", `약 3.5억 규모로 전문 컨디셔닝·회복 세션을 가동하면 엔트리 손실 없이 1군 투수진 전체 피로를 확 낮출 수 있습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "science_recovery",
+              label: "긴급 리커버리·컨디셔닝 프로그램 투입",
+              summary: "예산을 투입해 1군 투수진 전체의 피로를 즉시 크게 낮춥니다.",
+              effectsLabel: "예산 -3.5억 · 투수진 피로 -14 · 1군 사기 +4 · 감독 +3",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -35000, fatigue: -14, pitchersOnly: true, morale: 4, managerTrust: 3 }),
+              reactions: [
+                turn(c, "찬성", `투수들이 가장 반길 지원입니다. 즉시 회복 스케줄을 가동하겠습니다.`),
+                turn(o, "수용", `주축 투수 부상으로 날릴 손실에 비하면 충분히 남는 투자입니다.`)
+              ]
+            },
+            {
+              id: "bullpen_rest_order",
+              label: "강제 휴식 지침 — 필승조 연투 금지령",
+              summary: "비용 없이 단장 지침으로 투수진 피로를 줄이되, 단기 경기 운영 폭은 좁아집니다.",
+              effectsLabel: "투수진 피로 -9 · 구단주 +2 · 감독 -2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { fatigue: -9, pitchersOnly: true, ownerTrust: 2, managerTrust: -2 }),
+              reactions: [
+                turn(f, "찬성", `장기전에서는 결국 건강한 투수진이 이깁니다. 2군 투수들도 대기시키겠습니다.`),
+                turn(c, "우려", `접전 때 감독님 운용 폭이 줄겠지만 부상 방지를 위해 철저히 따르겠습니다.`)
+              ]
+            },
+            {
+              id: "push_through",
+              label: "현장 재량 일임 — 승부처 총력전 유지",
+              summary: "감독의 마운드 운용을 전적으로 존중하고 당장의 승수에 집중합니다.",
+              effectsLabel: "감독 +5 · 팬심 +2 · 투수진 피로 +4",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { managerTrust: 5, fanRatio: 2, fatigue: 4, pitchersOnly: true }),
+              reactions: [
+                turn(c, "수용", `감독님 재량을 믿어주셔서 감사합니다. 다만 무리하지 않도록 코치진과 밀착 체크하겠습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 6. 주축 부상 비상 대책 회의
+    {
+      id: "INJURY_EMERGENCY",
+      tag: "부상 비상",
+      priority: (m) => (m.injuredPlayer ? 92 : 0),
+      build: (m, heads) => {
+        const c = headSpeaker(heads, "coaching");
+        const t = headSpeaker(heads, "trade");
+        const f = headSpeaker(heads, "futures");
+        const inj = m.injuredPlayer;
+        const days = (inj.injury && inj.injury.daysRemaining) || 14;
+        return {
+          id: "INJURY_EMERGENCY",
+          tag: "부상 비상",
+          urgency: "HIGH",
+          title: `${inj.name}(${inj.pos}) 부상 이탈 — 대체 전력 긴급 회의`,
+          subtitle: `${inj.name} 선수가 부상(잔여 약 ${days}일)으로 이탈했습니다. 공백 메우기 방향을 결정합니다.`,
+          participants: ["coaching", "trade", "futures"],
+          turns: [
+            turn(c, "발제", `단장님, ${inj.name}(${inj.pos}, OVR ${m.ovrOf(inj)})의 이탈 공백이 큽니다. 메디컬 소견상 복귀까지 약 ${days}일 이상 필요합니다. 라인업 공백을 어떻게 메울지 방향을 정해주셔야 합니다.`),
+            turn(f, "제안", `외부에서 급히 사올 필요 없습니다. 이럴 때를 대비해 2군에서 준비시킨 선수들에게 기회를 줘야 팀 뎁스가 단단해집니다.`),
+            turn(t, "반론", `지금 순위(${m.rank}위)에서 2주 넘게 구멍을 뚫어놓으면 연패로 직결됩니다. 타 구단 백업이라도 빠르게 트레이드 타진하는 게 안전합니다.`)
+          ],
+          questions: [
+            {
+              id: "q_medical_fast",
+              label: "추가 재활 투자를 하면 복귀를 앞당길 수 있나?",
+              replies: [
+                turn(c, "답변", `무리한 조기 복귀는 재발 위험이 크지만, 정밀 재활 지원(2.5억)을 붙이면 복귀 후 컨디션 저하를 막고 선수단 전체의 부상 불안도 줄일 수 있습니다.`)
+              ]
+            },
+            {
+              id: "q_internal_depth",
+              label: "2군 내부 대체 자원은 어느 정도 수준인가?",
+              replies: [
+                turn(f, "답변", m.topProspect
+                  ? `당장 ${m.topProspect.name}(${m.topProspect.pos}, OVR ${m.ovrOf(m.topProspect)}) 등이 준비되어 있습니다. 수비와 주루에서 활력을 불어넣을 수 있습니다.`
+                  : `주전급에는 못 미치지만, 멀티포지션 조합으로 2주 정도는 충분히 버틸 수 있습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "medical_care",
+              label: "정밀 재활 지원 + 2군 내부 승격으로 공백 대응",
+              summary: "부상 선수 회복을 최우선 지원하고 내부 자원으로 빈자리를 메웁니다.",
+              effectsLabel: "예산 -2.5억 · 1군 사기 +5 · 감독 +3 · 피로 -4",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -25000, morale: 5, managerTrust: 3, fatigue: -4 }),
+              reactions: [
+                turn(c, "찬성", `선수도 구단의 배려를 크게 느낄 겁니다. 재활팀에 즉시 지시하겠습니다.`),
+                turn(f, "찬성", `2군 대기 인원도 바로 1군 합류 준비를 마치겠습니다.`)
+              ]
+            },
+            {
+              id: "trade_hunt",
+              label: "트레이드 시장 긴급 가동 — 즉시전력 수혈 추진",
+              summary: "공백 최소화를 위해 외부 영입 의지를 분명히 밝힙니다.",
+              effectsLabel: "팬심 +4 · 구단주 +2 · 1군 사기 +2 · 감독 -1",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { fanRatio: 4, ownerTrust: 2, morale: 2, managerTrust: -1 }),
+              reactions: [
+                turn(t, "찬성", `지금 바로 9개 구단 운영팀에 연락 돌려 매물 리스트를 정리하겠습니다.`),
+                turn(f, "수용", `알겠습니다. 트레이드 협상 전까지는 2군 자원으로 버텨보겠습니다.`)
+              ]
+            },
+            {
+              id: "tighten_belt",
+              label: "추가 지출 없이 기존 1군 멀티포지션으로 버티기",
+              summary: "예산과 자산을 지키며 1군 내부 로테이션으로 대응합니다.",
+              effectsLabel: "구단주 +3 · 1군 피로 +4",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 3, fatigue: 4 }),
+              reactions: [
+                turn(c, "수용", `쉽지 않겠지만 있는 전력으로 최대한 짜내 보겠습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 7. 외국인 선수 평가 및 교체 검토
+    {
+      id: "FOREIGN_EVALUATION",
+      tag: "외국인 전략",
+      priority: (m) => (m.foreignPlayer ? 70 : 0),
+      build: (m, heads) => {
+        const s = headSpeaker(heads, "scouting");
+        const o = headSpeaker(heads, "ops");
+        const c = headSpeaker(heads, "coaching");
+        const fp = m.foreignPlayer;
+        const fpOvr = m.ovrOf(fp);
+        return {
+          id: "FOREIGN_EVALUATION",
+          tag: "외국인 전략",
+          urgency: "NORMAL",
+          title: `외국인 ${fp.name}(${fp.pos}, OVR ${fpOvr}) 적응도 및 교체 검토`,
+          subtitle: "외국인 선수 1명의 활약이 팀 승수 5~8승을 좌우합니다. 스카우팅팀과 현장의 시각이 엇갈립니다.",
+          participants: ["scouting", "ops", "coaching"],
+          turns: [
+            turn(s, "발제", `단장님, ${fp.name}(${fp.pos}, OVR ${fpOvr})의 최근 투타 지표를 면밀히 추적 중입니다. 혹시 모를 부진·부상에 대비해 해외 AAA 대체 리스트를 지금 가동해 둘지 결정이 필요합니다.`),
+            turn(c, "반론", `교체설이 새어나가면 외국인 선수가 심리적으로 크게 흔들립니다. KBO 스트라이크존과 환경에 적응할 시간을 주고 통역·생활 지원을 늘려주는 게 먼저입니다.`),
+            turn(o, "중재", `교체 시 신규 계약금과 위약금 부담이 만만치 않습니다(현재 예산 ${fmtEokShort(m.budget)}). 다만 대체 리스트만 조용히 확보해 두는 건 보험 성격으로 나쁘지 않습니다.`)
+          ],
+          questions: [
+            {
+              id: "q_foreign_pool",
+              label: "지금 해외 시장에 즉시 데려올 만한 대체 자원이 있나?",
+              replies: [
+                turn(s, "답변", `현재 해외 스카우트망 기준으로 빅리그 경력자 2~3명이 풀려 있습니다. 다만 비자·입국 검진까지 최소 열흘은 걸리므로 미리 움직여야 타이밍을 맞출 수 있습니다.`)
+              ]
+            },
+            {
+              id: "q_foreign_adapt",
+              label: `${fp.name}의 한국 생활과 팀 융화는 어떤 편인가?`,
+              replies: [
+                turn(c, "답변", `성실하게 훈련하고 있고 동료들과도 잘 지냅니다. 단장님이 직접 신뢰를 보여주시면 퍼포먼스가 한 단계 올라올 타입입니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "scout_backup",
+              label: "극비 대체 리스트 가동 — 스카우트 긴급 파견",
+              summary: "언제든 교체할 수 있도록 해외 대체 후보 정밀 조사를 지시합니다.",
+              effectsLabel: "예산 -2.0억 · 구단주 +3 · 팬심 +2 · 1군 사기 -1",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -20000, ownerTrust: 3, fanRatio: 2, morale: -1 }),
+              reactions: [
+                turn(s, "찬성", `비밀 유지 철저히 해서 1주일 안에 최우선 후보 3인 리포트를 올리겠습니다.`),
+                turn(c, "우려", `선수 귀에 들어가지 않도록 보안에 각별히 신경 써 주십시오.`)
+              ]
+            },
+            {
+              id: "support_foreign",
+              label: "교체설 차단 + 전담 적응 케어 지원",
+              summary: `${fp.name}에 대한 전폭 신뢰를 선언하고 적응·훈련 지원을 강화합니다.`,
+              effectsLabel: "예산 -1.5억 · 1군 사기 +5 · 감독 +4",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -15000, morale: 5, managerTrust: 4 }),
+              reactions: [
+                turn(c, "찬성", `현장에서 가장 원하던 결정입니다. ${fp.name} 선수에게 바로 전하겠습니다.`),
+                turn(s, "수용", `알겠습니다. 교체 검토는 접고 기존 데이터 분석 지원에 집중하겠습니다.`)
+              ]
+            },
+            {
+              id: "two_week_deadline",
+              label: "조건부 2주 유예 — 성적 미달 시 즉시 교체 원칙",
+              summary: "명확한 기준을 세워 프런트 내부 의사결정 속도를 확보합니다.",
+              effectsLabel: "구단주 +2 · 감독 +1",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 2, managerTrust: 1 }),
+              reactions: [
+                turn(o, "찬성", `가장 합리적인 기준입니다. 2주 뒤 지표로 다시 판단하시죠.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 8. 트레이드 마감 기조 결정 (6~7월)
+    {
+      id: "TRADE_DEADLINE_STANCE",
+      tag: "트레이드 마감",
+      priority: (m) => (m.month === 6 || m.month === 7 ? 95 : (m.pendingOffers.length ? 82 : 0)),
+      build: (m, heads) => {
+        const t = headSpeaker(heads, "trade");
+        const f = headSpeaker(heads, "futures");
+        const o = headSpeaker(heads, "ops");
+        const offerTxt = m.pendingOffers.length ? `보류 중인 타 구단 오퍼가 ${m.pendingOffers.length}건 도착해 있습니다.` : "7월 31일 트레이드 마감이 다가오며 시장이 달아오르고 있습니다.";
+        return {
+          id: "TRADE_DEADLINE_STANCE",
+          tag: "트레이드 마감",
+          urgency: "HIGH",
+          title: `트레이드 마감 전략 확정 — 바이어 vs 셀러 (${m.rank}위)`,
+          subtitle: `${offerTxt} 구단의 공식 스탠스를 확정해야 협상력이 살아납니다.`,
+          participants: ["trade", "futures", "ops"],
+          turns: [
+            turn(t, "발제", `단장님, 현재 ${m.rank}위(${m.w}승 ${m.l}패)입니다. 타 구단 단장들이 우리 의중을 떠보고 있습니다. 이번에 확실히 매수(바이어)로 갈지, 미래 자산 확보(셀러)로 갈지 노선을 정해주셔야 합니다.`),
+            turn(f, "반론", `지금 1군 상위 유망주와 드래프트 지명권을 헐값에 넘기면 2년 뒤 팀이 텅 빕니다. 확실한 우승 전력이 아니라면 유망주 출혈은 절대 막아야 합니다.`),
+            turn(o, "중재", `현재 예산 ${fmtEokShort(m.budget)}, 팬심 ${m.fanRatio}입니다. 팬들은 적극적인 보강을 원하지만, 구단주는 무리한 출혈 없는 효율적 거래를 선호합니다.`)
+          ],
+          questions: [
+            {
+              id: "q_tdl_market",
+              label: "지금 트레이드 시장에서 가장 몸값이 비싼 포지션은?",
+              replies: [
+                turn(t, "답변", `어느 구단이나 불펜 필승조와 센터라인(유격수·포수·중견수)을 찾고 있습니다. 우리가 여유 있는 포지션을 카드로 쓰면 꽤 좋은 조건을 끌어낼 수 있습니다.`)
+              ]
+            },
+            {
+              id: "q_tdl_owner",
+              label: "셀러로 돌아서면 구단주와 팬 반발은 감당할 수 있나?",
+              replies: [
+                turn(o, "답변", `상위권에서 셀러 선언을 하면 팬심이 크게 흔들립니다. 반면 중하위권이라면 '내년 재도약을 위한 리툴링'으로 명분을 세울 수 있습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "declare_buyer",
+              label: "공격적 바이어(매수) 선언 — 가을야구 총력 보강",
+              summary: "즉전력 보강 의지를 천명해 선수단과 팬덤에 강한 우승 시그널을 보냅니다.",
+              effectsLabel: "팬심 +6 · 1군 사기 +5 · 감독 +4 · 구단주 -2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { fanRatio: 6, morale: 5, managerTrust: 4, ownerTrust: -2 }),
+              reactions: [
+                turn(t, "찬성", `좋습니다! 바로 트레이드 협상실에서 공격적으로 딜을 열겠습니다.`),
+                turn(f, "우려", `핵심 유망주 1~2명만큼은 보호선을 지켜주시길 부탁드립니다.`)
+              ]
+            },
+            {
+              id: "declare_seller",
+              label: "전략적 셀러(리툴링) — 미래 자산·예산 비축",
+              summary: "단기 성적보다 내년 이후 유망주·재정 건전성 확보에 무게를 둡니다.",
+              effectsLabel: "구단주 +5 · 예산 +3.0억 · 팬심 -5 · 1군 사기 -3",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 5, budget: 30000, fanRatio: -5, morale: -3 }),
+              reactions: [
+                turn(f, "찬성", `어려운 결단이지만 2~3년 뒤 최강 팀을 만드는 초석이 될 겁니다.`),
+                turn(t, "수용", `만기 계약 자원 중심으로 최고의 반대급부를 받아오겠습니다.`)
+              ]
+            },
+            {
+              id: "stay_balanced",
+              label: "기회주의적 균형 노선 — 손해 없는 딜만 검토",
+              summary: "무리한 매수·매도를 피하고 가성비 좋은 스왑 딜만 열어둡니다.",
+              effectsLabel: "구단주 +2 · 감독 +2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 2, managerTrust: 2 }),
+              reactions: [
+                turn(o, "찬성", `가장 리스크가 적은 현실적 노선입니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 9. 예산 압박·긴축 경영 회의
+    {
+      id: "BUDGET_CRUNCH_AUDIT",
+      tag: "재정·예산",
+      priority: (m) => (m.payrollRatio >= 0.85 || m.budget < 500000 ? 84 : 38),
+      build: (m, heads) => {
+        const o = headSpeaker(heads, "ops");
+        const k = headSpeaker(heads, "contracts");
+        const s = headSpeaker(heads, "scouting");
+        const pct = Math.round(m.payrollRatio * 100);
+        return {
+          id: "BUDGET_CRUNCH_AUDIT",
+          tag: "재정·예산",
+          urgency: pct >= 90 ? "HIGH" : "NORMAL",
+          title: `구단 재정 점검 회의 — 연봉 비중 ${pct}% 긴축 여부`,
+          subtitle: `현재 보유 예산 ${fmtEokShort(m.budget)} · 연봉총액 ${fmtEokShort(m.payroll)}. 향후 지출 우선순위를 조율합니다.`,
+          participants: ["ops", "contracts", "scouting"],
+          turns: [
+            turn(o, "발제", `단장님, 재무표를 보시면 연봉 비중이 ${pct}%에 육박합니다. 지금처럼 지출하면 시즌 중 외국인 교체나 시설 유지비가 빠듯해지고 적자 시 구단주 신임도가 급락합니다.`),
+            turn(k, "반론", `긴축만 외치면 주전 재계약과 FA 방어가 무너집니다. 당장 허리띠를 졸라매기보다 구단주님께 성적 비전을 보고하고 추가 지원금(증액)을 끌어내는 게 맞습니다.`),
+            turn(s, "중재", `스카우팅·육성 예산만은 줄이면 안 됩니다. 저비용 고효율 구단으로 버티려면 오히려 신인 발굴과 데이터 분석에 집중 투자해야 합니다.`)
+          ],
+          questions: [
+            {
+              id: "q_owner_extra",
+              label: "구단주에게 추가 예산을 요청할 명분이 충분한가?",
+              replies: [
+                turn(o, "답변", `현재 구단주 신임도가 ${m.ownerTrust}입니다. 신임도가 70 이상이면 설득 여지가 크지만, 낮다면 자구 노력(비용 절감안)을 먼저 보여드려야 합니다.`)
+              ]
+            },
+            {
+              id: "q_cut_where",
+              label: "긴축에 들어가면 당장 어디서 비용을 아낄 수 있나?",
+              replies: [
+                turn(k, "답변", `2군·육성군 저효율 고연봉 정리와 비핵심 운영비 절감으로 약 5억 안팎의 숨통을 틔울 수 있습니다. 다만 선수단 복지 축소는 사기에 영향이 있습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "cost_saving_plan",
+              label: "운영 효율화 & 비핵심 경비 절감 실행",
+              summary: "재무 건전성을 즉시 개선하고 구단주의 신뢰를 확보합니다.",
+              effectsLabel: "예산 +5.0억 · 구단주 +5 · 1군 사기 -2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: 50000, ownerTrust: 5, morale: -2 }),
+              reactions: [
+                turn(o, "찬성", `재무 건전성이 크게 살아납니다. 구단주님 보고서에도 바로 반영하겠습니다.`),
+                turn(k, "수용", `절감된 재원은 꼭 필요한 핵심 선수 재계약에만 쓰겠습니다.`)
+              ]
+            },
+            {
+              id: "sponsor_drive",
+              label: "스폰서십·마케팅 총력전 (수익 확대 노선)",
+              summary: "긴축 대신 프런트 영업력을 동원해 자체 수입과 팬 관심을 끌어올립니다.",
+              effectsLabel: "예산 +3.5억 · 팬심 +4 · 구단주 +2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: 35000, fanRatio: 4, ownerTrust: 2 }),
+              reactions: [
+                turn(o, "찬성", `영업팀과 손잡고 지역 스폰서 유치전을 바로 시작하겠습니다.`),
+                turn(s, "찬성", `육성 예산이 지켜져서 다행입니다.`)
+              ]
+            },
+            {
+              id: "protect_baseball_ops",
+              label: "야구단 예산 절대 방어 — 현장·스카우팅 우선",
+              summary: "재무 압박을 감수하더라도 전력과 선수단 대우를 최우선으로 둡니다.",
+              effectsLabel: "1군 사기 +4 · 감독 +4 · 구단주 -3",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { morale: 4, managerTrust: 4, ownerTrust: -3 }),
+              reactions: [
+                turn(k, "찬성", `선수단과 현장이 단장님의 의지를 확실히 느낄 겁니다.`),
+                turn(o, "우려", `재무 부담이 커지니 향후 대형 계약은 각별히 신중해야 합니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 10. 여유 예산 배분: 인프라 투자 vs FA 실탄 비축
+    {
+      id: "FACILITY_VS_FA_BUDGET",
+      tag: "예산 배분",
+      priority: (m) => (m.budget >= 700000 ? 68 : 30),
+      build: (m, heads) => {
+        const o = headSpeaker(heads, "ops");
+        const k = headSpeaker(heads, "contracts");
+        const f = headSpeaker(heads, "futures");
+        return {
+          id: "FACILITY_VS_FA_BUDGET",
+          tag: "예산 배분",
+          urgency: "NORMAL",
+          title: `여유 예산(${fmtEokShort(m.budget)}) 전략 배분 — 인프라 vs FA 실탄`,
+          subtitle: "자금 여력이 있을 때 구장·훈련 시설에 선투자할지, 대형 FA 영입 자금으로 묶어둘지 논의합니다.",
+          participants: ["ops", "contracts", "futures"],
+          turns: [
+            turn(o, "발제", `단장님, 현재 가용 예산이 ${fmtEokShort(m.budget)}입니다. 구장 편의시설과 2군 메디컬·훈련 인프라에 지금 투자해 두면 매년 부상 감소와 관중 수익으로 돌아옵니다.`),
+            turn(k, "반론", `시설은 천천히 올려도 되지만, 시장에 나오는 S급 FA와 핵심 내부 단속은 현금이 없으면 못 잡습니다. 지금 실탄을 묶어둬야 스토브리그에서 이깁니다.`),
+            turn(f, "중재", `대형 토목 공사보다는 2군 훈련장·데이터 트래킹 같은 저비용 고효율 인프라에 일부만 쓰고, 나머지는 FA 자금으로 남기는 분산 투자가 좋습니다.`)
+          ],
+          questions: [
+            {
+              id: "q_infra_roi",
+              label: "인프라 투자는 실제로 팬심과 선수단에 얼마나 체감되나?",
+              replies: [
+                turn(o, "답변", `구장 환경 개선은 팬심 상승과 홈 관중 증가로 바로 이어지고, 훈련·메디컬 시설은 선수들 피로 회복과 성장 속도에 꾸준히 보탬이 됩니다.`)
+              ]
+            },
+            {
+              id: "q_fa_warchest",
+              label: "다음 스토브리그 FA 시장에서 큰돈이 들 만한 상황이 있나?",
+              replies: [
+                turn(k, "답변", `핵심 주전 1~2명만 잡아도 최소 30~50억대 계약이 필요합니다. 지금 여유가 있다고 다 써버리면 정작 결정적일 때 손이 묶입니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "invest_infra",
+              label: "구장·컨디셔닝 인프라 선제 보강",
+              summary: "여유 자금 일부를 즉시 선수단 환경과 팬 편의 개선에 투입합니다.",
+              effectsLabel: "예산 -6.0억 · 팬심 +6 · 1군 피로 -6 · 1군 사기 +4",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -60000, fanRatio: 6, fatigue: -6, morale: 4 }),
+              reactions: [
+                turn(o, "찬성", `구단의 격이 한 단계 올라갈 겁니다. 바로 정비에 착수하겠습니다.`),
+                turn(k, "수용", `남은 예산 한도 안에서 FA 전략을 정밀하게 짜두겠습니다.`)
+              ]
+            },
+            {
+              id: "reserve_fa_chest",
+              label: "FA·재계약 실탄 전액 비축 선언",
+              summary: "지출을 동결하고 구단주와 함께 다음 시장 승부수를 준비합니다.",
+              effectsLabel: "구단주 +4 · 예산 +2.0억(이자/절감) · 팬심 -1",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 4, budget: 20000, fanRatio: -1 }),
+              reactions: [
+                turn(k, "찬성", `든든합니다! 다가올 협상 테이블에서 주도권을 쥐고 오겠습니다.`),
+                turn(o, "수용", `시설 증축은 다음 분기 수익을 보고 다시 건의드리겠습니다.`)
+              ]
+            },
+            {
+              id: "balanced_2g_tech",
+              label: "2군 데이터·육성 장비 소규모 핀포인트 투자",
+              summary: "적은 예산으로 유망주 성장 환경만 알차게 개선합니다.",
+              effectsLabel: `예산 -2.5억 · ${m.topProspect ? `${m.topProspect.name} 기량 +2` : "1군 사기 +3"} · 구단주 +2`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, {
+                budget: -25000,
+                ownerTrust: 2,
+                prospectPlayer: m.topProspect,
+                prospectBoost: m.topProspect ? 2 : 0,
+                morale: m.topProspect ? 0 : 3
+              }),
+              reactions: [
+                turn(f, "찬성", `가장 가성비 높은 투자입니다. 2군 선수들 성장 속도로 보답하겠습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 11. 스토브리그 FA 시장 전략 (11~1월)
+    {
+      id: "STOVE_FA_STRATEGY",
+      tag: "스토브리그",
+      priority: (m) => (!m.isRegularSeason && (m.month === 11 || m.month === 12 || m.month === 1) ? 94 : 0),
+      build: (m, heads) => {
+        const k = headSpeaker(heads, "contracts");
+        const o = headSpeaker(heads, "ops");
+        const t = headSpeaker(heads, "trade");
+        return {
+          id: "STOVE_FA_STRATEGY",
+          tag: "스토브리그",
+          urgency: "HIGH",
+          title: "스토브리그 FA · 전력 보강 기본 방침 회의",
+          subtitle: `비시즌 핵심 협상기를 맞아 예산(${fmtEokShort(m.budget)}) 운용과 FA 공략 노선을 확정합니다.`,
+          participants: ["contracts", "ops", "trade"],
+          turns: [
+            turn(k, "발제", `단장님, 스토브리그 개막입니다. 올해 시장에서 외부 대어급 FA를 과감히 노릴지, 내부 핵심 단속에 집중할지 첫 단추를 잘 끼워야 합니다.`),
+            turn(o, "반론", `외부 FA는 보상선수와 보상금 출혈이 큽니다. 과열 경쟁에 말려 오버페이하면 앞으로 4년간 샐러리캡이 묶입니다. 철저히 상한선을 정해두고 들어가야 합니다.`),
+            turn(t, "중재", `FA 가격이 너무 뛰면 트레이드나 2차 드래프트, 아시아쿼터로 우회하는 방법도 있습니다. 다만 팬들은 겨울에 확실한 전력 보강 소식을 기다리고 있습니다.`)
+          ],
+          questions: [
+            {
+              id: "q_stove_weakness",
+              label: "우리 팀에서 이번 겨울 가장 시급한 보강 포인트는?",
+              replies: [
+                turn(t, "답변", `${m.topBatter.name}·${m.topPitcher.name} 같은 코어는 탄탄하지만, 시즌 144경기를 버틸 불펜 뎁스와 백업 야수층을 두텁게 만드는 게 승수를 가장 확실히 올려줍니다.`)
+              ]
+            },
+            {
+              id: "q_stove_cap",
+              label: "오버페이 없이 영입할 수 있는 현실적 예산 한도는?",
+              replies: [
+                turn(o, "답변", `현재 예산 ${fmtEokShort(m.budget)} 기준으로, 시즌 운영 예비비를 빼고 나면 대형 계약은 최대 1~2건이 안전선입니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "fa_aggressive",
+              label: "공격적 외부 보강 기조 — 팬심·전력 동시 사냥",
+              summary: "적극적인 스토브리그 투자 의지를 천명하고 사전 에이전트 접촉을 강화합니다.",
+              effectsLabel: "예산 -2.0억 · 팬심 +7 · 1군 사기 +4 · 구단주 -1",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -20000, fanRatio: 7, morale: 4, ownerTrust: -1 }),
+              reactions: [
+                turn(k, "찬성", `공격적으로 움직이겠습니다! 시장 최대어부터 접촉 리스트 올리겠습니다.`),
+                turn(o, "수용", `무리한 장기 계약만 피할 수 있게 재무 가이드라인을 옆에서 챙기겠습니다.`)
+              ]
+            },
+            {
+              id: "fa_internal_first",
+              label: "내부 FA 단속 최우선 — 집토끼 지키기 전략",
+              summary: "팀 케미스트리와 기존 핵심 전력을 지키는 안정 노선을 택합니다.",
+              effectsLabel: "1군 사기 +6 · 감독 +4 · 구단주 +3",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { morale: 6, managerTrust: 4, ownerTrust: 3 }),
+              reactions: [
+                turn(k, "찬성", `내부 선수들과 최우선으로 테이블을 열어 빠르게 도장을 받아내겠습니다.`),
+                turn(t, "보충", `빈 포지션은 트레이드와 외국인 영입으로 메워보겠습니다.`)
+              ]
+            },
+            {
+              id: "fa_moneyball",
+              label: "철저한 가성비·머니볼 노선 — 오버페이 금지",
+              summary: "거품 낀 FA를 피하고 저평가 자원·육성에 집중합니다.",
+              effectsLabel: "구단주 +6 · 예산 +3.0억 · 팬심 -3",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 6, budget: 30000, fanRatio: -3 }),
+              reactions: [
+                turn(o, "찬성", `구단주님이 가장 높이 평가하실 원칙입니다. 효율 지표로 승부하시죠.`),
+                turn(k, "수용", `알겠습니다. 상한선을 넘는 선수에겐 미련 없이 철수하겠습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 12. 스프링캠프 훈련 기조 회의 (2~3월)
+    {
+      id: "SPRING_CAMP_FOCUS",
+      tag: "스프링캠프",
+      priority: (m) => (m.month === 2 || m.month === 3 ? 92 : 0),
+      build: (m, heads) => {
+        const c = headSpeaker(heads, "coaching");
+        const f = headSpeaker(heads, "futures");
+        const o = headSpeaker(heads, "ops");
+        return {
+          id: "SPRING_CAMP_FOCUS",
+          tag: "스프링캠프",
+          urgency: "NORMAL",
+          title: "스프링캠프 훈련 강도 및 개막 준비 기조 회의",
+          subtitle: "개막을 앞두고 훈련 강도(기량 끌어올리기 vs 부상 예방)와 신예 테스트 비중을 정합니다.",
+          participants: ["coaching", "futures", "ops"],
+          turns: [
+            turn(c, "발제", `단장님, ${m.mgrName} 감독님이 이번 캠프 훈련 강도에 대한 프런트 지침을 기다리고 있습니다. 초반부터 강훈련으로 몸을 끌어올려 개막전 승률을 잡자는 의견이 강합니다.`),
+            turn(o, "반론", `캠프 초반 강훈련은 햄스트링·어깨 부상 위험이 높습니다. 개막 엔트리에서 주축 한 명만 빠져도 시즌 계산이 어그러지니 컨디셔닝 위주로 가야 합니다.`),
+            turn(f, "중재", `주전 베테랑들은 자율·컨디셔닝으로 돌리고, 젊은 1.5군·유망주들만 집중 테스트하는 이원화 캠프가 가장 효율적입니다.`)
+          ],
+          questions: [
+            {
+              id: "q_camp_rookies",
+              label: "이번 캠프에서 가장 눈여겨볼 신예는 누구인가?",
+              replies: [
+                turn(f, "답변", m.topProspect
+                  ? `${m.topProspect.name}(${m.topProspect.pos}, OVR ${m.ovrOf(m.topProspect)})의 성장세가 제일 빠릅니다. 실전 청백전 기회를 많이 주면 개막 엔트리 다크호스가 될 겁니다.`
+                  : `신인들과 2군 백업 투수들의 구속이 많이 올라왔습니다. 시범경기에서 꼭 테스트해 볼 만합니다.`)
+              ]
+            },
+            {
+              id: "q_camp_budget",
+              label: "캠프 지원 인력이나 장비를 추가로 붙일 여력이 있나?",
+              replies: [
+                turn(o, "답변", `현재 예산 ${fmtEokShort(m.budget)} 중 2억 정도만 투자하면 투구 트래킹·회복 트레이너를 보강해 부상 위험을 크게 줄일 수 있습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "camp_intense",
+              label: "지옥 훈련 지시 — 초반 기선제압 & 사기 결집",
+              summary: "강도 높은 팀 훈련으로 조직력과 개막전 집중력을 끌어올립니다.",
+              effectsLabel: "감독 +5 · 1군 사기 +5 · 1군 피로 +8",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { managerTrust: 5, morale: 5, fatigue: 8 }),
+              reactions: [
+                turn(c, "찬성", `감독님이 원하던 방향입니다. 개막전부터 강하게 밀어붙이겠습니다.`),
+                turn(o, "우려", `부상자 발생하지 않게 아이싱·트레이닝 파트를 바짝 붙이겠습니다.`)
+              ]
+            },
+            {
+              id: "camp_conditioning",
+              label: "부상 제로 최우선 — 컨디셔닝·트래킹 장비 지원",
+              summary: "최신 회복 지원으로 부상 위험을 낮추고 최상의 컨디션으로 개막합니다.",
+              effectsLabel: "예산 -2.0억 · 1군 피로 -8 · 구단주 +3 · 1군 사기 +2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -20000, fatigue: -8, ownerTrust: 3, morale: 2 }),
+              reactions: [
+                turn(o, "찬성", `건강한 1군 완전체로 개막하는 게 최고의 전력 보강입니다.`),
+                turn(c, "수용", `선수들 컨디션을 최상으로 맞춰 개막전에 올리겠습니다.`)
+              ]
+            },
+            {
+              id: "camp_showcase",
+              label: "유망주 쇼케이스 집중 — 이원화 캠프 운영",
+              summary: "주전은 페이스를 조절하고 2군 기대주에게 집중 성장 기회를 줍니다.",
+              effectsLabel: `${m.topProspect ? `${m.topProspect.name} 기량 +2` : "1군 사기 +3"} · 팬심 +3 · 감독 +1`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, {
+                prospectPlayer: m.topProspect,
+                prospectBoost: m.topProspect ? 2 : 0,
+                fanRatio: 3,
+                managerTrust: 1,
+                morale: m.topProspect ? 0 : 3
+              }),
+              reactions: [
+                turn(f, "찬성", `젊은 선수들 눈빛이 달라질 겁니다. 개막 전까지 확실히 키워 올리겠습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 13. 신인 드래프트 지명 기조 회의 (8~9월)
+    {
+      id: "DRAFT_DIRECTION",
+      tag: "신인 드래프트",
+      priority: (m) => (m.month === 8 || m.month === 9 ? 90 : 0),
+      build: (m, heads) => {
+        const s = headSpeaker(heads, "scouting");
+        const f = headSpeaker(heads, "futures");
+        const c = headSpeaker(heads, "coaching");
+        return {
+          id: "DRAFT_DIRECTION",
+          tag: "신인 드래프트",
+          urgency: "NORMAL",
+          title: "9월 신인 드래프트 지명 철학 최종 조율",
+          subtitle: "9월 23일 드래프트를 앞두고 '고교 최대어(천장)' vs '즉시전력 대졸·투수' 노선을 확정합니다.",
+          participants: ["scouting", "futures", "coaching"],
+          turns: [
+            turn(s, "발제", `단장님, 9월 드래프트 보드 최종 정리를 앞두고 있습니다. 포지션 불문 최고 천장(BPA)인 고교 유망주를 뽑아야 5년 뒤 팀의 간판이 됩니다.`),
+            turn(c, "반론", `고교생은 1군 올라오기까지 3~4년 걸립니다. 당장 내년 불펜·백업으로 쓸 수 있는 완성형 대졸 투수나 내야수를 상위 라운드에 배치해야 현장에 숨통이 트입니다.`),
+            turn(f, "중재", `1~2라운드는 구단 미래를 바꿀 최고 천장을 뽑고, 중위 라운드부터 즉시전력 대졸 자원으로 채우는 혼합 보드가 가장 실패가 적습니다.`)
+          ],
+          questions: [
+            {
+              id: "q_draft_pool",
+              label: "올해 드래프트 풀의 투수·야수 뎁스는 어떤가?",
+              replies: [
+                turn(s, "답변", `상위권에 시속 150km를 던지는 강속구 고교 투수들이 몰려 있고, 야수 쪽은 포수·유격수 센터라인 자원이 귀한 편입니다.`)
+              ]
+            },
+            {
+              id: "q_draft_scout_extra",
+              label: "드래프트 전 정밀 메디컬·영상 분석을 추가할 수 있나?",
+              replies: [
+                turn(s, "답변", `예산 1.5억만 추가 승인해 주시면 상위 후보군 팔꿈치·워크에식 정밀 검증을 마쳐 '폭탄 지명' 확률을 확 줄일 수 있습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "draft_bpa_verify",
+              label: "최고 천장(BPA) 기조 + 정밀 메디컬 검증 지원",
+              summary: "장기 프랜차이즈 스타 발굴에 집중하고 리스크 검증 예산을 승인합니다.",
+              effectsLabel: "예산 -1.5억 · 구단주 +4 · 팬심 +4",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -15000, ownerTrust: 4, fanRatio: 4 }),
+              reactions: [
+                turn(s, "찬성", `확실한 스카우팅 보드를 짜서 팬들이 환호할 1라운더를 데려오겠습니다.`),
+                turn(f, "찬성", `좋은 원석만 뽑아주시면 2군에서 확실히 다듬어 놓겠습니다.`)
+              ]
+            },
+            {
+              id: "draft_win_now",
+              label: "즉시전력 우선 기조 — 내년 1군 보탬 최우선",
+              summary: "현장 요구를 반영해 완성도 높은 대졸·즉전력 중심으로 보드를 짭니다.",
+              effectsLabel: "감독 +5 · 1군 사기 +2 · 구단주 -1",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { managerTrust: 5, morale: 2, ownerTrust: -1 }),
+              reactions: [
+                turn(c, "찬성", `내년 시즌 전력 계산이 한결 수월해질 겁니다. 감사합니다 단장님.`),
+                turn(s, "수용", `대졸 상위권 리스트를 1순위로 재정렬하겠습니다.`)
+              ]
+            },
+            {
+              id: "draft_hybrid",
+              label: "1~2R 천장 + 중위권 즉전력 혼합 보드 확정",
+              summary: "미래와 현재의 균형을 잡는 표준 드래프트 전략을 채택합니다.",
+              effectsLabel: "구단주 +2 · 감독 +2 · 팬심 +2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 2, managerTrust: 2, fanRatio: 2 }),
+              reactions: [
+                turn(f, "찬성", `세 부서 모두 납득할 수 있는 깔끔한 기준입니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 14. 가을야구 엔트리·마운드 운용 회의 (9~10월 5위권)
+    {
+      id: "POSTSEASON_PREP",
+      tag: "가을야구",
+      priority: (m) => ((m.month === 9 || m.month === 10) && m.rank <= 6 ? 96 : 0),
+      build: (m, heads) => {
+        const c = headSpeaker(heads, "coaching");
+        const o = headSpeaker(heads, "ops");
+        const k = headSpeaker(heads, "contracts");
+        return {
+          id: "POSTSEASON_PREP",
+          tag: "가을야구",
+          urgency: "HIGH",
+          title: `가을야구 대비 총력전 회의 (현재 ${m.rank}위)`,
+          subtitle: "단기전은 정규시즌과 완전히 다른 야구입니다. 마운드 운용과 우승 보너스 공약을 조율합니다.",
+          participants: ["coaching", "ops", "contracts"],
+          turns: [
+            turn(c, "발제", `단장님, 단기전 승부가 눈앞입니다. ${m.topPitcher.name}을 중심으로 3선발 압축 로테이션과 불펜 총력전을 펼칠지, 정석 4선발로 갈지 프런트와 합을 맞춰야 합니다.`),
+            turn(k, "제안", `단기전은 기세와 집중력 싸움입니다. 가을야구 승리 수당·우승 보너스를 파격적으로 내걸면 선수단 눈빛이 완전히 달라집니다.`),
+            turn(o, "반론", `보너스 취지는 좋지만 가을야구 입장 수익 배분과 예산을 따져봐야 합니다. 무리한 현금 공약보다는 컨디셔닝과 전력분석 지원에 집중하는 편이 실속 있습니다.`)
+          ],
+          questions: [
+            {
+              id: "q_ps_pitching",
+              label: "우리 투수진의 현재 피로도로 3선발 총력전이 버텨지나?",
+              replies: [
+                turn(c, "답변", `${m.topPitcher.name}을 필두로 상위 선발진은 의지가 강합니다. 다만 피로도가 쌓여 있으면 4~5차전에서 구위가 떨어질 수 있어 회복 관리가 필수입니다.`)
+              ]
+            },
+            {
+              id: "q_ps_fan",
+              label: "팬들의 가을야구 기대감은 어떤가?",
+              replies: [
+                turn(o, "답변", `현재 팬심 ${m.fanRatio}입니다. 구단 차원의 출정식과 응원 이벤트를 열면 홈 어드밴티지가 엄청나게 커집니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "ps_all_in_bonus",
+              label: "파격 우승 보너스 공약 + 전력분석 풀가동",
+              summary: "선수단 동기부여를 최고조로 끌어올리고 가을야구 올인을 선언합니다.",
+              effectsLabel: "예산 -5.0억 · 1군 사기 +10 · 팬심 +7 · 감독 +4",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -50000, morale: 10, fanRatio: 7, managerTrust: 4 }),
+              reactions: [
+                turn(k, "찬성", `선수단 전체가 환호할 겁니다! 우승 트로피로 몇 배 돌려받겠습니다.`),
+                turn(c, "찬성", `전력분석팀과 밤새 상대 약점을 파고들어 최고의 가을을 만들겠습니다.`)
+              ]
+            },
+            {
+              id: "ps_recovery_focus",
+              label: "철저한 컨디셔닝 회복 + 정석 4선발 안정 운용",
+              summary: "과부하를 피하고 부상 없는 최상의 컨디션으로 시리즈를 치릅니다.",
+              effectsLabel: "예산 -2.0억 · 1군 피로 -10 · 감독 +3 · 구단주 +3",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -20000, fatigue: -10, managerTrust: 3, ownerTrust: 3 }),
+              reactions: [
+                turn(o, "찬성", `가장 탄탄하고 실속 있는 준비입니다.`),
+                turn(c, "수용", `투수진 컨디션을 100%로 끌어올려 1차전 마운드에 올리겠습니다.`)
+              ]
+            },
+            {
+              id: "ps_calm_prep",
+              label: "평정심 유지 — 추가 지출 없이 현장 일임",
+              summary: "과도한 부담을 주지 않고 평소 리듬대로 가을야구에 임합니다.",
+              effectsLabel: "구단주 +3 · 1군 사기 +3",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 3, morale: 3 }),
+              reactions: [
+                turn(c, "수용", `긴장 풀고 우리가 잘하는 야구 그대로 보여드리겠습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 15. 팬심·흥행·여론 대응 회의
+    {
+      id: "FAN_PUBLIC_OPINION",
+      tag: "팬심·여론",
+      priority: (m) => (m.fanRatio <= 52 || m.rank >= 7 ? 76 : 42),
+      build: (m, heads) => {
+        const o = headSpeaker(heads, "ops");
+        const c = headSpeaker(heads, "coaching");
+        const t = headSpeaker(heads, "trade");
+        return {
+          id: "FAN_PUBLIC_OPINION",
+          tag: "팬심·여론",
+          urgency: m.fanRatio <= 45 ? "HIGH" : "NORMAL",
+          title: `구단 여론·팬심(현재 ${m.fanRatio}) 반등 전략 회의`,
+          subtitle: "커뮤니티와 관중석 여론이 구단 운영을 주시하고 있습니다. 소통과 성적 중 어디에 무게를 둘지 논의합니다.",
+          participants: ["ops", "coaching", "trade"],
+          turns: [
+            turn(o, "발제", `단장님, 최근 팬심 지표가 ${m.fanRatio} 수준입니다. 홈 관중 동원과 굿즈 매출을 지키려면 팬 간담회나 티켓 프로모션 같은 적극적인 소통 제스처가 필요합니다.`),
+            turn(c, "반론", `프로야구 최고의 팬 서비스는 결국 승리입니다. 선수들이 야구에 집중해야 할 시기에 외부 행사와 여론에 휘둘리면 경기력만 떨어집니다.`),
+            turn(t, "중재", `성적과 소통은 둘 다 챙겨야 합니다. 단장님이 직접 구단의 중장기 비전을 투명하게 설명하시면 팬들도 당장의 흔들림을 어느 정도 이해해 줍니다.`)
+          ],
+          questions: [
+            {
+              id: "q_fan_complaints",
+              label: "팬들이 지금 가장 아쉬워하는 포인트가 뭔가?",
+              replies: [
+                turn(o, "답변", `구단의 방향성이 안 보인다는 목소리가 가장 큽니다. 이기려는지 키우려는지 단장실의 명확한 메시지 하나만 나가도 여론이 훨씬 누그러집니다.`)
+              ]
+            },
+            {
+              id: "q_fan_promo_cost",
+              label: "팬 감사 프로모션 비용과 효과는?",
+              replies: [
+                turn(o, "답변", `약 2.5억 투자로 팬 사인회·티켓 할인 이벤트를 진행하면 팬심이 즉각 반등하고 장기 충성 팬층을 붙잡을 수 있습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "fan_event_invest",
+              label: "팬 감사 페스티벌 & 구장 서비스 확대",
+              summary: "적극적인 팬 친화 투자로 민심과 구단 이미지를 즉시 끌어올립니다.",
+              effectsLabel: "예산 -2.5억 · 팬심 +9 · 구단주 +2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -25000, fanRatio: 9, ownerTrust: 2 }),
+              reactions: [
+                turn(o, "찬성", `팬들이 가장 반길 소식입니다. 이번 주말 홈경기부터 바로 적용하겠습니다.`),
+                turn(c, "수용", `선수들 훈련 일정에 무리 없도록 동선만 잘 맞춰주십시오.`)
+              ]
+            },
+            {
+              id: "gm_townhall",
+              label: "단장 직접 브리핑 — 구단 비전 투명 공개",
+              summary: "비용 없이 단장이 직접 나서 팬과 미디어의 신뢰를 구합니다.",
+              effectsLabel: "팬심 +5 · 구단주 +3 · 감독 +1",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { fanRatio: 5, ownerTrust: 3, managerTrust: 1 }),
+              reactions: [
+                turn(t, "찬성", `단장님이 직접 책임 있게 말씀해 주시니 프런트 전체의 무게감이 살아납니다.`)
+              ]
+            },
+            {
+              id: "baseball_only",
+              label: "외부 소음 차단 — 오직 경기력에만 집중",
+              summary: "행사 일정을 최소화하고 선수단이 야구에만 몰입하게 보호합니다.",
+              effectsLabel: "1군 사기 +5 · 1군 피로 -4 · 감독 +4 · 팬심 -3",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { morale: 5, fatigue: -4, managerTrust: 4, fanRatio: -3 }),
+              reactions: [
+                turn(c, "찬성", `선수들이 경기 외적인 부담 없이 그라운드에만 집중할 수 있겠습니다.`),
+                turn(o, "수용", `이기는 경기가 나오면 팬심도 자연스레 돌아올 겁니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 16. 프런트 중장기 철학·부서 협업 점검 (상시 가능)
+    {
+      id: "FRONT_OFFICE_ALIGNMENT",
+      tag: "구단 철학",
+      priority: () => 45,
+      build: (m, heads) => {
+        const k = headSpeaker(heads, "contracts");
+        const s = headSpeaker(heads, "scouting");
+        const f = headSpeaker(heads, "futures");
+        return {
+          id: "FRONT_OFFICE_ALIGNMENT",
+          tag: "구단 철학",
+          urgency: "NORMAL",
+          title: `${m.teamName} 중장기 운영 철학 및 부서 협업 회의`,
+          subtitle: "계약·스카우팅·육성 부서가 서로 다른 방향으로 뛰지 않도록 단장실의 핵심 우선순위를 맞춥니다.",
+          participants: ["contracts", "scouting", "futures"],
+          turns: [
+            turn(k, "발제", `단장님, 각 부서가 열심히 뛰고 있지만 방향을 하나로 묶을 시점입니다. 지금 ${m.teamName}의 1순위 목표는 당장의 1군 전력 극대화라고 봅니다.`),
+            turn(s, "반론", `단기 전력만 쫓으면 매 시즌 FA 시장에 끌려다닙니다. 스카우팅과 데이터 분석을 중심으로 3년 연속 가을야구를 갈 수 있는 지속 가능한 파이프라인을 깔아야 합니다.`),
+            turn(f, "보충", `2군 육성 시스템과 1군 기용 철학이 맞물려야 유망주가 큽니다. 오늘 단장님이 확실한 기조를 정해주시면 전 부서가 그 기준에 맞춰 움직이겠습니다.`)
+          ],
+          questions: [
+            {
+              id: "q_align_strength",
+              label: "현재 우리 구단의 가장 큰 강점과 약점은 무엇인가?",
+              replies: [
+                turn(s, "답변", `${m.topBatter.name}(OVR ${m.ovrOf(m.topBatter)})과 ${m.topPitcher.name}(OVR ${m.ovrOf(m.topPitcher)})이 중심을 잡아주는 게 강점이고, 부상·체력 저하 시 1.5군 백업 뎁스가 관건입니다.`)
+              ]
+            },
+            {
+              id: "q_align_owner",
+              label: "구단주님의 기대치와 우리 방향이 맞물려 있나?",
+              replies: [
+                turn(k, "답변", `현재 구단주 신임도는 ${m.ownerTrust}입니다. 구단 비전을 명확히 세우고 일관성 있게 밀고 나가면 단기 기복이 있어도 신뢰를 지킬 수 있습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "philosophy_win_now",
+              label: "윈나우(Win-Now) 기조 확정 — 당장의 우승 최우선",
+              summary: "모든 부서의 역량을 1군 즉전력 지원과 승수 확보에 집중시킵니다.",
+              effectsLabel: "1군 사기 +5 · 감독 +4 · 팬심 +3 · 구단주 +1",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { morale: 5, managerTrust: 4, fanRatio: 3, ownerTrust: 1 }),
+              reactions: [
+                turn(k, "찬성", `명확합니다! 1군 전력 강화에 모든 협상 역량을 집중하겠습니다.`),
+                turn(f, "수용", `2군에서도 당장 1군에 보탬이 될 즉전력 위주로 끌어올리겠습니다.`)
+              ]
+            },
+            {
+              id: "philosophy_dynasty",
+              label: "왕조 파이프라인 기조 — 육성·스카우팅 장기 투자",
+              summary: "지속 가능한 강팀을 목표로 유망주 성장과 데이터 기반 운영을 최우선합니다.",
+              effectsLabel: `구단주 +4 · ${m.topProspect ? `${m.topProspect.name} 기량 +2` : "1군 사기 +2"} · 예산 -1.5억`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, {
+                ownerTrust: 4,
+                budget: -15000,
+                prospectPlayer: m.topProspect,
+                prospectBoost: m.topProspect ? 2 : 0,
+                morale: m.topProspect ? 0 : 2
+              }),
+              reactions: [
+                turn(s, "찬성", `3년 뒤 리그를 지배할 수 있는 탄탄한 스카우팅 보드를 만들겠습니다.`),
+                turn(f, "찬성", `육성팀 전체가 큰 힘을 얻었습니다. 결과로 증명하겠습니다.`)
+              ]
+            },
+            {
+              id: "philosophy_balanced",
+              label: "균형 성장 기조 — 성적·재정·육성 3축 조화",
+              summary: "극단적 쏠림 없이 안정적인 프런트 협업 체계를 다집니다.",
+              effectsLabel: "구단주 +2 · 감독 +2 · 팬심 +2 · 1군 사기 +2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 2, managerTrust: 2, fanRatio: 2, morale: 2 }),
+              reactions: [
+                turn(k, "찬성", `세 부서가 서로 견제와 균형을 이루며 안정적으로 굴러갈 겁니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    }
+  ];
+
+  function getMeetingHistory(context, limit = 10) {
+    const list = (context && Array.isArray(context.deptMeetingHistory) ? context.deptMeetingHistory : []).slice();
+    return list.reverse().slice(0, limit);
+  }
+
+  function isRecentlyHeld(context, scenarioId) {
+    const hist = context && Array.isArray(context.deptMeetingHistory) ? context.deptMeetingHistory : [];
+    const curMs = Date.parse((context && context.currentDate) || "");
+    if (!Number.isFinite(curMs)) return false;
+    return hist.some((h) => {
+      if (!h || h.scenarioId !== scenarioId) return false;
+      const dMs = Date.parse(h.date || "");
+      return Number.isFinite(dMs) && Math.abs(curMs - dMs) < MEETING_COOLDOWN_DAYS * 86400000;
+    });
+  }
+
+  function getAvailableMeetings(context) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    if (!team) return [];
+    const mctx = extractMeetingContext(context, team);
+    const heads = getHeads(team);
+    const scored = MEETING_SCENARIOS
+      .map((sc) => {
+        const base = sc.priority(mctx);
+        if (base <= 0) return null;
+        const recent = isRecentlyHeld(context, sc.id);
+        const tie = seededRoll(`${context.currentDate || ""}:${team.id}:${sc.id}`) % 7;
+        return { sc, score: base - (recent ? 60 : 0) + tie, recent };
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.score - a.score);
+    return scored.map(({ sc, recent }) => {
+      const built = sc.build(mctx, heads);
+      return {
+        id: built.id,
+        tag: built.tag,
+        title: built.title,
+        subtitle: built.subtitle,
+        urgency: built.urgency,
+        recent,
+        participants: built.participants
+      };
+    });
+  }
+
+  function createMeetingSession(context, scenarioId) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    if (!team) return null;
+    const mctx = extractMeetingContext(context, team);
+    const heads = getHeads(team);
+    let sc = scenarioId ? MEETING_SCENARIOS.find((x) => x.id === scenarioId) : null;
+    if (!sc) {
+      const avail = getAvailableMeetings(context);
+      sc = avail.length ? MEETING_SCENARIOS.find((x) => x.id === avail[0].id) : MEETING_SCENARIOS[MEETING_SCENARIOS.length - 1];
+    }
+    if (!sc) return null;
+    const session = sc.build(mctx, heads);
+    session.meta = {
+      date: mctx.dateStr,
+      teamName: mctx.teamName,
+      gmName: mctx.gmName,
+      rank: mctx.rank,
+      w: mctx.w,
+      l: mctx.l,
+      d: mctx.d,
+      budgetText: fmtEokShort(mctx.budget),
+      phaseLabel: mctx.phaseLabel
+    };
+    return session;
+  }
+
+  function resolveMeetingDecision(context, scenarioId, decisionId) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    if (!team) return { ok: false, reason: "구단 정보를 찾을 수 없습니다." };
+    const session = createMeetingSession(context, scenarioId);
+    if (!session) return { ok: false, reason: "회의 안건을 찾을 수 없습니다." };
+    const dec = (session.decisions || []).find((d) => d.id === decisionId);
+    if (!dec) return { ok: false, reason: "선택한 의결안을 찾을 수 없습니다." };
+
+    const effectsApplied = typeof dec.apply === "function" ? dec.apply(context, team) : [];
+    const entry = {
+      date: context.currentDate || null,
+      year: Number(context.currentYear) || null,
+      scenarioId: session.id,
+      tag: session.tag,
+      title: session.title,
+      decisionId: dec.id,
+      decisionLabel: dec.label,
+      effects: effectsApplied
+    };
+    if (!Array.isArray(context.deptMeetingHistory)) context.deptMeetingHistory = [];
+    context.deptMeetingHistory.push(entry);
+    if (context.deptMeetingHistory.length > MEETING_HISTORY_CAP) {
+      context.deptMeetingHistory = context.deptMeetingHistory.slice(-MEETING_HISTORY_CAP);
+    }
+
+    // 오늘의 보고서에도 1줄 회의록 반영
+    if (!Array.isArray(context.deptReports)) context.deptReports = [];
+    context.deptReports.push({
+      date: context.currentDate || null,
+      year: Number(context.currentYear) || null,
+      week: Number(context.currentWeek) || null,
+      dept: "meeting",
+      label: `전략회의 · ${session.tag}`,
+      head: `${(context.gmProfile && context.gmProfile.name) || "단장"} 주재`,
+      handled: 1,
+      exceptions: 0,
+      lines: [
+        `안건: ${session.title}`,
+        `의결: ${dec.label}${effectsApplied.length ? ` (${effectsApplied.join(" · ")})` : ""}`
+      ]
+    });
+    if (context.deptReports.length > REPORT_CAP) {
+      context.deptReports = context.deptReports.slice(-REPORT_CAP);
+    }
+
+    return {
+      ok: true,
+      title: session.title,
+      decisionLabel: dec.label,
+      effectsApplied,
+      reactions: dec.reactions || []
+    };
+  }
+
   /* ── 자가점검 (assert 기반 · 외부 프레임워크 없음) ── */
   function selfCheck() {
     const errors = [];
@@ -1023,6 +2592,16 @@
       ensureFrontOffice(ctxS, teamS);
       if (getHeads(teamS).contracts !== null)
         errors.push("다음 해 11월 스토브리그 전환 시 임기가 만료되지 않았습니다.");
+
+      // 10) [전략회의] 16개 시나리오 생성·질의·의결 및 회의록 저장 검증
+      if (MEETING_SCENARIOS.length < 16) errors.push("전략회의 시나리오 수가 16개 미만입니다.");
+      const availM = getAvailableMeetings(ctx);
+      if (!availM.length) errors.push("가용 전략회의 안건이 비어 있습니다.");
+      const sessM = createMeetingSession(ctx, availM[0].id);
+      if (!sessM || !sessM.turns.length || !sessM.questions.length || sessM.decisions.length !== 3)
+        errors.push("전략회의 세션 구조가 불완전합니다.");
+      const resM = resolveMeetingDecision(ctx, sessM.id, sessM.decisions[0].id);
+      if (!resM.ok || !getMeetingHistory(ctx, 5).length) errors.push("전략회의 의결·회의록 저장 실패.");
     } catch (e) {
       errors.push("예외: " + (e && e.message ? e.message : String(e)));
     }
@@ -1058,6 +2637,11 @@
     escalationReason,
     riskFlags,
     adviseTradeOffers,
+    MEETING_SCENARIO_COUNT: MEETING_SCENARIOS.length,
+    getAvailableMeetings,
+    createMeetingSession,
+    resolveMeetingDecision,
+    getMeetingHistory,
     selfCheck
   };
 });
