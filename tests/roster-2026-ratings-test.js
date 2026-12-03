@@ -86,4 +86,30 @@ assert(kimJuWon && kimJuWon.throws === "R" && kimJuWon.bats === "S", "NC 김주�
 assert(kimDoYoung.throws === "R" && kimDoYoung.bats === "R", "KIA 김도영 우투우타 오류");
 assert(ktChoi.throws === "R" && ktChoi.bats === "L" && dooChoi.throws === "R" && dooChoi.bats === "R", "최원준 동명이인 투타 구분 오류");
 
-console.log("ALL 2026 ROSTER & RATINGS TESTS PASSED (4/4)");
+// 5. 멀티포지션(subPos) 실명 반영 및 규약(주포지션/C/DH 제외) 검증
+for (const t of ctx.kboTeams) {
+  for (const p of t.roster1G) {
+    if (p.type !== "batter") continue;
+    assert(Array.isArray(p.subPos), `${t.id}:${p.name} subPos must be array`);
+    assert(!p.subPos.includes(p.pos), `${t.id}:${p.name} subPos must not include primary pos`);
+    assert(!p.subPos.includes("C") && !p.subPos.includes("DH"), `${t.id}:${p.name} subPos must not include C or DH`);
+  }
+}
+const castro = findPlayer("KIA", "카스트로");
+const guBonHyeok = findPlayer("LG", "구본혁");
+const moonBoGyeong = findPlayer("LG", "문보경");
+const kangBaekHo = findPlayer("HAN", "강백호");
+const kimHwiJip = findPlayer("NC", "김휘집");
+const choiJeong = findPlayer("SSG", "최정");
+const choiHyeongWoo = findPlayer("SAM", "최형우");
+assert(castro && castro.subPos.includes("3B") && castro.subPos.includes("LF"), "KIA 카스트로 슈퍼 유틸리티 누락");
+assert(guBonHyeok && guBonHyeok.subPos.includes("3B") && guBonHyeok.subPos.includes("2B"), "LG 구본혁 내야 유틸리티 누락");
+assert(moonBoGyeong && moonBoGyeong.subPos.includes("1B"), "LG 문보경 1B 부포지션 누락");
+assert(kimDoYoung.subPos.includes("SS"), "KIA 김도영 SS 부포지션 누락");
+assert(kangBaekHo && kangBaekHo.subPos.includes("1B") && kangBaekHo.subPos.includes("RF"), "HAN 강백호 1B/RF 부포지션 누락");
+assert(kimHwiJip && kimHwiJip.subPos.includes("3B") && kimHwiJip.subPos.includes("SS"), "NC 김휘집 3B/SS 부포지션 누락");
+assert(choiJeong && choiJeong.subPos.length === 0, "SSG 최정 단일 3B 오류");
+assert(choiHyeongWoo && choiHyeongWoo.subPos.length === 0, "SAM 최형우 단일 DH 오류");
+assert(austin.subPos.length === 0, "LG 오스틴 단일 1B 오류");
+
+console.log("ALL 2026 ROSTER & RATINGS TESTS PASSED (5/5)");
