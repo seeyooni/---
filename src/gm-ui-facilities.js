@@ -820,8 +820,8 @@
             <h3 class="panel-title">프런트 전략회의실 <span class="it it-opinion" style="margin-left:4px">${DH.MEETING_SCENARIO_COUNT || 16}개 시나리오 · 주 1회</span></h3>
             <div class="tiny muted">실제 선수단·예산·성적 데이터를 바탕으로 부서 팀장들과 찬반 토론·추가 질의 후 단장이 최종 의결합니다.</div>
           </div>
-          <button type="button" class="btn-xs ${meetingCd.canConvene ? "primary" : "ghost"}" data-open-dept-meeting="${esc(topAgendas[0] ? topAgendas[0].id : "")}" ${meetingCd.canConvene ? "" : "disabled"}>${
-      meetingCd.canConvene ? "팀장 전략회의 소집" : `다음 회의 가능 (D-${meetingCd.daysLeft})`
+          <button type="button" class="btn-xs ${meetingCd.canConvene ? "primary" : "ghost"}" data-open-dept-meeting="${esc(topAgendas[0] ? topAgendas[0].id : "")}">${
+      meetingCd.canConvene ? "전략회의실 입장" : `회의실 입장 (안건 D-${meetingCd.daysLeft})`
     }</button>
         </div>
         ${
@@ -965,23 +965,184 @@
       </div>`;
   }
 
+  function renderMeetingSidebarHtml(ctx, team, DH, meetingCd) {
+    const mgr = (team.coachingStaff && team.coachingStaff.manager) || { name: "감독", style: "균형" };
+    const mgrTrust = Math.max(
+      0,
+      Math.min(100, Number((team.managerConflictState && team.managerConflictState.managerTrust) ?? team.managerTrust ?? 75))
+    );
+    const mgrColor = mgrTrust >= 65 ? "var(--good)" : mgrTrust >= 45 ? "var(--warn, #d97706)" : "var(--bad)";
+    const rc = ctx.rosterControl || (ctx.rosterControl = { moves: "FRONT", injury: "FRONT", lineup: "FRONT" });
+    const rcOpt = (key, val, label) => `<option value="${val}"${rc[key] === val ? " selected" : ""}>${label}</option>`;
+    const heads = DH.getHeads(team);
+
+    return `
+      <div class="meeting-side-card" style="border-left:4px solid ${mgrColor}">
+        <div class="meeting-side-title">
+          <span>감독 거취 · 현장 지휘권</span>
+          <span class="tiny tnum" style="color:${mgrColor};font-weight:700">신임도 ${mgrTrust}/100</span>
+        </div>
+        <div class="tiny" style="margin-bottom:8px">
+          <strong>${esc(mgr.name)}</strong> 감독 <span class="muted">(${esc(mgr.style || "균형")} 스타일)</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <button type="button" class="btn-xs ${meetingCd.canConvene ? "primary" : "ghost"}" data-meeting-switch="MANAGER_CONFIDENCE_REVIEW" ${meetingCd.canConvene ? "" : "disabled"}>감독 재신임 · 경질 검토 안건 상정</button>
+          <button type="button" class="btn-xs ghost" data-meeting-switch="MANAGER_STYLE_CLASH" ${meetingCd.canConvene ? "" : "disabled"}>감독 기용 철학 · 권한 조율 안건</button>
+          <button type="button" class="btn-xs ghost" data-meeting-goto-manager="1">코칭스태프 · 감독 교체실로 이동 →</button>
+        </div>
+      </div>
+
+      <div class="meeting-side-card">
+        <div class="meeting-side-title">
+          <span>전력 운영 권한 지침</span>
+          <span class="tiny muted">즉시 적용</span>
+        </div>
+        <div style="display:grid;gap:6px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <span class="tiny">1군·2군 승강</span>
+            <select class="gm-select" style="font-size:12px;padding:3px 6px" data-roster-control="moves" aria-label="1군·2군 승강 권한">
+              ${rcOpt("moves", "FRONT", "단장 직접")}
+              ${rcOpt("moves", "COACH", "코치진 위임")}
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <span class="tiny">부상자 처리</span>
+            <select class="gm-select" style="font-size:12px;padding:3px 6px" data-roster-control="injury" aria-label="부상자 처리 권한">
+              ${rcOpt("injury", "FRONT", "단장 직접")}
+              ${rcOpt("injury", "COACH", "코치진 위임")}
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <span class="tiny">주전-백업 선발</span>
+            <select class="gm-select" style="font-size:12px;padding:3px 6px" data-roster-control="lineup" aria-label="주전-백업 선발 권한">
+              ${rcOpt("lineup", "FRONT", "단장 직접")}
+              ${rcOpt("lineup", "COACH", "코치진 위임")}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="meeting-side-card">
+        <div class="meeting-side-title">
+          <span>부서 팀장 위임 정책</span>
+          <span class="tiny muted">자동 / 보고만</span>
+        </div>
+        <div style="display:grid;gap:5px">
+          ${DH.DEPTS.map((dept) => {
+            const meta = DH.DEPT_META[dept];
+            const head = heads[dept];
+            const pol = typeof DH.getDelegationPolicy === "function" ? DH.getDelegationPolicy(ctx, dept) : "AUTO";
+            return `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px">
+                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                  <strong>${esc(meta.label)}</strong> <span class="muted">${head ? esc(head.name) : "미임명"}</span>
+                </span>
+                ${
+                  head
+                    ? `<span style="display:flex;gap:3px;flex-shrink:0">
+                        <button type="button" class="btn-xs ${pol === "AUTO" ? "primary" : "ghost"}" style="padding:2px 6px;font-size:11px" data-dept-policy="${dept}:AUTO">위임</button>
+                        <button type="button" class="btn-xs ${pol === "APPROVE" ? "primary" : "ghost"}" style="padding:2px 6px;font-size:11px" data-dept-policy="${dept}:APPROVE">보고</button>
+                      </span>`
+                    : `<span class="tiny muted">—</span>`
+                }
+              </div>`;
+          }).join("")}
+        </div>
+      </div>
+    `;
+  }
+
   function renderDeptMeetingModal() {
-    const bd = $("gmModalBackdrop");
-    const titleEl = $("gmModalTitle");
-    const bodyEl = $("gmModalBody");
+    const room = $("deptMeetingRoom");
+    const titleEl = $("deptMeetingTitle");
+    const metaEl = $("deptMeetingHeaderMeta");
+    const seatsEl = $("deptMeetingSeats");
+    const stageEl = $("deptMeetingStage");
+    const sideEl = $("deptMeetingSidebar");
     const ctx = B().STATE.ctx;
     const DH = GM.DeptHeads;
-    if (!bd || !titleEl || !bodyEl || !ctx || !DH || !activeMeetingState || !activeMeetingState.session) return;
+    if (!room || !titleEl || !stageEl || !sideEl || !ctx || !DH) return;
 
-    const { session, askedIds, transcript, resolved } = activeMeetingState;
-    const m = session.meta || {};
-    const avail = typeof DH.getAvailableMeetings === "function" ? DH.getAvailableMeetings(ctx).slice(0, 4) : [];
+    const team = ctx.getUserTeam();
+    const heads = DH.getHeads(team);
+    const meetingCd = typeof DH.getMeetingCooldown === "function" ? DH.getMeetingCooldown(ctx) : { canConvene: true, daysLeft: 0 };
+    const session = activeMeetingState && activeMeetingState.session;
+    const resolved = activeMeetingState && activeMeetingState.resolved;
+    const askedIds = (activeMeetingState && activeMeetingState.askedIds) || [];
+    const transcript = (activeMeetingState && activeMeetingState.transcript) || [];
+    const lastTurn = transcript.length ? transcript[transcript.length - 1] : null;
+    const activeParts = new Set((session && session.participants) || []);
+    const mgr = (team.coachingStaff && team.coachingStaff.manager) || { name: "감독", style: "균형" };
 
-    titleEl.textContent = `[전략회의 · ${session.tag}] ${session.title}`;
+    // 헤더 & 좌석표(6개 부서장 + 감독)
+    const m = (session && session.meta) || {
+      teamName: team.name,
+      date: ctx.currentDate,
+      budgetText: fmtMoney(team.budget)
+    };
+    titleEl.textContent = session
+      ? `[${session.tag}] ${session.title}`
+      : `${team.name} 프런트 전략회의실`;
+    if (metaEl) {
+      metaEl.textContent = `${m.teamName || team.name} · ${m.date || ctx.currentDate} · 가용 예산 ${m.budgetText || fmtMoney(team.budget)}`;
+    }
+    if (seatsEl) {
+      const seatCards = DH.DEPTS.map((dept) => {
+        const meta = DH.DEPT_META[dept];
+        const h = heads[dept];
+        const isAct = activeParts.has(dept);
+        const isSpk = Boolean(lastTurn && lastTurn.dept === dept);
+        return `
+          <div class="meeting-seat ${isAct ? "is-active" : ""} ${isSpk ? "is-speaking" : ""}">
+            <div style="font-size:10.5px;opacity:0.78">${esc(meta.label)}</div>
+            <div style="font-weight:700">${h ? esc(h.name) : "대행"}</div>
+          </div>`;
+      });
+      seatCards.push(`
+        <div class="meeting-seat">
+          <div style="font-size:10.5px;opacity:0.78">현장 감독</div>
+          <div style="font-weight:700">${esc(mgr.name)} (${esc(mgr.style || "균형")})</div>
+        </div>`);
+      seatsEl.innerHTML = seatCards.join("");
+    }
 
+    // 우측: 감독 거취 · 전력 운영 권한 · 부서 위임 정책
+    sideEl.innerHTML = renderMeetingSidebarHtml(ctx, team, DH, meetingCd);
+
+    // 좌측: 회의 무대 (안건 진행 or 주간 쿨다운 상태의 최근 회의록)
+    if (!session) {
+      const recent = typeof DH.getMeetingHistory === "function" ? DH.getMeetingHistory(ctx, 8) : [];
+      stageEl.innerHTML = `
+        <div class="weekly-summary-banner" style="margin:0">
+          <strong>이번 주 전략회의를 이미 마쳤습니다.</strong> 다음 공식 안건 상정은 <strong>${meetingCd.daysLeft}일 후</strong> 가능합니다.<br/>
+          우측 패널에서 <strong>감독 거취·전력 운영 권한·부서 위임 정책</strong>은 언제든 즉시 조정할 수 있습니다.
+        </div>
+        <div style="font-weight:700;font-size:14px">최근 전략회의 의결 기록</div>
+        ${
+          recent.length
+            ? `<ul class="decision-list">${recent
+                .map(
+                  (h) => `
+              <li class="decision">
+                <span class="it it-opinion">${esc(h.tag || "회의")}</span>
+                <div>
+                  <p class="decision-title"><strong>${esc(h.title)}</strong> <span class="tiny muted tnum">${esc(h.date || "")}</span></p>
+                  <div class="decision-desc">의결: ${esc(h.decisionLabel)}${h.effects && h.effects.length ? ` · ${esc(h.effects.join(" · "))}` : ""}</div>
+                </div>
+              </li>`
+                )
+                .join("")}</ul>`
+            : `<div class="tiny muted">아직 기록된 전략회의가 없습니다.</div>`
+        }
+      `;
+      room.hidden = false;
+      return;
+    }
+
+    const avail = typeof DH.getAvailableMeetings === "function" ? DH.getAvailableMeetings(ctx).slice(0, 5) : [];
     const switcherHtml = !resolved && avail.length > 1
-      ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border)">
-          <span class="tiny muted">다른 안건:</span>
+      ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--border)">
+          <span class="tiny muted">상정 안건 전환:</span>
           ${avail
             .map(
               (a) => `<button type="button" class="btn-xs ${a.id === session.id ? "primary" : "ghost"}" data-meeting-switch="${esc(a.id)}">${esc(a.tag)}</button>`
@@ -991,7 +1152,7 @@
       : "";
 
     const questionsHtml = !resolved && Array.isArray(session.questions) && session.questions.length
-      ? `<div style="margin-top:12px;padding:10px 12px;border:1px dashed var(--border);border-radius:var(--r-sm);background:var(--bg-soft)">
+      ? `<div style="padding:10px 12px;border:1px dashed var(--border);border-radius:var(--r-sm);background:var(--surface)">
           <div class="tiny muted" style="margin-bottom:6px"><strong>단장 추가 질의</strong> — 의결 전에 팀장들에게 핵심 쟁점을 직접 물어볼 수 있습니다.</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px">
             ${session.questions
@@ -1005,7 +1166,7 @@
       : "";
 
     const decisionHtml = !resolved
-      ? `<div style="margin-top:14px">
+      ? `<div>
           <div style="font-weight:700;font-size:14px;margin-bottom:8px">단장 최종 의결 (3개 안 중 선택)</div>
           <div style="display:grid;gap:8px">
             ${(session.decisions || [])
@@ -1022,28 +1183,34 @@
               .join("")}
           </div>
         </div>`
-      : `<div style="margin-top:14px;padding:12px;border:1px solid var(--good);border-radius:var(--r-sm);background:var(--bg-soft)">
+      : `<div style="padding:12px;border:1px solid var(--good);border-radius:var(--r-sm);background:var(--surface)">
           <div style="font-weight:700;color:var(--good);margin-bottom:4px">✓ 회의 의결 완료 — ${esc(resolved.decisionLabel)}</div>
           <div class="tiny" style="margin-bottom:10px">${resolved.effectsApplied && resolved.effectsApplied.length ? `즉시 반영: <strong>${esc(resolved.effectsApplied.join(" · "))}</strong>` : "회의록에 기록되었습니다."} · 다음 전략회의는 7일 후 소집할 수 있습니다.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn-xs primary" data-meeting-close="1">회의실 닫기</button>
+            <button type="button" class="btn-xs primary" data-meeting-close="1">회의실 나가기</button>
           </div>
         </div>`;
 
-    bodyEl.innerHTML = `
-      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:12.5px;color:var(--ink-2)">
-        <span><strong>${esc(m.teamName || "")}</strong> · ${esc(m.date || "")} (${esc(m.phaseLabel || "")})</span>
-        <span class="tnum">${m.rank || "-"}위 (${m.w || 0}승 ${m.l || 0}패) · 가용 예산 <strong>${esc(m.budgetText || "")}</strong></span>
-      </div>
-      <div class="tiny muted" style="margin-bottom:10px">${esc(session.subtitle || "")}</div>
+    stageEl.innerHTML = `
+      <div class="tiny muted">${esc(session.subtitle || "")}</div>
       ${switcherHtml}
-      <div id="deptMeetingTranscript" style="display:grid;gap:8px;max-height:340px;overflow-y:auto;padding-right:2px">
+      <div id="deptMeetingTranscript" style="display:grid;gap:8px">
         ${transcript.map(renderMeetingTurnHtml).join("")}
       </div>
       ${questionsHtml}
       ${decisionHtml}
     `;
-    bd.hidden = false;
+    room.hidden = false;
+  }
+
+  function closeDeptMeetingRoom() {
+    const room = $("deptMeetingRoom");
+    if (room) room.hidden = true;
+  }
+
+  function refreshDeptMeetingRoomIfOpen() {
+    const room = $("deptMeetingRoom");
+    if (room && !room.hidden) renderDeptMeetingModal();
   }
 
   function openDeptMeetingModal(scenarioId) {
@@ -1052,7 +1219,9 @@
     if (!ctx || !DH || typeof DH.createMeetingSession !== "function") return;
     const cd = typeof DH.getMeetingCooldown === "function" ? DH.getMeetingCooldown(ctx) : { canConvene: true, daysLeft: 0 };
     if (!cd.canConvene) {
-      B().showToast(`전략회의는 주 1회(7일 간격)만 소집할 수 있습니다. (${cd.daysLeft}일 후 가능)`, "info");
+      // 쿨다운 중이라도 회의실(감독 거취·권한·위임 정책 + 회의록 열람)은 입장 가능
+      activeMeetingState = { session: null, askedIds: [], transcript: [], resolved: null };
+      renderDeptMeetingModal();
       return;
     }
     const session = DH.createMeetingSession(ctx, scenarioId || null);
@@ -1070,7 +1239,7 @@
   }
 
   function askDeptMeetingQuestion(questionId) {
-    if (!activeMeetingState || activeMeetingState.resolved) return;
+    if (!activeMeetingState || activeMeetingState.resolved || !activeMeetingState.session) return;
     const { session, askedIds, transcript } = activeMeetingState;
     if (askedIds.includes(questionId)) return;
     const q = (session.questions || []).find((x) => x.id === questionId);
@@ -1080,14 +1249,14 @@
     transcript.push({ dept: "gm", speaker: gmName, role: "단장", stance: "단장", text: q.label });
     (q.replies || []).forEach((r) => transcript.push(r));
     renderDeptMeetingModal();
-    const trEl = $("deptMeetingTranscript");
-    if (trEl) trEl.scrollTop = trEl.scrollHeight;
+    const stageEl = $("deptMeetingStage");
+    if (stageEl) stageEl.scrollTop = stageEl.scrollHeight;
   }
 
   function decideDeptMeeting(decisionId) {
     const ctx = B().STATE.ctx;
     const DH = GM.DeptHeads;
-    if (!ctx || !DH || !activeMeetingState || activeMeetingState.resolved) return;
+    if (!ctx || !DH || !activeMeetingState || activeMeetingState.resolved || !activeMeetingState.session) return;
     const { session, transcript } = activeMeetingState;
     const res = DH.resolveMeetingDecision(ctx, session.id, decisionId);
     if (!res || !res.ok) {
@@ -1100,8 +1269,8 @@
     activeMeetingState.resolved = res;
     B().renderAll();
     renderDeptMeetingModal();
-    const trEl = $("deptMeetingTranscript");
-    if (trEl) trEl.scrollTop = trEl.scrollHeight;
+    const stageEl = $("deptMeetingStage");
+    if (stageEl) stageEl.scrollTop = stageEl.scrollHeight;
     B().showToast(`전략회의 의결 완료: ${res.decisionLabel}`, "good");
   }
 
@@ -1110,6 +1279,8 @@
     renderManagerTab,
     renderDeptHeadsPanel,
     openDeptMeetingModal,
+    closeDeptMeetingRoom,
+    refreshDeptMeetingRoomIfOpen,
     askDeptMeetingQuestion,
     decideDeptMeeting
   };

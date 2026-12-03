@@ -2335,6 +2335,177 @@
           ]
         };
       }
+    },
+
+    // 17. 감독 거취·재신임·경질 검토 회의
+    {
+      id: "MANAGER_CONFIDENCE_REVIEW",
+      tag: "감독 거취",
+      priority: (m) => {
+        const mgrTrust = Number(
+          (m.team.managerConflictState && m.team.managerConflictState.managerTrust) ?? m.team.managerTrust ?? 75
+        );
+        if (mgrTrust <= 55 || (m.isRegularSeason && m.rank >= 7)) return 91;
+        return 34;
+      },
+      build: (m, heads) => {
+        const c = headSpeaker(heads, "coaching");
+        const o = headSpeaker(heads, "ops");
+        const k = headSpeaker(heads, "contracts");
+        const mgrTrust = Number(
+          (m.team.managerConflictState && m.team.managerConflictState.managerTrust) ?? m.team.managerTrust ?? 75
+        );
+        const mgrStyle = (m.team.coachingStaff && m.team.coachingStaff.manager && m.team.coachingStaff.manager.style) || "균형";
+        return {
+          id: "MANAGER_CONFIDENCE_REVIEW",
+          tag: "감독 거취",
+          urgency: mgrTrust <= 55 ? "HIGH" : "NORMAL",
+          title: `${m.mgrName} 감독(${mgrStyle}) 거취 및 재신임 검토 회의`,
+          subtitle: `현재 감독 신임도 ${mgrTrust}/100 · 구단 순위 ${m.rank}위(${m.w}승 ${m.l}패). 현장 수장 체제를 유지할지 교체 수순을 밟을지 논의합니다.`,
+          participants: ["coaching", "ops", "contracts"],
+          turns: [
+            turn(c, "발제", `단장님, ${m.mgrName} 감독(${mgrStyle} 성향) 체제에 대한 프런트 공식 입장을 정리할 시점입니다. 현재 감독 신임도는 ${mgrTrust}입니다. 현장 리더십에 힘을 실어줄지, 아니면 강한 경고를 보낼지 결정해 주셔야 합니다.`),
+            turn(o, "반론", `중도 경질은 잔여 연봉 위약금과 구단 이미지 타격이 큽니다. 팬심(${m.fanRatio})과 성적이 바닥을 친 상황이 아니라면, 먼저 코칭스태프 보강이나 공개 재신임으로 안정을 찾는 편이 비용 대비 낫습니다.`),
+            turn(k, "보충", `반대로 프런트와 감독의 방향성이 계속 어긋난다면 조기 결단이 빠를수록 좋습니다. 우측 '코칭스태프·감독 교체실'에서 언제든 후임 후보군과 위약금을 확인하실 수 있습니다.`)
+          ],
+          questions: [
+            {
+              id: "q_mgr_players",
+              label: "선수단은 현재 감독 리더십을 어떻게 받아들이고 있나?",
+              replies: [
+                turn(c, "답변", mgrTrust >= 65
+                  ? `대체로 감독님 지시를 잘 따르고 있습니다. 단장님이 공개 재신임만 해주셔도 라커룸 결속력이 한층 단단해질 분위기입니다.`
+                  : `연패와 기용 불만이 겹치며 일부 주축 선수들 사이에서 동요가 감지됩니다. 명확한 교통정리가 없으면 시즌 내내 잡음이 이어집니다.`)
+              ]
+            },
+            {
+              id: "q_mgr_replace_cost",
+              label: "감독 교체를 검토하면 외부 여론과 구단주 반응은?",
+              replies: [
+                turn(o, "답변", `성적이 부진할 때의 결단은 팬들에게 '변화 의지'로 읽히지만, 잦은 경질은 구단주 신임도(${m.ownerTrust})와 차기 감독 영입 협상에 부담이 됩니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "mgr_full_backing",
+              label: `${m.mgrName} 감독 공개 재신임 선언`,
+              summary: "흔들리는 경질설을 일축하고 감독에게 확고한 현장 신임을 부여합니다.",
+              effectsLabel: "감독 +10 · 1군 사기 +4 · 구단주 -1",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { managerTrust: 10, morale: 4, ownerTrust: -1 }),
+              reactions: [
+                turn(c, "찬성", `감독님께 즉시 단장님의 확고한 신임 의사를 전달하겠습니다. 현장이 크게 안정을 찾을 겁니다.`),
+                turn(o, "찬성", `불필요한 위약금과 혼란 없이 시즌에 집중할 수 있게 됐습니다.`)
+              ]
+            },
+            {
+              id: "mgr_ultimatum",
+              label: "조건부 최후통첩 — 성적·기용 개선 기한 부여",
+              summary: "감독에게 명확한 성과 기준을 통보하고 프런트 통제력을 높입니다.",
+              effectsLabel: "구단주 +4 · 팬심 +3 · 감독 -5",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 4, fanRatio: 3, managerTrust: -5 }),
+              reactions: [
+                turn(k, "찬성", `프런트의 기준이 분명해졌습니다. 다음 달 성적표를 보고 거취를 재판단하시죠.`),
+                turn(c, "우려", `현장 긴장감이 높아지겠지만, 단장님 요구사항을 정확히 전달하겠습니다.`)
+              ]
+            },
+            {
+              id: "mgr_prepare_replace",
+              label: "감독 교체 검토 착수 (후임 리스트업 지시)",
+              summary: "현 체제 한계를 인정하고 차기 감독 선임 준비에 들어갑니다. (실제 경질·선임은 우측 '감독 교체실'에서 실행)",
+              effectsLabel: "구단주 +3 · 팬심 +4 · 감독 -10 · 1군 사기 -2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 3, fanRatio: 4, managerTrust: -10, morale: -2 }),
+              reactions: [
+                turn(k, "찬성", `즉시 차기 감독 후보군과 조건을 정리하겠습니다. 우측 교체실 버튼으로 바로 확인하실 수 있습니다.`),
+                turn(c, "우려", `선수단에 동요가 번지지 않도록 보안에 신경 쓰겠습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 18. 감독 기용 철학 vs 프런트 데이터 노선 충돌 회의
+    {
+      id: "MANAGER_STYLE_CLASH",
+      tag: "감독·기용",
+      priority: () => 36,
+      build: (m, heads) => {
+        const c = headSpeaker(heads, "coaching");
+        const f = headSpeaker(heads, "futures");
+        const t = headSpeaker(heads, "trade");
+        const mgrStyle = (m.team.coachingStaff && m.team.coachingStaff.manager && m.team.coachingStaff.manager.style) || "균형";
+        return {
+          id: "MANAGER_STYLE_CLASH",
+          tag: "감독·기용",
+          urgency: "NORMAL",
+          title: `${m.mgrName} 감독(${mgrStyle}) 기용 철학 · 프런트 권한 조율`,
+          subtitle: "1군 라인업·승강 권한을 현장 감독에게 맡길지, 프런트 데이터 기조를 관철할지 합의합니다.",
+          participants: ["coaching", "futures", "trade"],
+          turns: [
+            turn(c, "발제", `단장님, ${m.mgrName} 감독님이 최근 엔트리 승강과 주전 기용에 있어 현장의 자율권을 좀 더 보장해 달라고 요청해 왔습니다. 감독 스타일(${mgrStyle})이 살려면 현장 재량이 필요합니다.`),
+            turn(f, "반론", `전부 현장에 맡기면 당장 1승에 급급해 젊은 선수들이 기회를 못 받습니다. 프런트가 육성·데이터 기준을 잡아줘야 구단 자산이 지켜집니다.`),
+            turn(t, "중재", `우측 '전력 운영 권한'에서 승강·부상·선발을 항목별로 단장 직접/코치 위임으로 나눌 수 있습니다. 오늘은 큰 원칙부터 정하고 세부 권한을 맞추는 게 좋겠습니다.`)
+          ],
+          questions: [
+            {
+              id: "q_style_conflict",
+              label: "감독이 프런트 개입에서 가장 불편해하는 부분은 뭔가?",
+              replies: [
+                turn(c, "답변", `경기 직전 라인업이나 불펜 운용에 대한 간섭을 가장 민감하게 봅니다. 큰 틀의 로스터 구성은 단장이 하되, 경기 운영은 믿어주길 원합니다.`)
+              ]
+            },
+            {
+              id: "q_style_data",
+              label: "프런트 데이터 분석팀과 현장의 협업 수준은?",
+              replies: [
+                turn(f, "답변", `소액(1억)을 들여 주간 합동 전력분석 회의를 정례화하면, 감독과 프런트가 같은 숫자를 보면서 갈등을 크게 줄일 수 있습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "grant_field_autonomy",
+              label: "현장 자율권 존중 — 감독 기용 재량 확대",
+              summary: "감독의 경기 운영 자율성을 인정하고 프런트 간섭을 최소화합니다.",
+              effectsLabel: "감독 +8 · 1군 사기 +3 · 구단주 -1",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { managerTrust: 8, morale: 3, ownerTrust: -1 }),
+              reactions: [
+                turn(c, "찬성", `감독님이 크게 고무되실 겁니다. 성적으로 보답하도록 최선을 다하겠습니다.`),
+                turn(f, "수용", `2군 유망주 리포트만 꾸준히 현장에 올려 소통을 이어가겠습니다.`)
+              ]
+            },
+            {
+              id: "enforce_front_data",
+              label: "프런트 데이터·육성 기조 관철",
+              summary: "구단의 장기 육성·데이터 원칙을 현장 기용의 최우선 기준으로 못 박습니다.",
+              effectsLabel: `구단주 +5 · ${m.topProspect ? `${m.topProspect.name} 기량 +1` : "1군 사기 +1"} · 감독 -6`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, {
+                ownerTrust: 5,
+                managerTrust: -6,
+                prospectPlayer: m.topProspect,
+                prospectBoost: m.topProspect ? 1 : 0,
+                morale: m.topProspect ? 0 : 1
+              }),
+              reactions: [
+                turn(f, "찬성", `확실한 기준이 섰습니다. 데이터 기반 구단 운영을 정착시키겠습니다.`),
+                turn(c, "우려", `감독님 반발이 없도록 중간에서 부드럽게 조율해 보겠습니다.`)
+              ]
+            },
+            {
+              id: "joint_analytics_sync",
+              label: "주간 합동 전력분석 정례화 (현장-프런트 절충)",
+              summary: "프런트와 코칭스태프가 매주 데이터를 공유하며 합의점을 찾습니다.",
+              effectsLabel: "예산 -1.0억 · 감독 +3 · 구단주 +3 · 1군 사기 +2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -10000, managerTrust: 3, ownerTrust: 3, morale: 2 }),
+              reactions: [
+                turn(t, "찬성", `현장과 프런트가 같은 그림을 그리면 트레이드와 콜업 효율도 배로 오릅니다.`),
+                turn(c, "찬성", `감독님도 데이터 지원을 반기실 겁니다.`)
+              ]
+            }
+          ]
+        };
+      }
     }
   ];
 
@@ -2616,8 +2787,8 @@
       if (getHeads(teamS).contracts !== null)
         errors.push("다음 해 11월 스토브리그 전환 시 임기가 만료되지 않았습니다.");
 
-      // 10) [전략회의] 16개 시나리오 생성·질의·의결 및 회의록 저장 검증
-      if (MEETING_SCENARIOS.length < 16) errors.push("전략회의 시나리오 수가 16개 미만입니다.");
+      // 10) [전략회의] 18개 시나리오 생성·질의·의결 및 회의록 저장 검증
+      if (MEETING_SCENARIOS.length < 18) errors.push("전략회의 시나리오 수가 18개 미만입니다.");
       const availM = getAvailableMeetings(ctx);
       if (!availM.length) errors.push("가용 전략회의 안건이 비어 있습니다.");
       const sessM = createMeetingSession(ctx, availM[0].id);

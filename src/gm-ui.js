@@ -2334,8 +2334,8 @@
           <strong class="tnum">${esc(todayK)}</strong>
           <span class="tiny muted" style="margin-left:6px">${esc(team.name)} · 단장 ${esc(gmName)}</span>
         </div>
-        <button type="button" class="btn-xs ${meetingCd.canConvene ? "primary" : "ghost"}" data-open-dept-meeting="" ${meetingCd.canConvene ? "" : "disabled"} title="부서 팀장들과 현재 구단 이슈를 토론하고 최종 의결합니다 (주 1회)">${
-      meetingCd.canConvene ? "팀장 전략회의 소집" : `전략회의 (D-${meetingCd.daysLeft})`
+        <button type="button" class="btn-xs ${meetingCd.canConvene ? "primary" : "ghost"}" data-open-dept-meeting="" title="전용 전략회의실 입장 — 팀장 토론·감독 거취·권한 지침 관리">${
+      meetingCd.canConvene ? "전략회의실 입장" : `회의실 (안건 D-${meetingCd.daysLeft})`
     }</button>
       </div>
       ${blocks.join("")}`;
@@ -8554,6 +8554,11 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           if (menuBtn) menuBtn.focus();
           return;
         }
+        const meetRoom = $("deptMeetingRoom");
+        if (meetRoom && !meetRoom.hidden) {
+          meetRoom.hidden = true;
+          return;
+        }
         const pressBd = $("pressConfModal");
         if (pressBd && !pressBd.hidden) {
           closePressConf();
@@ -9881,8 +9886,17 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         return;
       }
       if (e.target.closest("[data-meeting-close]")) {
-        const bd = $("gmModalBackdrop");
-        if (bd) bd.hidden = true;
+        if (GM.UIFacilities && typeof GM.UIFacilities.closeDeptMeetingRoom === "function") {
+          GM.UIFacilities.closeDeptMeetingRoom();
+        }
+        return;
+      }
+      if (e.target.closest("[data-meeting-goto-manager]")) {
+        if (GM.UIFacilities && typeof GM.UIFacilities.closeDeptMeetingRoom === "function") {
+          GM.UIFacilities.closeDeptMeetingRoom();
+        }
+        STATE.activeTab = "manager";
+        renderAll();
         return;
       }
       // [요청] 부서 위임 정책 — 위임(자동 처리) ↔ 승인(보고만)
@@ -9899,6 +9913,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             "good"
           );
           renderAll();
+          if (GM.UIFacilities && typeof GM.UIFacilities.refreshDeptMeetingRoomIfOpen === "function") {
+            GM.UIFacilities.refreshDeptMeetingRoomIfOpen();
+          }
         } else {
           showToast(res.reason || "정책을 변경할 수 없습니다.", "bad");
         }
@@ -12821,6 +12838,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           "good"
         );
         renderAll();
+        if (GM.UIFacilities && typeof GM.UIFacilities.refreshDeptMeetingRoomIfOpen === "function") {
+          GM.UIFacilities.refreshDeptMeetingRoomIfOpen();
+        }
         return;
       }
 
