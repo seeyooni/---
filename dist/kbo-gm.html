@@ -33943,9 +33943,43 @@
     "왕옌청": [25, 74, 75, 77, 75, 74, 81]
   };
 
+  // 2026 실명 선수 투타 방향(비-우투우타 목록; 미등록 실명 선수는 우투우타 "RR" 고정)
+  const PLAYER_HAND_2026 = {
+    // KIA
+    "이의리": "LL", "양현종": "LL", "최지민": "LL", "김범수": "LL", "김기훈": "LL",
+    "한준수": "RL", "카스트로": "RL", "나성범": "LL", "오선우": "LL", "박정우": "LL", "정현창": "RL",
+    // SSG
+    "베니지아노": "LL", "김광현": "LL", "김건우": "LL", "김택형": "LL", "박시후": "LL", "이기순": "LL",
+    "정준재": "RL", "박성한": "RL", "최지훈": "RL", "김재환": "RL", "홍대인": "LL",
+    // KT
+    "오원석": "LL", "전용주": "LL",
+    "힐리어드": "LL", "KT:최원준": "RL", "김현수": "RL", "권동진": "RL", "장진혁": "RL",
+    // LG
+    "손주영": "LL", "함덕주": "LL", "이우찬": "LL", "라클란 웰스": "LL",
+    "신민재": "RL", "문보경": "RL", "오지환": "RL", "문성주": "LL", "박해민": "RL", "홍창기": "RL", "천성호": "RL",
+    // LOT
+    "이준서": "LL", "박영민": "LL",
+    "레이예스": "RS", "박승욱": "RL", "황성빈": "RL", "노진혁": "RL", "장두성": "LL", "이호준": "RL",
+    // SAM
+    "이승현": "LL", "백정현": "LL", "배찬승": "LL", "이승민": "LL",
+    "박세혁": "RL", "디아즈": "LL", "류지혁": "RL", "김영웅": "RL", "김지찬": "RL", "구자욱": "RL", "최형우": "RL", "김성윤": "LL",
+    // DOO
+    "잭로그": "LL", "이병헌": "LL",
+    "안재석": "RL", "김민석": "RL", "정수빈": "LL", "조수행": "RL", "김인태": "LL", "오명진": "RL",
+    // NC
+    "구창모": "LL", "임정호": "LL",
+    "박민우": "RL", "김주원": "RS", "최정원": "RL", "한석현": "LL", "오영수": "RL",
+    // KIW
+    "윤석원": "LL", "김재웅": "LL",
+    "브룩스": "LL", "김태진": "RL", "어준서": "RL", "이주형": "RL", "추재현": "LL", "최주환": "RL",
+    // HAN
+    "류현진": "LR", "조동욱": "LL", "왕옌청": "LL",
+    "장규현": "RL", "페라자": "RS", "이도윤": "RL", "문현빈": "RL", "최인호": "LL", "손아섭": "RL", "강백호": "RL", "하주석": "RL", "황영묵": "RL"
+  };
+
   /**
-   * [E4] 2026 실명 선수 능력치·나이·잠재력 반영
-   *  - PLAYER_RATINGS_2026 에 등록된 선수의 나이, 5대 능력치, 잠재력, 투수 구종 숙련도 및 스카우팅 리포트를 갱신한다.
+   * [E4] 2026 실명 선수 능력치·나이·잠재력·투타 방향 반영
+   *  - PLAYER_RATINGS_2026 에 등록된 선수의 나이, 투타 방향, 5대 능력치, 잠재력, 투수 구종 숙련도 및 스카우팅 리포트를 갱신한다.
    */
   function apply2026PlayerRatings(roster1G, teamId, opts = {}) {
     if (!Array.isArray(roster1G)) return 0;
@@ -33958,9 +33992,13 @@
     let applied = 0;
     roster1G.forEach((p) => {
       if (!p || !p.name) return;
-      const spec = PLAYER_RATINGS_2026[`${teamId}:${p.name}`] || PLAYER_RATINGS_2026[p.name];
+      const teamKey = `${teamId}:${p.name}`;
+      const spec = PLAYER_RATINGS_2026[teamKey] || PLAYER_RATINGS_2026[p.name];
       if (!Array.isArray(spec) || spec.length < 7) return;
       p.age = spec[0];
+      const hb = PLAYER_HAND_2026[teamKey] || PLAYER_HAND_2026[p.name] || "RR";
+      p.throws = hb[0];
+      p.bats = hb[1];
       const keys = p.type === "pitcher" ? P_KEYS : B_KEYS;
       keys.forEach((k, idx) => {
         p.st[k] = clamp(spec[idx + 1], 30, 99);

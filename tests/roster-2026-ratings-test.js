@@ -69,4 +69,21 @@ const ssgWhite = findPlayer("SSG", "화이트");
 const hanWhite = findPlayer("HAN", "화이트");
 assert(ssgWhite && ssgWhite.age === 31 && hanWhite && hanWhite.age === 27, "SSG/HAN 화이트 동명이인 구분 오류");
 
-console.log("ALL 2026 ROSTER & RATINGS TESTS PASSED (3/3)");
+// 4. 주요 선수 투타 방향(throws/bats) 실명 검증
+const ryu = findPlayer("HAN", "류현진");
+const kwang = findPlayer("SSG", "김광현");
+const yang = findPlayer("KIA", "양현종");
+const hong = findPlayer("LG", "홍창기");
+const reyes = findPlayer("LOT", "레이예스");
+const kimJuWon = findPlayer("NC", "김주원");
+assert(ryu && ryu.throws === "L" && ryu.bats === "R", "HAN 류현진 좌투우타 오류");
+assert(kwang && kwang.throws === "L" && kwang.bats === "L", "SSG 김광현 좌투좌타 오류");
+assert(yang && yang.throws === "L" && yang.bats === "L", "KIA 양현종 좌투좌타 오류");
+assert(guJaWook.throws === "R" && guJaWook.bats === "L", "SAM 구자욱 우투좌타 오류");
+assert(hong && hong.throws === "R" && hong.bats === "L", "LG 홍창기 우투좌타 오류");
+assert(reyes && reyes.throws === "R" && reyes.bats === "S", "LOT 레이예스 우투양타 오류");
+assert(kimJuWon && kimJuWon.throws === "R" && kimJuWon.bats === "S", "NC 김주원 우투양타 오류");
+assert(kimDoYoung.throws === "R" && kimDoYoung.bats === "R", "KIA 김도영 우투우타 오류");
+assert(ktChoi.throws === "R" && ktChoi.bats === "L" && dooChoi.throws === "R" && dooChoi.bats === "R", "최원준 동명이인 투타 구분 오류");
+
+console.log("ALL 2026 ROSTER & RATINGS TESTS PASSED (4/4)");
