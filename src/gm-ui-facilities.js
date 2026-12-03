@@ -1236,6 +1236,10 @@
       resolved: null
     };
     renderDeptMeetingModal();
+    const stageEl = $("deptMeetingStage");
+    if (stageEl) stageEl.scrollTop = 0;
+    const bodyWrap = document.querySelector("#deptMeetingRoom .meeting-room-body");
+    if (bodyWrap) bodyWrap.scrollTop = 0;
   }
 
   function askDeptMeetingQuestion(questionId) {
