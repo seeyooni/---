@@ -44278,6 +44278,25 @@
    * ═══════════════════════════════════════════════════════════════════════ */
   const MEETING_HISTORY_CAP = 30;
   const MEETING_COOLDOWN_DAYS = 21;
+  const MEETING_CONVENE_COOLDOWN_DAYS = 7;
+
+  function getMeetingCooldown(context) {
+    const hist = context && Array.isArray(context.deptMeetingHistory) ? context.deptMeetingHistory : [];
+    const last = hist.length ? hist[hist.length - 1] : null;
+    if (!last || !last.date || !context || !context.currentDate) {
+      return { canConvene: true, daysLeft: 0, lastDate: last ? last.date : null };
+    }
+    const curMs = Date.parse(context.currentDate);
+    const lastMs = Date.parse(last.date);
+    if (!Number.isFinite(curMs) || !Number.isFinite(lastMs)) {
+      return { canConvene: true, daysLeft: 0, lastDate: last.date };
+    }
+    const elapsed = Math.round((curMs - lastMs) / 86400000);
+    if (elapsed >= 0 && elapsed < MEETING_CONVENE_COOLDOWN_DAYS) {
+      return { canConvene: false, daysLeft: MEETING_CONVENE_COOLDOWN_DAYS - elapsed, lastDate: last.date };
+    }
+    return { canConvene: true, daysLeft: 0, lastDate: last.date };
+  }
 
   function fmtEokShort(manwon) {
     const n = Number(manwon) || 0;
@@ -45788,6 +45807,10 @@
   function resolveMeetingDecision(context, scenarioId, decisionId) {
     const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
     if (!team) return { ok: false, reason: "구단 정보를 찾을 수 없습니다." };
+    const cd = getMeetingCooldown(context);
+    if (!cd.canConvene) {
+      return { ok: false, reason: `전략회의는 주 1회(7일 간격)만 소집할 수 있습니다. (${cd.daysLeft}일 후 가능)` };
+    }
     const session = createMeetingSession(context, scenarioId);
     if (!session) return { ok: false, reason: "회의 안건을 찾을 수 없습니다." };
     const dec = (session.decisions || []).find((d) => d.id === decisionId);
@@ -45997,6 +46020,10 @@
         errors.push("전략회의 세션 구조가 불완전합니다.");
       const resM = resolveMeetingDecision(ctx, sessM.id, sessM.decisions[0].id);
       if (!resM.ok || !getMeetingHistory(ctx, 5).length) errors.push("전략회의 의결·회의록 저장 실패.");
+      // 주 1회(7일) 쿨다운 검증
+      const cdNow = getMeetingCooldown(ctx);
+      if (cdNow.canConvene || cdNow.daysLeft !== 7) errors.push("전략회의 직후 7일 쿨다운이 적용되지 않았습니다.");
+      if (resolveMeetingDecision(ctx, sessM.id, sessM.decisions[0].id).ok) errors.push("쿨다운 중 전략회의 중복 의결이 허용됐습니다.");
     } catch (e) {
       errors.push("예외: " + (e && e.message ? e.message : String(e)));
     }
@@ -46033,6 +46060,7 @@
     riskFlags,
     adviseTradeOffers,
     MEETING_SCENARIO_COUNT: MEETING_SCENARIOS.length,
+    getMeetingCooldown,
     getAvailableMeetings,
     createMeetingSession,
     resolveMeetingDecision,
@@ -49485,16 +49513,19 @@
     const heads = DH.getHeads(team);
     const availMeetings = typeof DH.getAvailableMeetings === "function" ? DH.getAvailableMeetings(ctx) : [];
     const recentMeetings = typeof DH.getMeetingHistory === "function" ? DH.getMeetingHistory(ctx, 6) : [];
+    const meetingCd = typeof DH.getMeetingCooldown === "function" ? DH.getMeetingCooldown(ctx) : { canConvene: true, daysLeft: 0 };
     const topAgendas = availMeetings.slice(0, 3);
 
     const meetingBannerHtml = `
       <div class="panel" style="margin-bottom:0;border-left:4px solid var(--accent)">
         <div class="panel-head" style="margin-bottom:8px">
           <div>
-            <h3 class="panel-title">프런트 전략회의실 <span class="it it-opinion" style="margin-left:4px">${DH.MEETING_SCENARIO_COUNT || 16}개 시나리오 연동</span></h3>
+            <h3 class="panel-title">프런트 전략회의실 <span class="it it-opinion" style="margin-left:4px">${DH.MEETING_SCENARIO_COUNT || 16}개 시나리오 · 주 1회</span></h3>
             <div class="tiny muted">실제 선수단·예산·성적 데이터를 바탕으로 부서 팀장들과 찬반 토론·추가 질의 후 단장이 최종 의결합니다.</div>
           </div>
-          <button type="button" class="btn-xs primary" data-open-dept-meeting="${esc(topAgendas[0] ? topAgendas[0].id : "")}">팀장 전략회의 소집</button>
+          <button type="button" class="btn-xs ${meetingCd.canConvene ? "primary" : "ghost"}" data-open-dept-meeting="${esc(topAgendas[0] ? topAgendas[0].id : "")}" ${meetingCd.canConvene ? "" : "disabled"}>${
+      meetingCd.canConvene ? "팀장 전략회의 소집" : `다음 회의 가능 (D-${meetingCd.daysLeft})`
+    }</button>
         </div>
         ${
           topAgendas.length
@@ -49502,7 +49533,7 @@
                 ${topAgendas
                   .map(
                     (ag) => `
-                  <button type="button" class="btn-xs ghost" data-open-dept-meeting="${esc(ag.id)}" title="${esc(ag.subtitle)}">
+                  <button type="button" class="btn-xs ghost" data-open-dept-meeting="${esc(ag.id)}" title="${esc(ag.subtitle)}" ${meetingCd.canConvene ? "" : "disabled"}>
                     <span class="it ${ag.urgency === "HIGH" ? "it-warn" : "it-opinion"}" style="margin-right:4px">${esc(ag.tag)}</span>${esc(ag.title)}
                   </button>`
                   )
@@ -49696,10 +49727,9 @@
         </div>`
       : `<div style="margin-top:14px;padding:12px;border:1px solid var(--good);border-radius:var(--r-sm);background:var(--bg-soft)">
           <div style="font-weight:700;color:var(--good);margin-bottom:4px">✓ 회의 의결 완료 — ${esc(resolved.decisionLabel)}</div>
-          <div class="tiny" style="margin-bottom:10px">${resolved.effectsApplied && resolved.effectsApplied.length ? `즉시 반영: <strong>${esc(resolved.effectsApplied.join(" · "))}</strong>` : "회의록에 기록되었습니다."}</div>
+          <div class="tiny" style="margin-bottom:10px">${resolved.effectsApplied && resolved.effectsApplied.length ? `즉시 반영: <strong>${esc(resolved.effectsApplied.join(" · "))}</strong>` : "회의록에 기록되었습니다."} · 다음 전략회의는 7일 후 소집할 수 있습니다.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn-xs primary" data-open-dept-meeting="">다음 추천 안건 회의 계속</button>
-            <button type="button" class="btn-xs ghost" data-meeting-close="1">회의실 닫기</button>
+            <button type="button" class="btn-xs primary" data-meeting-close="1">회의실 닫기</button>
           </div>
         </div>`;
 
@@ -49723,6 +49753,11 @@
     const ctx = B().STATE.ctx;
     const DH = GM.DeptHeads;
     if (!ctx || !DH || typeof DH.createMeetingSession !== "function") return;
+    const cd = typeof DH.getMeetingCooldown === "function" ? DH.getMeetingCooldown(ctx) : { canConvene: true, daysLeft: 0 };
+    if (!cd.canConvene) {
+      B().showToast(`전략회의는 주 1회(7일 간격)만 소집할 수 있습니다. (${cd.daysLeft}일 후 가능)`, "info");
+      return;
+    }
     const session = DH.createMeetingSession(ctx, scenarioId || null);
     if (!session) {
       B().showToast("현재 소집할 수 있는 전략회의 안건이 없습니다.", "info");
@@ -55312,13 +55347,18 @@ if (logEl) {
     // [복잡도 1차] '오늘의 알림' 섹션 제거 — 알림함(≤40·배지)·메아리와 같은 원장(notifLog)을 3중 표시하던 것.
     //  헤더의 '알림 N건' 카운트와 상단 알림함 버튼이 단일 창구(요청 딥링크도 알림함에서 동일 동작).
 
+    const meetingCd = GM.DeptHeads && typeof GM.DeptHeads.getMeetingCooldown === "function"
+      ? GM.DeptHeads.getMeetingCooldown(ctx)
+      : { canConvene: true, daysLeft: 0 };
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:2px">
         <div>
           <strong class="tnum">${esc(todayK)}</strong>
           <span class="tiny muted" style="margin-left:6px">${esc(team.name)} · 단장 ${esc(gmName)}</span>
         </div>
-        <button type="button" class="btn-xs primary" data-open-dept-meeting="" title="부서 팀장들과 현재 구단 이슈를 토론하고 최종 의결합니다">팀장 전략회의 소집</button>
+        <button type="button" class="btn-xs ${meetingCd.canConvene ? "primary" : "ghost"}" data-open-dept-meeting="" ${meetingCd.canConvene ? "" : "disabled"} title="부서 팀장들과 현재 구단 이슈를 토론하고 최종 의결합니다 (주 1회)">${
+      meetingCd.canConvene ? "팀장 전략회의 소집" : `전략회의 (D-${meetingCd.daysLeft})`
+    }</button>
       </div>
       ${blocks.join("")}`;
   }

@@ -883,6 +883,25 @@
    * ═══════════════════════════════════════════════════════════════════════ */
   const MEETING_HISTORY_CAP = 30;
   const MEETING_COOLDOWN_DAYS = 21;
+  const MEETING_CONVENE_COOLDOWN_DAYS = 7;
+
+  function getMeetingCooldown(context) {
+    const hist = context && Array.isArray(context.deptMeetingHistory) ? context.deptMeetingHistory : [];
+    const last = hist.length ? hist[hist.length - 1] : null;
+    if (!last || !last.date || !context || !context.currentDate) {
+      return { canConvene: true, daysLeft: 0, lastDate: last ? last.date : null };
+    }
+    const curMs = Date.parse(context.currentDate);
+    const lastMs = Date.parse(last.date);
+    if (!Number.isFinite(curMs) || !Number.isFinite(lastMs)) {
+      return { canConvene: true, daysLeft: 0, lastDate: last.date };
+    }
+    const elapsed = Math.round((curMs - lastMs) / 86400000);
+    if (elapsed >= 0 && elapsed < MEETING_CONVENE_COOLDOWN_DAYS) {
+      return { canConvene: false, daysLeft: MEETING_CONVENE_COOLDOWN_DAYS - elapsed, lastDate: last.date };
+    }
+    return { canConvene: true, daysLeft: 0, lastDate: last.date };
+  }
 
   function fmtEokShort(manwon) {
     const n = Number(manwon) || 0;
@@ -2393,6 +2412,10 @@
   function resolveMeetingDecision(context, scenarioId, decisionId) {
     const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
     if (!team) return { ok: false, reason: "구단 정보를 찾을 수 없습니다." };
+    const cd = getMeetingCooldown(context);
+    if (!cd.canConvene) {
+      return { ok: false, reason: `전략회의는 주 1회(7일 간격)만 소집할 수 있습니다. (${cd.daysLeft}일 후 가능)` };
+    }
     const session = createMeetingSession(context, scenarioId);
     if (!session) return { ok: false, reason: "회의 안건을 찾을 수 없습니다." };
     const dec = (session.decisions || []).find((d) => d.id === decisionId);
@@ -2602,6 +2625,10 @@
         errors.push("전략회의 세션 구조가 불완전합니다.");
       const resM = resolveMeetingDecision(ctx, sessM.id, sessM.decisions[0].id);
       if (!resM.ok || !getMeetingHistory(ctx, 5).length) errors.push("전략회의 의결·회의록 저장 실패.");
+      // 주 1회(7일) 쿨다운 검증
+      const cdNow = getMeetingCooldown(ctx);
+      if (cdNow.canConvene || cdNow.daysLeft !== 7) errors.push("전략회의 직후 7일 쿨다운이 적용되지 않았습니다.");
+      if (resolveMeetingDecision(ctx, sessM.id, sessM.decisions[0].id).ok) errors.push("쿨다운 중 전략회의 중복 의결이 허용됐습니다.");
     } catch (e) {
       errors.push("예외: " + (e && e.message ? e.message : String(e)));
     }
@@ -2638,6 +2665,7 @@
     riskFlags,
     adviseTradeOffers,
     MEETING_SCENARIO_COUNT: MEETING_SCENARIOS.length,
+    getMeetingCooldown,
     getAvailableMeetings,
     createMeetingSession,
     resolveMeetingDecision,

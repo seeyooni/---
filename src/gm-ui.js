@@ -2325,13 +2325,18 @@
     // [복잡도 1차] '오늘의 알림' 섹션 제거 — 알림함(≤40·배지)·메아리와 같은 원장(notifLog)을 3중 표시하던 것.
     //  헤더의 '알림 N건' 카운트와 상단 알림함 버튼이 단일 창구(요청 딥링크도 알림함에서 동일 동작).
 
+    const meetingCd = GM.DeptHeads && typeof GM.DeptHeads.getMeetingCooldown === "function"
+      ? GM.DeptHeads.getMeetingCooldown(ctx)
+      : { canConvene: true, daysLeft: 0 };
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:2px">
         <div>
           <strong class="tnum">${esc(todayK)}</strong>
           <span class="tiny muted" style="margin-left:6px">${esc(team.name)} · 단장 ${esc(gmName)}</span>
         </div>
-        <button type="button" class="btn-xs primary" data-open-dept-meeting="" title="부서 팀장들과 현재 구단 이슈를 토론하고 최종 의결합니다">팀장 전략회의 소집</button>
+        <button type="button" class="btn-xs ${meetingCd.canConvene ? "primary" : "ghost"}" data-open-dept-meeting="" ${meetingCd.canConvene ? "" : "disabled"} title="부서 팀장들과 현재 구단 이슈를 토론하고 최종 의결합니다 (주 1회)">${
+      meetingCd.canConvene ? "팀장 전략회의 소집" : `전략회의 (D-${meetingCd.daysLeft})`
+    }</button>
       </div>
       ${blocks.join("")}`;
   }
