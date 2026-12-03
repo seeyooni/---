@@ -1230,14 +1230,18 @@
       if (!cand.length) return null;
       cand.sort((a, b) => (b.getTrueOvr() - (b.fatigue || 0) * 0.45) - (a.getTrueOvr() - (a.fatigue || 0) * 0.45));
       const sp = cand[0];
-      const st = sp.seasonStats || {};
-      const era = Number.isFinite(st.era) && (st.ip || 0) > 0 ? Number(st.era).toFixed(2) : null;
+      const m = sp.metrics || {};
+      const r = sp.rec || {};
+      const ip = Number(m.ip || r.ip || 0);
+      const era = ip > 0
+        ? (Number.isFinite(Number(m.era)) ? Number(m.era).toFixed(2) : ((Number(r.er || 0) * 9) / ip).toFixed(2))
+        : null;
       return {
         name: sp.name,
         ovr: Math.round(sp.getTrueOvr()),
         era,
-        w: st.w || 0,
-        l: st.l || 0
+        w: m.w != null ? m.w : (r.w || 0),
+        l: m.l != null ? m.l : (r.l || 0)
       };
     };
 

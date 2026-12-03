@@ -10,7 +10,7 @@ sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 
-for (const f of ["src/gm-schema.js", "src/gm-setup.js"]) {
+for (const f of ["src/gm-schema.js", "src/gm-setup.js", "src/gm-match-sim.js"]) {
   vm.runInContext(fs.readFileSync(f, "utf8"), sandbox, { filename: f });
 }
 
@@ -112,4 +112,35 @@ assert(choiJeong && choiJeong.subPos.length === 0, "SSG 최정 단일 3B 오류"
 assert(choiHyeongWoo && choiHyeongWoo.subPos.length === 0, "SAM 최형우 단일 DH 오류");
 assert(austin.subPos.length === 0, "LG 오스틴 단일 1B 오류");
 
-console.log("ALL 2026 ROSTER & RATINGS TESTS PASSED (5/5)");
+// 6. [A안] 영건 FA 이탈 방지 · 38+ 베테랑 군입대 방지 · 왕옌청 TWN 국적 · 6개 구단 국내 주전 선발 라인업 포함 검증
+const youngStars = [
+  ["KIA", "김도영"], ["HAN", "문동주"], ["DOO", "김택연"],
+  ["HAN", "허인서"], ["KT", "박영현"], ["HAN", "김서현"]
+];
+for (const [tid, nm] of youngStars) {
+  const p = findPlayer(tid, nm);
+  assert(p && p.faYears <= 4, `${tid}:${nm} young star faYears too high: ${p && p.faYears}`);
+}
+for (const t of ctx.kboTeams) {
+  for (const p of t.roster1G) {
+    if (p.nationality === "KOR" && !p.isAsianQuarter && p.age >= 27) {
+      assert.strictEqual(p.militaryStatus, "COMPLETED", `${t.id}:${p.name}(${p.age}세) must be military COMPLETED`);
+    }
+  }
+}
+const wang = findPlayer("HAN", "왕옌청");
+assert(wang && wang.nationality === "TWN", `HAN 왕옌청 nationality must be TWN, got ${wang && wang.nationality}`);
+
+// 외국인 포지션 겹침 5개 구단 국내 주전 + HAN 핵심(강백호·페라자·문현빈)이 buildMatchLineup에 모두 포함되는지 검증
+const starterChecks = [
+  ["LOT", "윤동희"], ["KIA", "김선빈"], ["DOO", "정수빈"],
+  ["NC", "서호철"], ["KT", "배정대"], ["HAN", "강백호"], ["HAN", "문현빈"]
+];
+for (const [tid, nm] of starterChecks) {
+  const team = ctx.getTeam(tid);
+  const lineup = GM.buildMatchLineup(team, "2026-04-01");
+  const names = (lineup.lineup || lineup.batters || []).map((x) => (x.player ? x.player.name : x.name));
+  assert(names.includes(nm), `${tid} ${nm} must be in starting lineup (got: ${names.join(",")})`);
+}
+
+console.log("ALL 2026 ROSTER & RATINGS TESTS PASSED (6/6)");

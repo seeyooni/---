@@ -4944,7 +4944,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           </div>
           ${
             !protectLocked && isBiennialYr && !thisYearBd
-              ? `<button type="button" class="btn-xs ghost" data-goto-draft35-protect="1">하단 35인 보호명단 편집</button>`
+              ? `<button type="button" class="btn-xs ghost" data-goto-draft35-protect="1">35인 보호명단 편집으로 이동</button>`
               : ""
           }
         </div>
@@ -7961,6 +7961,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         showToast(`[9월 23일] ${ctx.currentYear} KBO 신인 드래프트 지명 기간이 개막했습니다!`, "good");
       } else if (res.postseasonWeekTriggered) {
         STATE.activeTab = "pennant";
+        STATE.pennantSubTab = "rank";
         showToast(`[10월 10일 가을야구 개막] ${ctx.currentYear} KBO 포스트시즌(WC → 준PO → PO → KS)이 개막했습니다!`, "good");
       } else if (res.secondaryDraftTriggered) {
         STATE.activeTab = "offseason";
@@ -11666,6 +11667,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       }
 
       if (e.target.closest("[data-goto-draft35-protect]")) {
+        STATE.activeTab = "offseason";
+        STATE.offseasonSubTab = "protect";
         STATE.protectionMode = "DRAFT_35";
         renderAll();
         const el = $("protectionManagerPanel");

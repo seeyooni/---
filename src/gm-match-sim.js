@@ -65,11 +65,11 @@
     const assigned = [];
 
     FIELD_POSITIONS.forEach((pos) => {
-      // 해당 포지션 주포지션 선수 우선, 없으면 타격/수비 적합도 순
-      let candidates = batterPoolForLineup.filter((p) => !usedIds.has(p.id) && p.pos === pos);
-      if (!candidates.length) {
-        candidates = batterPoolForLineup.filter((p) => !usedIds.has(p.id) && (p.subPos || []).includes(pos));
-      }
+      // DH는 남은 야수 중 최고 타자 자유 배치, 수비 8포지션은 주포지션 + 부포지션(subPos) 후보를 함께 경쟁시킨다.
+      let candidates =
+        pos === "DH"
+          ? batterPoolForLineup.filter((p) => !usedIds.has(p.id))
+          : batterPoolForLineup.filter((p) => !usedIds.has(p.id) && (p.pos === pos || (p.subPos || []).includes(pos)));
       if (!candidates.length) {
         candidates = batterPoolForLineup.filter((p) => !usedIds.has(p.id));
       }

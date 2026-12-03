@@ -4493,9 +4493,9 @@
            asia: { name: "라클란 웰스", pos: "SP", usd: 200000, nat: "AUS" } },
     HAN: { star: { name: "류현진", pos: "SP", age: 39, salary: 200000 },
            foreign: [ { name: "윌켈 에르난데스", pos: "SP", usd: 900000 }, { name: "오웬 화이트", pos: "SP", usd: 1000000 }, { name: "요나탄 페라자", pos: "RF", usd: 1000000 } ],
-           asia: { name: "왕옌청", pos: "SP", usd: 100000, nat: "CHN" } },
+           asia: { name: "왕옌청", pos: "SP", usd: 100000, nat: "TWN" } },
     SSG: { star: { name: "김광현", pos: "SP", age: 38, salary: 180000 },
-           foreign: [ { name: "미치 화이트", pos: "SP", usd: 1200000 }, { name: "드루 버하겐", pos: "SP", usd: 900000 }, { name: "기예르모 에레디아", pos: "LF", usd: 1300000 } ],
+           foreign: [ { name: "미치 화이트", pos: "SP", usd: 1200000 }, { name: "베니지아노", pos: "SP", usd: 900000 }, { name: "기예르모 에레디아", pos: "LF", usd: 1300000 } ],
            asia: { name: "다케다 쇼타", pos: "SP", usd: 200000, nat: "JPN" } },
     SAM: { star: { name: "구자욱", pos: "RF", age: 33, salary: 200000 },
            foreign: [ { name: "아리엘 후라도", pos: "SP", usd: 1700000 }, { name: "맷 매닝", pos: "SP", usd: 1000000 }, { name: "르윈 디아즈", pos: "1B", usd: 1600000 } ],
@@ -5010,6 +5010,16 @@
       p.potential = clamp(Math.max(spec[6], trueOvr), 60, 108);
       if (p.nationality === "KOR" && !p.isAsianQuarter) {
         p.kboSeasons = clamp(Math.max(0, p.age - 19), 0, 18);
+        // 실제 나이 기준 병역 재산정 — 랜덤 생성 나이(<27) 잔여로 38~43세 베테랑이 강제 입대되는 버그 방지
+        p.militaryStatus = p.age >= 27 ? "COMPLETED" : "UNFULFILLED";
+        const realStar = KBO_2026_REAL_ROSTER[teamId] && KBO_2026_REAL_ROSTER[teamId].star;
+        const isPresetStar = Boolean(realStar && realStar.name === p.name);
+        if (!isPresetStar) {
+          p.faYears = clamp(p.age - 20 - randInt(0, 2, rng), 0, 9);
+          const baseSal = trueOvr >= 84 ? 62000 : trueOvr >= 77 ? 30000 : trueOvr >= 71 ? 13500 : 6200;
+          p.salary = round100(baseSal * (KBO_GM.SALARY_SCALE || 1.8) + randInt(-1800, 7500, rng));
+          p.contractYears = trueOvr >= 82 && p.age >= 29 && p.faYears < 8 && rng() < 0.35 ? randInt(2, 4, rng) : 1;
+        }
       }
       if (typeof p.updateScoutingReport === "function") {
         p.updateScoutingReport(scoutLevel, isOwnTeam, rng);
