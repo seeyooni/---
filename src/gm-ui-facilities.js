@@ -975,8 +975,46 @@
     const rc = ctx.rosterControl || (ctx.rosterControl = { moves: "FRONT", injury: "FRONT", lineup: "FRONT" });
     const rcOpt = (key, val, label) => `<option value="${val}"${rc[key] === val ? " selected" : ""}>${label}</option>`;
     const heads = DH.getHeads(team);
+    const conflict = typeof DH.getClubConflictSummary === "function"
+      ? DH.getClubConflictSummary(ctx)
+      : { overall: 0, level: "안정", headline: "", hotFriction: 0, axes: [], byDept: {} };
+    const overallColor = conflict.overall >= 70 ? "var(--bad)" : conflict.overall >= 45 ? "var(--warn, #d97706)" : "var(--good)";
+    const quickConflictId =
+      conflict.hotFriction >= 80
+        ? "DEPT_HEAD_RESIGN_THREAT"
+        : conflict.hotFriction >= 65
+          ? "FRONT_FACTION_CLASH"
+          : (conflict.axes.find((a) => a.key === "owner") || {}).score >= 65
+            ? "OWNER_EMERGENCY_PRESSURE"
+            : (conflict.axes.find((a) => a.key === "locker") || {}).score >= 55
+              ? "VETERAN_PLAYING_TIME_REVOLT"
+              : "FRONT_FACTION_CLASH";
 
     return `
+      <div class="meeting-side-card" style="border-left:4px solid ${overallColor}">
+        <div class="meeting-side-title">
+          <span>구단 갈등 현황 (4대 축)</span>
+          <span class="tiny tnum" style="color:${overallColor};font-weight:700">${esc(conflict.level)} ${conflict.overall}/100</span>
+        </div>
+        <div class="tiny" style="margin-bottom:8px;color:var(--ink-2)">${esc(conflict.headline)}</div>
+        <div style="display:grid;gap:7px;margin-bottom:8px">
+          ${(conflict.axes || [])
+            .map((ax) => {
+              const barColor = ax.score >= 70 ? "var(--bad)" : ax.score >= 45 ? "var(--warn, #d97706)" : "var(--good)";
+              return `
+                <div class="meeting-conflict-row">
+                  <div style="display:flex;justify-content:space-between;gap:6px">
+                    <span><strong>${esc(ax.label)}</strong> <span class="muted">${esc(ax.detail)}</span></span>
+                    <span class="tnum" style="color:${barColor};font-weight:700">${ax.score}</span>
+                  </div>
+                  <div class="meeting-conflict-bar"><div class="meeting-conflict-fill" style="width:${ax.score}%;background:${barColor}"></div></div>
+                </div>`;
+            })
+            .join("")}
+        </div>
+        <button type="button" class="btn-xs ${meetingCd.canConvene && conflict.overall >= 45 ? "primary" : "ghost"}" style="width:100%" data-meeting-switch="${quickConflictId}" ${meetingCd.canConvene ? "" : "disabled"}>핵심 갈등 조정 안건 바로 상정</button>
+      </div>
+
       <div class="meeting-side-card" style="border-left:4px solid ${mgrColor}">
         <div class="meeting-side-title">
           <span>감독 거취 · 현장 지휘권</span>
@@ -1087,14 +1125,22 @@
       metaEl.textContent = `${m.teamName || team.name} · ${m.date || ctx.currentDate} · 가용 예산 ${m.budgetText || fmtMoney(team.budget)}`;
     }
     if (seatsEl) {
+      const cState = typeof DH.ensureConflictState === "function" ? DH.ensureConflictState(team) : { byDept: {} };
       const seatCards = DH.DEPTS.map((dept) => {
         const meta = DH.DEPT_META[dept];
         const h = heads[dept];
         const isAct = activeParts.has(dept);
         const isSpk = Boolean(lastTurn && lastTurn.dept === dept);
+        const fr = (cState.byDept && cState.byDept[dept] && Number(cState.byDept[dept].friction)) || 0;
+        const frCls = fr >= 80 ? "is-crisis" : fr >= 65 ? "is-warn" : "";
+        const frTag = fr >= 80
+          ? `<span style="color:#fca5a5;font-weight:700;margin-left:4px">위기 ${fr}</span>`
+          : fr >= 45
+            ? `<span style="color:#fcd34d;margin-left:4px">마찰 ${fr}</span>`
+            : "";
         return `
-          <div class="meeting-seat ${isAct ? "is-active" : ""} ${isSpk ? "is-speaking" : ""}">
-            <div style="font-size:10.5px;opacity:0.78">${esc(meta.label)}</div>
+          <div class="meeting-seat ${isAct ? "is-active" : ""} ${isSpk ? "is-speaking" : ""} ${frCls}">
+            <div style="font-size:10.5px;opacity:0.82">${esc(meta.label)}${frTag}</div>
             <div style="font-weight:700">${h ? esc(h.name) : "대행"}</div>
           </div>`;
       });

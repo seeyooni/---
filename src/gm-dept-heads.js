@@ -922,6 +922,200 @@
     };
   }
 
+  /* ── 프런트·구단 4자 갈등 상태 및 부서별 마찰도 엔진 ── */
+  const FRICTION_WARN = 65;
+  const FRICTION_CRISIS = 80;
+
+  function ensureConflictState(team) {
+    if (!team) return { byDept: {}, leakCount: 0, lastConflictDate: null };
+    if (!team.deptConflictState || typeof team.deptConflictState !== "object") {
+      team.deptConflictState = { byDept: {}, leakCount: 0, lastConflictDate: null };
+    }
+    const st = team.deptConflictState;
+    if (!st.byDept || typeof st.byDept !== "object") st.byDept = {};
+    DEPTS.forEach((d) => {
+      if (!st.byDept[d] || typeof st.byDept[d] !== "object") {
+        st.byDept[d] = { friction: 18, overruledCount: 0 };
+      } else {
+        st.byDept[d].friction = clamp(Number(st.byDept[d].friction) || 0, 0, 100);
+        st.byDept[d].overruledCount = Math.max(0, Number(st.byDept[d].overruledCount) || 0);
+      }
+    });
+    st.leakCount = Math.max(0, Number(st.leakCount) || 0);
+    return st;
+  }
+
+  function adjustDeptFriction(team, dept, delta, isOverruled) {
+    if (!team || !DEPTS.includes(dept)) return 0;
+    const st = ensureConflictState(team);
+    const row = st.byDept[dept];
+    row.friction = clamp((Number(row.friction) || 0) + (Number(delta) || 0), 0, 100);
+    if (isOverruled) row.overruledCount += 1;
+    return row.friction;
+  }
+
+  function conflictLevelOf(score) {
+    if (score >= 70) return "위기";
+    if (score >= 45) return "주의";
+    return "안정";
+  }
+
+  function getClubConflictSummary(context) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    if (!team) {
+      return { overall: 0, level: "안정", headline: "구단 정보 없음", hotDept: null, hotFriction: 0, axes: [], byDept: {} };
+    }
+    const st = ensureConflictState(team);
+    const heads = getHeads(team);
+
+    // 1) 구단주 압박 축
+    const ownerTrust = clamp(Number(team.ownerTrust ?? 60), 0, 100);
+    const budget = Number(team.budget) || 0;
+    const standings = Array.isArray(context && context.standings) ? context.standings : [];
+    const myRow = standings.find((s) => s && s.teamId === team.id) || {};
+    const rank = Number(myRow.rank) || 5;
+    const ownerScore = clamp(
+      Math.round((100 - ownerTrust) + (budget < 150000 ? 12 : 0) + (rank >= 8 ? 10 : 0)),
+      0,
+      100
+    );
+
+    // 2) 감독·현장 마찰 축
+    const mgrTrust = clamp(
+      Number((team.managerConflictState && team.managerConflictState.managerTrust) ?? team.managerTrust ?? 75),
+      0,
+      100
+    );
+    const mgrScore = clamp(
+      Number(team.managerConflictState && team.managerConflictState.conflictGauge) || (100 - mgrTrust),
+      0,
+      100
+    );
+
+    // 3) 프런트 내부 마찰 축 (6개 부서 중 최고치 65% + 평균 35%)
+    let maxF = 0;
+    let sumF = 0;
+    let hotDept = DEPTS[0];
+    DEPTS.forEach((d) => {
+      const f = Number(st.byDept[d].friction) || 0;
+      sumF += f;
+      if (f >= maxF) {
+        maxF = f;
+        hotDept = d;
+      }
+    });
+    const avgF = sumF / DEPTS.length;
+    const frontScore = clamp(Math.round(maxF * 0.65 + avgF * 0.35), 0, 100);
+
+    // 4) 선수단 라커룸 갈등 축 (1군 평균 사기 저하 + 불만 선수 비율)
+    const r1 = Array.isArray(team.roster1G) ? team.roster1G.filter(Boolean) : [];
+    const avgMorale = r1.length
+      ? r1.reduce((acc, p) => acc + (Number(p.morale) || 75), 0) / r1.length
+      : 75;
+    const unhappyCount = r1.filter((p) => (Number(p.morale) || 75) < 55).length;
+    const streak = Array.isArray(team._recentResults)
+      ? (() => {
+          let s = 0;
+          for (let i = team._recentResults.length - 1; i >= 0; i--) {
+            if (team._recentResults[i] === "L") s += 1;
+            else break;
+          }
+          return s;
+        })()
+      : 0;
+    const lockerScore = clamp(
+      Math.round((100 - avgMorale) + unhappyCount * 4 + (streak >= 3 ? streak * 3 : 0)),
+      0,
+      100
+    );
+
+    const axes = [
+      {
+        key: "owner",
+        label: "구단주 압박",
+        score: ownerScore,
+        level: conflictLevelOf(ownerScore),
+        detail: `신임 ${ownerTrust} · 예산 ${fmtEokShort(budget)}`
+      },
+      {
+        key: "manager",
+        label: "감독·현장 마찰",
+        score: mgrScore,
+        level: conflictLevelOf(mgrScore),
+        detail: `감독 신임 ${mgrTrust}/100`
+      },
+      {
+        key: "front",
+        label: "프런트 내부 마찰",
+        score: frontScore,
+        level: conflictLevelOf(frontScore),
+        detail: `${(DEPT_META[hotDept] && DEPT_META[hotDept].label) || hotDept} 마찰 ${maxF}`
+      },
+      {
+        key: "locker",
+        label: "선수단 라커룸",
+        score: lockerScore,
+        level: conflictLevelOf(lockerScore),
+        detail: `1군 평균 사기 ${Math.round(avgMorale)}${unhappyCount ? ` · 불만 ${unhappyCount}명` : ""}`
+      }
+    ];
+
+    const sortedAxes = axes.slice().sort((a, b) => b.score - a.score);
+    const overall = clamp(
+      Math.round(sortedAxes[0].score * 0.45 + (ownerScore + mgrScore + frontScore + lockerScore) * 0.1375),
+      0,
+      100
+    );
+    const topAxis = sortedAxes[0];
+    const hotHeadName = heads[hotDept] ? heads[hotDept].name : `${(DEPT_META[hotDept] && DEPT_META[hotDept].label) || hotDept} 대행`;
+    const headline =
+      maxF >= FRICTION_CRISIS
+        ? `${(DEPT_META[hotDept] && DEPT_META[hotDept].label) || hotDept}(${hotHeadName}) 마찰 ${maxF} — 사임·유출 위기`
+        : topAxis.score >= 65
+          ? `최대 갈등 요인: ${topAxis.label} (${topAxis.score}/100 · ${topAxis.detail})`
+          : topAxis.score >= 45
+            ? `주의 관찰: ${topAxis.label} (${topAxis.detail})`
+            : "구단 4대 갈등 축 전반 안정 유지 중";
+
+    return {
+      overall,
+      level: conflictLevelOf(overall),
+      headline,
+      hotDept,
+      hotFriction: maxF,
+      leakCount: st.leakCount,
+      axes,
+      byDept: st.byDept
+    };
+  }
+
+  function applyReactionFriction(context, team, scenarioId, reactions) {
+    if (!team || !Array.isArray(reactions)) return [];
+    const st = ensureConflictState(team);
+    const logs = [];
+    const stanceDelta = { "찬성": -10, "수용": 4, "우려": 14, "반발": 22 };
+    reactions.forEach((r) => {
+      if (!r || !DEPTS.includes(r.dept)) return;
+      const delta = stanceDelta[r.stance] ?? 0;
+      if (!delta) return;
+      const next = adjustDeptFriction(team, r.dept, delta, r.stance === "우려" || r.stance === "반발");
+      const label = (DEPT_META[r.dept] && DEPT_META[r.dept].label) || r.dept;
+      logs.push(`${label} 마찰 ${delta > 0 ? "+" : ""}${delta}(→${next})`);
+    });
+    // 위기 부서(마찰 80+)를 방치한 채 다른 일반 안건을 의결하면 언론 유출 파급
+    const crisisDepts = DEPTS.filter((d) => (st.byDept[d].friction || 0) >= FRICTION_CRISIS);
+    const isCrisisResolution = ["DEPT_HEAD_RESIGN_THREAT", "MEDIA_LEAK_SCANDAL", "FRONT_FACTION_CLASH"].includes(scenarioId);
+    if (crisisDepts.length && !isCrisisResolution) {
+      st.leakCount += 1;
+      st.lastConflictDate = (context && context.currentDate) || null;
+      team.fanRatio = clamp((Number(team.fanRatio) || 55) - 4, 0, 100);
+      team.ownerTrust = clamp((Number(team.ownerTrust) || 60) - 3, 0, 100);
+      const label = (DEPT_META[crisisDepts[0]] && DEPT_META[crisisDepts[0]].label) || crisisDepts[0];
+      logs.push(`⚠ ${label} 내부 불만 언론 유출(팬심 -4 · 구단주 -3)`);
+    }
+    return logs;
+  }
+
   function applyMeetingDeltas(context, team, d) {
     if (!team || !d) return [];
     const logs = [];
@@ -987,6 +1181,15 @@
       d.vetPlayer.morale = clamp((Number(d.vetPlayer.morale) || 75) + d.vetBoost, 15, 100);
       logs.push(`${d.vetPlayer.name} 사기 ${d.vetBoost > 0 ? "+" : ""}${d.vetBoost}`);
     }
+    if (d.frictionAll) {
+      DEPTS.forEach((dept) => adjustDeptFriction(team, dept, d.frictionAll, false));
+      logs.push(`전 부서 마찰 ${d.frictionAll > 0 ? "+" : ""}${d.frictionAll}`);
+    }
+    if (d.frictionDept && d.frictionDept.dept && d.frictionDept.delta) {
+      const next = adjustDeptFriction(team, d.frictionDept.dept, d.frictionDept.delta, false);
+      const label = (DEPT_META[d.frictionDept.dept] && DEPT_META[d.frictionDept.dept].label) || d.frictionDept.dept;
+      logs.push(`${label} 마찰 ${d.frictionDept.delta > 0 ? "+" : ""}${d.frictionDept.delta}(→${next})`);
+    }
     return logs;
   }
 
@@ -1049,6 +1252,13 @@
     const payrollRatio = budget > 0 ? payroll / budget : 0.8;
     const gmName = (context && context.gmProfile && context.gmProfile.name) || "단장";
     const mgrName = (team.coachingStaff && team.coachingStaff.manager && team.coachingStaff.manager.name) || "감독";
+    const conflictSummary = getClubConflictSummary(context);
+    const avgMorale = r1.length
+      ? Math.round(r1.reduce((acc, p) => acc + (Number(p.morale) || 75), 0) / r1.length)
+      : 75;
+    const unhappyVet = r1
+      .filter((p) => (Number(p.age) || 26) >= 29)
+      .sort((a, b) => (Number(a.morale) || 75) - (Number(b.morale) || 75))[0] || agingVet;
 
     return {
       team,
@@ -1070,6 +1280,11 @@
       payrollRatio,
       ownerTrust: Number(team.ownerTrust ?? 60),
       fanRatio: Number(team.fanRatio ?? 55),
+      avgMorale,
+      unhappyVet,
+      conflictSummary,
+      hotDept: conflictSummary.hotDept || "contracts",
+      hotFriction: conflictSummary.hotFriction || 0,
       topBatter,
       topPitcher,
       topProspect,
@@ -2506,6 +2721,507 @@
           ]
         };
       }
+    },
+
+    // 19. 프런트 내부 파벌 충돌 (마찰 누적 시 자동 최상단 점화)
+    {
+      id: "FRONT_FACTION_CLASH",
+      tag: "내부 파벌",
+      priority: (m) => (m.hotFriction >= 65 ? 96 : m.hotFriction >= 45 ? 58 : 28),
+      build: (m, heads) => {
+        const hotKey = m.hotDept || "contracts";
+        const rivalMap = {
+          contracts: "futures",
+          scouting: "ops",
+          trade: "futures",
+          futures: "contracts",
+          ops: "trade",
+          coaching: "futures"
+        };
+        const rivalKey = rivalMap[hotKey] || "ops";
+        const medKey = DEPTS.find((d) => d !== hotKey && d !== rivalKey) || "ops";
+        const hot = headSpeaker(heads, hotKey);
+        const rival = headSpeaker(heads, rivalKey);
+        const med = headSpeaker(heads, medKey);
+        return {
+          id: "FRONT_FACTION_CLASH",
+          tag: "내부 파벌",
+          urgency: m.hotFriction >= 65 ? "HIGH" : "NORMAL",
+          title: `${hot.role} vs ${rival.role} — 프런트 내부 노선 충돌`,
+          subtitle: `${hot.speaker}(마찰 ${m.hotFriction}) 측의 누적된 불만이 폭발하며 부서 간 협조가 삐걱거리고 있습니다.`,
+          participants: [hotKey, rivalKey, medKey],
+          turns: [
+            turn(hot, "발제", `단장님, 솔직히 말씀드리겠습니다. 최근 회의마다 저희 부서 의견이 뒷전으로 밀리면서 팀 내 사기가 바닥입니다(마찰 ${m.hotFriction}). ${rival.role} 쪽에 치우친 운영을 바로잡아 주셔야 합니다.`),
+            turn(rival, "반론", `그건 부서 이기주의입니다. 지금 구단 성적(${m.rank}위)과 예산(${fmtEokShort(m.budget)})을 보면 저희 노선이 현실적입니다. 단장님 판단을 흔드는 건 조직 기강 문제입니다.`),
+            turn(med, "중재", `두 부서 갈등이 더 깊어지면 실무 보고와 트레이드·육성 공조가 모두 지연됩니다. 오늘 단장님이 명확한 중재안을 내셔야 합니다.`)
+          ],
+          questions: [
+            {
+              id: "q_faction_root",
+              label: "구체적으로 어느 업무에서 협조가 막히고 있나?",
+              replies: [
+                turn(med, "답변", `주간 의사결정 자료 공유가 늦어지고, 서로 다른 기준의 리포트를 올리는 일이 반복되고 있습니다. 방치하면 외부 언론까지 새어 나갈 위험이 큽니다.`)
+              ]
+            },
+            {
+              id: "q_faction_cost",
+              label: "양쪽 다 달래는 절충안은 비용이나 부담이 얼마나 드나?",
+              replies: [
+                turn(hot, "답변", `부서별 권한 경계를 다시 긋고 실무 지원 예산(1.5억)만 배정해 주시면, 저희도 불만을 접고 원팀으로 협조하겠습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "faction_mediate",
+              label: "권한 경계 재정비 · 부서 간 화해 중재안 채택",
+              summary: "소규모 조정 예산을 투입해 양측 입장을 절충하고 전 부서 마찰을 낮춥니다.",
+              effectsLabel: "예산 -1.5억 · 전 부서 마찰 -18 · 구단주 +2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -15000, frictionAll: -18, ownerTrust: 2 }),
+              reactions: [
+                turn(hot, "찬성", `단장님이 저희 입장을 경청해 주셨으니 다시 호흡을 맞춰보겠습니다.`),
+                turn(rival, "찬성", `명확한 경계가 생겼으니 불필요한 충돌은 줄어들 겁니다.`)
+              ]
+            },
+            {
+              id: "faction_back_hot",
+              label: `${hot.role} 의견 수용 — 누적 불만 우선 해소`,
+              summary: "불만이 쌓인 부서에 힘을 실어주되 반대편 부서의 반발을 감수합니다.",
+              effectsLabel: `${(DEPT_META[hotKey] || {}).label} 마찰 -28 · ${(DEPT_META[rivalKey] || {}).label} 반발 · 1군 사기 +1`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { frictionDept: { dept: hotKey, delta: -28 }, morale: 1 }),
+              reactions: [
+                turn(hot, "찬성", `감사합니다 단장님. 즉시 팀을 추슬러 성과로 보답하겠습니다.`),
+                turn(rival, "반발", `원칙을 흔드는 결정입니다. 이러면 저희 부서는 무슨 기준으로 일합니까?`)
+              ]
+            },
+            {
+              id: "faction_strict_order",
+              label: "단장 중심 기강 확립 — 파벌 경고 및 강경 통제",
+              summary: "내부 이견을 강하게 누르고 구단주에게 단호한 리더십을 보입니다.",
+              effectsLabel: `구단주 +4 · ${(DEPT_META[hotKey] || {}).label} 반발`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 4 }),
+              reactions: [
+                turn(rival, "수용", `단장님 뜻대로 따르겠습니다.`),
+                turn(hot, "반발", `소통 없이 누르기만 하면 결국 누군가는 짐을 쌀 수밖에 없습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 20. 구단 내부 갈등 언론 유출 사태
+    {
+      id: "MEDIA_LEAK_SCANDAL",
+      tag: "언론 유출",
+      priority: (m) => {
+        const leaks = (m.conflictSummary && m.conflictSummary.leakCount) || 0;
+        if (leaks >= 1 || m.hotFriction >= 75 || m.streak <= -4) return 94;
+        return 26;
+      },
+      build: (m, heads) => {
+        const o = headSpeaker(heads, "ops");
+        const c = headSpeaker(heads, "coaching");
+        const k = headSpeaker(heads, "contracts");
+        return {
+          id: "MEDIA_LEAK_SCANDAL",
+          tag: "언론 유출",
+          urgency: m.hotFriction >= 75 || ((m.conflictSummary && m.conflictSummary.leakCount) || 0) >= 1 ? "HIGH" : "NORMAL",
+          title: "프런트·현장 불화설 언론 보도 긴급 대책 회의",
+          subtitle: `익명 구단 관계자발 기사로 팬심(${m.fanRatio})과 라커룸 분위기가 술렁이고 있습니다.`,
+          participants: ["ops", "coaching", "contracts"],
+          turns: [
+            turn(o, "발제", `단장님, 오늘 아침 스포츠지에 '프런트와 현장 간 노선 갈등 심각'이라는 기사가 떴습니다. 내부 회의 내용이 그대로 새어 나갔고, 구단주실에서도 경위를 묻고 있습니다.`),
+            turn(c, "우려", `선수단도 기사를 다 봤습니다. 라커룸에 동요가 번지기 전에 단장님이 직접 진화해 주셔야 합니다.`),
+            turn(k, "반론", `지금 내부 색출에 나서면 프런트 팀장들 간 불신만 폭발합니다. 먼저 공식 입장으로 여론을 잠재우고 내부 결속부터 다져야 합니다.`)
+          ],
+          questions: [
+            {
+              id: "q_leak_source",
+              label: "구단주실과 팬 여론의 현재 온도는 어느 정도인가?",
+              replies: [
+                turn(o, "답변", `구단주 신임도는 ${m.ownerTrust}, 팬심은 ${m.fanRatio}입니다. 대응이 늦어지면 다음 홈 경기 관중과 스폰서 분위기에도 즉각 악영향이 옵니다.`)
+              ]
+            },
+            {
+              id: "q_leak_locker",
+              label: "감독과 선수단은 누구에게 화살을 돌리고 있나?",
+              replies: [
+                turn(c, "답변", `${m.mgrName} 감독님은 프런트 내부에서 본인 흔들기가 시작된 것 아니냐며 경계하고 있습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "leak_transparent_brief",
+              label: "단장·감독 공동 입장문 발표 및 원팀 선언",
+              summary: "투명한 소통과 홍보 대응으로 여론·감독·프런트를 동시에 안정시킵니다.",
+              effectsLabel: "예산 -1.0억 · 팬심 +5 · 감독 +5 · 전 부서 마찰 -12",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -10000, fanRatio: 5, managerTrust: 5, frictionAll: -12 }),
+              reactions: [
+                turn(c, "찬성", `감독님도 오해를 푸실 겁니다. 선수단 분위기도 금세 가라앉겠습니다.`),
+                turn(o, "찬성", `여론 진화에 가장 깔끔한 해법입니다.`)
+              ]
+            },
+            {
+              id: "leak_internal_audit",
+              label: "내부 보안 감사 착수 — 유출 경위 강경 조사",
+              summary: "구단주에게 기강 확립 의지를 보이지만 프런트 내부 긴장도가 높아집니다.",
+              effectsLabel: "구단주 +6 · 팬심 +2 · 전 부서 마찰 +8",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 6, fanRatio: 2, frictionAll: 8 }),
+              reactions: [
+                turn(o, "수용", `구단주실은 반기겠지만 프런트 분위기가 한동안 얼어붙을 겁니다.`),
+                turn(k, "우려", `팀장들이 서로를 의심하게 될까 걱정입니다.`)
+              ]
+            },
+            {
+              id: "leak_no_comment",
+              label: "무대응 원칙 — 성적으로 증명하자며 회의 종결",
+              summary: "비용은 들지 않지만 당분간 여론과 현장 불신을 감수해야 합니다.",
+              effectsLabel: "팬심 -3 · 감독 -3 · 1군 사기 -2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { fanRatio: -3, managerTrust: -3, morale: -2 }),
+              reactions: [
+                turn(c, "우려", `선수들이 구단이 아무 대응도 안 한다고 느낄 수 있습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 21. 부서 팀장 사임 압박 위기 회의
+    {
+      id: "DEPT_HEAD_RESIGN_THREAT",
+      tag: "팀장 사임",
+      priority: (m) => (m.hotFriction >= 80 ? 99 : m.hotFriction >= 68 ? 72 : 20),
+      build: (m, heads) => {
+        const hotKey = m.hotDept || "contracts";
+        const hot = headSpeaker(heads, hotKey);
+        const o = headSpeaker(heads, hotKey === "ops" ? "contracts" : "ops");
+        const c = headSpeaker(heads, hotKey === "coaching" ? "futures" : "coaching");
+        return {
+          id: "DEPT_HEAD_RESIGN_THREAT",
+          tag: "팀장 사임",
+          urgency: m.hotFriction >= 80 ? "HIGH" : "NORMAL",
+          title: `${hot.speaker}(${hot.role}) 사임 의사 표명 — 긴급 면담`,
+          subtitle: `누적 마찰도 ${m.hotFriction}/100. 핵심 실무 책임자의 이탈을 막을지, 교체 수순을 밟을지 결정해야 합니다.`,
+          participants: [hotKey, o.dept, c.dept],
+          turns: [
+            turn(hot, "발제", `단장님, 더는 제 소신대로 부서를 이끌기 어렵습니다(마찰 ${m.hotFriction}). 구단 운영 방향에 신뢰가 서지 않는다면 지금 자리에서 물러나는 게 맞다고 봅니다.`),
+            turn(o, "우려", `시즌 도중 핵심 팀장이 사임하면 업무 공백은 물론이고 구단 내부 난맥상이 외부에 그대로 노출됩니다. 한 번은 붙잡으시는 게 낫습니다.`),
+            turn(c, "보충", `반대로 마음이 떠난 책임자를 억지로 앉혀두면 매주 회의가 파행됩니다. 전폭적 권한 보장이 어렵다면 깔끔하게 교체를 준비해야 합니다.`)
+          ],
+          questions: [
+            {
+              id: "q_resign_cond",
+              label: "잔류를 위해 구체적으로 원하는 조건이 무엇인가?",
+              replies: [
+                turn(hot, "답변", `부서 운영 자율권 존중과 실무 인력 지원(2억 규모)만 약속해 주시면, 사표를 접고 끝까지 책임지겠습니다.`)
+              ]
+            },
+            {
+              id: "q_resign_impact",
+              label: "지금 사임이 현실화되면 구단주와 다른 부서 반응은?",
+              replies: [
+                turn(o, "답변", `구단주 신임도(${m.ownerTrust})에 즉각 타격이 오고, 남은 팀장들도 위축될 수 있습니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "resign_retain_package",
+              label: `${hot.speaker} 팀장 설득 · 권한 및 실무 지원 약속`,
+              summary: "소규모 지원 예산으로 핵심 팀장을 잔류시키고 마찰도를 대폭 낮춥니다.",
+              effectsLabel: `예산 -2.0억 · ${(DEPT_META[hotKey] || {}).label} 마찰 -45 · 구단주 +2`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -20000, frictionDept: { dept: hotKey, delta: -45 }, ownerTrust: 2 }),
+              reactions: [
+                turn(hot, "찬성", `단장님의 진심을 확인했습니다. 사표는 없던 일로 하고 다시 뛰겠습니다.`),
+                turn(o, "찬성", `조직 안정이 지켜졌습니다.`)
+              ]
+            },
+            {
+              id: "resign_accept_clean",
+              label: "사임 수용 및 후임 인선 착수 (갈등 리셋)",
+              summary: "마찰이 한계에 달한 책임자와 결별하고 해당 부서를 새 판으로 짭니다.",
+              effectsLabel: `${(DEPT_META[hotKey] || {}).label} 해임/마찰 초기화 · 구단주 -3 · 팬심 -2`,
+              apply: (ctx, team) => {
+                const logs = applyMeetingDeltas(ctx, team, { ownerTrust: -3, fanRatio: -2, frictionDept: { dept: hotKey, delta: -65 } });
+                if (team.frontOffice && team.frontOffice.heads && team.frontOffice.heads[hotKey]) {
+                  team.frontOffice.heads[hotKey] = null;
+                  logs.push(`${(DEPT_META[hotKey] || {}).label} 팀장 공석 전환`);
+                }
+                return logs;
+              },
+              reactions: [
+                turn(o, "수용", `아쉽지만 새 책임자를 빠르게 선임해 공백을 최소화하겠습니다.`)
+              ]
+            },
+            {
+              id: "resign_deny_hold",
+              label: "사표 반려 — 시즌 종료까지 현 체제 강행",
+              summary: "당장의 공백은 막지만 불만의 불씨는 남습니다.",
+              effectsLabel: `구단주 +1 · ${(DEPT_META[hotKey] || {}).label} 마찰 -10 · 1군 사기 -2`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 1, frictionDept: { dept: hotKey, delta: -10 }, morale: -2 }),
+              reactions: [
+                turn(hot, "우려", `시즌 끝까지는 자리를 지키겠지만, 근본적인 변화 없이는 쉽지 않을 겁니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 22. 구단주 긴급 성적·재정 압박 회의
+    {
+      id: "OWNER_EMERGENCY_PRESSURE",
+      tag: "구단주 압박",
+      priority: (m) => (m.ownerTrust <= 50 || m.budget < 150000 ? 92 : 30),
+      build: (m, heads) => {
+        const o = headSpeaker(heads, "ops");
+        const k = headSpeaker(heads, "contracts");
+        const c = headSpeaker(heads, "coaching");
+        return {
+          id: "OWNER_EMERGENCY_PRESSURE",
+          tag: "구단주 압박",
+          urgency: m.ownerTrust <= 50 || m.budget < 150000 ? "HIGH" : "NORMAL",
+          title: "구단주실 긴급 소명 요구 — 성적·재정 동시 압박",
+          subtitle: `구단주 신임도 ${m.ownerTrust}/100 · 가용 예산 ${fmtEokShort(m.budget)} · 순위 ${m.rank}위. 모기업의 인내심이 시험대에 올랐습니다.`,
+          participants: ["ops", "contracts", "coaching"],
+          turns: [
+            turn(o, "발제", `단장님, 모기업 구단주실에서 긴급 보고서를 요구해 왔습니다. 현재 구단주 신임도가 ${m.ownerTrust}이고 가용 예산은 ${fmtEokShort(m.budget)}입니다. 성적 반등과 재정 건전화 중 확실한 카드를 내밀어야 합니다.`),
+            turn(k, "반론", `당장 지출을 동결하면 재무표는 예뻐지겠지만 전력 보강이 막혀 순위가 더 떨어집니다. 모기업을 설득할 중기 로드맵으로 시간을 벌어야 합니다.`),
+            turn(c, "보충", `현장에서도 구단주 압박이 내려오는 걸 느끼고 있습니다. 프런트가 방패막이가 되어주지 않으면 선수단과 감독까지 위축됩니다.`)
+          ],
+          questions: [
+            {
+              id: "q_owner_goal",
+              label: "구단주가 지금 가장 민감하게 보는 지표는 성적인가, 예산인가?",
+              replies: [
+                turn(o, "답변", m.budget < 200000
+                  ? `지금은 적자 우려가 커서 예산 통제 의지를 가장 먼저 봅니다. 긴축 시그널만 줘도 신임도가 크게 반등합니다.`
+                  : `예산 여유는 있으니 결국 ${m.rank}위인 순위를 끌어올릴 승부수를 기대하고 계십니다.`)
+              ]
+            },
+            {
+              id: "q_owner_shield",
+              label: "단장이 직접 책임을 지고 현장을 감싸면 어떤 반응이 나올까?",
+              replies: [
+                turn(c, "답변", `${m.mgrName} 감독님과 선수단의 충성도가 크게 오릅니다. 다만 성적이 뒤따르지 않으면 단장님 입지가 좁아집니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "owner_austerity_pledge",
+              label: "재정 긴축 · 효율 운영안 보고 (구단주 신뢰 회복)",
+              summary: "불필요한 운영비를 절감해 모기업의 신뢰를 즉각 회복합니다.",
+              effectsLabel: "예산 +2.5억 · 구단주 +10 · 팬심 -3 · 감독 -2",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: 25000, ownerTrust: 10, fanRatio: -3, managerTrust: -2 }),
+              reactions: [
+                turn(o, "찬성", `모기업 재무팀이 가장 반길 보고서입니다. 구단주 신임이 크게 오를 겁니다.`),
+                turn(c, "우려", `현장 지원이 줄어들까 감독님이 걱정하시겠네요.`)
+              ]
+            },
+            {
+              id: "owner_win_now_pitch",
+              label: "성적 반등 승부수 보고 — 현장 전폭 지원 요청",
+              summary: "단기 성적 반등에 배수진을 치고 현장과 팬심을 끌어올립니다.",
+              effectsLabel: "구단주 +4 · 감독 +6 · 팬심 +4 · 1군 사기 +3",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { ownerTrust: 4, managerTrust: 6, fanRatio: 4, morale: 3 }),
+              reactions: [
+                turn(c, "찬성", `현장에 엄청난 힘이 됩니다. 결과로 증명하겠습니다.`),
+                turn(o, "우려", `약속한 성적이 안 나오면 다음 보고가 훨씬 매서워질 겁니다.`)
+              ]
+            },
+            {
+              id: "owner_shield_club",
+              label: "단장 책임제 선언 — 현장·프런트 전면 방어",
+              summary: "외부 압력을 단장이 온몸으로 막아내며 내부 결속을 극대화합니다.",
+              effectsLabel: "전 부서 마찰 -15 · 감독 +5 · 1군 사기 +4 · 구단주 -4",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { frictionAll: -15, managerTrust: 5, morale: 4, ownerTrust: -4 }),
+              reactions: [
+                turn(k, "찬성", `단장님이 이렇게 막아주시니 프런트 전체가 하나로 뭉칠 겁니다.`),
+                turn(c, "찬성", `선수단도 단장님을 전적으로 신뢰할 겁니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 23. 베테랑·라커룸 출전 불만 회의
+    {
+      id: "VETERAN_PLAYING_TIME_REVOLT",
+      tag: "라커룸 갈등",
+      priority: (m) => (m.avgMorale <= 68 || (m.unhappyVet && (Number(m.unhappyVet.morale) || 75) <= 60) ? 88 : 29),
+      build: (m, heads) => {
+        const c = headSpeaker(heads, "coaching");
+        const f = headSpeaker(heads, "futures");
+        const k = headSpeaker(heads, "contracts");
+        const vet = m.unhappyVet;
+        const vetLabel = vet ? `${vet.name}(${vet.age}세, 사기 ${Math.round(Number(vet.morale) || 75)})` : "고참 베테랑 그룹";
+        return {
+          id: "VETERAN_PLAYING_TIME_REVOLT",
+          tag: "라커룸 갈등",
+          urgency: m.avgMorale <= 68 ? "HIGH" : "NORMAL",
+          title: `${vetLabel} 출전 불만 · 라커룸 신구 갈등 조율`,
+          subtitle: `1군 평균 사기 ${m.avgMorale}. 고참 선수단의 입지 불안과 젊은 선수 기용 사이에 긴장이 감돌고 있습니다.`,
+          participants: ["coaching", "futures", "contracts"],
+          turns: [
+            turn(c, "발제", `단장님, 라커룸 분위기가 심상치 않습니다. ${vetLabel}을 중심으로 고참 선수들이 출전 기회와 역할 축소에 공개적으로 불만을 드러내고 있습니다.`),
+            turn(f, "반론", `그렇다고 기량이 올라오는 젊은 선수들 자리를 다시 뺏을 순 없습니다. 세대교체 과정에서 겪는 진통이니 원칙대로 실력 경쟁을 밀고 가야 합니다.`),
+            turn(k, "중재", `고연봉 베테랑이 라커룸에서 등 돌리면 팀 전체 경기력이 흔들립니다. 역할 재정의나 면담으로 출구를 열어줘야 합니다.`)
+          ],
+          questions: [
+            {
+              id: "q_vet_influence",
+              label: "해당 베테랑의 라커룸 영향력은 어느 정도인가?",
+              replies: [
+                turn(c, "답변", `후배들이 따르는 핵심 고참입니다. 단장님이 직접 면담해 명예와 역할을 보장해 주면 오히려 젊은 선수 멘토로 돌아설 수 있습니다.`)
+              ]
+            },
+            {
+              id: "q_vet_young",
+              label: "젊은 선수들은 지금 상황을 어떻게 보고 있나?",
+              replies: [
+                turn(f, "답변", `성적과 관계없이 이름값으로 주전이 정해지면 2군과 젊은 백업들의 동기부여가 크게 꺾입니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "vet_respect_role",
+              label: "베테랑 직접 면담 · 클럽하우스 리더 역할 공식 부여",
+              summary: "고참의 자존심을 세워주고 라커룸 결속을 즉각 회복합니다.",
+              effectsLabel: `${vet ? `${vet.name} 사기 +14 · ` : ""}1군 사기 +5 · 감독 +4`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { vetPlayer: vet, vetBoost: vet ? 14 : 0, morale: 5, managerTrust: 4 }),
+              reactions: [
+                turn(c, "찬성", `라커룸이 금세 안정을 찾을 겁니다. 고참들도 팀을 위해 헌신하겠다고 나설 겁니다.`),
+                turn(f, "수용", `젊은 선수들 출전 기회만 완전히 막히지 않도록 잘 조율하겠습니다.`)
+              ]
+            },
+            {
+              id: "vet_meritocracy",
+              label: "실력 우선 원칙 천명 — 경쟁 탈락 시 역할 축소",
+              summary: "세대교체와 공정 경쟁 원칙을 못 박아 유망주 성장을 가속합니다.",
+              effectsLabel: `${m.topProspect ? `${m.topProspect.name} 기량 +1 · ` : ""}구단주 +4 · 팬심 +2 · 베테랑 반발`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, {
+                ownerTrust: 4,
+                fanRatio: 2,
+                prospectPlayer: m.topProspect,
+                prospectBoost: m.topProspect ? 1 : 0,
+                vetPlayer: vet,
+                vetBoost: vet ? -10 : 0
+              }),
+              reactions: [
+                turn(f, "찬성", `젊은 선수들에게 확실한 동기부여가 됩니다.`),
+                turn(c, "우려", `고참 선수들의 반발을 수습하는 데 시간이 좀 걸리겠습니다.`)
+              ]
+            },
+            {
+              id: "vet_team_dinner",
+              label: "선수단 합동 워크숍 · 신구 화합 프로그램 진행",
+              summary: "소규모 예산으로 세대 간 벽을 허물고 팀 사기를 끌어올립니다.",
+              effectsLabel: "예산 -0.8억 · 1군 사기 +6 · 감독 +2 · 전 부서 마찰 -6",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { budget: -8000, morale: 6, managerTrust: 2, frictionAll: -6 }),
+              reactions: [
+                turn(k, "찬성", `적은 비용으로 팀 전체 케미스트리를 살리는 좋은 선택입니다.`),
+                turn(c, "찬성", `신구 선수들이 터놓고 얘기할 자리가 꼭 필요했습니다.`)
+              ]
+            }
+          ]
+        };
+      }
+    },
+
+    // 24. 2군 유망주 적체 · 콜업 충돌 회의
+    {
+      id: "PROSPECT_LOGJAM_DISPUTE",
+      tag: "콜업 충돌",
+      priority: (m) => (m.topProspect && m.isRegularSeason ? 76 : 34),
+      build: (m, heads) => {
+        const f = headSpeaker(heads, "futures");
+        const c = headSpeaker(heads, "coaching");
+        const t = headSpeaker(heads, "trade");
+        const pr = m.topProspect;
+        const prLabel = pr ? `${pr.name}(${pr.age}세, OVR ${m.ovrOf(pr)})` : "2군 핵심 유망주";
+        return {
+          id: "PROSPECT_LOGJAM_DISPUTE",
+          tag: "콜업 충돌",
+          urgency: "NORMAL",
+          title: `${prLabel} 콜업 시기 · 2군 유망주 적체 충돌`,
+          subtitle: "육성팀은 즉각 1군 콜업을 요구하고, 현장은 수비·경험 부족을 이유로 반대하고 있습니다.",
+          participants: ["futures", "coaching", "trade"],
+          turns: [
+            turn(f, "발제", `단장님, ${prLabel} 선수는 2군에서 더 배울 게 없습니다. 지금 올려서 1군 실전을 뛰게 해야 잠재력이 터집니다. 계속 2군에 썩히면 육성팀 존재 이유가 없습니다.`),
+            turn(c, "반론", `${m.mgrName} 감독님 판단은 다릅니다. 지금 1군 순위 싸움(${m.rank}위) 중에 수비와 경험이 덜 여문 선수를 올리면 실책 하나로 경기 흐름이 무너집니다.`),
+            turn(t, "보충", `1군에 자리가 없다면 중복 포지션 유망주나 백업을 트레이드 카드로 활용해 교통정리를 하는 방법도 있습니다.`)
+          ],
+          questions: [
+            {
+              id: "q_logjam_ready",
+              label: "지금 1군에 올리면 바로 전력에 보탬이 될 수준인가?",
+              replies: [
+                turn(f, "답변", `초반 시행착오는 있겠지만 한 달만 기회를 주면 1군 평균 이상으로 올라올 재목입니다. 팬들의 기대감도 큽니다.`)
+              ]
+            },
+            {
+              id: "q_logjam_mgr",
+              label: "감독 의사를 거스르고 콜업하면 현장 마찰이 어느 정도인가?",
+              replies: [
+                turn(c, "답변", `감독 기용권 침해로 받아들일 수 있어 감독 신임이 떨어질 수 있습니다. 반대로 육성팀 요청을 또 거절하면 육성부서 불만이 쌓입니다.`)
+              ]
+            }
+          ],
+          decisions: [
+            {
+              id: "logjam_callup_now",
+              label: `${pr ? pr.name : "유망주"} 즉시 1군 콜업 강행`,
+              summary: "육성팀 손을 들어주며 유망주에게 1군 무대를 열어줍니다.",
+              effectsLabel: `${pr ? `${pr.name} 1군 콜업 · 기량 +1 · ` : ""}팬심 +4 · 감독 -4`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, {
+                callupPlayer: pr,
+                prospectPlayer: pr,
+                prospectBoost: pr ? 1 : 0,
+                fanRatio: 4,
+                managerTrust: -4
+              }),
+              reactions: [
+                turn(f, "찬성", `과감한 결단 감사합니다! 1군에서 분명 존재감을 보여줄 겁니다.`),
+                turn(c, "우려", `현장 감독님과 기용 방안을 잘 조율해야겠습니다.`)
+              ]
+            },
+            {
+              id: "logjam_keep_2g",
+              label: "현장 판단 존중 — 2군 집중 완성 후 콜업",
+              summary: "감독의 현장 권한을 지키고 유망주는 2군에서 더 다듬습니다.",
+              effectsLabel: "감독 +5 · 1군 사기 +2 · 육성팀 반발",
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, { managerTrust: 5, morale: 2 }),
+              reactions: [
+                turn(c, "찬성", `현장 안정성이 지켜졌습니다. 준비가 끝나는 대로 올리겠습니다.`),
+                turn(f, "반발", `매번 '조금만 더' 하다 보면 유망주 성장 골든타임을 놓칩니다.`)
+              ]
+            },
+            {
+              id: "logjam_trade_clear",
+              label: "중복 자원 트레이드 정리 + 육성 프로그램 보강",
+              summary: "트레이드팀과 육성팀이 공조해 엔트리 숨통을 트는 절충안입니다.",
+              effectsLabel: `예산 -0.8억 · ${pr ? `${pr.name} 기량 +1 · ` : ""}구단주 +3 · 감독 +2`,
+              apply: (ctx, team) => applyMeetingDeltas(ctx, team, {
+                budget: -8000,
+                prospectPlayer: pr,
+                prospectBoost: pr ? 1 : 0,
+                ownerTrust: 3,
+                managerTrust: 2
+              }),
+              reactions: [
+                turn(t, "찬성", `즉시 타 구단 수요를 파악해 효율적인 로스터 정리를 추진하겠습니다.`),
+                turn(f, "찬성", `출구 전략이 생기니 선수단 동기부여도 살아납니다.`)
+              ]
+            }
+          ]
+        };
+      }
     }
   ];
 
@@ -2593,6 +3309,8 @@
     if (!dec) return { ok: false, reason: "선택한 의결안을 찾을 수 없습니다." };
 
     const effectsApplied = typeof dec.apply === "function" ? dec.apply(context, team) : [];
+    const conflictLogs = applyReactionFriction(context, team, session.id, dec.reactions || []);
+    const allEffects = effectsApplied.concat(conflictLogs);
     const entry = {
       date: context.currentDate || null,
       year: Number(context.currentYear) || null,
@@ -2601,7 +3319,7 @@
       title: session.title,
       decisionId: dec.id,
       decisionLabel: dec.label,
-      effects: effectsApplied
+      effects: allEffects
     };
     if (!Array.isArray(context.deptMeetingHistory)) context.deptMeetingHistory = [];
     context.deptMeetingHistory.push(entry);
@@ -2622,7 +3340,7 @@
       exceptions: 0,
       lines: [
         `안건: ${session.title}`,
-        `의결: ${dec.label}${effectsApplied.length ? ` (${effectsApplied.join(" · ")})` : ""}`
+        `의결: ${dec.label}${allEffects.length ? ` (${allEffects.join(" · ")})` : ""}`
       ]
     });
     if (context.deptReports.length > REPORT_CAP) {
@@ -2633,7 +3351,7 @@
       ok: true,
       title: session.title,
       decisionLabel: dec.label,
-      effectsApplied,
+      effectsApplied: allEffects,
       reactions: dec.reactions || []
     };
   }
@@ -2787,8 +3505,12 @@
       if (getHeads(teamS).contracts !== null)
         errors.push("다음 해 11월 스토브리그 전환 시 임기가 만료되지 않았습니다.");
 
-      // 10) [전략회의] 18개 시나리오 생성·질의·의결 및 회의록 저장 검증
-      if (MEETING_SCENARIOS.length < 18) errors.push("전략회의 시나리오 수가 18개 미만입니다.");
+      // 10) [전략회의] 24개 시나리오 · 4자 갈등 지수 · 마찰 누적/유출 · 7일 쿨다운 검증
+      if (MEETING_SCENARIOS.length < 24) errors.push("전략회의 시나리오 수가 24개 미만입니다.");
+      const cSum0 = getClubConflictSummary(ctx);
+      if (!cSum0 || !Array.isArray(cSum0.axes) || cSum0.axes.length !== 4) {
+        errors.push("구단 4자 갈등 지수 구조가 불완전합니다.");
+      }
       const availM = getAvailableMeetings(ctx);
       if (!availM.length) errors.push("가용 전략회의 안건이 비어 있습니다.");
       const sessM = createMeetingSession(ctx, availM[0].id);
@@ -2796,6 +3518,18 @@
         errors.push("전략회의 세션 구조가 불완전합니다.");
       const resM = resolveMeetingDecision(ctx, sessM.id, sessM.decisions[0].id);
       if (!resM.ok || !getMeetingHistory(ctx, 5).length) errors.push("전략회의 의결·회의록 저장 실패.");
+      // 마찰 누적 및 위기(80+) 유출 검증
+      const fBefore = ensureConflictState(team).byDept.contracts.friction;
+      const fLogs = applyReactionFriction(ctx, team, "MANAGER_CONFIDENCE_REVIEW", [{ dept: "contracts", stance: "반발" }]);
+      if (ensureConflictState(team).byDept.contracts.friction !== Math.min(100, fBefore + 22) || !fLogs.length) {
+        errors.push("반발 반응에 따른 부서 마찰 누적이 동작하지 않았습니다.");
+      }
+      adjustDeptFriction(team, "contracts", 100, false);
+      const fanBeforeLeak = Number(team.fanRatio ?? 55);
+      const leakLogs = applyReactionFriction(ctx, team, "MANAGER_CONFIDENCE_REVIEW", [{ dept: "ops", stance: "수용" }]);
+      if (!leakLogs.some((l) => l.includes("언론 유출")) || Number(team.fanRatio) !== Math.max(0, fanBeforeLeak - 4)) {
+        errors.push("마찰 80+ 방치 시 언론 유출 파급이 동작하지 않았습니다.");
+      }
       // 주 1회(7일) 쿨다운 검증
       const cdNow = getMeetingCooldown(ctx);
       if (cdNow.canConvene || cdNow.daysLeft !== 7) errors.push("전략회의 직후 7일 쿨다운이 적용되지 않았습니다.");
@@ -2836,6 +3570,8 @@
     riskFlags,
     adviseTradeOffers,
     MEETING_SCENARIO_COUNT: MEETING_SCENARIOS.length,
+    ensureConflictState,
+    getClubConflictSummary,
     getMeetingCooldown,
     getAvailableMeetings,
     createMeetingSession,
