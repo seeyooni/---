@@ -8403,14 +8403,17 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       const pad = 6;
       Object.assign(spot.style, { display: "block", top: `${r.top - pad}px`, left: `${r.left - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
       // 카드는 대상 아래(공간이 없으면 위)에 둔다
-      const cw = Math.min(420, window.innerWidth - 32);
-      const below = r.bottom + 16 + 260 < window.innerHeight;
-      const top = below ? r.bottom + 14 : Math.max(16, r.top - 14 - card.offsetHeight);
-      const left = Math.min(Math.max(16, r.left), window.innerWidth - cw - 16);
-      Object.assign(card.style, { top: `${top}px`, left: `${left}px`, width: `${cw}px`, transform: "none" });
+      // 큰 화면에서는 카드에 CSS zoom 이 걸려 있어, 좌표·폭은 zoom 으로 나눈 값을 쓴다
+      const z = parseFloat(getComputedStyle(card).zoom) || 1;
+      const cw = Math.min(420, (window.innerWidth - 32) / z);
+      const below = r.bottom + 16 + 260 * z < window.innerHeight;
+      const top = below ? r.bottom + 14 : Math.max(16, r.top - 14 - card.getBoundingClientRect().height);
+      const left = Math.min(Math.max(16, r.left), window.innerWidth - cw * z - 16);
+      Object.assign(card.style, { top: `${top / z}px`, left: `${left / z}px`, width: `${cw}px`, transform: "none" });
     } else {
+      const z = parseFloat(getComputedStyle(card).zoom) || 1;
       Object.assign(spot.style, { display: "block", top: "50%", left: "50%", width: "0px", height: "0px" });
-      Object.assign(card.style, { top: "50%", left: "50%", width: `${Math.min(460, window.innerWidth - 32)}px`, transform: "translate(-50%, -50%)" });
+      Object.assign(card.style, { top: "50%", left: "50%", width: `${Math.min(460, (window.innerWidth - 32) / z)}px`, transform: "translate(-50%, -50%)" });
     }
     root.querySelector('[data-tut="next"]').focus();
   }
