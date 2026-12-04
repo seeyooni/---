@@ -4950,6 +4950,20 @@
     @media (min-width: 1600px) {
       :root { --ui-zoom: 1.2; }
       #dashboardAppWrap { zoom: var(--ui-zoom); }
+      /* 전체화면 팝업은 배율로 나눈 크기를 잡고 확대해 정확히 뷰포트를 채운다 */
+      .modal-backdrop,
+      .meeting-room-backdrop,
+      .fx-overlay,
+      #simOverlay {
+        zoom: var(--ui-zoom);
+        inset: 0 auto auto 0;
+        width: calc(100vw / var(--ui-zoom));
+        height: calc(100vh / var(--ui-zoom));
+      }
+      #gmToast { zoom: var(--ui-zoom); }
+      .meeting-room-shell { max-height: calc(92vh / var(--ui-zoom)); }
+      .modal-card { max-height: calc(88vh / var(--ui-zoom)); }
+      #dashboardAppWrap .gm-notes-pop { max-width: calc(100vw / var(--ui-zoom) - 260px); }
     }
     @media (min-width: 1920px) {
       :root { --ui-zoom: 1.4; }
