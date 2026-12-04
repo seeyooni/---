@@ -68,5 +68,29 @@ check("I-03 1군 정원 미달 자동 콜업", () => {
   assert(t.roster1G.some((p) => p.id === "CALLUP_TEST"), "콜업된 선수가 1군에 없음");
 });
 
+// I-01c: 드래프트 마감(9/24) 및 1군 정원 축소(10/1) 이후 유저·AI 전 구단 육성 정원 8명 이하 유지
+check("I-01c 9/24 드래프트 마감 및 10/1 정원 축소 후 전 구단 육성 ≤8명", () => {
+  const c = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  c.currentDate = "2025-09-23";
+  c.currentYear = 2025;
+  // 9/24 드래프트 백스톱 통과
+  GM.Setup.advanceOneDay(c);
+  c.kboTeams.forEach((tm) => {
+    assert(tm.rosterDev.length <= 8, `9/24 ${tm.id} 육성 ${tm.rosterDev.length}명 — 8명 이하 필요`);
+  });
+  // 10/1 엔트리 축소(34→30) 통과 (1군을 34명, 2군을 30명으로 채워 강등 캐스케이드 유발)
+  const kia = c.getTeam("KIA");
+  while (kia.roster1G.length < 34 && kia.roster2G.length > 0) {
+    const p = kia.roster2G.shift();
+    p.status = "1GUN";
+    kia.roster1G.push(p);
+  }
+  c.currentDate = "2025-09-30";
+  GM.Setup.advanceOneDay(c); // 2025-10-01
+  c.kboTeams.forEach((tm) => {
+    assert(tm.rosterDev.length <= 8, `10/1 ${tm.id} 육성 ${tm.rosterDev.length}명 — 8명 이하 필요`);
+  });
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);

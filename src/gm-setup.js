@@ -3440,6 +3440,7 @@
       context.kboTeams.forEach((t) => {
         t.entryLimits = entryLimits;
         if ((t.roster1G || []).length > entryLimits.register) trimEntryRoster(t, entryLimits.register, context.currentDate);
+        if ((t.rosterDev || []).length > 8) autoTrimRosterForDraftees(context, t.id);
       });
 
       // 1) 아마추어 스카우트 파견 일일 진행 (유망주 Fog of War 축소) 및 상무 피닉스 군보류 일일 진행
@@ -3954,11 +3955,13 @@
             message: `[9월 23일 신인 드래프트 마감] 남은 지명을 스카우트팀이 마무리했습니다.`
           });
         }
-        // AI 구단 신인 입단에 따른 로스터 정리 (연 1회)
+        // 전 구단 신인 입단에 따른 로스터 정리 (연 1회 — 유저 구단도 육성 정원 8명 초과 시 정리)
         if (context._draftTrimYear !== context.currentYear) {
           context._draftTrimYear = context.currentYear;
           context.kboTeams.forEach((t) => {
-            if (t.id !== context.userTeamId) autoTrimRosterForDraftees(context, t.id);
+            if (t.id !== context.userTeamId || (t.rosterDev || []).length > 8) {
+              autoTrimRosterForDraftees(context, t.id);
+            }
           });
         }
       }
