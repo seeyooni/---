@@ -4475,7 +4475,7 @@
       --border-strong: #CBD5E1;
       --text-main: #0F172A;
       --text-muted: #475569;
-      --text-faint: #64748B;
+      --text-faint: #566478;
       --accent: #1D4F91;
       --accent-hover: #163E73;
       --accent-soft: rgba(29, 79, 145, 0.09);
@@ -4881,14 +4881,24 @@
         gap: 14px;
       }
       #dashboardAppWrap .sb-layer {
-        flex-direction: column;
+        flex-direction: row;
+        flex-wrap: wrap;
       }
       #dashboardAppWrap .sb-cell {
+        flex: 1 1 calc(50% - 1px);
+        min-width: 0;
         border-right: none;
         border-bottom: 1px solid var(--border);
       }
       #dashboardAppWrap .sb-cell:last-child {
         border-bottom: none;
+      }
+      #dashboardAppWrap .sb-cell .sb-sub,
+      #dashboardAppWrap .sb-cell .sb-val {
+        max-width: 100%;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
       }
       #dashboardAppWrap .sb-sim {
         margin-left: 0;
@@ -4912,6 +4922,20 @@
         min-height: 44px;
         min-width: 44px;
       }
+      #dashboardAppWrap .sub-link,
+      #dashboardAppWrap select,
+      #dashboardAppWrap .gm-select,
+      #dashboardAppWrap .num-input,
+      #dashboardAppWrap .num-input-xs,
+      #dashboardAppWrap .row-menu > summary,
+      #dashboardAppWrap .row-menu-pop button,
+      #dashboardAppWrap .brand-title {
+        min-height: 44px;
+      }
+      #dashboardAppWrap .brand-title {
+        display: inline-flex;
+        align-items: center;
+      }
       #dashboardAppWrap .career-global-bar,
       #dashboardAppWrap .career-banner {
         flex-direction: column;
@@ -4919,6 +4943,28 @@
       }
       #dashboardAppWrap .page-title {
         font-size: 22px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .meeting-room-header {
+        flex-wrap: wrap;
+        padding: 10px 12px;
+      }
+      .meeting-room-header > div {
+        flex-shrink: 1 !important;
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+      .meeting-room-backdrop button {
+        min-height: 44px;
+      }
+      .meeting-seats-bar {
+        padding: 8px 12px;
+      }
+      .meeting-stage,
+      .meeting-sidebar {
+        padding: 12px;
       }
     }
 
