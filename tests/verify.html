@@ -4533,11 +4533,11 @@
       #dashboardAppWrap:not([hidden]) {
         display: grid;
         grid-template-columns: 228px minmax(0, 1fr);
-        grid-template-rows: 56px minmax(calc(100vh - 56px), 1fr);
+        grid-template-rows: 56px minmax(calc(100vh / var(--ui-zoom, 1) - 56px), 1fr);
         grid-template-areas:
           "sidebar topbar"
           "sidebar main";
-        min-height: 100vh;
+        min-height: calc(100vh / var(--ui-zoom, 1));
         background: var(--bg);
       }
       #dashboardAppWrap .top-bar {
@@ -4559,7 +4559,7 @@
         grid-area: sidebar;
         position: sticky;
         top: 0;
-        height: 100vh;
+        height: calc(100vh / var(--ui-zoom, 1));
         overflow-y: auto;
         background: var(--surface);
         border-right: 1px solid var(--border);
@@ -4945,6 +4945,21 @@
       #dashboardAppWrap .page-title {
         font-size: 22px;
       }
+    }
+
+    /* 큰 화면: 글자·여백을 비율 그대로 키워 가독성 확보 (1600px 미만은 영향 없음) */
+    @media (min-width: 1600px) {
+      :root { --ui-zoom: 1.2; }
+      #dashboardAppWrap { zoom: var(--ui-zoom); }
+    }
+    @media (min-width: 1920px) {
+      :root { --ui-zoom: 1.4; }
+    }
+    @media (min-width: 2400px) {
+      :root { --ui-zoom: 1.7; }
+    }
+    @media (min-width: 3000px) {
+      :root { --ui-zoom: 2.1; }
     }
 
     @media (max-width: 640px) {
