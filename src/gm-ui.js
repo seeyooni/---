@@ -1776,6 +1776,8 @@
       .join("");
 
     const selMeta = metaList.find((m) => m.id === createSelectedTeamId) || metaList[0];
+    // 새 단장 폼에서 고른 구단색을 미리 보여준다
+    if (!$("lobbyCreateView").hidden) document.documentElement.dataset.team = createSelectedTeamId;
     if (descBox && selMeta) {
       descBox.innerHTML = `
         <strong>[${selMeta.rank2024}위 ${esc(selMeta.name)} (${esc(selMeta.kboName)}) — ${esc(selMeta.goalTitle)}]</strong><br/>
@@ -1795,6 +1797,7 @@
   function closeCreateGmForm() {
     $("lobbyCreateView").hidden = true;
     $("lobbySlotView").hidden = false;
+    delete document.documentElement.dataset.team;
     renderLobbySlots();
   }
 
