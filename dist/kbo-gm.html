@@ -63218,8 +63218,11 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       const z = parseFloat(getComputedStyle(card).zoom) || 1;
       const cw = Math.min(420, (window.innerWidth - 32) / z);
       const below = r.bottom + 16 + 260 * z < window.innerHeight;
-      const top = below ? r.bottom + 14 : Math.max(16, r.top - 14 - card.getBoundingClientRect().height);
-      const left = Math.min(Math.max(16, r.left), window.innerWidth - cw * z - 16);
+      const above = r.top - 14 - card.getBoundingClientRect().height;
+      // 대상이 사이드바처럼 세로로 길어 위·아래 모두 자리가 없으면 오른쪽 옆에 둔다
+      const beside = !below && above < 16 && r.right + 22 + cw * z + 16 <= window.innerWidth;
+      const top = beside ? 16 : below ? r.bottom + 14 : Math.max(16, above);
+      const left = beside ? r.right + 22 : Math.min(Math.max(16, r.left), window.innerWidth - cw * z - 16);
       Object.assign(card.style, { top: `${top / z}px`, left: `${left / z}px`, width: `${cw}px`, transform: "none" });
     } else {
       const z = parseFloat(getComputedStyle(card).zoom) || 1;
