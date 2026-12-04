@@ -916,9 +916,9 @@
 
     /* ── 초기 로비(슬롯 선택) & 새 단장 만들기 화면 (스크린샷 1·2 디자인) ── */
     .lobby-wrap {
-      max-width: 720px;
+      max-width: 880px;
       margin: 0 auto;
-      padding: 44px 18px 64px;
+      padding: 64px 28px 96px;
     }
     .lobby-theme-floating {
       position: fixed;
@@ -937,7 +937,7 @@
     }
     .lobby-header {
       text-align: center;
-      margin-bottom: 32px;
+      margin-bottom: 44px;
     }
     .lobby-main-title {
       font-size: clamp(28px, 5vw, 40px);
@@ -978,7 +978,7 @@
       gap: 8px;
       font-size: 15px;
       font-weight: 800;
-      margin: 26px 0 12px;
+      margin: 32px 0 16px;
       color: var(--text-main);
     }
     .lobby-sec-title::before {
@@ -992,14 +992,14 @@
     .lobby-slot-list {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 16px;
     }
     .lobby-slot-card {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 14px;
-      padding: 18px 20px;
+      padding: 22px 26px;
       border-radius: var(--radius-lg);
       background: var(--surface);
       border: 1px solid var(--border);
@@ -1121,22 +1121,26 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
-      padding: 26px 24px;
+      padding: 44px 48px;
       box-shadow: var(--e1);
     }
     .create-field-label {
       display: block;
-      font-size: 14.5px;
+      font-size: 15px;
       font-weight: 800;
-      color: var(--text-muted);
-      margin: 18px 0 8px;
+      color: var(--text-main);
+      margin: 36px 0 12px;
     }
     .create-field-label:first-child {
       margin-top: 0;
     }
+    .create-hint {
+      font-weight: 500;
+      color: var(--text-muted);
+    }
     .create-text-input {
       width: 100%;
-      padding: 14px 16px;
+      padding: 16px 18px;
       border-radius: var(--radius-md);
       border: 1px solid var(--border);
       background: var(--surface-subtle);
@@ -1147,15 +1151,20 @@
     .create-pill-row {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
+      gap: 12px;
     }
-    @media (max-width: 600px) {
+    @media (max-width: 760px) {
       .create-pill-row {
         grid-template-columns: 1fr;
       }
     }
+    @media (max-width: 600px) {
+      .create-card { padding: 28px 20px; }
+      #lobbyCreateView > div:last-child { flex-direction: column; }
+      #lobbyCreateView > div:last-child button { flex: none !important; }
+    }
     .create-choice-pill {
-      padding: 13px 14px;
+      padding: 16px 18px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--surface);
@@ -1173,8 +1182,8 @@
     }
     .create-team-grid {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 8px;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 12px;
     }
     @media (max-width: 680px) {
       .create-team-grid {
@@ -1182,7 +1191,7 @@
       }
     }
     .create-team-box {
-      padding: 12px 8px;
+      padding: 18px 10px;
       border-radius: var(--radius-md);
       border: 1px solid var(--border);
       border-left: 3px solid var(--team);
@@ -1192,7 +1201,7 @@
       cursor: pointer;
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 6px;
       transition: all 0.15s ease;
     }
     .create-team-box:hover {
@@ -1211,7 +1220,7 @@
       font-weight: 800;
     }
     .create-team-box .t-sub {
-      font-size: 12px;
+      font-size: 13px;
       opacity: 0.85;
     }
     .create-team-box .t-bud {
@@ -1220,13 +1229,13 @@
       margin-top: 2px;
     }
     .create-desc-box {
-      margin-top: 14px;
-      padding: 14px 16px;
+      margin-top: 28px;
+      padding: 20px 22px;
       border-radius: var(--radius-md);
       background: var(--surface-subtle);
       color: var(--text-muted);
       font-size: 14.5px;
-      line-height: 1.55;
+      line-height: 1.7;
     }
     .locked-team-badge {
       display: inline-flex;
@@ -4962,7 +4971,9 @@
         height: calc(100vh / var(--ui-zoom));
       }
       #gmToast,
-      .tut-card { zoom: var(--ui-zoom); }
+      .tut-card,
+      .lobby-wrap,
+      .lobby-theme-floating { zoom: var(--ui-zoom); }
       .meeting-room-shell { max-height: calc(92vh / var(--ui-zoom)); }
       .modal-card { max-height: calc(88vh / var(--ui-zoom)); }
       #dashboardAppWrap .gm-notes-pop { max-width: calc(100vw / var(--ui-zoom) - 260px); }
@@ -5106,27 +5117,27 @@
       <label class="create-field-label" for="createGmName">단장 이름</label>
       <input type="text" id="createGmName" class="create-text-input" placeholder="이름을 적어 주세요" value="백승수">
 
-      <div class="create-field-label">단장 출신 배경 (특성 선택)</div>
+      <div class="create-field-label">단장 출신 배경 <span class="create-hint">(특성 선택)</span></div>
       <div class="create-pill-row" id="createTraitGroup">
         <button type="button" class="create-choice-pill active" data-create-trait="DATA_ANALYST">데이터 분석가 (스카우트 +1)</button>
         <button type="button" class="create-choice-pill" data-create-trait="FIELD_EXPERT">현장 출신 (신임도 +10)</button>
         <button type="button" class="create-choice-pill" data-create-trait="NEGOTIATOR">협상의 달인 (요구액 -5%)</button>
       </div>
 
-      <div class="create-field-label">경제 난이도 (모기업 지원금 · 자체 수입 · 적자 페널티)</div>
+      <div class="create-field-label">경제 난이도 <span class="create-hint">(모기업 지원금 · 자체 수입 · 적자 페널티)</span></div>
       <div class="create-pill-row" id="createDifficultyGroup">
         <button type="button" class="create-choice-pill" data-create-difficulty="EASY" title="모기업 지원 +37.5억 · 초기 예산 +25억 · 수입 ×1.25 · 증액 승인 +15%p · 적자 페널티 없음">쉬움 (지원 넉넉)</button>
         <button type="button" class="create-choice-pill active" data-create-difficulty="NORMAL" title="상위권을 지키려면 구단주 추가 지원이 필요한 수준">보통 (권장)</button>
         <button type="button" class="create-choice-pill" data-create-difficulty="HARD" title="모기업 지원 -25억 · 초기 예산 -20억 · 수입 ×0.8 · 증액 승인 -12%p · 적자 시 신임도 급락">어려움 (긴축 경영)</button>
       </div>
-      <div id="createDifficultyDesc" class="tiny muted" style="margin:-4px 0 10px">보통: 상위권을 지키려면 구단주 추가 지원이 필요한 표준 밸런스입니다.</div>
+      <div id="createDifficultyDesc" class="tiny muted" style="margin:12px 2px 0">보통: 상위권을 지키려면 구단주 추가 지원이 필요한 표준 밸런스입니다.</div>
 
-      <div class="create-field-label">단장 첫 계약 조건 (고정)</div>
-      <div class="tiny" style="padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg-soft);margin-bottom:10px;color:var(--ink-2)">
+      <div class="create-field-label">단장 첫 계약 조건 <span class="create-hint">(고정)</span></div>
+      <div class="tiny" style="padding:12px 16px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg-soft);color:var(--ink-2)">
         <strong>3년 계약 · 총액 8억 원</strong> (계약금 2억 원 + 연봉 2억 원)
       </div>
 
-      <div class="create-field-label">담당 구단 선택 (한 번 정해지면 변경 불가 · 2024 순위 역순 예산)</div>
+      <div class="create-field-label">담당 구단 선택 <span class="create-hint">(한 번 정해지면 변경 불가 · 2024 순위 역순 예산)</span></div>
       <div class="create-team-grid" id="createTeamGrid">
           <button type="button" class="create-team-box active" data-select-create-team="KIA">
             <span class="t-name">KIA (광주)</span>
@@ -5195,7 +5206,7 @@
         첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2024년 11월 1일</strong> 스토브리그부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
       </div>
 
-      <div style="display:flex;gap:10px;margin-top:20px">
+      <div style="display:flex;gap:12px;margin-top:36px">
         <button type="button" class="create-choice-pill active" id="btnConfirmCreateGM" style="flex:2;border-radius:14px;padding:15px">
           단장 부임하기 (2024년 11월 1일 스토브리그 시작)
         </button>
