@@ -4459,6 +4459,477 @@
       .meeting-stage, .meeting-sidebar { overflow-y: visible; }
       .meeting-sidebar { border-left: none; border-top: 1px solid var(--border); }
     }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       [전면 리뉴얼] 정밀 데이터 · 스포츠 프런트 (잉크 라이트 · 60-30-10)
+       - 셸: 좌측 228px 고정 사이드바 + 우측 메인 워크스페이스 (모바일 375px 대응)
+       - 색: 중성 바탕(#F8FAFC/#FFFFFF/#0F172A) + 구단 컬러 1색(--team-deep) 연동
+       - 타이포: 3단계 스케일 (제목 24px / 소제목 16px / 본문 15~16px) + tabular-nums
+       - 모션: 150ms 미세 전환 + 숫자 강조 (prefers-reduced-motion 존중)
+       ═══════════════════════════════════════════════════════════════════════ */
+    :root {
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --surface-subtle: #F1F5F9;
+      --surface-hover: #E2E8F0;
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --text-main: #0F172A;
+      --text-muted: #475569;
+      --text-faint: #64748B;
+      --accent: #1D4F91;
+      --accent-hover: #163E73;
+      --accent-soft: rgba(29, 79, 145, 0.09);
+      --on-accent: #FFFFFF;
+      --card-important-bg: #FFFFFF;
+      --card-important-border: var(--border);
+      --card-important-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+      --card-muted-bg: #FFFFFF;
+      --card-muted-border: var(--border);
+      --e1: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --e2: 0 4px 12px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+      --fs-xs: 13px;
+      --fs-sm: 14px;
+      --fs-md: 15px;
+      --fs-lg: 16px;
+      --fs-xl: 24px;
+    }
+    /* 선택 구단 컬러 1색 연동 (라이트 모드 — --team-deep은 흰 글자 대비 AA 4.5:1 이상 확보) */
+    html[data-team]:not([data-theme="dark"]) {
+      --accent: var(--team-deep, #1D4F91);
+      --accent-hover: var(--team, #163E73);
+      --accent-soft: var(--team-soft, rgba(29, 79, 145, 0.09));
+    }
+    html[data-theme="dark"] {
+      --bg: #0B0F17;
+      --surface: #131926;
+      --surface-subtle: #1B2333;
+      --surface-hover: #242E42;
+      --border: #263145;
+      --border-strong: #3A4963;
+      --text-main: #F1F5F9;
+      --text-muted: #94A3B8;
+      --text-faint: #7E8FA6;
+      --card-important-bg: #131926;
+      --card-important-border: #263145;
+      --card-muted-bg: #131926;
+      --card-muted-border: #263145;
+    }
+
+    html, body {
+      background: var(--bg);
+      color: var(--text-main);
+      font-size: 16px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    :where(button, a, input, select, summary, [tabindex]):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* ── 데스크톱 전체 셸: 좌측 228px 고정 사이드바 + 우측 워크스페이스 ── */
+    @media (min-width: 1024px) {
+      #dashboardAppWrap:not([hidden]) {
+        display: grid;
+        grid-template-columns: 228px minmax(0, 1fr);
+        grid-template-rows: 56px minmax(calc(100vh - 56px), 1fr);
+        grid-template-areas:
+          "sidebar topbar"
+          "sidebar main";
+        min-height: 100vh;
+        background: var(--bg);
+      }
+      #dashboardAppWrap .top-bar {
+        grid-area: topbar;
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        height: 56px;
+        padding: 0 28px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        box-shadow: none;
+      }
+      html[data-team] #dashboardAppWrap .top-bar {
+        box-shadow: inset 0 2px 0 var(--accent);
+        background-image: none;
+      }
+      #dashboardAppWrap .area-nav {
+        grid-area: sidebar;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        overflow-y: auto;
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        border-bottom: none;
+        padding: 14px 10px 24px;
+        gap: 6px;
+        z-index: 32;
+      }
+      #dashboardAppWrap .area-layer {
+        flex-direction: column;
+        align-items: stretch;
+        flex-wrap: nowrap;
+        gap: 3px;
+        padding: 10px 4px;
+        border-bottom: 1px solid var(--border);
+      }
+      #dashboardAppWrap .area-layer:last-child {
+        border-bottom: none;
+      }
+      #dashboardAppWrap .area-layer .menu-group-label {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: var(--text-faint);
+        padding: 2px 10px 6px;
+        margin: 0;
+      }
+      #dashboardAppWrap .area-link {
+        width: 100%;
+        min-height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text-muted);
+        border: 1px solid transparent;
+        background: transparent;
+        text-align: left;
+        transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1), color 150ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      #dashboardAppWrap .area-link:hover {
+        background: var(--surface-subtle);
+        color: var(--text-main);
+      }
+      #dashboardAppWrap .area-link[aria-current="page"],
+      #dashboardAppWrap .area-link.active {
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-weight: 700;
+        box-shadow: inset 3px 0 0 var(--accent);
+      }
+      #dashboardAppWrap .gm-notes-dock {
+        margin-left: 0;
+        margin-top: 8px;
+        width: 100%;
+      }
+      #dashboardAppWrap .gm-notes-dock > summary {
+        width: 100%;
+        min-height: 38px;
+        justify-content: space-between;
+        border-radius: 8px;
+        padding: 6px 12px;
+        background: var(--surface-subtle);
+        border-color: var(--border);
+      }
+      #dashboardAppWrap .gm-notes-pop {
+        position: fixed;
+        left: 238px;
+        top: 68px;
+        right: auto;
+        width: 390px;
+        max-width: calc(100vw - 260px);
+        z-index: 70;
+      }
+      #dashboardAppWrap .gm-container {
+        grid-area: main;
+        width: 100%;
+        max-width: 1360px;
+        margin: 0 auto;
+        padding: 20px 28px 56px;
+        min-width: 0;
+      }
+    }
+
+    /* ── 상단 명령 바(Status Bar): 숫자 전광판 + 시간 진행 액션 ── */
+    #dashboardAppWrap .status-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 12px;
+      box-shadow: var(--e1);
+      margin-bottom: 18px;
+      overflow: hidden;
+    }
+    #dashboardAppWrap .sb-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-faint);
+      letter-spacing: 0.01em;
+    }
+    #dashboardAppWrap .sb-val {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-main);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+    #dashboardAppWrap .sb-cell {
+      padding: 10px 14px;
+      border-color: var(--border);
+    }
+    #dashboardAppWrap .sb-sim {
+      background: var(--surface-subtle);
+      border-top: 1px solid var(--border);
+      padding: 10px 14px;
+    }
+    #dashboardAppWrap .sb-sim-btns {
+      gap: 8px;
+    }
+    #dashboardAppWrap .sb-sim-btns button {
+      min-height: 40px;
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      border-radius: 8px;
+    }
+    #dashboardAppWrap .gauge-track {
+      background: var(--surface-subtle);
+      height: 6px;
+      border-radius: 999px;
+    }
+    #dashboardAppWrap .gauge-fill {
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 150ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    /* ── 페이지 헤더 & 세그먼트 서브탭 ── */
+    #dashboardAppWrap .page-head {
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #dashboardAppWrap .page-title {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.25;
+      color: var(--text-main);
+    }
+    #dashboardAppWrap .subtab-bar {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+    #dashboardAppWrap .subtab-btn {
+      min-height: 36px;
+      padding: 6px 14px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 14px;
+      font-weight: 600;
+      transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+    }
+    #dashboardAppWrap .subtab-btn:hover {
+      color: var(--text-main);
+    }
+    #dashboardAppWrap .subtab-btn.active {
+      background: var(--surface);
+      color: var(--accent);
+      font-weight: 700;
+      border-color: var(--border);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    /* ── 단장실 좌측 결재함(65%) + 우측 현황 스플릿(35%) ── */
+    #dashboardAppWrap .fo-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+      margin-bottom: 18px;
+    }
+    @media (min-width: 1024px) {
+      #dashboardAppWrap .fo-grid > div:last-child {
+        position: sticky;
+        top: 72px;
+      }
+    }
+    #dashboardAppWrap .fo-grid > div:last-child .decision {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+    #dashboardAppWrap .fo-grid > div:last-child .decision-actions {
+      justify-content: flex-start;
+    }
+    #dashboardAppWrap .fo-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      box-shadow: var(--e1);
+      transition: border-color 150ms ease;
+    }
+    #dashboardAppWrap .fo-card.card-important {
+      border-top: 3px solid var(--accent);
+      box-shadow: var(--card-important-shadow);
+    }
+    #dashboardAppWrap .fo-card.card-muted {
+      background: var(--surface);
+      border-color: var(--border);
+    }
+    #dashboardAppWrap .fo-card-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text-main);
+    }
+    #dashboardAppWrap table {
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    #dashboardAppWrap th {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-faint);
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-subtle);
+    }
+    #dashboardAppWrap td {
+      font-size: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    #dashboardAppWrap tbody tr:hover {
+      background: var(--surface-subtle);
+    }
+
+    /* ── 미세 전환 + 숫자 강조 (1~2개 모션 제한) ── */
+    @keyframes gmPanelFade {
+      from { opacity: 0; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    #dashboardAppWrap section[id^="tab_"]:not([hidden]) {
+      animation: gmPanelFade 150ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    /* ── 모바일/태블릿 반응형 (375px 가로 스크롤 0 · 터치 44×44px 확보) ── */
+    @media (max-width: 1023px) {
+      #dashboardAppWrap:not([hidden]) {
+        display: block;
+        max-width: 100vw;
+        overflow-x: clip;
+      }
+      #dashboardAppWrap .top-bar {
+        padding: 6px 12px;
+        height: auto;
+        min-height: 54px;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      #dashboardAppWrap .top-actions .icon-btn {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 8px;
+      }
+      #dashboardAppWrap .top-actions .icon-btn span:not(.badge-dot) {
+        display: none;
+      }
+      #dashboardAppWrap .area-nav {
+        position: static;
+        overflow-x: hidden;
+      }
+      #dashboardAppWrap .area-layer {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 6px 12px;
+        gap: 6px;
+        scrollbar-width: none;
+      }
+      #dashboardAppWrap .area-layer::-webkit-scrollbar {
+        display: none;
+      }
+      #dashboardAppWrap .area-link {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 8px 12px;
+        border-radius: 8px;
+        white-space: nowrap;
+      }
+      #dashboardAppWrap .area-link[aria-current="page"],
+      #dashboardAppWrap .area-link.active {
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-weight: 700;
+      }
+      #dashboardAppWrap .gm-container {
+        padding: 12px 12px 40px;
+        max-width: 100%;
+        overflow-x: clip;
+      }
+      #dashboardAppWrap .fo-grid {
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      #dashboardAppWrap .sb-layer {
+        flex-direction: column;
+      }
+      #dashboardAppWrap .sb-cell {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      #dashboardAppWrap .sb-cell:last-child {
+        border-bottom: none;
+      }
+      #dashboardAppWrap .sb-sim {
+        margin-left: 0;
+        width: 100%;
+        align-items: stretch;
+      }
+      #dashboardAppWrap .sb-sim-btns {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        width: 100%;
+      }
+      #dashboardAppWrap .sb-sim-btns button,
+      #dashboardAppWrap .subtab-btn,
+      #dashboardAppWrap .btn-primary,
+      #dashboardAppWrap .btn-secondary,
+      #dashboardAppWrap .btn-sm,
+      #dashboardAppWrap .btn-xs,
+      #dashboardAppWrap .decision-actions button,
+      #dashboardAppWrap .fo-card > button,
+      #dashboardAppWrap .sb-cell button {
+        min-height: 44px;
+        min-width: 44px;
+      }
+      #dashboardAppWrap .career-global-bar,
+      #dashboardAppWrap .career-banner {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      #dashboardAppWrap .page-title {
+        font-size: 22px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #dashboardAppWrap *,
+      #dashboardAppWrap section[id^="tab_"] {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
   </style>
 </head>
 <body>
