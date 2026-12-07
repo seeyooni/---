@@ -2639,24 +2639,34 @@
     }
 
     // A등급(20인 보호) 또는 B등급(25인 보호) 보호선수 명단 작성
-    // 외국인 선수, 당해 신인, 방금 영입한 FA 선수는 자동 보호 대상
     // [요청 13] FA 보상선수 지명 제외(자동 보호) 범위 — 실제 KBO 규정 기준
-    //   육성선수 · 임의해지 · 외국인 · 당해 FA 신분 · 당해 신인 · 군 복무 중 · 군 복무 후 미등록 ·
+    //   육성선수 · 외국인/아시아쿼터 · 당해 FA 계약/신분 · 당해 신인 · 군 복무 중(군보류) ·
     //   당해 2차 드래프트 지명자 · 당해 FA 보상선수로 이적한 선수
-    const compYear = String(context.currentYear || 2026);
+    const extMod = (KBO_GM && KBO_GM.Extensions) || (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Extensions);
+    const stoveKeyNow = getStoveSeasonKey(context);
+    const stoveKeyOfIso = (iso) => {
+      const s = String(iso || "");
+      const y = Number(s.slice(0, 4)) || Number(context.currentYear || 2026);
+      const m = Number(s.slice(5, 7)) || 1;
+      return m >= 10 ? y + 1 : y;
+    };
     const eligiblePool = signingTeam.getAllPlayers().filter((p) => {
       if (p.id === signedFAPlayer.id) return false;
+      if (extMod && typeof extMod.isFAProtectionExcluded === "function") {
+        return !extMod.isFAProtectionExcluded(p, context);
+      }
       if (p.nationality && p.nationality !== "KOR") return false;
       if (p.isAsianQuarter) return false;
       if (p.status === "YUKSEONG") return false;
-      if (p.status === "MILITARY") return false;
+      if (p.status === "MILITARY" || p.militaryStatus === "SERVING") return false;
       if (p.status === "FA_POOL" || p.status === "FA") return false;
-      if (p.draftInfo && Number(p.draftInfo.year) === Number(compYear)) return false;
+      if (p.draftInfo && Number(p.draftInfo.year) >= Number(context.currentYear || 2026)) return false;
       const acquired = p.acquiredVia || null;
       if (
         acquired &&
-        String(acquired.date || "").slice(0, 4) === compYear &&
-        (acquired.type === "SECONDARY_DRAFT" || acquired.type === "FA_COMPENSATION")
+        acquired.date &&
+        stoveKeyOfIso(acquired.date) === stoveKeyNow &&
+        (acquired.type === "FA" || acquired.type === "SECONDARY_DRAFT" || acquired.type === "FA_COMPENSATION")
       ) {
         return false;
       }
@@ -2672,10 +2682,12 @@
       signingTeam.customProtectedIds && Array.isArray(signingTeam.customProtectedIds[customModeKey])
         ? signingTeam.customProtectedIds[customModeKey]
         : [];
-    const effectiveUserProtected =
+    const eligibleIdSet = new Set(eligiblePool.map((p) => p.id));
+    const effectiveUserProtected = (
       Array.isArray(options.userProtectedIds) && options.userProtectedIds.length > 0
         ? options.userProtectedIds
-        : savedCustomList;
+        : savedCustomList
+    ).filter((id) => eligibleIdSet.has(id));
 
     if (signingTeam.id === context.userTeamId && effectiveUserProtected.length > 0) {
       effectiveUserProtected.slice(0, protectedCount).forEach((id) => protectedIds.add(id));

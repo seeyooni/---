@@ -4559,7 +4559,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
               }
               <div class="weekly-summary-banner" style="margin-bottom:10px">
                 <strong>[${esc(pState.label)}]</strong> 현재 보호 지정: <strong class="tnum">${pState.currentCount} / ${pState.limit}명</strong>
-                (자동보호 ${pState.autoExemptPlayers.length + (pState.autoProtectedPlayers || []).length}명 별도 — 제외 기준${(pState.autoProtectedPlayers || []).length ? ` + 당해 FA 보상선수 영입자 ${pState.autoProtectedPlayers.length}명 자동보호` : ""})
+                (자동보호 ${pState.autoExemptPlayers.length + (pState.autoProtectedPlayers || []).length}명 별도 — 20/25인 정원 제외${(pState.autoProtectedPlayers || []).length ? ` · 당해 FA 계약/군보류/FA 보상 ${pState.autoProtectedPlayers.length}명 자동 묶임` : ""})
                 ${
                   pState.aiDangerTarget
                     ? ` · <strong class="text-bad">AI 보상/지명 1순위 타겟: ${esc(pState.aiDangerTarget.name)}(${pState.aiDangerTarget.pos}, ${pState.aiDangerTarget.age}세, OVR ${pState.aiDangerTarget.getTrueOvr()})</strong>`
@@ -4567,18 +4567,22 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                 }
               </div>
               ${
-                // [요청·규정] 당해년도 FA 보상선수 영입자 — 자동보호 그룹 표시(해제 불가)
+                // [요청·규정] 당해 FA 계약선수 · 군 복무(상무) 선수 · 당해 FA 보상선수 — 20/25인 명단 외 자동보호 표시
                 (pState.autoProtectedPlayers || []).length
                   ? `<div class="report-box" style="margin-bottom:10px;border-left:4px solid var(--good)">
-                      <strong class="tiny">자동보호 — 당해년도 FA 보상선수로 영입한 선수 (${pState.autoProtectedPlayers.length}명 · 해제 불가 · 보상 대상 제외)</strong>
+                      <strong class="tiny">자동보호 — 20/25인 보호명단 제외 · 자동 묶임 (${pState.autoProtectedPlayers.length}명 · 당해 FA 계약·군보류·FA 보상 · 보상 대상 제외)</strong>
                       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
                         ${pState.autoProtectedPlayers
-                          .map(
-                            (ap) => `
-                          <span class="btn-xs" style="background:var(--good-soft);color:var(--good);cursor:default" title="당해년도 FA 보상선수 영입자는 자동 보호됩니다(규정)">
-                            [자동보호] ${esc(ap.name)} (${ap.pos}/${ap.age}세·OVR ${ap.getTrueOvr()})
-                          </span>`
-                          )
+                          .map((ap) => {
+                            const tag =
+                              ext && typeof ext.getFAAutoProtectReason === "function"
+                                ? ext.getFAAutoProtectReason(ap, ctx) || "자동보호"
+                                : "자동보호";
+                            return `
+                          <span class="btn-xs" style="background:var(--good-soft);color:var(--good);cursor:default" title="${esc(tag)} — 20/25인 보호명단 정원 외 자동 보호됩니다(규정)">
+                            [${esc(tag)}] ${esc(ap.name)} (${ap.pos}/${ap.age}세·OVR ${ap.getTrueOvr()})
+                          </span>`;
+                          })
                           .join("")}
                       </div>
                     </div>`
