@@ -2657,6 +2657,14 @@
           "⚠️ [KBO 트레이드 규정] 외국인 선수 트레이드는 반드시 외국인 선수끼리 동수(1:1 등)로만 교환할 수 있습니다! (내국인↔외국인 교차 트레이드 불가)";
       }
     }
+    // [규약 제174조] 타구단에서 영입한 FA는 선수계약 체결 후 1년간 타구단 양도(트레이드) 불가
+    if (!nationalityMismatch) {
+      const faLockedPlayer = [...myPlayers, ...targetPlayers].find((p) => isExternalFATradeLocked(p, context));
+      if (faLockedPlayer) {
+        nationalityMismatch = true;
+        nationalityErrorReason = `⚠️ [KBO 규약 제174조] 타구단에서 영입한 FA ${faLockedPlayer.name} 선수는 계약 체결 후 1년간 트레이드할 수 없습니다.`;
+      }
+    }
 
     const needBonus = myPlayers.reduce((s, p) => s + (partnerNeeds.includes(p.pos) ? TRADE_NEED_BONUS_MANWON : 0), 0);
     const myPlayerVal = myPlayers.reduce((s, p) => s + calcSinglePlayerTradeValue(context, p), 0) + needBonus;
@@ -2909,7 +2917,7 @@
     const cand = userTeam
       .getAllPlayers()
       .filter((p) => {
-        if (selected.has(String(p.id)) || hasNoTradeClause(p)) return false;
+        if (selected.has(String(p.id)) || hasNoTradeClause(p) || isExternalFATradeLocked(p, context)) return false;
         const isFor = Boolean(p.nationality && p.nationality !== "KOR");
         return hasForeignSelected ? isFor : !isFor;
       })
@@ -2937,6 +2945,19 @@
     return Boolean(player && player.faContract && player.faContract.clauses && player.faContract.clauses.noTrade);
   }
 
+  // [규약 제174조] 직전 정규시즌 타구단 소속 FA는 계약 체결 후 1년간 타구단 양도(트레이드) 금지
+  function isExternalFATradeLocked(player, context) {
+    const av = player && player.acquiredVia;
+    if (!av || av.type !== "FA" || !av.date) return false;
+    if (!av.fromTeamId || av.fromTeamId === player.teamId) return false;
+    const curDate = (context && context.currentDate) || null;
+    if (!curDate) return false;
+    const t0 = Date.parse(av.date);
+    const t1 = Date.parse(curDate);
+    if (!Number.isFinite(t0) || !Number.isFinite(t1)) return false;
+    return t1 >= t0 && t1 - t0 < 365 * 86400000;
+  }
+
   /**
    * 단장 간 패키지 트레이드(선수 다수 + 지명권 양도 + 현금) 최종 실행
    */
@@ -2944,21 +2965,30 @@
     const resolvedPartnerId = spec.targetTeamId || spec.partnerTeamId;
     const myTeamForGuard = context && context.getUserTeam ? context.getUserTeam() : null;
     const partnerForGuard = context && context.getTeam && resolvedPartnerId ? context.getTeam(resolvedPartnerId) : null;
-    const blockedMy = myTeamForGuard
+    const mySelectedGuard = myTeamForGuard
       ? (Array.isArray(spec.myPlayerIds) ? spec.myPlayerIds : [])
           .map((id) => myTeamForGuard.getAllPlayers().find((p) => p.id === id))
-          .find(hasNoTradeClause)
-      : null;
+          .filter(Boolean)
+      : [];
+    const targetSelectedGuard = partnerForGuard
+      ? (Array.isArray(spec.targetPlayerIds) ? spec.targetPlayerIds : [])
+          .map((id) => partnerForGuard.getAllPlayers().find((p) => p.id === id))
+          .filter(Boolean)
+      : [];
+    const blockedMy = mySelectedGuard.find(hasNoTradeClause);
     if (blockedMy) {
       return { ok: false, reason: `${blockedMy.name} 선수는 노트레이드 조항으로 트레이드할 수 없습니다.` };
     }
-    const blockedTarget = partnerForGuard
-      ? (Array.isArray(spec.targetPlayerIds) ? spec.targetPlayerIds : [])
-          .map((id) => partnerForGuard.getAllPlayers().find((p) => p.id === id))
-          .find(hasNoTradeClause)
-      : null;
+    const blockedTarget = targetSelectedGuard.find(hasNoTradeClause);
     if (blockedTarget) {
       return { ok: false, reason: `${blockedTarget.name} 선수는 노트레이드 조항으로 트레이드할 수 없습니다.` };
+    }
+    const blockedFa1Yr = [...mySelectedGuard, ...targetSelectedGuard].find((p) => isExternalFATradeLocked(p, context));
+    if (blockedFa1Yr) {
+      return {
+        ok: false,
+        reason: `[KBO 규약 제174조] 타구단에서 영입한 FA ${blockedFa1Yr.name} 선수는 계약 체결 후 1년간 트레이드할 수 없습니다.`
+      };
     }
     const ev = evaluateTradePackage(context, { ...spec, targetTeamId: resolvedPartnerId });
     if (!ev.ok) return { ok: false, reason: ev.reason };
@@ -7334,6 +7364,7 @@
     autoBalanceTradePackage,
     buildTradeCounterOffers,
     hasNoTradeClause,
+    isExternalFATradeLocked,
     executePackageTrade,
     getAsianQuarterCandidates,
     signAsianQuarterPlayer,

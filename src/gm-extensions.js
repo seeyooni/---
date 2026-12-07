@@ -686,28 +686,22 @@
     }
 
     const curYear = (context && context.currentYear) || 2025;
-    // 상무 복무 중인 선수도 지명 대상 (실제 규정: 군보류 선수는 입단 1~3년차·4년차 군보류 이력일 때만 자동 보호)
-    const allPlayers = [...team.getAllPlayers(), ...(team.militaryList || [])];
+    // [규약 제177조 ① · 제178조] 2차 드래프트 지명 대상: 소속·육성·군보류 전체 중 자동제외(제178조) 외 선수
+    const seenDraftIds = new Set();
+    const allPlayers = [];
+    [...team.getAllPlayers(), ...(team.militaryList || [])].forEach((p) => {
+      if (p && !seenDraftIds.has(p.id)) {
+        seenDraftIds.add(p.id);
+        allPlayers.push(p);
+      }
+    });
 
-    // 자동 보호 대상: 외국인/아시아쿼터, 입단 1~3년차(+군보류 이력 4년차), FA 자격 선수 (상무 복무 중 선수도 지명 대상)
     const autoExemptIds = new Set();
     const autoProtectedPlayers = [];
     const candidatesFor35 = [];
 
     allPlayers.forEach((p) => {
-      const isForeign = p.nationality && p.nationality !== "KOR";
-      // 입단 연차: 신인 드래프트 지명 연도 기준(9월 지명 → 다음 시즌 1년차), 지명 기록이 없으면 KBO 시즌 수
-      const entryYears = p.draftInfo && Number.isFinite(Number(p.draftInfo.year)) ? curYear - Number(p.draftInfo.year) : Number(p.kboSeasons || 99);
-      // 실제 KBO 규정(2025 개정): 입단 1~3년차 자동 보호 + 입단 4년차 중 군보류 이력 선수
-      const isRecentRookie = entryYears <= 3 || (entryYears === 4 && Boolean(p.enlistedDate));
-      // [규약·실규정 검증 2026-11-03] 자동 보호는 '당해 연도 FA 선언 선수'만 — FA 자격(faYears) 충족자 전원이 아니다.
-      //  FA 자격 충족 후 재계약한 선수는 일반 보류선수로 35인 보호 대상이며, 보호 밖이면 지명 대상(노출 풀 확대 — 이식계획서 §3-9)
-      const isCurrentYearFA = p.status === "FA_POOL";
-      // 조사 반영(KBO 규약 제14장·제168조): 군 보류 선수는 복무 중·전역 후 정식 등록 전까지 자동 보호된다
-      const isMilitary = Boolean(p.status === "MILITARY" || p.militaryStatus === "SERVING" || p.enlistedDate);
-      // 비FA 다년계약 선수는 자동 보호가 아니다 → 35인 명단 한 자리를 차지한다 (실제 규정)
-
-      if (isForeign || isRecentRookie || isCurrentYearFA || isMilitary) {
+      if (isDraft35AutoExempt(p, context || curYear)) {
         autoExemptIds.add(p.id);
         autoProtectedPlayers.push(p);
       } else {
@@ -4377,6 +4371,35 @@
     return Boolean(av && av.type === "FA_COMPENSATION" && av.date && stoveSeasonKeyOfDate(av.date, scope.curYear) === scope.stoveKey);
   }
 
+  function isCurrentSeasonSecondaryDraft(p, scope) {
+    const av = p && p.acquiredVia;
+    return Boolean(av && av.type === "SECONDARY_DRAFT" && av.date && stoveSeasonKeyOfDate(av.date, scope.curYear) === scope.stoveKey);
+  }
+
+  // [규약 제177조 ① · 제178조] 2차 드래프트 35인 보호명단 자동 제외 기준 (UI·자동구성·본 지명 단일화)
+  //   1. 입단 1~3년차 소속·육성·군보류선수 및 입단 4년차 중 군보류 이력이 있는 선수
+  //   2. 당해 연도 FA, 외국인/아시아쿼터 선수
+  //   3. 당해 연도 FA 계약 보상선수로 이적한 선수
+  //   ※ 입단 5년차 이상 군보류 선수는 자동 제외가 아니므로 35인 보호명단에 넣어야 보호됨
+  function isDraft35AutoExempt(p, curYearOrCtx) {
+    if (!p) return true;
+    const scope = resolveFAProtectionScope(curYearOrCtx);
+    if (p.nationality && p.nationality !== "KOR") return true;
+    if (p.isAsianQuarter) return true;
+    // 입단 연차: 신인 드래프트 지명 연도 기준(9월 지명 → 다음 시즌 1년차), 지명 기록이 없으면 KBO 시즌 수
+    const entryYears =
+      p.draftInfo && Number.isFinite(Number(p.draftInfo.year))
+        ? scope.curYear - Number(p.draftInfo.year)
+        : Number(p.kboSeasons || 99);
+    const hasMilitaryRecord = Boolean(
+      p.enlistedDate || p.status === "MILITARY" || p.militaryStatus === "SERVING" || p.militaryStatus === "FULFILLED"
+    );
+    if (entryYears <= 3 || (entryYears === 4 && hasMilitaryRecord)) return true;
+    if (isCurrentSeasonFASigned(p, scope)) return true;
+    if (isCurrentSeasonFACompensation(p, scope)) return true;
+    return false;
+  }
+
   // [요청·규정] KBO FA 보호명단(20인/25인) 자동보호 사유 — 보호명단 정원에서 제외되며 보상 대상에서도 자동 제외
   function getFAAutoProtectReason(p, curYearOrCtx) {
     if (!p) return null;
@@ -4384,12 +4407,13 @@
     if (p.status === "MILITARY" || p.militaryStatus === "SERVING") return "군보류";
     if (isCurrentSeasonFASigned(p, scope)) return "당해 FA";
     if (isCurrentSeasonFACompensation(p, scope)) return "FA 보상";
+    if (isCurrentSeasonSecondaryDraft(p, scope)) return "2차 드래프트";
     return null;
   }
 
-  // [요청·규정] KBO FA 보호명단 제외 기준 — FA_20/FA_25 보호명단(20/25인) 정원에서 제외되고 보상 지명도 불가
-  //   육성선수 · 외국인(아시아쿼터 포함) · 군 복무 중(군보류) · 당해년도 신인 · 당해년도 FA 계약/신분 ·
-  //   당해년도 2차 드래프트 지명자 · 당해년도 FA 보상선수 영입자.
+  // [규약 제172조 ⑧ · 제181조 ④] KBO FA 보호명단 제외 기준 — FA_20/FA_25 보호명단(20/25인) 정원에서 제외되고 보상 지명도 불가
+  //   육성선수 · 외국인(아시아쿼터 포함) · 군 복무 중(군보류) · 당해년도 신인(2월 1일 이후 포함) ·
+  //   당해년도 FA 계약/신분 · 당해년도 2차 드래프트 지명자 · 당해년도 FA 보상선수 영입자.
   function isFAProtectionExcluded(p, curYearOrCtx) {
     if (!p) return true;
     const scope = resolveFAProtectionScope(curYearOrCtx);
@@ -4398,12 +4422,10 @@
     if (p.status === "YUKSEONG") return true; // 육성선수
     if (p.status === "MILITARY" || p.militaryStatus === "SERVING") return true; // 군 복무 중(군보류)
     if (isCurrentSeasonFASigned(p, scope)) return true; // 당해년도 FA 신분 · 당해 FA 계약선수
-    if (p.draftInfo && Number(p.draftInfo.year) >= scope.curYear) return true; // 당해년도 신인
+    // 9월 신인 드래프트 지명자는 draftInfo.year = 지명연도(예: 2025) → 다음 해(stoveKey=2026) 1~2월 FA 보상에서도 당해 연도 신인으로 제외
+    if (p.draftInfo && Number(p.draftInfo.year) >= scope.stoveKey - 1) return true;
     if (isCurrentSeasonFACompensation(p, scope)) return true; // 당해년도 FA 보상선수 영입자
-    const av = p.acquiredVia || null;
-    if (av && av.type === "SECONDARY_DRAFT" && av.date && stoveSeasonKeyOfDate(av.date, scope.curYear) === scope.stoveKey) {
-      return true; // 당해년도 2차 드래프트 지명자
-    }
+    if (isCurrentSeasonSecondaryDraft(p, scope)) return true; // 당해년도 2차 드래프트 지명자
     return false;
   }
 
@@ -4437,20 +4459,19 @@
     // [요청·규정] FA 보호명단(20인/25인) — 자동보호(당해 FA 계약·군 복무·당해 FA 보상) 및 제외 대상은
     //  20/25인 정원 밖에서 자동 보호되므로 수동 보호명단(store)은 정원 전체를 일반 선수로 채운다.
     const roster = team.getAllPlayers();
-    const allWithMilitary = [...roster, ...(Array.isArray(team.militaryList) ? team.militaryList : [])];
+    const seenAllIds = new Set();
+    const allWithMilitary = [];
+    [...roster, ...(Array.isArray(team.militaryList) ? team.militaryList : [])].forEach((p) => {
+      if (p && !seenAllIds.has(p.id)) {
+        seenAllIds.add(p.id);
+        allWithMilitary.push(p);
+      }
+    });
     const autoProtectedCount = isFaMode
       ? allWithMilitary.filter((p) => isFAAutoProtected(p, context)).length
       : 0;
-    const candidates = roster
-      .filter((p) => {
-        if (isFaMode) {
-          return !isFAProtectionExcluded(p, context);
-        }
-        const isForeign = p.nationality && p.nationality !== "KOR";
-        const isRecentRookie = p.draftInfo && Number(p.draftInfo.year) >= curYear;
-        const isMilitary = p.status === "MILITARY" || p.militaryStatus === "SERVING";
-        return !isForeign && !isRecentRookie && !isMilitary;
-      })
+    const candidates = allWithMilitary
+      .filter((p) => (isFaMode ? !isFAProtectionExcluded(p, context) : !isDraft35AutoExempt(p, context)))
       .sort((a, b) => {
         const va = a.getTrueOvr() * 0.62 + (a.potential || 70) * 0.38 - Math.max(0, a.age - 30) * 1.6;
         const vb = b.getTrueOvr() * 0.62 + (b.potential || 70) * 0.38 - Math.max(0, b.age - 30) * 1.6;
@@ -4490,12 +4511,12 @@
     });
     const playerById = new Map(allPlayers.map((p) => [p.id, p]));
 
-    // 기존 저장 명단에서 이탈자 및 FA 자동보호·제외 대상(당해 FA 계약·군 복무 등) 정리
+    // 기존 저장 명단에서 이탈자 및 자동보호·제외 대상 정리
     store[spec.key] = store[spec.key].filter((id) => {
       const p = playerById.get(id);
       if (!p) return false;
       if (isFaMode && isFAProtectionExcluded(p, context)) return false;
-      if (!isFaMode && (p.status === "MILITARY" || p.militaryStatus === "SERVING")) return false;
+      if (!isFaMode && isDraft35AutoExempt(p, context)) return false;
       return true;
     });
     if (store[spec.key].length === 0) {
@@ -4518,14 +4539,9 @@
           autoExemptPlayers.push(p);
           return;
         }
-      } else {
-        const isForeign = p.nationality && p.nationality !== "KOR";
-        const isRecentRookie = p.draftInfo && Number(p.draftInfo.year) >= curYear;
-        const isMilitary = p.status === "MILITARY" || p.militaryStatus === "SERVING";
-        if (isForeign || isRecentRookie || isMilitary) {
-          autoExemptPlayers.push(p);
-          return;
-        }
+      } else if (isDraft35AutoExempt(p, context)) {
+        autoExemptPlayers.push(p);
+        return;
       }
       if (protectedSet.has(p.id)) {
         protectedPlayers.push(p);
@@ -4585,6 +4601,12 @@
             : `[KBO 보호명단 규정] 육성선수·외국인·군 복무 중·당해년도 신인·당해년도 FA 계약선수·당해년도 2차 드래프트 지명자·당해년도 FA 보상선수 영입자는 20/25인 보호명단에서 자동 제외됩니다.`
         };
       }
+    } else if (spec.key === "DRAFT_35" && targetPlayer && isDraft35AutoExempt(targetPlayer, context)) {
+      return {
+        ok: false,
+        autoProtected: true,
+        reason: `[KBO 2차 드래프트 규정 제178조] 입단 1~3년차(4년차 군보류 이력자 포함)·당해 FA·외국인·FA 보상 이적선수는 35인 보호명단 외 자동 제외 대상입니다.`
+      };
     }
 
     // [감독 외압 보호 고정 체크] 감독 요구 수용으로 보호 고정(Locked)된 베테랑은 임의 해제 불가
@@ -4882,10 +4904,11 @@
     }
     const currentProtectedSet = new Set(store[spec.key]);
 
-    // 비보호 명단에 있거나 보호 커트라인 끝자락에 있는 베테랑/친분 선수(만 29세 이상 국내 선수 우선) 탐색
+    // 비보호 명단에 있거나 보호 커트라인 끝자락에 있는 베테랑/친분 선수(만 29세 이상 · 보호명단 제외/자동보호 대상 제외) 탐색
+    const isFaModeMandate = spec.key === "FA_20" || spec.key === "FA_25";
     const allDomestic = team
       .getAllPlayers()
-      .filter((p) => (!p.nationality || p.nationality === "KOR") && p.status !== "MILITARY");
+      .filter((p) => (isFaModeMandate ? !isFAProtectionExcluded(p, context) : !isDraft35AutoExempt(p, context)));
 
     let veteranTarget = allDomestic
       .filter((p) => !currentProtectedSet.has(p.id) && p.age >= 29)
@@ -8831,6 +8854,7 @@
     toggleProtectedPlayer,
     autoFillProtectedPlayers,
     isFAProtectionExcluded,
+    isDraft35AutoExempt,
     getFAAutoProtectReason,
     ensureManagerConflictState,
     evaluateConflictCrisis,

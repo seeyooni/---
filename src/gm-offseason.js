@@ -802,6 +802,9 @@
   function hasActiveNonFA(p) {
     return Boolean(p && p.nonFAContract && p.nonFAContract.active);
   }
+  function hasActiveFA(p) {
+    return Boolean(p && p.faContract && Number(p.contractYears || 0) > 1);
+  }
 
   // [복잡도·감사7] 다년 잠김 판정 — 조정위 소비처 3곳(여기·gm-extensions·gm-ui)이 동일식 복제 중.
   //  단일 술어로 통일해 규정 변경 시 3곳 드리프트 원천 차단(판정 결과 비트 단위 동일).
@@ -871,8 +874,8 @@
           ...(homeTeam.roster2G || []),
           player
         ]
-          // 비FA 다년계약 선수의 연봉은 등급 산정 순위에서 제외 (장기 보장액이 순위를 왜곡하지 않도록)
-          .filter((p, idx, arr) => (!p.nationality || p.nationality === "KOR") && arr.findIndex((x) => x.id === p.id) === idx && (p.id === player.id || !hasActiveNonFA(p)))
+          // [규약 제172조 ①] 기존 FA계약선수·비FA 다년계약 선수의 연봉은 등급 산정 순위에서 제외
+          .filter((p, idx, arr) => (!p.nationality || p.nationality === "KOR") && arr.findIndex((x) => x.id === p.id) === idx && (p.id === player.id || (!hasActiveNonFA(p) && !hasActiveFA(p))))
           .sort((a, b) => get3YearAverageSalaryManwon(b) - get3YearAverageSalaryManwon(a));
         const cIdx = clubDomestics.findIndex((p) => p.id === player.id);
         clubSalaryRank = cIdx >= 0 ? cIdx + 1 : 6;
@@ -882,7 +885,7 @@
         const leagueDomestics = [];
         context.kboTeams.forEach((t) => {
           [...(t.roster1G || []), ...(t.roster2G || [])].forEach((p) => {
-            if ((!p.nationality || p.nationality === "KOR") && (p.id === player.id || !hasActiveNonFA(p))) leagueDomestics.push(p);
+            if ((!p.nationality || p.nationality === "KOR") && (p.id === player.id || (!hasActiveNonFA(p) && !hasActiveFA(p)))) leagueDomestics.push(p);
           });
         });
         if (!leagueDomestics.some((p) => p.id === player.id)) {
@@ -912,31 +915,41 @@
     let grade = "B";
     let gradeReason = "";
 
-    // 1) C등급 우선 판정 조건: 구단 11위 이하 OR 리그 61위 이하 OR 만 35세 이상 신규 OR 3회차 이상 (또는 재취득 직전 C등급)
+    // [규약 제172조 ①] 1) 세 번째 이상 FA → 자동 C등급 / 2) 두 번째 FA → 신규 C등급이었던 경우만 C, 그 외는 순위 무관 B등급
     if (faCount >= 3) {
       grade = "C";
       gradeReason = `FA ${faCount}회차 이상 다회 취득자 (자동 C등급)`;
-    } else if (faCount === 1 && age >= 35) {
+    } else if (faCount === 2) {
+      if (prevGrade === "C") {
+        grade = "C";
+        gradeReason = `재취득(2회차)이나 직전 FA C등급 해당자 → C등급 유지`;
+      } else {
+        grade = "B";
+        gradeReason = `FA 재취득(2회차, 직전 ${prevGrade}등급) → B등급`;
+      }
+    } else if (age >= 35) {
       grade = "C";
       gradeReason = `만 35세 이상(${age}세) 신규 FA 자격 취득자 (자동 C등급)`;
-    } else if (clubSalaryRank >= 11 || leagueSalaryRank >= 61) {
-      grade = "C";
-      gradeReason = `3개년 평균연봉 구단 ${clubSalaryRank}위(11위 이하) / 리그 ${leagueSalaryRank}위(61위 이하) → C등급`;
-    } else if (faCount === 2 && prevGrade === "C") {
-      grade = "C";
-      gradeReason = `재취득(2회차)이나 직전 FA C등급 해당자 → C등급 유지`;
-    } else if (faCount === 2 && (prevGrade === "A" || prevGrade === "B")) {
-      // 2) 재취득(직전 A/B등급) → B등급
-      grade = "B";
-      gradeReason = `FA 재취득(2회차, 직전 ${prevGrade}등급) → B등급`;
-    } else if (faCount === 1 && clubSalaryRank <= 3 && leagueSalaryRank <= 30) {
-      // 3) 최초 취득 AND 구단 1~3위 AND 리그 1~30위 → A등급
-      grade = "A";
-      gradeReason = `최초 FA 취득 & 3개년 평균연봉 구단 ${clubSalaryRank}위(1~3위)·리그 ${leagueSalaryRank}위(1~30위) → A등급`;
     } else {
-      // 4) 최초 취득 (구단 4~10위 AND 리그 31~60위 등) → B등급
-      grade = "B";
-      gradeReason = `최초 FA 취득 & 3개년 평균연봉 구단 ${clubSalaryRank}위(4~10위권)·리그 ${leagueSalaryRank}위(31~60위권) → B등급`;
+      // 3) 신규 FA: 구단 순위·전체 순위 요건 모두 충족 시 해당 등급, 불일치 시 한 단계 하향. 단, A순위+C순위 조합은 B등급
+      const clubTier = clubSalaryRank <= 3 ? "A" : clubSalaryRank <= 10 ? "B" : "C";
+      const leagueTier = leagueSalaryRank <= 30 ? "A" : leagueSalaryRank <= 60 ? "B" : "C";
+      if (clubTier === "A" && leagueTier === "A") {
+        grade = "A";
+        gradeReason = `최초 FA 취득 & 3개년 평균연봉 구단 ${clubSalaryRank}위(1~3위)·리그 ${leagueSalaryRank}위(1~30위) → A등급`;
+      } else if (
+        (clubTier === "A" && leagueTier === "C") ||
+        (clubTier === "C" && leagueTier === "A")
+      ) {
+        grade = "B";
+        gradeReason = `최초 FA 취득 & 구단 ${clubSalaryRank}위(${clubTier}순위)·리그 ${leagueSalaryRank}위(${leagueTier}순위) — A+C 예외 적용 → B등급`;
+      } else if (clubTier === "C" || leagueTier === "C") {
+        grade = "C";
+        gradeReason = `3개년 평균연봉 구단 ${clubSalaryRank}위(${clubTier}순위) / 리그 ${leagueSalaryRank}위(${leagueTier}순위) → C등급`;
+      } else {
+        grade = "B";
+        gradeReason = `최초 FA 취득 & 3개년 평균연봉 구단 ${clubSalaryRank}위(${clubTier}순위)·리그 ${leagueSalaryRank}위(${leagueTier}순위) → B등급`;
+      }
     }
 
     const signingTeamRef = opts.signingTeam || context || null;
@@ -1858,16 +1871,22 @@
     return count;
   }
 
-  /* [수정] FA 게이트 공용 헬퍼 — 일괄입찰(배치)·직접 협상·역제안 수용이 같은 영입 한도·카운트 규칙을 쓰게 한다 */
+  /* [규약 제173조] FA 획득 제한 — 직전 정규시즌 타구단 소속(외부) FA에 한해 10명 이하 1명, 11~20명 2명, 21~30명 3명, 31명 이상 4명 */
   function faSignLimitFromMarketSize(totalFAMarket) {
-    return totalFAMarket >= 30 ? 4 : totalFAMarket >= 20 ? 3 : totalFAMarket >= 10 ? 2 : 1;
+    return totalFAMarket >= 31 ? 4 : totalFAMarket >= 21 ? 3 : totalFAMarket >= 11 ? 2 : 1;
   }
   function countUserFASignsThisStove(context) {
-    // 시장 개장일 이후의 오픈마켓 유저 계약 수 — 겨울이 바뀌면 개장일이 갱신되어 자동 리셋된다(연도 경계 12월/1월 안전)
+    // 시장 개장일 이후의 외부 FA 유저 계약 수(원소속 잔류 제외) — 겨울이 바뀌면 개장일이 갱신되어 자동 리셋된다
     const openDate = String((context && context.faMarketOpenDate) || "");
     if (!openDate) return 0;
     return (context.faSignedHistory || []).filter(
-      (h) => h && h.newTeamId === context.userTeamId && h.phase === "OPEN" && String(h.date || "") >= openDate
+      (h) =>
+        h &&
+        h.newTeamId === context.userTeamId &&
+        h.formerTeamId &&
+        h.formerTeamId !== h.newTeamId &&
+        h.phase === "OPEN" &&
+        String(h.date || "") >= openDate
     ).length;
   }
 
@@ -1931,6 +1950,8 @@
           faPlayer.salary = split.annualBaseSalaryManwon;
           faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), years);
           faPlayer.faYears = 0;
+          faPlayer.faCount = (Number(faPlayer.faCount) || 0) + 1;
+          faPlayer.prevFaGrade = (prof && prof.faGrade) || faPlayer.prevFaGrade || "B";
           faPlayer.faContract = { years, signingBonus: split.DP }; // [요청 12] 계약금 안분용
           formerTeam.enlistPlayer(faPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
           const rec = {
@@ -2315,14 +2336,14 @@
       };
     }
 
-    // [수정] 직접 협상도 일괄입찰과 같은 게이트를 쓴다 — ① 구단당 FA 영입 한도(오픈마켓) ② 30억+ 구단주 승인.
-    //  에이전트 역제안 수용(acceptCounterOffer)도 이 함수를 지나므로, 승인 우회 옆문이 함께 닫힌다.
-    if (phase === "OPEN") {
+    // [규약 제173조] 외부 FA 영입 한도는 타구단 소속 FA에만 적용(원소속 잔류는 제한 없음)
+    const isOwnFADirect = faPlayer.formerTeamId === userTeam.id;
+    if (phase === "OPEN" && !isOwnFADirect) {
       const directLimit = faSignLimitFromMarketSize(
         Number(context.faMarketSizeAtOpen) || (context.faPool || []).length + countUserFASignsThisStove(context)
       );
       if (countUserFASignsThisStove(context) >= directLimit) {
-        return { ok: false, code: "FA_SIGN_LIMIT", message: `구단당 FA 영입 한도(${directLimit}명)에 도달했습니다. 이번 겨울에는 더 이상 FA를 영입할 수 없습니다.` };
+        return { ok: false, code: "FA_SIGN_LIMIT", message: `구단당 외부 FA 영입 한도(${directLimit}명)에 도달했습니다. 이번 겨울에는 더 이상 타구단 FA를 영입할 수 없습니다.` };
       }
     }
     {
@@ -2399,6 +2420,8 @@
       faPlayer.salary = annualSalary;
       faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), offerY);
       faPlayer.faYears = 0;
+      faPlayer.faCount = (Number(faPlayer.faCount) || 0) + 1;
+      faPlayer.prevFaGrade = (profile && profile.faGrade) || faPlayer.prevFaGrade || "B";
       const offerClauses = offerSpec.clauses || {};
       const contractStartSeason = getStoveSeasonKey(context);
       faPlayer.faContract = {
@@ -3010,16 +3033,15 @@
           }
         }
 
-        // [PDF 14 · 계획서 P-2] 구단당 FA 영입 한도 초과 시 미영입 처리(선수는 무소속 FA로 잔류)
-        // [수정·감사] 유저 구단은 직접 협상 성사분도 같은 한도에 산입 — 기존엔 일괄입찰이 직접 영입 수를 세지 않아
-        //  한도(예: 1명)를 넘겨 이번 겨울 OPEN 영입 2명이 가능했다(실측).
+        // [규약 제173조] 구단당 외부 FA 영입 한도 — 원소속 잔류는 한도에서 제외
+        const isExternalFABid = Boolean(faPlayer.formerTeamId && faPlayer.formerTeamId !== winTeam.id);
         const effectiveFASigns =
           (faSignCountByTeam[winTeam.id] || 0) +
           (winTeam.id === context.userTeamId ? countUserFASignsThisStove(context) : 0);
-        if (effectiveFASigns >= faSignLimit) {
+        if (isExternalFABid && effectiveFASigns >= faSignLimit) {
           // [감사3] 한도 초과 낙찰도 '무소속 FA 잔류' 주석대로 풀에 복귀 — 기존 return 은 선수를 무음 소멸시켰다(감사4 실측)
           context.faPool.push(faPlayer);
-          unsignedFAs.push({ playerId: faPlayer.id, name: faPlayer.name, pos: faPlayer.pos, faGrade: profile.faGrade, demandTotal: profile.demandTotal, note: "구단당 영입 한도 초과(낙찰 무효)" });
+          unsignedFAs.push({ playerId: faPlayer.id, name: faPlayer.name, pos: faPlayer.pos, faGrade: profile.faGrade, demandTotal: profile.demandTotal, note: "구단당 외부 FA 영입 한도 초과(낙찰 무효)" });
           return;
         }
 
@@ -3040,6 +3062,8 @@
         faPlayer.salary = winningBid.annualSalary;
         faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), winningBid.years);
         faPlayer.faYears = 0; // FA 계약 체결 시 FA 연차 리셋(4년 뒤 재취득 자격)
+        faPlayer.faCount = (Number(faPlayer.faCount) || 0) + 1;
+        faPlayer.prevFaGrade = (profile && profile.faGrade) || faPlayer.prevFaGrade || "B";
         faPlayer.faContract = { years: winningBid.years, signingBonus: winningBid.signingBonus }; // [요청 12] 계약금 안분용
 
         if (winTeam.roster1G.length < entryRegLimit(winTeam)) {
@@ -3087,7 +3111,9 @@
             compensationLogs.push(compResult);
           }
         }
-        faSignCountByTeam[winTeam.id] = (faSignCountByTeam[winTeam.id] || 0) + 1;
+        if (isExternalFABid) {
+          faSignCountByTeam[winTeam.id] = (faSignCountByTeam[winTeam.id] || 0) + 1;
+        }
 
         // 대형 FA 영입 시 팬 민심 상승
         if (profile.faGrade === "A") {
@@ -3129,6 +3155,8 @@
           faPlayer.salary = Math.max(minSalaryOf(context), round100(profile.prevSalary * 0.75));
           faPlayer.contractYears = 1;
           faPlayer.faYears = 0;
+          faPlayer.faCount = (Number(faPlayer.faCount) || 0) + 1;
+          faPlayer.prevFaGrade = (profile && profile.faGrade) || faPlayer.prevFaGrade || "B";
           if (fallbackTeam.roster1G.length < entryRegLimit(fallbackTeam)) {
             faPlayer.status = "1GUN";
             fallbackTeam.roster1G.push(faPlayer);

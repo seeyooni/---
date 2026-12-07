@@ -14332,6 +14332,9 @@
   function hasActiveNonFA(p) {
     return Boolean(p && p.nonFAContract && p.nonFAContract.active);
   }
+  function hasActiveFA(p) {
+    return Boolean(p && p.faContract && Number(p.contractYears || 0) > 1);
+  }
 
   // [복잡도·감사7] 다년 잠김 판정 — 조정위 소비처 3곳(여기·gm-extensions·gm-ui)이 동일식 복제 중.
   //  단일 술어로 통일해 규정 변경 시 3곳 드리프트 원천 차단(판정 결과 비트 단위 동일).
@@ -14401,8 +14404,8 @@
           ...(homeTeam.roster2G || []),
           player
         ]
-          // 비FA 다년계약 선수의 연봉은 등급 산정 순위에서 제외 (장기 보장액이 순위를 왜곡하지 않도록)
-          .filter((p, idx, arr) => (!p.nationality || p.nationality === "KOR") && arr.findIndex((x) => x.id === p.id) === idx && (p.id === player.id || !hasActiveNonFA(p)))
+          // [규약 제172조 ①] 기존 FA계약선수·비FA 다년계약 선수의 연봉은 등급 산정 순위에서 제외
+          .filter((p, idx, arr) => (!p.nationality || p.nationality === "KOR") && arr.findIndex((x) => x.id === p.id) === idx && (p.id === player.id || (!hasActiveNonFA(p) && !hasActiveFA(p))))
           .sort((a, b) => get3YearAverageSalaryManwon(b) - get3YearAverageSalaryManwon(a));
         const cIdx = clubDomestics.findIndex((p) => p.id === player.id);
         clubSalaryRank = cIdx >= 0 ? cIdx + 1 : 6;
@@ -14412,7 +14415,7 @@
         const leagueDomestics = [];
         context.kboTeams.forEach((t) => {
           [...(t.roster1G || []), ...(t.roster2G || [])].forEach((p) => {
-            if ((!p.nationality || p.nationality === "KOR") && (p.id === player.id || !hasActiveNonFA(p))) leagueDomestics.push(p);
+            if ((!p.nationality || p.nationality === "KOR") && (p.id === player.id || (!hasActiveNonFA(p) && !hasActiveFA(p)))) leagueDomestics.push(p);
           });
         });
         if (!leagueDomestics.some((p) => p.id === player.id)) {
@@ -14442,31 +14445,41 @@
     let grade = "B";
     let gradeReason = "";
 
-    // 1) C등급 우선 판정 조건: 구단 11위 이하 OR 리그 61위 이하 OR 만 35세 이상 신규 OR 3회차 이상 (또는 재취득 직전 C등급)
+    // [규약 제172조 ①] 1) 세 번째 이상 FA → 자동 C등급 / 2) 두 번째 FA → 신규 C등급이었던 경우만 C, 그 외는 순위 무관 B등급
     if (faCount >= 3) {
       grade = "C";
       gradeReason = `FA ${faCount}회차 이상 다회 취득자 (자동 C등급)`;
-    } else if (faCount === 1 && age >= 35) {
+    } else if (faCount === 2) {
+      if (prevGrade === "C") {
+        grade = "C";
+        gradeReason = `재취득(2회차)이나 직전 FA C등급 해당자 → C등급 유지`;
+      } else {
+        grade = "B";
+        gradeReason = `FA 재취득(2회차, 직전 ${prevGrade}등급) → B등급`;
+      }
+    } else if (age >= 35) {
       grade = "C";
       gradeReason = `만 35세 이상(${age}세) 신규 FA 자격 취득자 (자동 C등급)`;
-    } else if (clubSalaryRank >= 11 || leagueSalaryRank >= 61) {
-      grade = "C";
-      gradeReason = `3개년 평균연봉 구단 ${clubSalaryRank}위(11위 이하) / 리그 ${leagueSalaryRank}위(61위 이하) → C등급`;
-    } else if (faCount === 2 && prevGrade === "C") {
-      grade = "C";
-      gradeReason = `재취득(2회차)이나 직전 FA C등급 해당자 → C등급 유지`;
-    } else if (faCount === 2 && (prevGrade === "A" || prevGrade === "B")) {
-      // 2) 재취득(직전 A/B등급) → B등급
-      grade = "B";
-      gradeReason = `FA 재취득(2회차, 직전 ${prevGrade}등급) → B등급`;
-    } else if (faCount === 1 && clubSalaryRank <= 3 && leagueSalaryRank <= 30) {
-      // 3) 최초 취득 AND 구단 1~3위 AND 리그 1~30위 → A등급
-      grade = "A";
-      gradeReason = `최초 FA 취득 & 3개년 평균연봉 구단 ${clubSalaryRank}위(1~3위)·리그 ${leagueSalaryRank}위(1~30위) → A등급`;
     } else {
-      // 4) 최초 취득 (구단 4~10위 AND 리그 31~60위 등) → B등급
-      grade = "B";
-      gradeReason = `최초 FA 취득 & 3개년 평균연봉 구단 ${clubSalaryRank}위(4~10위권)·리그 ${leagueSalaryRank}위(31~60위권) → B등급`;
+      // 3) 신규 FA: 구단 순위·전체 순위 요건 모두 충족 시 해당 등급, 불일치 시 한 단계 하향. 단, A순위+C순위 조합은 B등급
+      const clubTier = clubSalaryRank <= 3 ? "A" : clubSalaryRank <= 10 ? "B" : "C";
+      const leagueTier = leagueSalaryRank <= 30 ? "A" : leagueSalaryRank <= 60 ? "B" : "C";
+      if (clubTier === "A" && leagueTier === "A") {
+        grade = "A";
+        gradeReason = `최초 FA 취득 & 3개년 평균연봉 구단 ${clubSalaryRank}위(1~3위)·리그 ${leagueSalaryRank}위(1~30위) → A등급`;
+      } else if (
+        (clubTier === "A" && leagueTier === "C") ||
+        (clubTier === "C" && leagueTier === "A")
+      ) {
+        grade = "B";
+        gradeReason = `최초 FA 취득 & 구단 ${clubSalaryRank}위(${clubTier}순위)·리그 ${leagueSalaryRank}위(${leagueTier}순위) — A+C 예외 적용 → B등급`;
+      } else if (clubTier === "C" || leagueTier === "C") {
+        grade = "C";
+        gradeReason = `3개년 평균연봉 구단 ${clubSalaryRank}위(${clubTier}순위) / 리그 ${leagueSalaryRank}위(${leagueTier}순위) → C등급`;
+      } else {
+        grade = "B";
+        gradeReason = `최초 FA 취득 & 3개년 평균연봉 구단 ${clubSalaryRank}위(${clubTier}순위)·리그 ${leagueSalaryRank}위(${leagueTier}순위) → B등급`;
+      }
     }
 
     const signingTeamRef = opts.signingTeam || context || null;
@@ -15388,16 +15401,22 @@
     return count;
   }
 
-  /* [수정] FA 게이트 공용 헬퍼 — 일괄입찰(배치)·직접 협상·역제안 수용이 같은 영입 한도·카운트 규칙을 쓰게 한다 */
+  /* [규약 제173조] FA 획득 제한 — 직전 정규시즌 타구단 소속(외부) FA에 한해 10명 이하 1명, 11~20명 2명, 21~30명 3명, 31명 이상 4명 */
   function faSignLimitFromMarketSize(totalFAMarket) {
-    return totalFAMarket >= 30 ? 4 : totalFAMarket >= 20 ? 3 : totalFAMarket >= 10 ? 2 : 1;
+    return totalFAMarket >= 31 ? 4 : totalFAMarket >= 21 ? 3 : totalFAMarket >= 11 ? 2 : 1;
   }
   function countUserFASignsThisStove(context) {
-    // 시장 개장일 이후의 오픈마켓 유저 계약 수 — 겨울이 바뀌면 개장일이 갱신되어 자동 리셋된다(연도 경계 12월/1월 안전)
+    // 시장 개장일 이후의 외부 FA 유저 계약 수(원소속 잔류 제외) — 겨울이 바뀌면 개장일이 갱신되어 자동 리셋된다
     const openDate = String((context && context.faMarketOpenDate) || "");
     if (!openDate) return 0;
     return (context.faSignedHistory || []).filter(
-      (h) => h && h.newTeamId === context.userTeamId && h.phase === "OPEN" && String(h.date || "") >= openDate
+      (h) =>
+        h &&
+        h.newTeamId === context.userTeamId &&
+        h.formerTeamId &&
+        h.formerTeamId !== h.newTeamId &&
+        h.phase === "OPEN" &&
+        String(h.date || "") >= openDate
     ).length;
   }
 
@@ -15461,6 +15480,8 @@
           faPlayer.salary = split.annualBaseSalaryManwon;
           faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), years);
           faPlayer.faYears = 0;
+          faPlayer.faCount = (Number(faPlayer.faCount) || 0) + 1;
+          faPlayer.prevFaGrade = (prof && prof.faGrade) || faPlayer.prevFaGrade || "B";
           faPlayer.faContract = { years, signingBonus: split.DP }; // [요청 12] 계약금 안분용
           formerTeam.enlistPlayer(faPlayer); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
           const rec = {
@@ -15845,14 +15866,14 @@
       };
     }
 
-    // [수정] 직접 협상도 일괄입찰과 같은 게이트를 쓴다 — ① 구단당 FA 영입 한도(오픈마켓) ② 30억+ 구단주 승인.
-    //  에이전트 역제안 수용(acceptCounterOffer)도 이 함수를 지나므로, 승인 우회 옆문이 함께 닫힌다.
-    if (phase === "OPEN") {
+    // [규약 제173조] 외부 FA 영입 한도는 타구단 소속 FA에만 적용(원소속 잔류는 제한 없음)
+    const isOwnFADirect = faPlayer.formerTeamId === userTeam.id;
+    if (phase === "OPEN" && !isOwnFADirect) {
       const directLimit = faSignLimitFromMarketSize(
         Number(context.faMarketSizeAtOpen) || (context.faPool || []).length + countUserFASignsThisStove(context)
       );
       if (countUserFASignsThisStove(context) >= directLimit) {
-        return { ok: false, code: "FA_SIGN_LIMIT", message: `구단당 FA 영입 한도(${directLimit}명)에 도달했습니다. 이번 겨울에는 더 이상 FA를 영입할 수 없습니다.` };
+        return { ok: false, code: "FA_SIGN_LIMIT", message: `구단당 외부 FA 영입 한도(${directLimit}명)에 도달했습니다. 이번 겨울에는 더 이상 타구단 FA를 영입할 수 없습니다.` };
       }
     }
     {
@@ -15929,6 +15950,8 @@
       faPlayer.salary = annualSalary;
       faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), offerY);
       faPlayer.faYears = 0;
+      faPlayer.faCount = (Number(faPlayer.faCount) || 0) + 1;
+      faPlayer.prevFaGrade = (profile && profile.faGrade) || faPlayer.prevFaGrade || "B";
       const offerClauses = offerSpec.clauses || {};
       const contractStartSeason = getStoveSeasonKey(context);
       faPlayer.faContract = {
@@ -16540,16 +16563,15 @@
           }
         }
 
-        // [PDF 14 · 계획서 P-2] 구단당 FA 영입 한도 초과 시 미영입 처리(선수는 무소속 FA로 잔류)
-        // [수정·감사] 유저 구단은 직접 협상 성사분도 같은 한도에 산입 — 기존엔 일괄입찰이 직접 영입 수를 세지 않아
-        //  한도(예: 1명)를 넘겨 이번 겨울 OPEN 영입 2명이 가능했다(실측).
+        // [규약 제173조] 구단당 외부 FA 영입 한도 — 원소속 잔류는 한도에서 제외
+        const isExternalFABid = Boolean(faPlayer.formerTeamId && faPlayer.formerTeamId !== winTeam.id);
         const effectiveFASigns =
           (faSignCountByTeam[winTeam.id] || 0) +
           (winTeam.id === context.userTeamId ? countUserFASignsThisStove(context) : 0);
-        if (effectiveFASigns >= faSignLimit) {
+        if (isExternalFABid && effectiveFASigns >= faSignLimit) {
           // [감사3] 한도 초과 낙찰도 '무소속 FA 잔류' 주석대로 풀에 복귀 — 기존 return 은 선수를 무음 소멸시켰다(감사4 실측)
           context.faPool.push(faPlayer);
-          unsignedFAs.push({ playerId: faPlayer.id, name: faPlayer.name, pos: faPlayer.pos, faGrade: profile.faGrade, demandTotal: profile.demandTotal, note: "구단당 영입 한도 초과(낙찰 무효)" });
+          unsignedFAs.push({ playerId: faPlayer.id, name: faPlayer.name, pos: faPlayer.pos, faGrade: profile.faGrade, demandTotal: profile.demandTotal, note: "구단당 외부 FA 영입 한도 초과(낙찰 무효)" });
           return;
         }
 
@@ -16570,6 +16592,8 @@
         faPlayer.salary = winningBid.annualSalary;
         faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), winningBid.years);
         faPlayer.faYears = 0; // FA 계약 체결 시 FA 연차 리셋(4년 뒤 재취득 자격)
+        faPlayer.faCount = (Number(faPlayer.faCount) || 0) + 1;
+        faPlayer.prevFaGrade = (profile && profile.faGrade) || faPlayer.prevFaGrade || "B";
         faPlayer.faContract = { years: winningBid.years, signingBonus: winningBid.signingBonus }; // [요청 12] 계약금 안분용
 
         if (winTeam.roster1G.length < entryRegLimit(winTeam)) {
@@ -16617,7 +16641,9 @@
             compensationLogs.push(compResult);
           }
         }
-        faSignCountByTeam[winTeam.id] = (faSignCountByTeam[winTeam.id] || 0) + 1;
+        if (isExternalFABid) {
+          faSignCountByTeam[winTeam.id] = (faSignCountByTeam[winTeam.id] || 0) + 1;
+        }
 
         // 대형 FA 영입 시 팬 민심 상승
         if (profile.faGrade === "A") {
@@ -16659,6 +16685,8 @@
           faPlayer.salary = Math.max(minSalaryOf(context), round100(profile.prevSalary * 0.75));
           faPlayer.contractYears = 1;
           faPlayer.faYears = 0;
+          faPlayer.faCount = (Number(faPlayer.faCount) || 0) + 1;
+          faPlayer.prevFaGrade = (profile && profile.faGrade) || faPlayer.prevFaGrade || "B";
           if (fallbackTeam.roster1G.length < entryRegLimit(fallbackTeam)) {
             faPlayer.status = "1GUN";
             fallbackTeam.roster1G.push(faPlayer);
@@ -21677,28 +21705,22 @@
     }
 
     const curYear = (context && context.currentYear) || 2025;
-    // 상무 복무 중인 선수도 지명 대상 (실제 규정: 군보류 선수는 입단 1~3년차·4년차 군보류 이력일 때만 자동 보호)
-    const allPlayers = [...team.getAllPlayers(), ...(team.militaryList || [])];
+    // [규약 제177조 ① · 제178조] 2차 드래프트 지명 대상: 소속·육성·군보류 전체 중 자동제외(제178조) 외 선수
+    const seenDraftIds = new Set();
+    const allPlayers = [];
+    [...team.getAllPlayers(), ...(team.militaryList || [])].forEach((p) => {
+      if (p && !seenDraftIds.has(p.id)) {
+        seenDraftIds.add(p.id);
+        allPlayers.push(p);
+      }
+    });
 
-    // 자동 보호 대상: 외국인/아시아쿼터, 입단 1~3년차(+군보류 이력 4년차), FA 자격 선수 (상무 복무 중 선수도 지명 대상)
     const autoExemptIds = new Set();
     const autoProtectedPlayers = [];
     const candidatesFor35 = [];
 
     allPlayers.forEach((p) => {
-      const isForeign = p.nationality && p.nationality !== "KOR";
-      // 입단 연차: 신인 드래프트 지명 연도 기준(9월 지명 → 다음 시즌 1년차), 지명 기록이 없으면 KBO 시즌 수
-      const entryYears = p.draftInfo && Number.isFinite(Number(p.draftInfo.year)) ? curYear - Number(p.draftInfo.year) : Number(p.kboSeasons || 99);
-      // 실제 KBO 규정(2025 개정): 입단 1~3년차 자동 보호 + 입단 4년차 중 군보류 이력 선수
-      const isRecentRookie = entryYears <= 3 || (entryYears === 4 && Boolean(p.enlistedDate));
-      // [규약·실규정 검증 2026-11-03] 자동 보호는 '당해 연도 FA 선언 선수'만 — FA 자격(faYears) 충족자 전원이 아니다.
-      //  FA 자격 충족 후 재계약한 선수는 일반 보류선수로 35인 보호 대상이며, 보호 밖이면 지명 대상(노출 풀 확대 — 이식계획서 §3-9)
-      const isCurrentYearFA = p.status === "FA_POOL";
-      // 조사 반영(KBO 규약 제14장·제168조): 군 보류 선수는 복무 중·전역 후 정식 등록 전까지 자동 보호된다
-      const isMilitary = Boolean(p.status === "MILITARY" || p.militaryStatus === "SERVING" || p.enlistedDate);
-      // 비FA 다년계약 선수는 자동 보호가 아니다 → 35인 명단 한 자리를 차지한다 (실제 규정)
-
-      if (isForeign || isRecentRookie || isCurrentYearFA || isMilitary) {
+      if (isDraft35AutoExempt(p, context || curYear)) {
         autoExemptIds.add(p.id);
         autoProtectedPlayers.push(p);
       } else {
@@ -25368,6 +25390,35 @@
     return Boolean(av && av.type === "FA_COMPENSATION" && av.date && stoveSeasonKeyOfDate(av.date, scope.curYear) === scope.stoveKey);
   }
 
+  function isCurrentSeasonSecondaryDraft(p, scope) {
+    const av = p && p.acquiredVia;
+    return Boolean(av && av.type === "SECONDARY_DRAFT" && av.date && stoveSeasonKeyOfDate(av.date, scope.curYear) === scope.stoveKey);
+  }
+
+  // [규약 제177조 ① · 제178조] 2차 드래프트 35인 보호명단 자동 제외 기준 (UI·자동구성·본 지명 단일화)
+  //   1. 입단 1~3년차 소속·육성·군보류선수 및 입단 4년차 중 군보류 이력이 있는 선수
+  //   2. 당해 연도 FA, 외국인/아시아쿼터 선수
+  //   3. 당해 연도 FA 계약 보상선수로 이적한 선수
+  //   ※ 입단 5년차 이상 군보류 선수는 자동 제외가 아니므로 35인 보호명단에 넣어야 보호됨
+  function isDraft35AutoExempt(p, curYearOrCtx) {
+    if (!p) return true;
+    const scope = resolveFAProtectionScope(curYearOrCtx);
+    if (p.nationality && p.nationality !== "KOR") return true;
+    if (p.isAsianQuarter) return true;
+    // 입단 연차: 신인 드래프트 지명 연도 기준(9월 지명 → 다음 시즌 1년차), 지명 기록이 없으면 KBO 시즌 수
+    const entryYears =
+      p.draftInfo && Number.isFinite(Number(p.draftInfo.year))
+        ? scope.curYear - Number(p.draftInfo.year)
+        : Number(p.kboSeasons || 99);
+    const hasMilitaryRecord = Boolean(
+      p.enlistedDate || p.status === "MILITARY" || p.militaryStatus === "SERVING" || p.militaryStatus === "FULFILLED"
+    );
+    if (entryYears <= 3 || (entryYears === 4 && hasMilitaryRecord)) return true;
+    if (isCurrentSeasonFASigned(p, scope)) return true;
+    if (isCurrentSeasonFACompensation(p, scope)) return true;
+    return false;
+  }
+
   // [요청·규정] KBO FA 보호명단(20인/25인) 자동보호 사유 — 보호명단 정원에서 제외되며 보상 대상에서도 자동 제외
   function getFAAutoProtectReason(p, curYearOrCtx) {
     if (!p) return null;
@@ -25375,12 +25426,13 @@
     if (p.status === "MILITARY" || p.militaryStatus === "SERVING") return "군보류";
     if (isCurrentSeasonFASigned(p, scope)) return "당해 FA";
     if (isCurrentSeasonFACompensation(p, scope)) return "FA 보상";
+    if (isCurrentSeasonSecondaryDraft(p, scope)) return "2차 드래프트";
     return null;
   }
 
-  // [요청·규정] KBO FA 보호명단 제외 기준 — FA_20/FA_25 보호명단(20/25인) 정원에서 제외되고 보상 지명도 불가
-  //   육성선수 · 외국인(아시아쿼터 포함) · 군 복무 중(군보류) · 당해년도 신인 · 당해년도 FA 계약/신분 ·
-  //   당해년도 2차 드래프트 지명자 · 당해년도 FA 보상선수 영입자.
+  // [규약 제172조 ⑧ · 제181조 ④] KBO FA 보호명단 제외 기준 — FA_20/FA_25 보호명단(20/25인) 정원에서 제외되고 보상 지명도 불가
+  //   육성선수 · 외국인(아시아쿼터 포함) · 군 복무 중(군보류) · 당해년도 신인(2월 1일 이후 포함) ·
+  //   당해년도 FA 계약/신분 · 당해년도 2차 드래프트 지명자 · 당해년도 FA 보상선수 영입자.
   function isFAProtectionExcluded(p, curYearOrCtx) {
     if (!p) return true;
     const scope = resolveFAProtectionScope(curYearOrCtx);
@@ -25389,12 +25441,10 @@
     if (p.status === "YUKSEONG") return true; // 육성선수
     if (p.status === "MILITARY" || p.militaryStatus === "SERVING") return true; // 군 복무 중(군보류)
     if (isCurrentSeasonFASigned(p, scope)) return true; // 당해년도 FA 신분 · 당해 FA 계약선수
-    if (p.draftInfo && Number(p.draftInfo.year) >= scope.curYear) return true; // 당해년도 신인
+    // 9월 신인 드래프트 지명자는 draftInfo.year = 지명연도(예: 2025) → 다음 해(stoveKey=2026) 1~2월 FA 보상에서도 당해 연도 신인으로 제외
+    if (p.draftInfo && Number(p.draftInfo.year) >= scope.stoveKey - 1) return true;
     if (isCurrentSeasonFACompensation(p, scope)) return true; // 당해년도 FA 보상선수 영입자
-    const av = p.acquiredVia || null;
-    if (av && av.type === "SECONDARY_DRAFT" && av.date && stoveSeasonKeyOfDate(av.date, scope.curYear) === scope.stoveKey) {
-      return true; // 당해년도 2차 드래프트 지명자
-    }
+    if (isCurrentSeasonSecondaryDraft(p, scope)) return true; // 당해년도 2차 드래프트 지명자
     return false;
   }
 
@@ -25428,20 +25478,19 @@
     // [요청·규정] FA 보호명단(20인/25인) — 자동보호(당해 FA 계약·군 복무·당해 FA 보상) 및 제외 대상은
     //  20/25인 정원 밖에서 자동 보호되므로 수동 보호명단(store)은 정원 전체를 일반 선수로 채운다.
     const roster = team.getAllPlayers();
-    const allWithMilitary = [...roster, ...(Array.isArray(team.militaryList) ? team.militaryList : [])];
+    const seenAllIds = new Set();
+    const allWithMilitary = [];
+    [...roster, ...(Array.isArray(team.militaryList) ? team.militaryList : [])].forEach((p) => {
+      if (p && !seenAllIds.has(p.id)) {
+        seenAllIds.add(p.id);
+        allWithMilitary.push(p);
+      }
+    });
     const autoProtectedCount = isFaMode
       ? allWithMilitary.filter((p) => isFAAutoProtected(p, context)).length
       : 0;
-    const candidates = roster
-      .filter((p) => {
-        if (isFaMode) {
-          return !isFAProtectionExcluded(p, context);
-        }
-        const isForeign = p.nationality && p.nationality !== "KOR";
-        const isRecentRookie = p.draftInfo && Number(p.draftInfo.year) >= curYear;
-        const isMilitary = p.status === "MILITARY" || p.militaryStatus === "SERVING";
-        return !isForeign && !isRecentRookie && !isMilitary;
-      })
+    const candidates = allWithMilitary
+      .filter((p) => (isFaMode ? !isFAProtectionExcluded(p, context) : !isDraft35AutoExempt(p, context)))
       .sort((a, b) => {
         const va = a.getTrueOvr() * 0.62 + (a.potential || 70) * 0.38 - Math.max(0, a.age - 30) * 1.6;
         const vb = b.getTrueOvr() * 0.62 + (b.potential || 70) * 0.38 - Math.max(0, b.age - 30) * 1.6;
@@ -25481,12 +25530,12 @@
     });
     const playerById = new Map(allPlayers.map((p) => [p.id, p]));
 
-    // 기존 저장 명단에서 이탈자 및 FA 자동보호·제외 대상(당해 FA 계약·군 복무 등) 정리
+    // 기존 저장 명단에서 이탈자 및 자동보호·제외 대상 정리
     store[spec.key] = store[spec.key].filter((id) => {
       const p = playerById.get(id);
       if (!p) return false;
       if (isFaMode && isFAProtectionExcluded(p, context)) return false;
-      if (!isFaMode && (p.status === "MILITARY" || p.militaryStatus === "SERVING")) return false;
+      if (!isFaMode && isDraft35AutoExempt(p, context)) return false;
       return true;
     });
     if (store[spec.key].length === 0) {
@@ -25509,14 +25558,9 @@
           autoExemptPlayers.push(p);
           return;
         }
-      } else {
-        const isForeign = p.nationality && p.nationality !== "KOR";
-        const isRecentRookie = p.draftInfo && Number(p.draftInfo.year) >= curYear;
-        const isMilitary = p.status === "MILITARY" || p.militaryStatus === "SERVING";
-        if (isForeign || isRecentRookie || isMilitary) {
-          autoExemptPlayers.push(p);
-          return;
-        }
+      } else if (isDraft35AutoExempt(p, context)) {
+        autoExemptPlayers.push(p);
+        return;
       }
       if (protectedSet.has(p.id)) {
         protectedPlayers.push(p);
@@ -25576,6 +25620,12 @@
             : `[KBO 보호명단 규정] 육성선수·외국인·군 복무 중·당해년도 신인·당해년도 FA 계약선수·당해년도 2차 드래프트 지명자·당해년도 FA 보상선수 영입자는 20/25인 보호명단에서 자동 제외됩니다.`
         };
       }
+    } else if (spec.key === "DRAFT_35" && targetPlayer && isDraft35AutoExempt(targetPlayer, context)) {
+      return {
+        ok: false,
+        autoProtected: true,
+        reason: `[KBO 2차 드래프트 규정 제178조] 입단 1~3년차(4년차 군보류 이력자 포함)·당해 FA·외국인·FA 보상 이적선수는 35인 보호명단 외 자동 제외 대상입니다.`
+      };
     }
 
     // [감독 외압 보호 고정 체크] 감독 요구 수용으로 보호 고정(Locked)된 베테랑은 임의 해제 불가
@@ -25873,10 +25923,11 @@
     }
     const currentProtectedSet = new Set(store[spec.key]);
 
-    // 비보호 명단에 있거나 보호 커트라인 끝자락에 있는 베테랑/친분 선수(만 29세 이상 국내 선수 우선) 탐색
+    // 비보호 명단에 있거나 보호 커트라인 끝자락에 있는 베테랑/친분 선수(만 29세 이상 · 보호명단 제외/자동보호 대상 제외) 탐색
+    const isFaModeMandate = spec.key === "FA_20" || spec.key === "FA_25";
     const allDomestic = team
       .getAllPlayers()
-      .filter((p) => (!p.nationality || p.nationality === "KOR") && p.status !== "MILITARY");
+      .filter((p) => (isFaModeMandate ? !isFAProtectionExcluded(p, context) : !isDraft35AutoExempt(p, context)));
 
     let veteranTarget = allDomestic
       .filter((p) => !currentProtectedSet.has(p.id) && p.age >= 29)
@@ -29822,6 +29873,7 @@
     toggleProtectedPlayer,
     autoFillProtectedPlayers,
     isFAProtectionExcluded,
+    isDraft35AutoExempt,
     getFAAutoProtectReason,
     ensureManagerConflictState,
     evaluateConflictCrisis,
@@ -32520,6 +32572,14 @@
           "⚠️ [KBO 트레이드 규정] 외국인 선수 트레이드는 반드시 외국인 선수끼리 동수(1:1 등)로만 교환할 수 있습니다! (내국인↔외국인 교차 트레이드 불가)";
       }
     }
+    // [규약 제174조] 타구단에서 영입한 FA는 선수계약 체결 후 1년간 타구단 양도(트레이드) 불가
+    if (!nationalityMismatch) {
+      const faLockedPlayer = [...myPlayers, ...targetPlayers].find((p) => isExternalFATradeLocked(p, context));
+      if (faLockedPlayer) {
+        nationalityMismatch = true;
+        nationalityErrorReason = `⚠️ [KBO 규약 제174조] 타구단에서 영입한 FA ${faLockedPlayer.name} 선수는 계약 체결 후 1년간 트레이드할 수 없습니다.`;
+      }
+    }
 
     const needBonus = myPlayers.reduce((s, p) => s + (partnerNeeds.includes(p.pos) ? TRADE_NEED_BONUS_MANWON : 0), 0);
     const myPlayerVal = myPlayers.reduce((s, p) => s + calcSinglePlayerTradeValue(context, p), 0) + needBonus;
@@ -32772,7 +32832,7 @@
     const cand = userTeam
       .getAllPlayers()
       .filter((p) => {
-        if (selected.has(String(p.id)) || hasNoTradeClause(p)) return false;
+        if (selected.has(String(p.id)) || hasNoTradeClause(p) || isExternalFATradeLocked(p, context)) return false;
         const isFor = Boolean(p.nationality && p.nationality !== "KOR");
         return hasForeignSelected ? isFor : !isFor;
       })
@@ -32800,6 +32860,19 @@
     return Boolean(player && player.faContract && player.faContract.clauses && player.faContract.clauses.noTrade);
   }
 
+  // [규약 제174조] 직전 정규시즌 타구단 소속 FA는 계약 체결 후 1년간 타구단 양도(트레이드) 금지
+  function isExternalFATradeLocked(player, context) {
+    const av = player && player.acquiredVia;
+    if (!av || av.type !== "FA" || !av.date) return false;
+    if (!av.fromTeamId || av.fromTeamId === player.teamId) return false;
+    const curDate = (context && context.currentDate) || null;
+    if (!curDate) return false;
+    const t0 = Date.parse(av.date);
+    const t1 = Date.parse(curDate);
+    if (!Number.isFinite(t0) || !Number.isFinite(t1)) return false;
+    return t1 >= t0 && t1 - t0 < 365 * 86400000;
+  }
+
   /**
    * 단장 간 패키지 트레이드(선수 다수 + 지명권 양도 + 현금) 최종 실행
    */
@@ -32807,21 +32880,30 @@
     const resolvedPartnerId = spec.targetTeamId || spec.partnerTeamId;
     const myTeamForGuard = context && context.getUserTeam ? context.getUserTeam() : null;
     const partnerForGuard = context && context.getTeam && resolvedPartnerId ? context.getTeam(resolvedPartnerId) : null;
-    const blockedMy = myTeamForGuard
+    const mySelectedGuard = myTeamForGuard
       ? (Array.isArray(spec.myPlayerIds) ? spec.myPlayerIds : [])
           .map((id) => myTeamForGuard.getAllPlayers().find((p) => p.id === id))
-          .find(hasNoTradeClause)
-      : null;
+          .filter(Boolean)
+      : [];
+    const targetSelectedGuard = partnerForGuard
+      ? (Array.isArray(spec.targetPlayerIds) ? spec.targetPlayerIds : [])
+          .map((id) => partnerForGuard.getAllPlayers().find((p) => p.id === id))
+          .filter(Boolean)
+      : [];
+    const blockedMy = mySelectedGuard.find(hasNoTradeClause);
     if (blockedMy) {
       return { ok: false, reason: `${blockedMy.name} 선수는 노트레이드 조항으로 트레이드할 수 없습니다.` };
     }
-    const blockedTarget = partnerForGuard
-      ? (Array.isArray(spec.targetPlayerIds) ? spec.targetPlayerIds : [])
-          .map((id) => partnerForGuard.getAllPlayers().find((p) => p.id === id))
-          .find(hasNoTradeClause)
-      : null;
+    const blockedTarget = targetSelectedGuard.find(hasNoTradeClause);
     if (blockedTarget) {
       return { ok: false, reason: `${blockedTarget.name} 선수는 노트레이드 조항으로 트레이드할 수 없습니다.` };
+    }
+    const blockedFa1Yr = [...mySelectedGuard, ...targetSelectedGuard].find((p) => isExternalFATradeLocked(p, context));
+    if (blockedFa1Yr) {
+      return {
+        ok: false,
+        reason: `[KBO 규약 제174조] 타구단에서 영입한 FA ${blockedFa1Yr.name} 선수는 계약 체결 후 1년간 트레이드할 수 없습니다.`
+      };
     }
     const ev = evaluateTradePackage(context, { ...spec, targetTeamId: resolvedPartnerId });
     if (!ev.ok) return { ok: false, reason: ev.reason };
@@ -37197,6 +37279,7 @@
     autoBalanceTradePackage,
     buildTradeCounterOffers,
     hasNoTradeClause,
+    isExternalFATradeLocked,
     executePackageTrade,
     getAsianQuarterCandidates,
     signAsianQuarterPlayer,
