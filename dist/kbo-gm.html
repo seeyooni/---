@@ -5010,6 +5010,7 @@
       #gmModalClose,
       .tut-actions button {
         min-height: 44px;
+        min-width: 44px;
       }
       #dashboardAppWrap .brand-title {
         display: inline-flex;
@@ -55619,6 +55620,14 @@ if (logEl) {
     return Math.max(minManwon, manwon);
   }
 
+  function toastIfClamped(raw, minManwon, appliedManwon) {
+    const n = Number(raw);
+    const typed = n >= 1000 ? n : n * 10000;
+    if (!Number.isFinite(n) || String(raw).trim() === "" || typed < minManwon) {
+      showToast(`입력값이 올바르지 않거나 최소 ${fmtMoney(minManwon)}보다 낮아 ${fmtMoney(appliedManwon)}(으)로 조정했습니다.`, "bad");
+    }
+  }
+
   // 금액 포맷: 모든 금액을 복잡한 만원 단위 없이 깔끔한 '억 원' 단위로 통일 (예: 300억, 15.5억, 0.3억)
   function fmtMoney(manwon) {
     const v = Math.round(Number(manwon) || 0);
@@ -67554,7 +67563,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       const salInput = e.target.closest("[data-salary-input]");
       if (salInput) {
         const pid = salInput.dataset.salaryInput;
-        STATE.userSalaryOffers[pid] = fromEokInput(salInput.value, GM.getMinSalary ? GM.getMinSalary(STATE.ctx && STATE.ctx.currentYear) : 3000);
+        const salMin = GM.getMinSalary ? GM.getMinSalary(STATE.ctx && STATE.ctx.currentYear) : 3000;
+        STATE.userSalaryOffers[pid] = fromEokInput(salInput.value, salMin);
+        toastIfClamped(salInput.value, salMin, STATE.userSalaryOffers[pid]);
         renderSalarySubPanel();
         return;
       }
@@ -67563,6 +67574,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       if (forOfferInp) {
         const pid = forOfferInp.dataset.foreignOfferInput;
         STATE.userForeignSalaryOffers[pid] = fromEokInput(forOfferInp.value, 30000);
+        toastIfClamped(forOfferInp.value, 30000, STATE.userForeignSalaryOffers[pid]);
         return;
       }
 
@@ -67720,12 +67732,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
 
       if (e.target.id === "tradeCashOfferInput") {
         STATE.tradeCashToPartner = fromEokInput(e.target.value, 0);
+        toastIfClamped(e.target.value, 0, STATE.tradeCashToPartner);
         renderTradeSubPanel();
         return;
       }
 
       if (e.target.id === "tradeCashReqInput") {
         STATE.tradeCashFromPartner = fromEokInput(e.target.value, 0);
+        toastIfClamped(e.target.value, 0, STATE.tradeCashFromPartner);
         renderTradeSubPanel();
         return;
       }
