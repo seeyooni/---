@@ -1140,13 +1140,13 @@
             : "";
         return `
           <div class="meeting-seat ${isAct ? "is-active" : ""} ${isSpk ? "is-speaking" : ""} ${frCls}">
-            <div style="font-size:10.5px;opacity:0.82">${esc(meta.label)}${frTag}</div>
+            <div style="font-size:12px;opacity:0.82">${esc(meta.label)}${frTag}</div>
             <div style="font-weight:700">${h ? esc(h.name) : "대행"}</div>
           </div>`;
       });
       seatCards.push(`
         <div class="meeting-seat">
-          <div style="font-size:10.5px;opacity:0.78">현장 감독</div>
+          <div style="font-size:12px;opacity:0.78">현장 감독</div>
           <div style="font-weight:700">${esc(mgr.name)} (${esc(mgr.style || "균형")})</div>
         </div>`);
       seatsEl.innerHTML = seatCards.join("");

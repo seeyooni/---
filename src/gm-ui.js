@@ -1120,7 +1120,7 @@
           ? area.subs
               .map((sb) => {
                 const hint = subHint(sb);
-                return `<button type="button" class="sub-link" data-area-sub="${area.key}:${sb.key}" ${sub && sub.key === sb.key ? 'aria-current="page"' : ""}>${esc(sb.label)}${hint ? ` <span class="tiny muted" style="font-size:10px;opacity:.75">(${esc(hint)})</span>` : ""}</button>`;
+                return `<button type="button" class="sub-link" data-area-sub="${area.key}:${sb.key}" ${sub && sub.key === sb.key ? 'aria-current="page"' : ""}>${esc(sb.label)}${hint ? ` <span class="tiny muted" style="font-size:12px;opacity:.85">(${esc(hint)})</span>` : ""}</button>`;
               })
               .join("")
           : "";
