@@ -1766,7 +1766,7 @@
       .map((m) => {
         const isAct = m.id === createSelectedTeamId;
         return `
-          <button type="button" class="create-team-box ${isAct ? "active" : ""}" data-team="${esc(m.id)}" data-select-create-team="${esc(m.id)}">
+          <button type="button" class="create-team-box ${isAct ? "active" : ""}" aria-pressed="${isAct}" data-team="${esc(m.id)}" data-select-create-team="${esc(m.id)}">
             <span class="t-name">${esc(m.kboName)} (${esc(m.name.split(" ")[0])})</span>
             <span class="t-sub">24시즌 ${m.rank2024}위 · 전력 ${m.tier1G}</span>
             <span class="t-bud">예산 ${(m.budget / 10000).toFixed(0)}억</span>
@@ -8522,6 +8522,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const notifBtn = $("btnNotifInbox");
     if (notifBtn) notifBtn.addEventListener("click", openNotifInbox);
 
+    const sbFold = $("btnSbFold");
+    if (sbFold) sbFold.addEventListener("click", () => {
+      const open = sbFold.closest(".status-bar").classList.toggle("sb-open");
+      sbFold.setAttribute("aria-expanded", String(open));
+      sbFold.textContent = open ? "상세 접기" : "상세 보기 (예산·신뢰도·목표)";
+    });
+
     const tutBtn = $("btnReplayTutorial");
     if (tutBtn) tutBtn.addEventListener("click", startTutorial);
 
@@ -8686,6 +8693,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const btnConfirmCreate = $("btnConfirmCreateGM");
     if (btnConfirmCreate) {
       btnConfirmCreate.addEventListener("click", async () => {
+        if (btnConfirmCreate.disabled) return;
+        btnConfirmCreate.disabled = true;
+        try {
         const rawName = ($("createGmName") && $("createGmName").value) || "";
         const gmName = rawName.trim() || "백승수";
         const newCtx = await GM.Setup.initNewGameSession(
@@ -8707,6 +8717,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           cta: "첫 화면 안내 받기",
           onClose: maybeStartTutorial
         });
+        } finally {
+          btnConfirmCreate.disabled = false;
+        }
       });
     }
 
@@ -8893,8 +8906,15 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     }
 
     // [요청 4-B] 로스터 테이블 컬럼 헤더 클릭 정렬 (포지션, 선수명, 나이, OVR, 잠재력, WAR, 연봉, 피로도)
+    const syncRosterAriaSort = () => {
+      document.querySelectorAll("[data-roster-sort]").forEach((th) => {
+        const on = th.dataset.rosterSort === STATE.rosterSortField;
+        if (on) th.setAttribute("aria-sort", STATE.rosterSortAsc ? "ascending" : "descending");
+        else th.removeAttribute("aria-sort");
+      });
+    };
     document.querySelectorAll("[data-roster-sort]").forEach((th) => {
-      th.addEventListener("click", () => {
+      const sortBy = () => {
         const col = th.dataset.rosterSort;
         if (!col) return;
         if (STATE.rosterSortField === col) {
@@ -8904,8 +8924,11 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           STATE.rosterSortAsc = col === "pos" || col === "name" || col === "age";
         }
         renderRosterTab();
-      });
+        syncRosterAriaSort();
+      };
+      th.addEventListener("click", sortBy);
     });
+    syncRosterAriaSort();
 
     // [요청 8] 단장 간 트레이드 협상실: 타구단 오퍼 탐색, AI 조건 자동 맞추기 & 최종 트레이드 실행 버튼
     const btnFindOffers = $("btnFindTradeOffers");
@@ -11647,7 +11670,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       const traitBtn = e.target.closest("[data-create-trait]");
       if (traitBtn) {
         createSelectedTrait = traitBtn.dataset.createTrait;
-        document.querySelectorAll("[data-create-trait]").forEach((b) => b.classList.toggle("active", b === traitBtn));
+        document.querySelectorAll("[data-create-trait]").forEach((b) => {
+          b.classList.toggle("active", b === traitBtn);
+          b.setAttribute("aria-pressed", String(b === traitBtn));
+        });
         return;
       }
 
@@ -11657,7 +11683,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         createSelectedDifficulty = diffBtn.dataset.createDifficulty;
         document
           .querySelectorAll("[data-create-difficulty]")
-          .forEach((b) => b.classList.toggle("active", b === diffBtn));
+          .forEach((b) => {
+            b.classList.toggle("active", b === diffBtn);
+            b.setAttribute("aria-pressed", String(b === diffBtn));
+          });
         const descEl = $("createDifficultyDesc");
         if (descEl) {
           const map = {

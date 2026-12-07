@@ -1007,7 +1007,7 @@
                         <span>KBO 적응도 <strong>${adaptScore}%</strong> · <span style="color:${
                           adaptInfo.adapted ? "var(--good)" : "var(--warn)"
                         }">${adaptInfo.adapted ? "적응 완료" : `적응 중 (${Math.round(adaptInfo.currentExp)}/${adaptInfo.threshold}${esc(adaptInfo.unit)})`}</span> <span class="muted">(${esc(adaptInfo.label)})</span></span>
-                        <span class="tiny" style="padding:1px 6px;border-radius:4px;background:rgba(30,41,59,0.85);color:${pressureMeta.color};font-weight:700">${pressureMeta.label}</span>
+                        <span class="tiny" style="padding:1px 6px;border-radius:4px;background:var(--surface-subtle);color:${pressureMeta.color};font-weight:700">${pressureMeta.label}</span>
                       </div>
                       <div class="foreign-adapt-bar">
                         <span class="foreign-adapt-fill ${adaptFillCls}" style="width:${adaptScore}%"></span>
@@ -1040,7 +1040,7 @@
                     </div>
                     ${adaptGaugeHtml}
                     ${replaceSignalHtml}
-                    <div class="tiny" style="margin:6px 0;padding:6px 8px;background:rgba(15,23,42,0.55);border-radius:6px">
+                    <div class="tiny" style="margin:6px 0;padding:6px 8px;background:var(--surface-subtle);border-radius:6px">
                       <div>${statusBadge}</div>
                       <div style="margin-top:3px">${esc(prof.offerNote)}</div>
                       <div class="tnum" style="margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -1203,7 +1203,7 @@
                     ? `타율 ${(c.metrics.avg || 0).toFixed(3)} · ${c.metrics.hr || 0}홈런 · OPS ${(c.metrics.ops || 0).toFixed(3)}`
                     : "스카우트 관찰 중";
               const stageTag = view
-                ? `<span class="tiny" style="padding:1px 5px;border-radius:4px;background:rgba(30,41,59,0.9);color:${
+                ? `<span class="tiny" style="padding:1px 5px;border-radius:4px;background:var(--surface-subtle);color:${
                     view.scoutStage >= 2 ? "var(--good)" : view.scoutStage === 1 ? "var(--est)" : "var(--muted)"
                   }">${esc(view.scoutStageLabel)}</span>`
                 : "";
@@ -1216,7 +1216,7 @@
                   ? GM.Offseason.getForeignMedicalRisk(pObj)
                   : null;
               const medRiskBadge = medRisk
-                ? `<span class="tiny" style="padding:1px 5px;border-radius:4px;background:rgba(30,41,59,0.9);color:${
+                ? `<span class="tiny" style="padding:1px 5px;border-radius:4px;background:var(--surface-subtle);color:${
                     medRisk.level === "HIGH" ? "var(--bad)" : medRisk.level === "MEDIUM" ? "var(--warn)" : "var(--good)"
                   };font-weight:700">메디컬 ${esc(medRisk.label)}</span>`
                 : `<span class="tiny muted">메디컬 미확인</span>`;
@@ -1302,7 +1302,7 @@
                   (h) =>
                     `<div class="tiny" style="padding:5px 8px;border-left:3px solid ${
                       h.response === "SIGNED" ? "var(--good)" : h.response === "WALKOUT" ? "var(--bad)" : "var(--warn)"
-                    };background:rgba(15,23,42,0.55);margin-bottom:4px"><strong>${h.round}R</strong> · ${esc(h.note)}</div>`
+                    };background:var(--surface-subtle);margin-bottom:4px"><strong>${h.round}R</strong> · ${esc(h.note)}</div>`
                 )
                 .join("")
             : `<div class="tiny muted">아직 제안 기록이 없습니다. 연봉·인센티브·바이아웃을 설정해 1라운드 오퍼를 보내세요.</div>`;
@@ -1350,7 +1350,7 @@
 
         modalSlot.innerHTML = `
           <div style="position:fixed;inset:0;background:rgba(2,6,23,0.78);z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box" role="dialog" aria-modal="true" aria-label="신규 외국인 멀티라운드 협상">
-            <div style="background:var(--panel-bg,#0f172a);border:1px solid rgba(56,189,248,0.45);border-radius:12px;max-width:560px;width:100%;padding:18px;box-sizing:border-box;box-shadow:0 20px 50px rgba(0,0,0,0.55)">
+            <div style="background:var(--surface);color:var(--text-main);border:1px solid var(--accent);border-radius:12px;max-width:560px;width:100%;padding:18px;box-sizing:border-box;box-shadow:0 20px 50px rgba(0,0,0,0.55)">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
                 <div>
                   <span class="pos-code pos-${candObj.type}">${esc(candObj.pos)}</span>
@@ -1359,7 +1359,7 @@
                 </div>
                 <button type="button" class="btn-xs ghost" data-foreign-neg-close="1" aria-label="협상창 닫기">✕</button>
               </div>
-              <div class="tiny tnum" style="padding:8px 10px;background:rgba(30,41,59,0.65);border-radius:8px;margin-bottom:10px">
+              <div class="tiny tnum" style="padding:8px 10px;background:var(--surface-subtle);border-radius:8px;margin-bottom:10px">
                 <div>계약 상태: <strong>${esc(view.contractStatusLabel)}</strong> · 적응: <strong>${esc(view.adaptTraitLabel)}</strong> · 내구: <strong>${esc(view.durabilityDisplay)}</strong> · 성향: <strong>${esc(view.agentStyleDisplay)}</strong></div>
                 <div style="margin-top:4px">에이전트 요구: 연봉 <strong>${fmtMoney(askSal)}</strong> · 인센티브 <strong>${fmtMoney(askInc)}</strong> · 바이아웃 <strong>${fmtMoney(askBuy)}</strong></div>
                 <div style="margin-top:4px">잔여 외국인 캡: <strong class="${capRemain < askSal + askInc + askBuy ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong> · 여유 예산: <strong>${fmtMoney(userTeam.getAvailableBudget())}</strong> · 진행: <strong>${neg ? `${neg.round}/${neg.maxRounds}R` : "0/3R"}</strong></div>
@@ -1692,7 +1692,7 @@
               </div>
               <div class="tiny muted" style="margin-bottom:4px">현금 지급 (보유 예산: ${fmtMoney(userTeam.budget)})</div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                <input type="number" id="tradeCashOfferInput" class="num-input tnum" step="0.5" min="0" max="30" value="${toEokNum(STATE.tradeCashToPartner)}"> 억
+                <input type="number" id="tradeCashOfferInput" aria-label="상대에게 보낼 현금(억)" class="num-input tnum" step="0.5" min="0" max="30" value="${toEokNum(STATE.tradeCashToPartner)}"> 억
                 <button type="button" class="btn-xs ghost" data-trade-quick-cash="20000">+2억</button>
                 <button type="button" class="btn-xs ghost" data-trade-quick-cash="50000">+5억</button>
                 <button type="button" class="btn-xs ghost" data-trade-quick-cash="0">리셋</button>
@@ -1722,7 +1722,7 @@
               </div>
               <div class="tiny muted" style="margin-bottom:4px">상대에 현금 요구 (상대 예산: ${fmtMoney(partnerTeam.budget)})</div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                <input type="number" id="tradeCashReqInput" class="num-input tnum" step="0.5" min="0" max="20" value="${toEokNum(STATE.tradeCashFromPartner)}"> 억
+                <input type="number" id="tradeCashReqInput" aria-label="상대에게 요구할 현금(억)" class="num-input tnum" step="0.5" min="0" max="20" value="${toEokNum(STATE.tradeCashFromPartner)}"> 억
               </div>
             </details>
           </div>
