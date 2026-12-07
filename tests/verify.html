@@ -1096,6 +1096,15 @@
       border-radius: 999px;
       cursor: pointer;
     }
+    .btn-continue-link { min-height: 36px; }
+    .btn-clear-pill { min-height: 32px; }
+    @media (max-width: 600px) {
+      .lobby-slot-card { flex-wrap: wrap; }
+      .lobby-slot-left { flex: 1 1 100%; }
+      .lobby-slot-right { flex-direction: row; align-items: center; justify-content: flex-end; width: 100%; gap: 10px; }
+      .btn-continue-link, .btn-clear-pill, .btn-new-gm-pill, .lobby-guide-pill, .lobby-theme-floating { min-height: 44px; }
+      .btn-continue-link, .btn-clear-pill { padding-left: 16px; padding-right: 16px; }
+    }
     .lobby-bottom-bar {
       margin-top: 24px;
       display: flex;
