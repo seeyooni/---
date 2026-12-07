@@ -8713,7 +8713,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           createSelectedTeamId,
           createSelectedDifficulty
         );
-        await GM.Storage.saveGame("auto_save", newCtx);
+        // initNewGameSession already saves to createTargetSlotId; avoid overwriting auto_save.
         enterDashboardWithContext(newCtx);
         // 순간 톤-1 입사: 토스트 대신 정점 조판 — 닫으면(어떤 경로든) 기존 튜토리얼이 이어진다
         showMoment({
@@ -8791,9 +8791,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         btnAutoSave.disabled = true;
         if (btnAutoSaveLoading) btnAutoSaveLoading.hidden = false;
         try {
-          const res = await GM.Storage.saveGame("auto_save", STATE.ctx, { label: "상단 빠른 자동저장" });
+          const targetSlot = (STATE.ctx && STATE.ctx.slotId) || "auto_save";
+          const res = await GM.Storage.saveGame(targetSlot, STATE.ctx, { label: "상단 빠른 자동저장" });
           if (res && res.ok) {
-            showToast(`IndexedDB 'auto_save' 슬롯에 저장되었습니다.`, "good");
+            showToast(`IndexedDB '${targetSlot}' 슬롯에 저장되었습니다.`, "good");
             if (STATE.activeTab === "storage") renderStorageTab();
           }
         } finally {
@@ -9381,7 +9382,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             : hasCareerPendingDecision(ctx)
               ? `${ctx.currentYear}시즌 단장 계약 심사`
               : `${ctx.currentYear}시즌 비시즌 자동저장`;
-          await GM.Storage.saveGame("auto_save", STATE.ctx, { label: saveLabel });
+          const targetSlot = (STATE.ctx && STATE.ctx.slotId) || "auto_save";
+          await GM.Storage.saveGame(targetSlot, STATE.ctx, { label: saveLabel });
         }
         STATE.activeTab = "pennant";
         renderAll();
@@ -11366,7 +11368,31 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         const idx = Number(accExpBtn.dataset.acceptExploredTrade || 0);
         const of = (STATE.exploredTradeOffers || [])[idx];
         if (of) {
-          if (!confirm(`${of.partnerTeamName || "상대 구단"}의 트레이드 제안을 즉시 수락할까요?`)) return;
+          $("gmModalTitle").textContent = "트레이드 제안 즉시 수락";
+          $("gmModalBody").innerHTML = `
+            <div style="display:grid;gap:10px;font-size:14.5px;line-height:1.6">
+              <div><strong>${esc(of.partnerTeamName || "상대 구단")}</strong> 단장의 트레이드 제안을 즉시 수락할까요?</div>
+              <div style="padding:10px 12px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);display:grid;gap:4px">
+                <div>우리 제시: <strong>${esc(of.myDesc || "-")}</strong></div>
+                <div>상대 제시: <strong class="text-good">${esc(of.targetDesc || "-")}</strong></div>
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
+                <button type="button" class="btn-sm ghost" data-sheet-close="1">취소</button>
+                <button type="button" class="btn-sm primary" data-confirm-explored-trade="${idx}">트레이드 단행</button>
+              </div>
+            </div>
+          `;
+          $("gmModalBackdrop").hidden = false;
+        }
+        return;
+      }
+
+      const confExpBtn = e.target.closest("[data-confirm-explored-trade]");
+      if (confExpBtn && GM.Setup) {
+        const idx = Number(confExpBtn.dataset.confirmExploredTrade || 0);
+        const of = (STATE.exploredTradeOffers || [])[idx];
+        $("gmModalBackdrop").hidden = true;
+        if (of) {
           const res = GM.Setup.executePackageTrade(STATE.ctx, {
             partnerTeamId: of.partnerTeamId,
             myPlayerIds: of.myPlayerIds,
@@ -11424,6 +11450,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         const slotId = loadSlotBtn.dataset.loadSlot;
         const loaded = await GM.Storage.loadGame(slotId);
         if (loaded) {
+          loaded.slotId = slotId;
           stopDraftLiveLoop();
           STATE._draftSnipedIds = [];
           STATE.ctx = loaded;
