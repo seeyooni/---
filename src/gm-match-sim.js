@@ -443,7 +443,7 @@
     const topVelo = Math.max(98, Math.round(kmh(velo) - (1 - staminaFactor) * 9 + (rng() * 3 - 1)));
 
     // 1. 사사구(BB) 판정
-    const bbProb = clamp(0.082 + (eye - ctrl) * 0.0019, 0.025, 0.220);
+    const bbProb = clamp(0.082 + (eye - ctrl) * 0.0018, 0.025, 0.220);
     if (rng() < bbProb) {
       return { outcome: "BB", pitchesUsed: Math.max(4, pitchesUsed), topVelo };
     }
@@ -451,7 +451,7 @@
     // 2. 삼진(K) 판정
     const pitStrikeDom = stuff * 0.38 + velo * 0.26 + pAvg * 0.22 + mov * 0.14;
     const batWhiffRes = con * 0.65 + eye * 0.35;
-    const kProb = clamp(0.200 + (pitStrikeDom - batWhiffRes) * 0.0024, 0.065, 0.400);
+    const kProb = clamp(0.209 + (pitStrikeDom - batWhiffRes) * 0.0023, 0.065, 0.400);
     if (rng() < kProb) {
       return { outcome: "K", pitchesUsed: Math.max(3, pitchesUsed), topVelo };
     }
@@ -460,7 +460,7 @@
     //  [요청] 수비측 미숙련 수비 페널티(fieldPenalty)만큼 상대 안타 확률 상승
     const pitSuppress = ctrl * 0.35 + stuff * 0.35 + mov * 0.30;
     const hitProb = clamp(
-      (0.313 + (con - pitSuppress) * 0.0025) * (park.hit || 1.0) * (1 + (pitcherBox.fieldPenalty || 0)),
+      (0.317 + (con - pitSuppress) * 0.0023) * (park.hit || 1.0) * (1 + (pitcherBox.fieldPenalty || 0)),
       0.195,
       0.450
     );
@@ -468,12 +468,12 @@
     if (rng() < hitProb) {
       // 안타 중 장타(홈런 / 3루타 / 2루타 / 단타) 분기
       const hrProb = clamp(
-        (0.058 + (pow - (stuff * 0.55 + ctrl * 0.45)) * 0.0032) * (park.hr || 1.0) * (weather.hr || 1.0),
+        (0.065 + (pow - (stuff * 0.55 + ctrl * 0.45)) * 0.0038) * (park.hr || 1.0) * (weather.hr || 1.0),
         0.008,
         0.290
       );
       const xbhProb = clamp(
-        (0.205 + (pow * 0.6 + spd * 0.4 - pitSuppress) * 0.0018) * (park.xbh || 1.0),
+        (0.206 + (pow * 0.6 + spd * 0.4 - pitSuppress) * 0.0022) * (park.xbh || 1.0),
         0.105,
         0.350
       );

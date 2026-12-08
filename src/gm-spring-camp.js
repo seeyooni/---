@@ -264,8 +264,8 @@
         const trueOvr = p.getTrueOvr();
         const potHeadroom = Math.max(0, (p.potential || 75) - trueOvr);
         const ageFactor = p.age <= 24 ? 1.35 * mgrProfile.youthGrowthBonus : p.age <= 28 ? 1.0 : p.age <= 32 ? 0.55 : 0.25;
-        // [밸런스 보정] 최상위권(OVR 82+/84+) 선수의 캠프 TP 무한 누적 둔화 (부상 현실화 이후 26~30세 85+ 과잉 팽창 억제)
-        const eliteCampMul = trueOvr >= 84 ? 0.35 : trueOvr >= 82 ? 0.65 : 1.0;
+        // [밸런스 보정] 최상위권(OVR 80+/82+/84+) 선수의 캠프 TP 무한 누적 둔화 (부상 현실화 이후 26~30세 85+ 과잉 팽창 억제)
+        const eliteCampMul = trueOvr >= 84 ? 0.15 : trueOvr >= 82 ? 0.38 : trueOvr >= 80 ? 0.68 : 1.0;
         const coachMul = p.type === "pitcher" ? pitCoachBonus : hitCoachBonus;
 
         const keys = p.type === "pitcher"
@@ -1714,18 +1714,44 @@
         }
       }
       const campEntryLimit = (team.entryLimits && team.entryLimits.register) || 29; // 캠프는 정규 시즌 전 → 29
+      // [밸런스·로스터 구성] 단순 OVR 정렬만 하면 다년차에 1군 투수 22명·선발 2명 등 극단 편중이 생겨 팀 ERA 격차가 폭증한다.
+      //  KBO 표준 29인 구성(선발 5명+ · 투수 13~15명 · 야수 14~16명)을 우선 충족한 뒤 잔여 슬롯을 OVR 순으로 채운다.
+      const promoteFrom2G = (pred) => {
+        const idx = team.roster2G.findIndex(pred);
+        if (idx < 0) return false;
+        const [promoted] = team.roster2G.splice(idx, 1);
+        promoted.status = "1GUN";
+        team.roster1G.push(promoted);
+        return true;
+      };
+      team.roster2G.sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
       while (team.roster1G.length < campEntryLimit && team.roster2G.length > 18) {
-        team.roster2G.sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
-        const promoted = team.roster2G.shift();
-        if (promoted) {
-          promoted.status = "1GUN";
-          team.roster1G.push(promoted);
-        }
+        const curSp = team.roster1G.filter((p) => p.type === "pitcher" && p.pos === "SP").length;
+        const curPit = team.roster1G.filter((p) => p.type === "pitcher").length;
+        const curBat = team.roster1G.length - curPit;
+        let moved = false;
+        if (curSp < 5) moved = promoteFrom2G((p) => p.type === "pitcher" && p.pos === "SP");
+        if (!moved && curPit < 13) moved = promoteFrom2G((p) => p.type === "pitcher");
+        if (!moved && curBat < 14) moved = promoteFrom2G((p) => p.type !== "pitcher");
+        if (!moved) moved = promoteFrom2G(() => true);
+        if (!moved) break;
       }
       while (team.roster1G.length > campEntryLimit) {
-        const demote = team.roster1G
-          .filter((p) => p.nationality === "KOR")
-          .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0] || team.roster1G[team.roster1G.length - 1];
+        const curPit = team.roster1G.filter((p) => p.type === "pitcher").length;
+        const curSp = team.roster1G.filter((p) => p.type === "pitcher" && p.pos === "SP").length;
+        const kor1G = team.roster1G.filter((p) => p.nationality === "KOR");
+        let pool = kor1G.length ? kor1G : team.roster1G;
+        if (curPit > 15) {
+          const excessPit = pool.filter((p) => p.type === "pitcher" && (p.pos !== "SP" || curSp > 5));
+          if (excessPit.length) pool = excessPit;
+        } else if (curPit < 13) {
+          const excessBat = pool.filter((p) => p.type !== "pitcher");
+          if (excessBat.length) pool = excessBat;
+        } else {
+          const safePool = pool.filter((p) => !(p.type === "pitcher" && p.pos === "SP" && curSp <= 5));
+          if (safePool.length) pool = safePool;
+        }
+        const demote = pool.slice().sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0] || team.roster1G[team.roster1G.length - 1];
         team.roster1G = team.roster1G.filter((p) => p.id !== demote.id);
         demote.status = "2GUN";
         team.roster2G.push(demote);
