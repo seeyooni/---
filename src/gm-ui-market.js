@@ -953,7 +953,13 @@
           ? GM.Offseason.getForeignCapLimit(userTeam, ctx)
           : 540000;
       const foreignUsedManwon = currentForeigns.reduce((s, p) => s + (p.salary || 0) + (p.foreignAcquiredFee || 0), 0);
-      const foreignCapBanner = `<div class="report-box tnum" style="margin-bottom:8px">[규약] 외국인 3인 합산 총액 상한 <strong>${fmtMoney(foreignCapManwon)}</strong> · 현재 <strong>${fmtMoney(foreignUsedManwon)}</strong> · 잔여 <strong>${fmtMoney(Math.max(0, foreignCapManwon - foreignUsedManwon))}</strong><span class="tiny"> · 신규 영입 1년차 총액 상한 13.5억($1M) · 재계약 연차당 +1.35억</span></div>`;
+      const curReplYear = (ctx && ctx.currentYear) || 2025;
+      const replRec =
+        userTeam.seasonForeignRepl && userTeam.seasonForeignRepl.year === curReplYear
+          ? userTeam.seasonForeignRepl
+          : { foreign: 0, asianQuarter: 0 };
+      const foreignReplLeft = Math.max(0, 2 - (replRec.foreign || 0));
+      const foreignCapBanner = `<div class="report-box tnum" style="margin-bottom:8px">[규약] 외국인 3인 합산 총액 상한 <strong>${fmtMoney(foreignCapManwon)}</strong> · 현재 <strong>${fmtMoney(foreignUsedManwon)}</strong> · 잔여 <strong>${fmtMoney(Math.max(0, foreignCapManwon - foreignUsedManwon))}</strong> · 시즌 교체 잔여 <strong>${foreignReplLeft}/2회</strong><span class="tiny"> · 신규 영입 1년차 총액 상한 13.5억($1M) · 재계약 연차당 +1.35억</span></div>`;
       const rehabList = userTeam.foreignRehabList || [];
       const rehabBannerHtml = rehabList.length
         ? rehabList
@@ -1112,11 +1118,18 @@
         `
         : `<div class="weekly-summary-banner" style="margin-bottom:10px"><strong>현재 아시아 쿼터 슬롯 공석 (0 / 1명)</strong> — 아래 아시아 쿼터 후보(일본 독립/2군, 대만 CPBL, 호주 ABL) 중 1명을 기존 외국인 3인 외에 별도로 영입할 수 있습니다.</div>`;
 
+      const aqReplYear = (ctx && ctx.currentYear) || 2025;
+      const aqReplUsed =
+        userTeam.seasonForeignRepl && userTeam.seasonForeignRepl.year === aqReplYear
+          ? userTeam.seasonForeignRepl.asianQuarter || 0
+          : 0;
+      const aqReplLeft = Math.max(0, 1 - aqReplUsed);
+
       aqBox.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
           <div>
             <h3 style="font-size:14.5px;margin:0;color:var(--est)">KBO 아시아 쿼터제 특별 영입 (구단당 1명 별도 보유 · 가성비 즉시전력)</h3>
-            <div class="tiny">기존 외국인 선수 3인 쿼터와 별개로 아시아야구연맹(일본·대만·호주) 소속 선수를 구단당 1명 추가 등록할 수 있습니다.</div>
+            <div class="tiny tnum">기존 외국인 3인 외 별도 1명 등록 · 신규 상한 <strong>2.7억($20만)</strong> · 시즌 중 교체 잔여 <strong>${aqReplLeft}/1회</strong></div>
           </div>
         </div>
         ${curAqHtml}

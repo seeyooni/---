@@ -226,24 +226,27 @@
   function getReleasedMarket(context) {
     const g = gm();
     const off = g.Offseason;
+    const minSal = g.getMinSalary ? g.getMinSalary(context && context.currentYear) : 3000;
     return (context.releasedPool || [])
       .filter((p) => !p.teamId && p.status === "RELEASED")
       .map((p) => {
-        const fair = off && typeof off.calculateFairSalary === "function" ? off.calculateFairSalary(p) : p.salary || 3000;
-        const demandTotal = Math.max(3000, Math.round((fair * 0.75) / 100) * 100);
+        const fair = off && typeof off.calculateFairSalary === "function" ? off.calculateFairSalary(p) : p.salary || minSal;
+        const demandTotal = Math.max(minSal, Math.round((fair * 0.75) / 100) * 100);
         return { player: p, demandTotal, formerTeamId: p.formerTeamId, releasedDate: p.releasedDate };
       })
       .sort((a, b) => b.player.getTrueOvr() - a.player.getTrueOvr());
   }
 
   function signReleasedPlayer(context, teamId, playerId, offer = {}) {
+    const g = gm();
+    const minSal = g.getMinSalary ? g.getMinSalary(context && context.currentYear) : 3000;
     const team = context.getTeam(teamId || context.userTeamId);
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
     const entry = getReleasedMarket(context).find((e) => e.player.id === playerId);
     if (!entry) return { ok: false, reason: "자유계약 시장에서 선수를 찾을 수 없습니다." };
     if (entry.formerTeamId === team.id) return { ok: false, reason: "방출한 구단은 같은 해에 다시 계약할 수 없습니다." };
     const bonus = Math.max(0, Math.round(Number(offer.bonus) || 0));
-    const salary = Math.max(3000, Math.round(Number(offer.salary) || 0));
+    const salary = Math.max(minSal, Math.round(Number(offer.salary) || 0));
     if (bonus > Math.round(entry.demandTotal * 0.5)) return { ok: false, reason: "계약금은 요구액의 50%까지만 줄 수 있습니다." };
     if (bonus + salary < entry.demandTotal) {
       return { ok: false, reason: `${entry.player.name} 측: "계약금과 연봉 합계로 ${eok(entry.demandTotal)}은 받아야 합니다."` };

@@ -286,6 +286,11 @@
     }
     const fa = (context.faPool || []).find((x) => x.id === playerId);
     if (fa) return { player: fa, team: null };
+    // [S20-9 B3] 방출·해외 경력직 풀까지 탐색해 트레이드 장부 WAR 유실 방지
+    const rel = (context.releasedPool || []).find((x) => x.id === playerId);
+    if (rel) return { player: rel, team: null };
+    const npb = (context.npbPool || []).find((x) => x.id === playerId);
+    if (npb) return { player: npb, team: null };
     return null;
   }
 

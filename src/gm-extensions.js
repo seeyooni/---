@@ -6140,9 +6140,10 @@
         ? gm.Offseason.calculateFairSalary
         : (p) => Math.max(3000, Math.round((p.getTrueOvr() - 55) * 1200));
 
+    const minSal = gm && gm.getMinSalary ? gm.getMinSalary(context && context.currentYear) : 3000;
     const fairSalary = calcFair(player);
     const playerDemand = round100(fairSalary * 1.08);
-    const offeredBase = Math.max(3000, round100(Number(agendaPackage.offeredSalaryManwon) || fairSalary * 0.9));
+    const offeredBase = Math.max(minSal, round100(Number(agendaPackage.offeredSalaryManwon) || fairSalary * 0.9));
 
     const usageOpt =
       SALARY_AGENDA_OPTIONS.GUARANTEED_USAGE[agendaPackage.guaranteedUsageKey] ||
@@ -6329,11 +6330,12 @@
         ? gm.Offseason.calculateFairSalary
         : (p) => Math.max(3000, Math.round((p.getTrueOvr() - 55) * 1200));
 
+    const minSal = gm && gm.getMinSalary ? gm.getMinSalary(context && context.currentYear) : 3000;
     const fairSalary = calcFair(player);
     const playerDemand = round100(fairSalary * 1.12);
     const clubOffer =
       clubBriefSalaryManwon != null
-        ? Math.max(3000, round100(Number(clubBriefSalaryManwon)))
+        ? Math.max(minSal, round100(Number(clubBriefSalaryManwon)))
         : round100(fairSalary * 0.88);
 
     // KBO 연봉조정위 판결: 구단의 세이버메트릭스 고과 자료가 치밀하여 구단 승소 판결 확률이 높음 (구단 제시액이 적정가의 78% 이상이면 구단 승)
@@ -6747,6 +6749,11 @@
         }
 
         if (topProspect && sendVet) {
+          const nextDraftYear = (context.currentYear || 2025) + 1;
+          // [S20-3 B-6] 상대 구단이 실제 2R 지명권을 보유한 경우에만 보너스 지명권 포함 (양도된 픽이면 체결 영구 실패 방지)
+          const has2RPick = !(context.draftPickTransfers || []).some(
+            (tr) => tr && tr.year === nextDraftYear && tr.round === 2 && tr.fromTeamId === bTeam.id
+          );
           proposals.push({
             id: `DEADLINE_SELL_${context.currentYear || 2025}_${bTeam.id}_${topProspect.id}`,
             year: context.currentYear || 2025, // [위생·감사6 리뷰 F2] 연도 매칭용 구조화 필드
@@ -6765,8 +6772,8 @@
             sendPos: sendVet.pos,
             sendAge: sendVet.age,
             sendOvr: sendVet.getTrueOvr(),
-            bonusPickRound: 2,
-            headline: `[7/31 마감일 SELLER 딜] 우리 베테랑 ${sendVet.name}(${sendVet.pos}, ${sendVet.age}세·OVR ${sendVet.getTrueOvr()}) 양도 ↔ ${bTeam.name}(Buyer) 특급 유망주 ${topProspect.name}(${topProspect.pos}, ${topProspect.age}세·포텐 ${topProspect.potential}) + 2R 지명권 확보`
+            bonusPickRound: has2RPick ? 2 : null,
+            headline: `[7/31 마감일 SELLER 딜] 우리 베테랑 ${sendVet.name}(${sendVet.pos}, ${sendVet.age}세·OVR ${sendVet.getTrueOvr()}) 양도 ↔ ${bTeam.name}(Buyer) 특급 유망주 ${topProspect.name}(${topProspect.pos}, ${topProspect.age}세·포텐 ${topProspect.potential})${has2RPick ? " + 2R 지명권 확보" : " 확보"}`
           });
         }
       });

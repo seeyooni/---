@@ -2846,6 +2846,11 @@
       padding: 4px;
       text-align: left;
     }
+    /* [S20-2 B10] .table-wrap 하단 행의 더보기 팝업이 overflow 경계에 잘리지 않도록 위로 전개 */
+    tbody tr:nth-child(n + 4):nth-last-child(-n + 3) .row-menu-pop {
+      top: auto;
+      bottom: calc(100% + 4px);
+    }
     .row-menu-pop button {
       display: block;
       width: 100%;

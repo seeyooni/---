@@ -2845,6 +2845,11 @@
       padding: 4px;
       text-align: left;
     }
+    /* [S20-2 B10] .table-wrap 하단 행의 더보기 팝업이 overflow 경계에 잘리지 않도록 위로 전개 */
+    tbody tr:nth-child(n + 4):nth-last-child(-n + 3) .row-menu-pop {
+      top: auto;
+      bottom: calc(100% + 4px);
+    }
     .row-menu-pop button {
       display: block;
       width: 100%;
@@ -12882,7 +12887,7 @@
     prospect.acquiredVia = { type: "DRAFT", date: context.currentDate || null, fromTeamId: prospect.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
     prospect.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
     prospect.status = "YUKSEONG";
-    prospect.salary = 3000;
+    prospect.salary = KBO_GM && KBO_GM.getMinSalary ? KBO_GM.getMinSalary(context.currentYear) : 3000;
     prospect.contractYears = 1;
     prospect.faYears = 0;
     prospect.signingBonus = 0;
@@ -12958,7 +12963,7 @@
     prospect.acquiredVia = { type: "DEV", date: context.currentDate || null, fromTeamId: null };
     prospect.teamSinceYear = context.currentYear || 2025;
     prospect.status = "YUKSEONG";
-    prospect.salary = 3000;
+    prospect.salary = KBO_GM && KBO_GM.getMinSalary ? KBO_GM.getMinSalary(context.currentYear) : 3000;
     prospect.contractYears = 1;
     prospect.faYears = 0;
     prospect.signingBonus = 0;
@@ -12991,7 +12996,8 @@
     const target = pool[0];
     const res = signDevPlayer(ctx, "T1", target.id);
     if (!res.ok || team.rosterDev.length !== 1) errors.push("육성선수 계약이 육성군에 등록되지 않았습니다.");
-    if (res.ok && (target.status !== "YUKSEONG" || target.salary !== 3000 || target.acquiredVia.type !== "DEV")) errors.push("계약 조건(신고선수·연봉 3,000)이 잘못됐습니다.");
+    const expectedMinSal = KBO_GM && KBO_GM.getMinSalary ? KBO_GM.getMinSalary(context.currentYear) : 3000;
+    if (res.ok && (target.status !== "YUKSEONG" || target.salary !== expectedMinSal || target.acquiredVia.type !== "DEV")) errors.push("계약 조건(신고선수·최저연봉)이 잘못됐습니다.");
     if (ensureDevSigningPool(ctx, rng).length !== DEV_SIGNING_POOL_MIN - 1) errors.push("같은 해 재진입 시 풀이 보충되었습니다(연 1회 보충이어야).");
     if (signDevPlayer(ctx, "T1", target.id).ok) errors.push("이미 영입한 지망생이 다시 통과했습니다.");
     ctx.currentYear = 2026;
@@ -27352,9 +27358,10 @@
         ? gm.Offseason.calculateFairSalary
         : (p) => Math.max(3000, Math.round((p.getTrueOvr() - 55) * 1200));
 
+    const minSal = gm && gm.getMinSalary ? gm.getMinSalary(context && context.currentYear) : 3000;
     const fairSalary = calcFair(player);
     const playerDemand = round100(fairSalary * 1.08);
-    const offeredBase = Math.max(3000, round100(Number(agendaPackage.offeredSalaryManwon) || fairSalary * 0.9));
+    const offeredBase = Math.max(minSal, round100(Number(agendaPackage.offeredSalaryManwon) || fairSalary * 0.9));
 
     const usageOpt =
       SALARY_AGENDA_OPTIONS.GUARANTEED_USAGE[agendaPackage.guaranteedUsageKey] ||
@@ -27541,11 +27548,12 @@
         ? gm.Offseason.calculateFairSalary
         : (p) => Math.max(3000, Math.round((p.getTrueOvr() - 55) * 1200));
 
+    const minSal = gm && gm.getMinSalary ? gm.getMinSalary(context && context.currentYear) : 3000;
     const fairSalary = calcFair(player);
     const playerDemand = round100(fairSalary * 1.12);
     const clubOffer =
       clubBriefSalaryManwon != null
-        ? Math.max(3000, round100(Number(clubBriefSalaryManwon)))
+        ? Math.max(minSal, round100(Number(clubBriefSalaryManwon)))
         : round100(fairSalary * 0.88);
 
     // KBO 연봉조정위 판결: 구단의 세이버메트릭스 고과 자료가 치밀하여 구단 승소 판결 확률이 높음 (구단 제시액이 적정가의 78% 이상이면 구단 승)
@@ -27959,6 +27967,11 @@
         }
 
         if (topProspect && sendVet) {
+          const nextDraftYear = (context.currentYear || 2025) + 1;
+          // [S20-3 B-6] 상대 구단이 실제 2R 지명권을 보유한 경우에만 보너스 지명권 포함 (양도된 픽이면 체결 영구 실패 방지)
+          const has2RPick = !(context.draftPickTransfers || []).some(
+            (tr) => tr && tr.year === nextDraftYear && tr.round === 2 && tr.fromTeamId === bTeam.id
+          );
           proposals.push({
             id: `DEADLINE_SELL_${context.currentYear || 2025}_${bTeam.id}_${topProspect.id}`,
             year: context.currentYear || 2025, // [위생·감사6 리뷰 F2] 연도 매칭용 구조화 필드
@@ -27977,8 +27990,8 @@
             sendPos: sendVet.pos,
             sendAge: sendVet.age,
             sendOvr: sendVet.getTrueOvr(),
-            bonusPickRound: 2,
-            headline: `[7/31 마감일 SELLER 딜] 우리 베테랑 ${sendVet.name}(${sendVet.pos}, ${sendVet.age}세·OVR ${sendVet.getTrueOvr()}) 양도 ↔ ${bTeam.name}(Buyer) 특급 유망주 ${topProspect.name}(${topProspect.pos}, ${topProspect.age}세·포텐 ${topProspect.potential}) + 2R 지명권 확보`
+            bonusPickRound: has2RPick ? 2 : null,
+            headline: `[7/31 마감일 SELLER 딜] 우리 베테랑 ${sendVet.name}(${sendVet.pos}, ${sendVet.age}세·OVR ${sendVet.getTrueOvr()}) 양도 ↔ ${bTeam.name}(Buyer) 특급 유망주 ${topProspect.name}(${topProspect.pos}, ${topProspect.age}세·포텐 ${topProspect.potential})${has2RPick ? " + 2R 지명권 확보" : " 확보"}`
           });
         }
       });
@@ -39078,24 +39091,27 @@
   function getReleasedMarket(context) {
     const g = gm();
     const off = g.Offseason;
+    const minSal = g.getMinSalary ? g.getMinSalary(context && context.currentYear) : 3000;
     return (context.releasedPool || [])
       .filter((p) => !p.teamId && p.status === "RELEASED")
       .map((p) => {
-        const fair = off && typeof off.calculateFairSalary === "function" ? off.calculateFairSalary(p) : p.salary || 3000;
-        const demandTotal = Math.max(3000, Math.round((fair * 0.75) / 100) * 100);
+        const fair = off && typeof off.calculateFairSalary === "function" ? off.calculateFairSalary(p) : p.salary || minSal;
+        const demandTotal = Math.max(minSal, Math.round((fair * 0.75) / 100) * 100);
         return { player: p, demandTotal, formerTeamId: p.formerTeamId, releasedDate: p.releasedDate };
       })
       .sort((a, b) => b.player.getTrueOvr() - a.player.getTrueOvr());
   }
 
   function signReleasedPlayer(context, teamId, playerId, offer = {}) {
+    const g = gm();
+    const minSal = g.getMinSalary ? g.getMinSalary(context && context.currentYear) : 3000;
     const team = context.getTeam(teamId || context.userTeamId);
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
     const entry = getReleasedMarket(context).find((e) => e.player.id === playerId);
     if (!entry) return { ok: false, reason: "자유계약 시장에서 선수를 찾을 수 없습니다." };
     if (entry.formerTeamId === team.id) return { ok: false, reason: "방출한 구단은 같은 해에 다시 계약할 수 없습니다." };
     const bonus = Math.max(0, Math.round(Number(offer.bonus) || 0));
-    const salary = Math.max(3000, Math.round(Number(offer.salary) || 0));
+    const salary = Math.max(minSal, Math.round(Number(offer.salary) || 0));
     if (bonus > Math.round(entry.demandTotal * 0.5)) return { ok: false, reason: "계약금은 요구액의 50%까지만 줄 수 있습니다." };
     if (bonus + salary < entry.demandTotal) {
       return { ok: false, reason: `${entry.player.name} 측: "계약금과 연봉 합계로 ${eok(entry.demandTotal)}은 받아야 합니다."` };
@@ -39692,6 +39708,11 @@
     }
     const fa = (context.faPool || []).find((x) => x.id === playerId);
     if (fa) return { player: fa, team: null };
+    // [S20-9 B3] 방출·해외 경력직 풀까지 탐색해 트레이드 장부 WAR 유실 방지
+    const rel = (context.releasedPool || []).find((x) => x.id === playerId);
+    if (rel) return { player: rel, team: null };
+    const npb = (context.npbPool || []).find((x) => x.id === playerId);
+    if (npb) return { player: npb, team: null };
     return null;
   }
 
@@ -53220,7 +53241,13 @@
           ? GM.Offseason.getForeignCapLimit(userTeam, ctx)
           : 540000;
       const foreignUsedManwon = currentForeigns.reduce((s, p) => s + (p.salary || 0) + (p.foreignAcquiredFee || 0), 0);
-      const foreignCapBanner = `<div class="report-box tnum" style="margin-bottom:8px">[규약] 외국인 3인 합산 총액 상한 <strong>${fmtMoney(foreignCapManwon)}</strong> · 현재 <strong>${fmtMoney(foreignUsedManwon)}</strong> · 잔여 <strong>${fmtMoney(Math.max(0, foreignCapManwon - foreignUsedManwon))}</strong><span class="tiny"> · 신규 영입 1년차 총액 상한 13.5억($1M) · 재계약 연차당 +1.35억</span></div>`;
+      const curReplYear = (ctx && ctx.currentYear) || 2025;
+      const replRec =
+        userTeam.seasonForeignRepl && userTeam.seasonForeignRepl.year === curReplYear
+          ? userTeam.seasonForeignRepl
+          : { foreign: 0, asianQuarter: 0 };
+      const foreignReplLeft = Math.max(0, 2 - (replRec.foreign || 0));
+      const foreignCapBanner = `<div class="report-box tnum" style="margin-bottom:8px">[규약] 외국인 3인 합산 총액 상한 <strong>${fmtMoney(foreignCapManwon)}</strong> · 현재 <strong>${fmtMoney(foreignUsedManwon)}</strong> · 잔여 <strong>${fmtMoney(Math.max(0, foreignCapManwon - foreignUsedManwon))}</strong> · 시즌 교체 잔여 <strong>${foreignReplLeft}/2회</strong><span class="tiny"> · 신규 영입 1년차 총액 상한 13.5억($1M) · 재계약 연차당 +1.35억</span></div>`;
       const rehabList = userTeam.foreignRehabList || [];
       const rehabBannerHtml = rehabList.length
         ? rehabList
@@ -53379,11 +53406,18 @@
         `
         : `<div class="weekly-summary-banner" style="margin-bottom:10px"><strong>현재 아시아 쿼터 슬롯 공석 (0 / 1명)</strong> — 아래 아시아 쿼터 후보(일본 독립/2군, 대만 CPBL, 호주 ABL) 중 1명을 기존 외국인 3인 외에 별도로 영입할 수 있습니다.</div>`;
 
+      const aqReplYear = (ctx && ctx.currentYear) || 2025;
+      const aqReplUsed =
+        userTeam.seasonForeignRepl && userTeam.seasonForeignRepl.year === aqReplYear
+          ? userTeam.seasonForeignRepl.asianQuarter || 0
+          : 0;
+      const aqReplLeft = Math.max(0, 1 - aqReplUsed);
+
       aqBox.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
           <div>
             <h3 style="font-size:14.5px;margin:0;color:var(--est)">KBO 아시아 쿼터제 특별 영입 (구단당 1명 별도 보유 · 가성비 즉시전력)</h3>
-            <div class="tiny">기존 외국인 선수 3인 쿼터와 별개로 아시아야구연맹(일본·대만·호주) 소속 선수를 구단당 1명 추가 등록할 수 있습니다.</div>
+            <div class="tiny tnum">기존 외국인 3인 외 별도 1명 등록 · 신규 상한 <strong>2.7억($20만)</strong> · 시즌 중 교체 잔여 <strong>${aqReplLeft}/1회</strong></div>
           </div>
         </div>
         ${curAqHtml}
@@ -60234,7 +60268,6 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                     deadlineDeals.length
                       ? `<div style="display:grid;gap:6px;margin-top:6px">
                           ${deadlineDeals
-                            .slice(0, 3)
                             .map(
                               (dl) => `
                               <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;background:var(--surface-subtle);border-radius:6px">
@@ -61709,7 +61742,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const contractRows = [
       ["연봉", fmtMoney(player.salary)],
       ["계약 기간", nfc ? `${nfc.startYear}~${nfc.startYear + nfc.years - 1} (비FA 다년)` : (player.contractYears || 1) > 1 ? `잔여 ${player.contractYears}년` : "단년"],
-      isDomestic ? ["FA까지", toFa === 0 ? "자격 충족" : `${toFa}시즌 (현재 ${player.faYears || 0}시즌)`] : ["국적", player.nationality],
+      isDomestic ? ["FA까지", toFa === 0 ? "자격 충족" : `${toFa}시즌 (현재 ${player.faYears || 0}시즌 · 올해 등록 ${player.faServiceDays || 0}/145일)`] : ["국적", player.nationality],
       isDomestic
         ? ["병역",
             player.status === "MILITARY" || milStatus === "SERVING"
@@ -61874,6 +61907,26 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     let ownDevSummaryHtml = "";
     if (isOwnTeam) {
       const devLines = [];
+      // [S20-2 B9] 선수 상세 모달에 컨디션·피로도·부상/IL/재활·말소 10일 잔여일 표시
+      const condPct = Math.round((Number(player.cond ?? 1) || 1) * 100);
+      const fatVal = Math.round(Number(player.fatigue) || 0);
+      const healthParts = [`컨디션 <strong class="tnum">${condPct}%</strong>`, `피로도 <strong class="tnum">${fatVal}</strong>`];
+      if (player.injury && player.injury.active) {
+        const injLeft = player.injury.daysLeft ? `${player.injury.daysLeft}일` : player.injury.weeksLeft ? `${player.injury.weeksLeft}주` : "치료 중";
+        healthParts.push(`<span class="text-bad"><strong>부상:</strong> ${esc(player.injury.name || "부상")} (${injLeft})</span>`);
+      }
+      if (player.ilActive) {
+        healthParts.push(`<span class="text-warn"><strong>IL 등재</strong> (${player.ilRequiredDays || 10}일형 · 시즌 누적 ${player.ilDaysUsed || 0}/30일)</span>`);
+      } else if (player.inRehab) {
+        healthParts.push(`<span class="text-warn"><strong>재활군</strong></span>`);
+      }
+      if (player.registeredOutDate && ctx && ctx.currentDate && player.status !== "1GUN") {
+        const diffDays = Math.floor((new Date(ctx.currentDate + "T00:00:00Z") - new Date(player.registeredOutDate + "T00:00:00Z")) / 86400000);
+        if (diffDays >= 0 && diffDays < 10) {
+          healthParts.push(`<span class="text-warn">말소 재등록 제한 <strong>${10 - diffDays}일</strong> 남음</span>`);
+        }
+      }
+      devLines.push(`<div class="tiny" style="margin-top:6px"><strong>몸 상태:</strong> ${healthParts.join(" · ")}</div>`);
       if (player.posConversion) {
         const conv = player.posConversion;
         devLines.push(
@@ -62461,7 +62514,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                     <td>${esc(former ? former.name : "-")}</td>
                     <td class="tnum">${fmtMoney(e.demandTotal)}</td>
                     <td><input type="number" class="num-input-xs" id="${idPrefix}_relBonus_${esc(p.id)}" data-rel-bonus="1" min="0" max="${half}" step="100" value="${half}" aria-label="${esc(p.name)} 계약금(만원)"></td>
-                    <td><input type="number" class="num-input-xs" id="${idPrefix}_relSalary_${esc(p.id)}" data-rel-salary="1" min="3000" step="100" value="${Math.max(3000, e.demandTotal - half)}" aria-label="${esc(p.name)} 연봉(만원)"></td>
+                    <td><input type="number" class="num-input-xs" id="${idPrefix}_relSalary_${esc(p.id)}" data-rel-salary="1" min="${GM.getMinSalary ? GM.getMinSalary(ctx && ctx.currentYear) : 3000}" step="100" value="${Math.max(GM.getMinSalary ? GM.getMinSalary(ctx && ctx.currentYear) : 3000, e.demandTotal - half)}" aria-label="${esc(p.name)} 연봉(만원)"></td>
                     <td>${own ? `<span class="tiny muted">우리가 방출</span>` : `<button type="button" class="btn-xs" data-sign-released="${esc(p.id)}">영입 제안</button>`}</td>
                   </tr>`;
                 })

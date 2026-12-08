@@ -987,7 +987,7 @@
     prospect.acquiredVia = { type: "DRAFT", date: context.currentDate || null, fromTeamId: prospect.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
     prospect.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
     prospect.status = "YUKSEONG";
-    prospect.salary = 3000;
+    prospect.salary = KBO_GM && KBO_GM.getMinSalary ? KBO_GM.getMinSalary(context.currentYear) : 3000;
     prospect.contractYears = 1;
     prospect.faYears = 0;
     prospect.signingBonus = 0;
@@ -1063,7 +1063,7 @@
     prospect.acquiredVia = { type: "DEV", date: context.currentDate || null, fromTeamId: null };
     prospect.teamSinceYear = context.currentYear || 2025;
     prospect.status = "YUKSEONG";
-    prospect.salary = 3000;
+    prospect.salary = KBO_GM && KBO_GM.getMinSalary ? KBO_GM.getMinSalary(context.currentYear) : 3000;
     prospect.contractYears = 1;
     prospect.faYears = 0;
     prospect.signingBonus = 0;
@@ -1096,7 +1096,8 @@
     const target = pool[0];
     const res = signDevPlayer(ctx, "T1", target.id);
     if (!res.ok || team.rosterDev.length !== 1) errors.push("육성선수 계약이 육성군에 등록되지 않았습니다.");
-    if (res.ok && (target.status !== "YUKSEONG" || target.salary !== 3000 || target.acquiredVia.type !== "DEV")) errors.push("계약 조건(신고선수·연봉 3,000)이 잘못됐습니다.");
+    const expectedMinSal = KBO_GM && KBO_GM.getMinSalary ? KBO_GM.getMinSalary(context.currentYear) : 3000;
+    if (res.ok && (target.status !== "YUKSEONG" || target.salary !== expectedMinSal || target.acquiredVia.type !== "DEV")) errors.push("계약 조건(신고선수·최저연봉)이 잘못됐습니다.");
     if (ensureDevSigningPool(ctx, rng).length !== DEV_SIGNING_POOL_MIN - 1) errors.push("같은 해 재진입 시 풀이 보충되었습니다(연 1회 보충이어야).");
     if (signDevPlayer(ctx, "T1", target.id).ok) errors.push("이미 영입한 지망생이 다시 통과했습니다.");
     ctx.currentYear = 2026;

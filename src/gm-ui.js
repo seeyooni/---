@@ -4742,7 +4742,6 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                     deadlineDeals.length
                       ? `<div style="display:grid;gap:6px;margin-top:6px">
                           ${deadlineDeals
-                            .slice(0, 3)
                             .map(
                               (dl) => `
                               <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;background:var(--surface-subtle);border-radius:6px">
@@ -6217,7 +6216,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const contractRows = [
       ["연봉", fmtMoney(player.salary)],
       ["계약 기간", nfc ? `${nfc.startYear}~${nfc.startYear + nfc.years - 1} (비FA 다년)` : (player.contractYears || 1) > 1 ? `잔여 ${player.contractYears}년` : "단년"],
-      isDomestic ? ["FA까지", toFa === 0 ? "자격 충족" : `${toFa}시즌 (현재 ${player.faYears || 0}시즌)`] : ["국적", player.nationality],
+      isDomestic ? ["FA까지", toFa === 0 ? "자격 충족" : `${toFa}시즌 (현재 ${player.faYears || 0}시즌 · 올해 등록 ${player.faServiceDays || 0}/145일)`] : ["국적", player.nationality],
       isDomestic
         ? ["병역",
             player.status === "MILITARY" || milStatus === "SERVING"
@@ -6382,6 +6381,26 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     let ownDevSummaryHtml = "";
     if (isOwnTeam) {
       const devLines = [];
+      // [S20-2 B9] 선수 상세 모달에 컨디션·피로도·부상/IL/재활·말소 10일 잔여일 표시
+      const condPct = Math.round((Number(player.cond ?? 1) || 1) * 100);
+      const fatVal = Math.round(Number(player.fatigue) || 0);
+      const healthParts = [`컨디션 <strong class="tnum">${condPct}%</strong>`, `피로도 <strong class="tnum">${fatVal}</strong>`];
+      if (player.injury && player.injury.active) {
+        const injLeft = player.injury.daysLeft ? `${player.injury.daysLeft}일` : player.injury.weeksLeft ? `${player.injury.weeksLeft}주` : "치료 중";
+        healthParts.push(`<span class="text-bad"><strong>부상:</strong> ${esc(player.injury.name || "부상")} (${injLeft})</span>`);
+      }
+      if (player.ilActive) {
+        healthParts.push(`<span class="text-warn"><strong>IL 등재</strong> (${player.ilRequiredDays || 10}일형 · 시즌 누적 ${player.ilDaysUsed || 0}/30일)</span>`);
+      } else if (player.inRehab) {
+        healthParts.push(`<span class="text-warn"><strong>재활군</strong></span>`);
+      }
+      if (player.registeredOutDate && ctx && ctx.currentDate && player.status !== "1GUN") {
+        const diffDays = Math.floor((new Date(ctx.currentDate + "T00:00:00Z") - new Date(player.registeredOutDate + "T00:00:00Z")) / 86400000);
+        if (diffDays >= 0 && diffDays < 10) {
+          healthParts.push(`<span class="text-warn">말소 재등록 제한 <strong>${10 - diffDays}일</strong> 남음</span>`);
+        }
+      }
+      devLines.push(`<div class="tiny" style="margin-top:6px"><strong>몸 상태:</strong> ${healthParts.join(" · ")}</div>`);
       if (player.posConversion) {
         const conv = player.posConversion;
         devLines.push(
@@ -6969,7 +6988,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                     <td>${esc(former ? former.name : "-")}</td>
                     <td class="tnum">${fmtMoney(e.demandTotal)}</td>
                     <td><input type="number" class="num-input-xs" id="${idPrefix}_relBonus_${esc(p.id)}" data-rel-bonus="1" min="0" max="${half}" step="100" value="${half}" aria-label="${esc(p.name)} 계약금(만원)"></td>
-                    <td><input type="number" class="num-input-xs" id="${idPrefix}_relSalary_${esc(p.id)}" data-rel-salary="1" min="3000" step="100" value="${Math.max(3000, e.demandTotal - half)}" aria-label="${esc(p.name)} 연봉(만원)"></td>
+                    <td><input type="number" class="num-input-xs" id="${idPrefix}_relSalary_${esc(p.id)}" data-rel-salary="1" min="${GM.getMinSalary ? GM.getMinSalary(ctx && ctx.currentYear) : 3000}" step="100" value="${Math.max(GM.getMinSalary ? GM.getMinSalary(ctx && ctx.currentYear) : 3000, e.demandTotal - half)}" aria-label="${esc(p.name)} 연봉(만원)"></td>
                     <td>${own ? `<span class="tiny muted">우리가 방출</span>` : `<button type="button" class="btn-xs" data-sign-released="${esc(p.id)}">영입 제안</button>`}</td>
                   </tr>`;
                 })

@@ -138,4 +138,70 @@ function makeCtx() {
   console.log("PASS: 6. [리그 규정 제14조 2항] 타구단 양도 시 말소 10일 재등록 제한 예외 적용");
 }
 
-console.log("\nALL 6 KBO RULES AUDIT TESTS PASSED!");
+// 7. 2027+ 최저연봉(3,300만원) 육성선수·방출선수 계약 일관 적용 (S20-4 B-8)
+{
+  const ctx = makeCtx();
+  ctx.currentYear = 2027;
+  ctx.currentDate = "2027-04-10";
+  const team = ctx.getUserTeam();
+  const pool = GM.Draft.ensureDevSigningPool(ctx);
+  const devTarget = pool[0];
+  const devRes = GM.Draft.signDevPlayer(ctx, team.id, devTarget.id);
+  assert.strictEqual(devRes.ok, true, "2027 육성선수 영입 성공");
+  assert.strictEqual(devTarget.salary, 3300, "2027+ 육성선수 연봉은 3,300만원이어야 함");
+
+  const other = ctx.kboTeams.find((t) => t.id !== team.id);
+  const relP = other.roster2G.find((x) => x.nationality === "KOR");
+  relP.salary = 3000;
+  relP.teamId = null;
+  relP.status = "RELEASED";
+  relP.formerTeamId = other.id;
+  ctx.releasedPool = [relP];
+  const mkt = GM.NonFA.getReleasedMarket(ctx);
+  assert(mkt[0].demandTotal >= 3300, `2027+ 방출선수 최소 요구액은 3,300 이상이어야 함 (실제=${mkt[0].demandTotal})`);
+  console.log("PASS: 7. [S20-4 B-8] 2027+ 최저연봉 3,300만원 육성·방출선수 계약 일관 적용");
+}
+
+// 8. 7/31 SELLER 마감일 오퍼 — 상대 구단이 2R 지명권을 이미 양도했으면 bonusPickRound 제외 (S20-3 B-6)
+{
+  const ctx = makeCtx();
+  ctx.currentDate = `${ctx.currentYear}-07-15`;
+  const userTeam = ctx.getUserTeam();
+  const nextDraftYear = ctx.currentYear + 1;
+  ctx.draftPickTransfers = ctx.kboTeams
+    .filter((t) => t.id !== userTeam.id)
+    .map((t) => ({ year: nextDraftYear, round: 2, fromTeamId: t.id, toTeamId: userTeam.id }));
+  const res = GM.Extensions.generateDeadlineTradeProposals(ctx, "SELLER");
+  assert.strictEqual(res.ok, true, "SELLER 오퍼 생성 성공");
+  for (const prop of res.proposals || []) {
+    assert.strictEqual(prop.bonusPickRound, null, `2R 픽 없는 구단(${prop.partnerTeamId}) 제안엔 bonusPickRound가 null이어야 함`);
+  }
+  console.log("PASS: 8. [S20-3 B-6] 마감일 SELLER 오퍼 보너스 지명권 소유권 검증");
+}
+
+// 9. Retro 장부 선수 탐색 — releasedPool / npbPool 포함 (S20-9 B3)
+{
+  const ctx = makeCtx();
+  const team = ctx.getUserTeam();
+  const other = ctx.kboTeams.find((t) => t.id !== team.id);
+  const moved = other.roster2G.find((x) => x.nationality === "KOR");
+  other.roster2G = other.roster2G.filter((x) => x.id !== moved.id);
+  moved.teamId = null;
+  moved.status = "RELEASED";
+  moved.rec.war = 1.5;
+  ctx.releasedPool = [moved];
+  ctx.tradeLedger = [{
+    id: "T_RETRO_TEST",
+    year: ctx.currentYear,
+    date: ctx.currentDate,
+    partnerId: other.id,
+    receivedIds: [moved.id],
+    sentIds: [],
+    warBook: {}
+  }];
+  GM.Retro.refreshDaily(ctx);
+  assert(ctx.tradeLedger[0].warBook[moved.id], "releasedPool 선수도 refreshDaily warBook에 기록되어야 함");
+  console.log("PASS: 9. [S20-9 B3] Retro 장부 선수 탐색에 releasedPool·npbPool 포함");
+}
+
+console.log("\nALL 9 KBO RULES & BACKLOG AUDIT TESTS PASSED!");
