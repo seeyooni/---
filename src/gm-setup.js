@@ -4014,9 +4014,11 @@
       }
 
       // 포스트시즌 마감 시한(11월 3일)까지 유저가 직접 진행하지 않은 경우 시즌 챔피언 누락 방지를 위해 자동 완료
+      // 단, 첫 플레이 시즌 이전의 개막 스토브리그(예: 2024-11-01 시작, firstPlayedSeason=2025)에서는 가상 포스트시즌을 돌리지 않음
       if (
         month === 11 &&
         dayOfMonth === 3 &&
+        Number(context.currentYear) >= Number(context.firstPlayedSeason || context.currentYear) &&
         gm &&
         gm.Extensions &&
         typeof gm.Extensions.runPostseasonTournament === "function"
@@ -6112,6 +6114,46 @@
     });
     // [요청] 첫 시즌 기록 — 생성자가 미지정 필드를 버리므로 생성 후 직접 할당(저장은 확장 필드 보존 경로로 유지)
     context.firstPlayedSeason = firstPlayedSeason;
+
+    // 2024-11-01 스토브리그 시작 시 실제 2024 KBO 포스트시즌 결과(광주 고양이즈 통합 우승 · 대구 표범즈 준우승) 시드
+    if (startYear === 2024 && firstPlayedSeason > startYear) {
+      const teamRef = (id) => {
+        const found = kboTeams.find((t) => t.id === id);
+        return { id, name: found ? found.name : id };
+      };
+      const tKIA = teamRef("KIA");
+      const tSAM = teamRef("SAM");
+      const tLG = teamRef("LG");
+      const tDOO = teamRef("DOO");
+      const tKT = teamRef("KT");
+      context.postseasonHistory = [
+        {
+          year: 2024,
+          historicalSeed: true,
+          seeds: [
+            { seed: 1, teamId: tKIA.id, teamName: tKIA.name },
+            { seed: 2, teamId: tSAM.id, teamName: tSAM.name },
+            { seed: 3, teamId: tLG.id, teamName: tLG.name },
+            { seed: 4, teamId: tDOO.id, teamName: tDOO.name },
+            { seed: 5, teamId: tKT.id, teamName: tKT.name }
+          ],
+          series: {
+            wildCard: { higherSeed: tDOO, lowerSeed: tKT, higherWins: 0, lowerWins: 2, winnerId: tKT.id },
+            semiPlayoff: { higherSeed: tLG, lowerSeed: tKT, higherWins: 3, lowerWins: 2, winnerId: tLG.id },
+            playoff: { higherSeed: tSAM, lowerSeed: tLG, higherWins: 3, lowerWins: 1, winnerId: tSAM.id },
+            koreanSeries: { higherSeed: tKIA, lowerSeed: tSAM, higherWins: 4, lowerWins: 1, winnerId: tKIA.id }
+          },
+          championTeamId: tKIA.id,
+          championTeamName: tKIA.name,
+          runnerUpTeamId: tSAM.id,
+          runnerUpTeamName: tSAM.name,
+          ksMvp: null,
+          payouts: [],
+          userTeamPayout: null,
+          headline: `[2024 KBO 한국시리즈 통합 우승: ${tKIA.name}] (준우승: ${tSAM.name})`
+        }
+      ];
+    }
 
     // [요청·권한] 전력 운영 권한 — 1군·2군 승강/부상자 처리/주전-백업 선발을 감독·코치진 위임(COACH) or
     //  프런트 직접(FRONT)으로 선택. 기본값은 전부 프런트 직접(기존 동작 유지) — 구세이브(필드 없음)도 이 기본값으로 폴백.

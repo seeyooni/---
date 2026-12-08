@@ -243,4 +243,18 @@ function makeCtx() {
   console.log("PASS: 10. [FA 팀별 경쟁구도] 구단별 필요도·예산 기반 경쟁 구단 산출 및 한도 초과 철수");
 }
 
-console.log("\nALL 10 KBO RULES & BACKLOG AUDIT TESTS PASSED!");
+// 11. 2024-11-01 개막 시 실제 2024 KS 우승(광주 고양이즈) 유지 & 11/3 가상 포스트시즌 미발동
+{
+  const ctx = makeCtx();
+  assert.strictEqual(ctx.currentDate, "2024-11-01", "기본 시작일은 2024-11-01");
+  const ps2024 = (ctx.postseasonHistory || []).find((h) => h.year === 2024);
+  assert(ps2024 && ps2024.championTeamId === "KIA" && ps2024.runnerUpTeamId === "SAM", "2024 한국시리즈 우승은 광주 고양이즈(KIA), 준우승은 대구 표범즈(SAM)");
+  const step = GM.Setup.advanceDays(ctx, 4); // 11/1 -> 11/5 (11/3 통과)
+  const fakePsEvent = (step.events || []).find((e) => e.type === "POSTSEASON_COMPLETED");
+  assert(!fakePsEvent, "2024-11-03 통과 시 가상 2024 포스트시즌이 새로 실행되면 안 됨");
+  const ps2024After = (ctx.postseasonHistory || []).find((h) => h.year === 2024);
+  assert.strictEqual(ps2024After.championTeamId, "KIA", "11/3 통과 후에도 2024 우승은 광주 고양이즈(KIA) 유지");
+  console.log("PASS: 11. [2024 한국시리즈] 광주 고양이즈 통합 우승 시드 및 11/3 가상 포스트시즌 차단");
+}
+
+console.log("\nALL 11 KBO RULES & BACKLOG AUDIT TESTS PASSED!");
