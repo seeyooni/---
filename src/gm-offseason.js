@@ -4180,6 +4180,27 @@
     const capLimit = getForeignCapLimit(team, context);
     const capUsed = getForeignCapUsed(team);
     const offerTotal = salary + incentive + buyout;
+    // [외국인선수 고용규정 제8조 ①] 신규 외국인선수 1인 최대 총액 $1,000,000 (13.5억 원)
+    const FOREIGN_ROOKIE_CAP_MANWON = 135000;
+    if (offerTotal > FOREIGN_ROOKIE_CAP_MANWON) {
+      return {
+        ok: false,
+        reason: `신규 외국인선수 1인 총액 상한($100만 · 13.50억)을 초과했습니다 (제시 총액 ${(offerTotal / 10000).toFixed(2)}억).`,
+        session
+      };
+    }
+    // [외국인선수 고용규정 제9조 ①] 정규시즌 중 외국인 추가등록(교체) 연 2회 한도
+    const curMd = String((context && context.currentDate) || "").slice(5, 10);
+    const isInSeasonForRepl = curMd >= "03-22" && curMd <= "09-30";
+    const curYr = (context && context.currentYear) || 2025;
+    const replRec = team.seasonForeignRepl && team.seasonForeignRepl.year === curYr ? team.seasonForeignRepl : { year: curYr, foreign: 0, asianQuarter: 0 };
+    if (isInSeasonForRepl && replRec.foreign >= 2) {
+      return {
+        ok: false,
+        reason: "KBO 외국인선수 고용규정 제9조 ①항에 따라 시즌 중 외국인 추가등록은 연 2회로 제한됩니다 (이미 2회 사용).",
+        session
+      };
+    }
     if (capUsed + offerTotal > capLimit) {
       const remainCap = Math.max(0, capLimit - capUsed);
       return {
@@ -4360,6 +4381,15 @@
     const joinDays = prof && prof.leagueTier === "KBO_VET" ? 5 : 10;
     candidate.joinDate = addDaysToDate(today, joinDays);
     team.enlistPlayer(candidate);
+    // [외국인선수 고용규정 제9조 ①] 정규시즌 중 추가등록(교체) 횟수 카운트
+    const signMd = String(today || "").slice(5, 10);
+    if (signMd >= "03-22" && signMd <= "09-30") {
+      const yr = (context && context.currentYear) || 2025;
+      if (!team.seasonForeignRepl || team.seasonForeignRepl.year !== yr) {
+        team.seasonForeignRepl = { year: yr, foreign: 0, asianQuarter: 0 };
+      }
+      team.seasonForeignRepl.foreign += 1;
+    }
     if (typeof candidate.updateScoutingReport === "function") {
       candidate.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId);
     }

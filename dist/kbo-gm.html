@@ -7346,6 +7346,8 @@
         DRAFT_35: []
       };
       this.parkRemodelHistory = Array.isArray(init.parkRemodelHistory) ? init.parkRemodelHistory : [];
+      // [규약 제9조 ①] 시즌 중 외국인(2회)·아시아쿼터(1회) 추가등록 횟수 추적
+      this.seasonForeignRepl = init.seasonForeignRepl && typeof init.seasonForeignRepl === "object" ? init.seasonForeignRepl : null;
 
       // 시즌 팀 성적 (1군 및 2군 퓨처스리그)
       this.record = init.record || { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
@@ -17715,6 +17717,27 @@
     const capLimit = getForeignCapLimit(team, context);
     const capUsed = getForeignCapUsed(team);
     const offerTotal = salary + incentive + buyout;
+    // [외국인선수 고용규정 제8조 ①] 신규 외국인선수 1인 최대 총액 $1,000,000 (13.5억 원)
+    const FOREIGN_ROOKIE_CAP_MANWON = 135000;
+    if (offerTotal > FOREIGN_ROOKIE_CAP_MANWON) {
+      return {
+        ok: false,
+        reason: `신규 외국인선수 1인 총액 상한($100만 · 13.50억)을 초과했습니다 (제시 총액 ${(offerTotal / 10000).toFixed(2)}억).`,
+        session
+      };
+    }
+    // [외국인선수 고용규정 제9조 ①] 정규시즌 중 외국인 추가등록(교체) 연 2회 한도
+    const curMd = String((context && context.currentDate) || "").slice(5, 10);
+    const isInSeasonForRepl = curMd >= "03-22" && curMd <= "09-30";
+    const curYr = (context && context.currentYear) || 2025;
+    const replRec = team.seasonForeignRepl && team.seasonForeignRepl.year === curYr ? team.seasonForeignRepl : { year: curYr, foreign: 0, asianQuarter: 0 };
+    if (isInSeasonForRepl && replRec.foreign >= 2) {
+      return {
+        ok: false,
+        reason: "KBO 외국인선수 고용규정 제9조 ①항에 따라 시즌 중 외국인 추가등록은 연 2회로 제한됩니다 (이미 2회 사용).",
+        session
+      };
+    }
     if (capUsed + offerTotal > capLimit) {
       const remainCap = Math.max(0, capLimit - capUsed);
       return {
@@ -17895,6 +17918,15 @@
     const joinDays = prof && prof.leagueTier === "KBO_VET" ? 5 : 10;
     candidate.joinDate = addDaysToDate(today, joinDays);
     team.enlistPlayer(candidate);
+    // [외국인선수 고용규정 제9조 ①] 정규시즌 중 추가등록(교체) 횟수 카운트
+    const signMd = String(today || "").slice(5, 10);
+    if (signMd >= "03-22" && signMd <= "09-30") {
+      const yr = (context && context.currentYear) || 2025;
+      if (!team.seasonForeignRepl || team.seasonForeignRepl.year !== yr) {
+        team.seasonForeignRepl = { year: yr, foreign: 0, asianQuarter: 0 };
+      }
+      team.seasonForeignRepl.foreign += 1;
+    }
     if (typeof candidate.updateScoutingReport === "function") {
       candidate.updateScoutingReport(context.scoutLevel || 1, team.id === context.userTeamId);
     }
@@ -23655,9 +23687,9 @@
    *    - 경쟁균형세(Luxury Tax): 상위 40인 국내 선수 연봉 총액이 실제 고정 상한(2025년 137.12억 → 연 5% 상향) 초과 시
    *      연속 초과 횟수별 제재금(30/50/100%) 부과 + 3회 연속 시 차년도 신인 드래프트 1R 지명권 9단계 하락
    * ═══════════════════════════════════════════════════════════════════════ */
-  // [권고안2] 경쟁균형세 상한 = 실제 KBO 고정액 (2025년 137.12억 → 2026년부터 연 5% 상향)
-  const KBO_SALARY_CAP_LIMIT = 1371200; // 상한 산출 불가 시 기본값 (137.12억 원)
-  const CBT_CAP_BY_YEAR = { 2025: 1371200, 2026: 1439700, 2027: 1511700, 2028: 1587300 };
+  // [권고안2 · 규약 제184조 ③] 경쟁균형세 상한 = 실제 KBO 고정액 (2025년 137억 1,165만 → 2028년 158억 7,294만, 이후 연 5%)
+  const KBO_SALARY_CAP_LIMIT = 1371165; // 상한 산출 불가 시 기본값 (137억 1,165만 원)
+  const CBT_CAP_BY_YEAR = { 2025: 1371165, 2026: 1439723, 2027: 1511709, 2028: 1587294 };
   // [권고안2] 경쟁균형세 상한은 실제 KBO 고정액(CBT_CAP_BY_YEAR). 아래 SALARY_CAP_RATIO는 레거시·미사용.
   const SALARY_CAP_RATIO = 1.2;
   // 연속 초과 횟수별 제재(2025-09-24 제2차 이사회 개정 — 조선일보): 1회 30% / 2회 연속 50%(지명권 하락 폐지) / 3회 이상 연속 100% + 1R 9단계 하락(유지)
@@ -23823,9 +23855,16 @@
     if (!team) return 0;
     const nonFA = getGM() && getGM().NonFA;
     const capSalary = (p) => (context && nonFA ? nonFA.capSalaryOf(context, team, p) : p.salary || 0);
+    // [규약 제184조 ①] 외국인선수와 신인선수(kboSeasons===0)를 제외한 소속선수(육성선수 제외) 중 연봉 상위 40인
     const domesticPlayers = team
       .getAllPlayers()
-      .filter((p) => (!p.nationality || p.nationality === "KOR") && p.status !== "MILITARY")
+      .filter(
+        (p) =>
+          (!p.nationality || p.nationality === "KOR") &&
+          p.status !== "MILITARY" &&
+          p.status !== "YUKSEONG" &&
+          (Number(p.kboSeasons) || 0) >= 1
+      )
       .sort((a, b) => capSalary(b) - capSalary(a))
       .slice(0, 40);
 
@@ -31843,6 +31882,18 @@
     resolve6WkRight(context, team.id, origPlayer.id);
 
     if (decision === "CONVERT_REPLACEMENT" && tempPlayer) {
+      // [외국인선수 고용규정 제10조 ③·④] 대체 외국인 정식 전환 시 제9조 추가등록(교체) 횟수 1회 차감 (원 외국인 복귀는 미차감)
+      const convYr = (context && context.currentYear) || 2025;
+      if (!team.seasonForeignRepl || team.seasonForeignRepl.year !== convYr) {
+        team.seasonForeignRepl = { year: convYr, foreign: 0, asianQuarter: 0 };
+      }
+      if (team.seasonForeignRepl.foreign >= 2) {
+        return {
+          ok: false,
+          reason: "KBO 외국인선수 고용규정 제9조·제10조에 따라 시즌 외국인 추가등록 한도(2회)를 모두 소진해 정식 전환이 불가합니다 (원 외국인 복귀만 가능)."
+        };
+      }
+      team.seasonForeignRepl.foreign += 1;
       // 대체 외국인을 정식 잔여시즌 계약으로 전환 (추가 계약금 지급) 및 원 외국인 퇴출(FOREIGN_RELEASED)
       // 추가 계약금은 연봉 인상분으로 연봉총액(여유 예산)에 반영된다.
       // [규약] 외국인 합산 총액($4M+연차) 잔여 내에서만 추가 계약금 지급
@@ -32344,6 +32395,7 @@
     p.teamId = team.id;
     p.teamSinceYear = context.currentYear || 2025;
     p.acquiredVia = { type: "WAIVER", date: context.currentDate || null, fromTeamId: entry.fromTeamId || null };
+    delete p.registeredOutDate; // [KBO 리그 규정 제14조 2항] 타구단 양도 시 말소 10일 재등록 제한 예외
     if (typeof team.enlistPlayer === "function") {
       team.enlistPlayer(p);
     } else {
@@ -33320,9 +33372,11 @@
       ["roster1G", "roster2G", "rosterDev"].forEach((rk) => {
         userTeam[rk] = userTeam[rk].filter((p) => p.id !== mp.id);
       });
+      if (userTeam.franchisePlayerId === mp.id) userTeam.franchisePlayerId = null; // [규약 제185조 ③] 예외 선수 이적 시 재지정 가능
       mp.teamId = targetTeam.id;
       mp.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: mp.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
       mp.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
+      delete mp.registeredOutDate; // [KBO 리그 규정 제14조 2항] 타구단 양도 시 말소 10일 재등록 제한 예외
       targetTeam.enlistPlayer(mp); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
       mp.tradeDemand = false;
       mp.morale = clamp((mp.morale || 75) + 15, 0, 100);
@@ -33335,9 +33389,11 @@
       ["roster1G", "roster2G", "rosterDev"].forEach((rk) => {
         targetTeam[rk] = targetTeam[rk].filter((p) => p.id !== tp.id);
       });
+      if (targetTeam.franchisePlayerId === tp.id) targetTeam.franchisePlayerId = null; // [규약 제185조 ③] 예외 선수 이적 시 재지정 가능
       tp.teamId = userTeam.id;
       tp.acquiredVia = { type: "TRADE", date: context.currentDate || null, fromTeamId: tp.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
       tp.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
+      delete tp.registeredOutDate; // [KBO 리그 규정 제14조 2항] 타구단 양도 시 말소 10일 재등록 제한 예외
       userTeam.enlistPlayer(tp); // 2026-10-28: 정원 준수 배치(2군 만원 시 국내 최저→육성군 캐스케이드)
       tp.tradeDemand = false;
       tp.morale = clamp((tp.morale || 75) + 12, 0, 100);
@@ -33526,15 +33582,23 @@
       return { ok: false, reason: "아시아야구연맹(BFA) 및 호주 국적 선수만 아시아 쿼터로 영입할 수 있습니다." };
     }
 
-    // 연봉(contractCost)은 연봉총액에 포함되어 여유 예산을 차지한다. 교체 대상 아시아 쿼터의 연봉은 방출 시 빠지므로 함께 고려.
-    // [요청 11] 아시아쿼터 규정(2026): 계약금+연봉+옵션+이적료 총액 상한 20만 달러(약 2.7억) — 능력치에 따라 차등
-    // [PDF] 아시아쿼터 상한: 1년차 $20만(2.7억) → 재계약 시 매년 $10만 인상 (2~4년차 4.0/5.4/6.75억)
-    const ASIAN_QUARTER_CAP_BY_YEAR = [27000, 40000, 54000, 67500];
+    // [외국인선수 고용규정 제8조 ①] 아시아쿼터 신규 영입 상한 $20만(2.7억) — 재계약 연차 증액은 동일 선수 재계약 시에만 적용
+    // [외국인선수 고용규정 제9조 ①] 정규시즌 중 아시아쿼터 추가등록(교체)은 연 1회로 제한
+    const ASIAN_QUARTER_CAP_MANWON = 27000;
     const existingAQ = [...team.roster1G, ...team.roster2G].find((p) => p.isAsianQuarter);
-    const aqYear = existingAQ
-      ? clamp((context.currentYear || 2025) - (existingAQ.teamSinceYear || (context.currentYear || 2025)) + 2, 2, 4)
-      : 1;
-    const ASIAN_QUARTER_CAP_MANWON = ASIAN_QUARTER_CAP_BY_YEAR[aqYear - 1] || 27000;
+    const aqMd = String((context && context.currentDate) || "").slice(5, 10);
+    const isInSeasonAQ = aqMd >= "03-22" && aqMd <= "09-30";
+    const aqCurYear = (context && context.currentYear) || 2025;
+    const aqReplRec =
+      team.seasonForeignRepl && team.seasonForeignRepl.year === aqCurYear
+        ? team.seasonForeignRepl
+        : { year: aqCurYear, foreign: 0, asianQuarter: 0 };
+    if (existingAQ && isInSeasonAQ && aqReplRec.asianQuarter >= 1) {
+      return {
+        ok: false,
+        reason: "KBO 외국인선수 고용규정 제9조 ①항에 따라 시즌 중 아시아쿼터 교체(추가등록)는 연 1회로 제한됩니다 (이미 1회 사용)."
+      };
+    }
     const contractCost = clamp(round100((candidate.salary || 35000) * 0.5), 18000, ASIAN_QUARTER_CAP_MANWON);
     const freedSalary = existingAQ ? existingAQ.salary || 0 : 0;
     if (team.getAvailableBudget() + freedSalary < contractCost) {
@@ -33544,6 +33608,12 @@
     // 기존 아시아 쿼터 선수가 있으면 자동 웨이버 방출(퇴출) 후 교체
     if (existingAQ) {
       releaseForeignPlayer(context, team.id, existingAQ.id);
+      if (isInSeasonAQ) {
+        if (!team.seasonForeignRepl || team.seasonForeignRepl.year !== aqCurYear) {
+          team.seasonForeignRepl = { year: aqCurYear, foreign: 0, asianQuarter: 0 };
+        }
+        team.seasonForeignRepl.asianQuarter += 1;
+      }
     }
 
     context.npbPool = context.npbPool.filter((p) => p.id !== candidate.id);

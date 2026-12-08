@@ -884,6 +884,8 @@
         DRAFT_35: []
       };
       this.parkRemodelHistory = Array.isArray(init.parkRemodelHistory) ? init.parkRemodelHistory : [];
+      // [규약 제9조 ①] 시즌 중 외국인(2회)·아시아쿼터(1회) 추가등록 횟수 추적
+      this.seasonForeignRepl = init.seasonForeignRepl && typeof init.seasonForeignRepl === "object" ? init.seasonForeignRepl : null;
 
       // 시즌 팀 성적 (1군 및 2군 퓨처스리그)
       this.record = init.record || { w: 0, l: 0, d: 0, rs: 0, ra: 0 };

@@ -2475,9 +2475,9 @@
    *    - 경쟁균형세(Luxury Tax): 상위 40인 국내 선수 연봉 총액이 실제 고정 상한(2025년 137.12억 → 연 5% 상향) 초과 시
    *      연속 초과 횟수별 제재금(30/50/100%) 부과 + 3회 연속 시 차년도 신인 드래프트 1R 지명권 9단계 하락
    * ═══════════════════════════════════════════════════════════════════════ */
-  // [권고안2] 경쟁균형세 상한 = 실제 KBO 고정액 (2025년 137.12억 → 2026년부터 연 5% 상향)
-  const KBO_SALARY_CAP_LIMIT = 1371200; // 상한 산출 불가 시 기본값 (137.12억 원)
-  const CBT_CAP_BY_YEAR = { 2025: 1371200, 2026: 1439700, 2027: 1511700, 2028: 1587300 };
+  // [권고안2 · 규약 제184조 ③] 경쟁균형세 상한 = 실제 KBO 고정액 (2025년 137억 1,165만 → 2028년 158억 7,294만, 이후 연 5%)
+  const KBO_SALARY_CAP_LIMIT = 1371165; // 상한 산출 불가 시 기본값 (137억 1,165만 원)
+  const CBT_CAP_BY_YEAR = { 2025: 1371165, 2026: 1439723, 2027: 1511709, 2028: 1587294 };
   // [권고안2] 경쟁균형세 상한은 실제 KBO 고정액(CBT_CAP_BY_YEAR). 아래 SALARY_CAP_RATIO는 레거시·미사용.
   const SALARY_CAP_RATIO = 1.2;
   // 연속 초과 횟수별 제재(2025-09-24 제2차 이사회 개정 — 조선일보): 1회 30% / 2회 연속 50%(지명권 하락 폐지) / 3회 이상 연속 100% + 1R 9단계 하락(유지)
@@ -2643,9 +2643,16 @@
     if (!team) return 0;
     const nonFA = getGM() && getGM().NonFA;
     const capSalary = (p) => (context && nonFA ? nonFA.capSalaryOf(context, team, p) : p.salary || 0);
+    // [규약 제184조 ①] 외국인선수와 신인선수(kboSeasons===0)를 제외한 소속선수(육성선수 제외) 중 연봉 상위 40인
     const domesticPlayers = team
       .getAllPlayers()
-      .filter((p) => (!p.nationality || p.nationality === "KOR") && p.status !== "MILITARY")
+      .filter(
+        (p) =>
+          (!p.nationality || p.nationality === "KOR") &&
+          p.status !== "MILITARY" &&
+          p.status !== "YUKSEONG" &&
+          (Number(p.kboSeasons) || 0) >= 1
+      )
       .sort((a, b) => capSalary(b) - capSalary(a))
       .slice(0, 40);
 
