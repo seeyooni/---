@@ -60174,6 +60174,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         const eb = b.scoutError ? (b.scoutError.ovrMin + b.scoutError.ovrMax) / 2 : 50;
         return eb - ea;
       });
+    const existingDetails = box.querySelectorAll("details[data-dev-group]");
+    const openKeys = existingDetails.length
+      ? new Set(Array.from(existingDetails).filter((el) => el.open).map((el) => el.dataset.devGroup))
+      : null;
     box.innerHTML = `
       <div class="panel-head">
         <h2 class="panel-title">육성선수 계약 <span class="tiny">신고선수 · 계약금 0원 · 연봉 3,000만원 · 지명 불필요</span></h2>
@@ -60187,22 +60191,22 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       ${
         rows.length
           ? // [복잡도·감사6] 6열×36행 플랫 → 출신별 3그룹 접힘(고졸/대학/독립) — 배선·정렬 유지,
-            //  가장 많은 그룹만 open(접힘≠은닉 — 요약에 인원 상시)
+            //  최초 렌더만 가장 많은 그룹을 열고, 재렌더 시 사용자가 열어둔 그룹 상태를 유지한다
             (() => {
-              const groupRows = (pred, label) => {
+              const groupRows = (key, pred, label) => {
                 const list = rows.filter(pred);
-                return { label, list };
+                return { key, label, list };
               };
               const groups = [
-                groupRows((p) => p.origin !== "IND" && p.origin !== "UNIV", "고졸 미지명"),
-                groupRows((p) => p.origin === "UNIV", "대학 미지명"),
-                groupRows((p) => p.origin === "IND", "독립리그")
+                groupRows("HS", (p) => p.origin !== "IND" && p.origin !== "UNIV", "고졸 미지명"),
+                groupRows("UNIV", (p) => p.origin === "UNIV", "대학 미지명"),
+                groupRows("IND", (p) => p.origin === "IND", "독립리그")
               ].filter((g) => g.list.length);
               const maxN = Math.max(...groups.map((g) => g.list.length));
               return groups
                 .map(
                   (g) => `
-              <details class="report-box" style="margin-bottom:10px"${g.list.length === maxN ? " open" : ""}>
+              <details class="report-box" data-dev-group="${g.key}" style="margin-bottom:10px"${(openKeys ? openKeys.has(g.key) : g.list.length === maxN) ? " open" : ""}>
                 <summary class="tiny"><strong>${g.label}</strong> · ${g.list.length}명</summary>
                 <div class="table-wrap" style="margin-top:8px"><table class="gm-table compact">
                   <thead>
