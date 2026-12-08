@@ -2421,7 +2421,7 @@
       faPlayer.contractYears = contractYearsFor(context, getStoveSeasonKey(context), offerY);
       faPlayer.faYears = 0;
       faPlayer.faCount = (Number(faPlayer.faCount) || 0) + 1;
-      faPlayer.prevFaGrade = (profile && profile.faGrade) || faPlayer.prevFaGrade || "B";
+      faPlayer.prevFaGrade = (faPlayer.faProfile && faPlayer.faProfile.faGrade) || (negState && negState.faGrade) || faPlayer.prevFaGrade || "B";
       const offerClauses = offerSpec.clauses || {};
       const contractStartSeason = getStoveSeasonKey(context);
       faPlayer.faContract = {

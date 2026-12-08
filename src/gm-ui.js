@@ -2895,6 +2895,16 @@
             rivInfo && rivInfo.isRivalry
               ? `<span class="rivalry-badge ${rivInfo.intensity === "HIGH" ? "rivalry-badge-high" : ""}" style="margin-left:4px">${esc(rivInfo.name)}</span>`
               : "";
+          const awayTeamObj = ctx.getTeam(m.awayTeamId);
+          const homeTeamObj = ctx.getTeam(m.homeTeamId);
+          const inningStripHtml =
+            isHero && m.innings && Array.isArray(m.innings.away) && m.innings.away.length
+              ? (() => {
+                  const n = Math.max(m.innings.away.length, (m.innings.home || []).length, 9);
+                  const cols = Array.from({ length: n }, (_, i) => i + 1);
+                  return `<div class="tnum tiny" style="margin:6px 0 4px;padding:4px 6px;border-radius:6px;background:var(--surface-subtle);overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px;text-align:center"><thead><tr style="color:var(--text-muted)"><th style="text-align:left;padding:1px 4px">팀</th>${cols.map((i) => `<th style="padding:1px 3px">${i}</th>`).join("")}<th style="padding:1px 4px">R</th></tr></thead><tbody><tr><td style="text-align:left;padding:1px 4px;white-space:nowrap">${esc(awayTeamObj ? awayTeamObj.shortName || awayTeamObj.name : m.awayTeamId)}</td>${cols.map((_, i) => `<td style="padding:1px 3px">${m.innings.away[i] != null ? m.innings.away[i] : "-"}</td>`).join("")}<td style="padding:1px 4px"><strong>${m.awayScore}</strong></td></tr><tr><td style="text-align:left;padding:1px 4px;white-space:nowrap">${esc(homeTeamObj ? homeTeamObj.shortName || homeTeamObj.name : m.homeTeamId)}</td>${cols.map((_, i) => `<td style="padding:1px 3px">${m.innings.home && m.innings.home[i] != null ? m.innings.home[i] : "-"}</td>`).join("")}<td style="padding:1px 4px"><strong>${m.homeScore}</strong></td></tr></tbody></table></div>`;
+                })()
+              : "";
           return `
             <button type="button" class="match-result-card ${resCls}"${isHero ? ' style="width:100%"' : ""} data-daily-match-date="${esc(dayRec.date)}" data-daily-match-idx="${matchIdx}">
               <div class="match-card-top">
@@ -2906,6 +2916,7 @@
                 <span class="vs">:</span>
                 <span><strong>${oppScore}</strong> ${esc(oppTeam ? oppTeam.name : m.awayTeamId)}</span>
               </div>
+              ${inningStripHtml}
               <div class="match-Pitcher-line">
                 ${m.winPitcher ? `승: ${esc(m.winPitcher.name)}(${m.winPitcher.ip}이닝)` : "무승부"}
                 ${m.savePitcher ? ` · 세: ${esc(m.savePitcher.name)}` : ""}
@@ -3962,7 +3973,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       <tr class="player-row" data-player-modal="${p.id}" data-team-id="${viewTeam.id}">
         <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span>${posSetTag}${famTag}</td>
         <td>
-          <strong>${esc(p.name)}</strong>
+          ${Number.isInteger(p.number) ? `<span class="tiny muted tnum" style="margin-right:4px" title="등번호">#${p.number}</span>` : ""}<strong>${esc(p.name)}</strong>
           ${callupBadge}
           ${originBadge}
           ${roleBadges}

@@ -408,8 +408,8 @@
 
     // v16.8 투구 수 누적에 따른 체력 저하(af): 한계 투구 수의 60% 이후부터 구위·제구·구속 감소
     const limit = pitcherBox.pitchLimit || 80;
-    const overRatio = Math.max(0, pitcherBox.pitchCount - limit * 0.6) / Math.max(1, limit * 0.8);
-    const staminaFactor = clamp(1 - overRatio * 0.25 - (pitcher.fatigue || 0) * 0.0015, 0.72, 1.0);
+    const overRatio = Math.max(0, pitcherBox.pitchCount - limit * 0.65) / Math.max(1, limit * 0.8);
+    const staminaFactor = clamp(1 - overRatio * 0.20 - (pitcher.fatigue || 0) * 0.0012, 0.78, 1.0);
 
     // 좌우 투타 상성 및 스위치히터('S') 보정 (v16.8 계승)
     const pHand = pitcher.throws || "R";
@@ -460,17 +460,17 @@
     //  [요청] 수비측 미숙련 수비 페널티(fieldPenalty)만큼 상대 안타 확률 상승
     const pitSuppress = ctrl * 0.35 + stuff * 0.35 + mov * 0.30;
     const hitProb = clamp(
-      (0.317 + (con - pitSuppress) * 0.0023) * (park.hit || 1.0) * (1 + (pitcherBox.fieldPenalty || 0)),
-      0.195,
+      (0.315 + (con - pitSuppress) * 0.0023) * (park.hit || 1.0) * (1 + (pitcherBox.fieldPenalty || 0)),
+      0.190,
       0.450
     );
 
     if (rng() < hitProb) {
       // 안타 중 장타(홈런 / 3루타 / 2루타 / 단타) 분기
       const hrProb = clamp(
-        (0.065 + (pow - (stuff * 0.55 + ctrl * 0.45)) * 0.0038) * (park.hr || 1.0) * (weather.hr || 1.0),
+        (0.066 + (pow - (stuff * 0.55 + ctrl * 0.45)) * 0.0039) * (park.hr || 1.0) * (weather.hr || 1.0),
         0.008,
-        0.290
+        0.292
       );
       const xbhProb = clamp(
         (0.206 + (pow * 0.6 + spd * 0.4 - pitSuppress) * 0.0022) * (park.xbh || 1.0),
