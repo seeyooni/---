@@ -349,5 +349,34 @@ test("11. 정규시즌 웨이버 공시 풀 클레임 및 7일 만료 이관", (
   assert((ctx.releasedPool || []).some((p) => p.id === wPlayer2.id), "만료 선수는 자유계약(방출) 풀로 이관");
 });
 
+test("12. 결정 대기함(Assistant) 연동: FA 보상 선택(mustDo) · 웨이버 공시(recommended) · 일괄 정산", () => {
+  const ctx = makeCtx("2025-12-12");
+  const userTeam = ctx.getUserTeam();
+  const otherTeam = ctx.kboTeams.find((t) => t.id !== userTeam.id);
+
+  const lostFa = pickDomesticPlayer(otherTeam);
+  lostFa.salary = 50000;
+  lostFa.faProfile = { faGrade: "A", currentSalary: 50000 };
+  lostFa.acquiredVia = { type: "FA", date: "2025-12-12", fromTeamId: userTeam.id };
+  GM.Offseason.executeFACompensation(ctx, otherTeam, userTeam, lostFa);
+
+  const wPlayer = otherTeam.roster2G.find((p) => !p.nationality || p.nationality === "KOR");
+  ctx.waiverPool = [{
+    player: wPlayer,
+    fromTeamId: otherTeam.id,
+    fromTeamName: otherTeam.name,
+    postedDate: "2025-12-10",
+    expiresDate: "2025-12-17"
+  }];
+
+  const brief = GM.Assistant.getTodayTasks(ctx);
+  assert(brief.mustDo.some((t) => t.id === "FA_COMPENSATION_CHOICE"), "FA 보상 선택이 mustDo에 노출");
+  assert(brief.recommended.some((t) => t.id === "WAIVER_CLAIM_AVAILABLE"), "웨이버 공시가 recommended에 노출");
+
+  const qa = GM.Assistant.executeAssistantQuickAction(ctx, "FA_COMPENSATION_CHOICE");
+  assert(qa && qa.ok === true, "FA_COMPENSATION_CHOICE 빠른 실행 성공");
+  assert(ctx.pendingFACompensations.length === 0, "빠른 실행 후 FA 보상 대기열 비워짐");
+});
+
 console.log(`\nSummary: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);

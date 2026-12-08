@@ -28413,9 +28413,42 @@
       });
     }
 
+    // (M-4b) 우리 구단 A/B등급 FA 타구단 이적 시 보상선수 직접 지명 / 전액 금전보상 선택 대기
+    const pendingFaComps = Array.isArray(context.pendingFACompensations) ? context.pendingFACompensations : [];
+    if (pendingFaComps.length > 0) {
+      const first = pendingFaComps[0];
+      mustDo.push({
+        id: "FA_COMPENSATION_CHOICE",
+        priority: "MUST_DO",
+        badge: "🔴 필수",
+        title: `[FA 보상 선택 ${pendingFaComps.length}건] ${first.faPlayerName}(${first.faGrade}등급 → ${first.signingTeamName}) 보상선수 지명 / 금전보상`,
+        desc: `상대 구단 ${first.protectedCount}인 외 명단에서 보상선수 1명(+${((first.cashWithPlayer || 0) / 10000).toFixed(1)}억)을 지명하거나 전액 금전보상(${((first.cashOnly || 0) / 10000).toFixed(1)}억)을 선택하세요. 2월 1일 전까지 미선택 시 금전보상으로 자동 정산됩니다.`,
+        targetTab: "offseason",
+        targetSubTab: "fa",
+        quickActionLabel: "전액 금전보상으로 일괄 정산"
+      });
+    }
+
     // ─────────────────────────────────────────────────────────────────────
     // 🟡 2. 추천 할 일 (Recommended) 점검
     // ─────────────────────────────────────────────────────────────────────
+    // (R-0) 정규시즌 타구단 웨이버 공시 선수 (7일 내 400만원 즉시 클레임 가능)
+    const activeWaivers = Array.isArray(context.waiverPool)
+      ? context.waiverPool.filter((w) => w && w.player && w.fromTeamId !== userTeam.id)
+      : [];
+    if (activeWaivers.length > 0) {
+      const topW = activeWaivers.slice().sort((a, b) => b.player.getTrueOvr() - a.player.getTrueOvr())[0];
+      recommended.push({
+        id: "WAIVER_CLAIM_AVAILABLE",
+        priority: "RECOMMENDED",
+        badge: "🟡 웨이버",
+        title: `[웨이버 공시 ${activeWaivers.length}명] ${topW.player.name}(${topW.player.pos} · OVR ${topW.player.getTrueOvr()}) 클레임 가능`,
+        desc: `${topW.fromTeamName || "타구단"} 방출 현역 선수가 ${topW.expiresDate || "7일"}까지 웨이버 공시 중입니다. 이적료 300만 + 이사비 100만원으로 즉시 영유할 수 있습니다.`,
+        targetTab: "offseason",
+        targetSubTab: "fa",
+        quickActionLabel: "FA·방출 시장에서 확인"
+      });
+    }
     // (R-1) 1군 부상자 발생 또는 1군 엔트리 미달 시 2군 콜업 추천
     const injuredIn1G = userTeam.roster1G.filter((p) => p.injury && p.injury.active);
     const recEntryLimit = entryRegLimit(userTeam);
@@ -28658,6 +28691,22 @@
       return {
         ok: true,
         summary: `[오늘의 할 일 완료] FA 20인/25인 및 2차 드래프트 35인 보호명단을 최적 알고리즘으로 작성·제출했습니다!`
+      };
+    }
+
+    if (taskId === "FA_COMPENSATION_CHOICE") {
+      const list = Array.isArray(context.pendingFACompensations) ? context.pendingFACompensations.slice() : [];
+      if (!list.length || !gm.Offseason || typeof gm.Offseason.resolveUserFACompensation !== "function") {
+        return { ok: false, summary: "대기 중인 FA 보상 내역이 없습니다." };
+      }
+      let settled = 0;
+      list.forEach((rec) => {
+        const res = gm.Offseason.resolveUserFACompensation(context, rec.id, { mode: "CASH_ONLY" });
+        if (res && res.ok) settled += 1;
+      });
+      return {
+        ok: settled > 0,
+        summary: `[FA 보상 정산 완료] 대기 중인 FA 보상 ${settled}건을 전액 금전보상으로 일괄 정산했습니다.`
       };
     }
 
@@ -42520,7 +42569,7 @@
    *   - 계속 지켜볼 지표: 상태가 계속 바뀌는 것 (엔트리·부상, 예산, 신임도, 경쟁균형세, 2군 육성, 스카우트 배정, 사기)
    *   - 비서 추천: 지표에서 나온 제안 + 시기별 조언. 보류(14일)할 수 있고, 오래 떠 있던 추천은 뒤로 밀려 다른 추천이 올라온다
    * ─────────────────────────────────────────────────────────────── */
-  const ONE_OFF_TASKS = new Set(["DRAFT_WEEK", "STOVE_LEAGUE_RENEWAL_FA", "FOREIGN_6WK_ACTION", "PROTECTION_LIST_SUBMIT", "AI_TRADE_OFFER", "APPOINT_HEADS"]);
+  const ONE_OFF_TASKS = new Set(["DRAFT_WEEK", "STOVE_LEAGUE_RENEWAL_FA", "FOREIGN_6WK_ACTION", "PROTECTION_LIST_SUBMIT", "FA_COMPENSATION_CHOICE", "WAIVER_CLAIM_AVAILABLE", "AI_TRADE_OFFER", "APPOINT_HEADS"]);
   const SNOOZE_DAYS = 14;
 
   function addDays(dateStr, n) {
@@ -56358,6 +56407,8 @@ if (logEl) {
   function resolveTaskTarget(taskId, tab, sub) {
     const byId = {
       PROTECTION_LIST_SUBMIT: { tab: "contracts", off: "protect" }, // 보호명단 전용 패널
+      FA_COMPENSATION_CHOICE: { tab: "contracts", off: "fa", faFace: "market" }, // FA 보상선수 직접 선택
+      WAIVER_CLAIM_AVAILABLE: { tab: "contracts", off: "fa", faFace: "market" }, // 정규시즌 웨이버 공시
       FUTURES_DEV_ASSIGN: { tab: "roster2g", rosterSub: "2GUN" }, // 2군 육성은 선수단 2군으로
       FACILITY_INVEST_REC: { tab: "facilities", facFace: "rnd" }, // 시설 투자 추천 → R&D 면
       MORALE_TRADE_DEMAND: { tab: "manager", managerFace: "morale" }, // 사기 면담 → 사기 면
@@ -64171,10 +64222,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     if (btnNext4)
       btnNext4.addEventListener("click", () => {
         const due = upcomingDeadlines(28);
-        if (due.length) {
+        const pendingFa = Array.isArray(STATE.ctx && STATE.ctx.pendingFACompensations) ? STATE.ctx.pendingFACompensations.length : 0;
+        if (due.length || pendingFa > 0) {
+          const parts = [];
+          if (pendingFa > 0) parts.push(`미선택 FA 보상 ${pendingFa}건이 대기 중입니다(2월 1일 이후 전액 금전보상 자동 정산).`);
+          if (due.length) parts.push(`이번 4주 진행 중 마감이 ${due.length}건 지납니다 (${due.map((c) => c.title).join(", ")}).`);
           openConfirmModal({
             title: "마감 일정 경고",
-            message: `이번 4주 진행 중 마감이 ${due.length}건 지납니다 (${due.map((c) => c.title).join(", ")}). 계속할까요?`,
+            message: `${parts.join(" ")} 계속할까요?`,
             confirmLabel: "계속 진행",
             onConfirm: () => runSimWithOverlay(28)
           });
@@ -64795,9 +64850,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         }
         const targetYear = month >= 10 ? ctx.currentYear + 1 : ctx.currentYear;
         const target = `${targetYear}-03-22`;
+        const pendingFaCnt = Array.isArray(ctx.pendingFACompensations) ? ctx.pendingFACompensations.length : 0;
+        const faCompWarn = pendingFaCnt > 0
+          ? ` ⚠️ 현재 미선택 FA 보상 ${pendingFaCnt}건이 대기 중이며, 2월 1일을 지나면 전액 금전보상으로 자동 정산됩니다.`
+          : "";
         openConfirmModal({
           title: "개막일까지 진행",
-          message: `${target.replace(/-/g, ".")} 개막일까지 날짜를 진행합니다. 그 사이 가을야구·연말 결산·비시즌 마감(연봉·FA·외국인)은 자동 처리되고, 주요 소식은 알림함·메아리로 정리됩니다. 계속할까요?`,
+          message: `${target.replace(/-/g, ".")} 개막일까지 날짜를 진행합니다. 그 사이 가을야구·연말 결산·비시즌 마감(연봉·FA·외국인)은 자동 처리되고, 주요 소식은 알림함·메아리로 정리됩니다.${faCompWarn} 계속할까요?`,
           confirmLabel: "개막일까지 진행",
           onConfirm: async () => {
             const jan1Target = `${targetYear}-01-01`;

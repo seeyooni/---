@@ -7259,9 +7259,42 @@
       });
     }
 
+    // (M-4b) 우리 구단 A/B등급 FA 타구단 이적 시 보상선수 직접 지명 / 전액 금전보상 선택 대기
+    const pendingFaComps = Array.isArray(context.pendingFACompensations) ? context.pendingFACompensations : [];
+    if (pendingFaComps.length > 0) {
+      const first = pendingFaComps[0];
+      mustDo.push({
+        id: "FA_COMPENSATION_CHOICE",
+        priority: "MUST_DO",
+        badge: "🔴 필수",
+        title: `[FA 보상 선택 ${pendingFaComps.length}건] ${first.faPlayerName}(${first.faGrade}등급 → ${first.signingTeamName}) 보상선수 지명 / 금전보상`,
+        desc: `상대 구단 ${first.protectedCount}인 외 명단에서 보상선수 1명(+${((first.cashWithPlayer || 0) / 10000).toFixed(1)}억)을 지명하거나 전액 금전보상(${((first.cashOnly || 0) / 10000).toFixed(1)}억)을 선택하세요. 2월 1일 전까지 미선택 시 금전보상으로 자동 정산됩니다.`,
+        targetTab: "offseason",
+        targetSubTab: "fa",
+        quickActionLabel: "전액 금전보상으로 일괄 정산"
+      });
+    }
+
     // ─────────────────────────────────────────────────────────────────────
     // 🟡 2. 추천 할 일 (Recommended) 점검
     // ─────────────────────────────────────────────────────────────────────
+    // (R-0) 정규시즌 타구단 웨이버 공시 선수 (7일 내 400만원 즉시 클레임 가능)
+    const activeWaivers = Array.isArray(context.waiverPool)
+      ? context.waiverPool.filter((w) => w && w.player && w.fromTeamId !== userTeam.id)
+      : [];
+    if (activeWaivers.length > 0) {
+      const topW = activeWaivers.slice().sort((a, b) => b.player.getTrueOvr() - a.player.getTrueOvr())[0];
+      recommended.push({
+        id: "WAIVER_CLAIM_AVAILABLE",
+        priority: "RECOMMENDED",
+        badge: "🟡 웨이버",
+        title: `[웨이버 공시 ${activeWaivers.length}명] ${topW.player.name}(${topW.player.pos} · OVR ${topW.player.getTrueOvr()}) 클레임 가능`,
+        desc: `${topW.fromTeamName || "타구단"} 방출 현역 선수가 ${topW.expiresDate || "7일"}까지 웨이버 공시 중입니다. 이적료 300만 + 이사비 100만원으로 즉시 영유할 수 있습니다.`,
+        targetTab: "offseason",
+        targetSubTab: "fa",
+        quickActionLabel: "FA·방출 시장에서 확인"
+      });
+    }
     // (R-1) 1군 부상자 발생 또는 1군 엔트리 미달 시 2군 콜업 추천
     const injuredIn1G = userTeam.roster1G.filter((p) => p.injury && p.injury.active);
     const recEntryLimit = entryRegLimit(userTeam);
@@ -7504,6 +7537,22 @@
       return {
         ok: true,
         summary: `[오늘의 할 일 완료] FA 20인/25인 및 2차 드래프트 35인 보호명단을 최적 알고리즘으로 작성·제출했습니다!`
+      };
+    }
+
+    if (taskId === "FA_COMPENSATION_CHOICE") {
+      const list = Array.isArray(context.pendingFACompensations) ? context.pendingFACompensations.slice() : [];
+      if (!list.length || !gm.Offseason || typeof gm.Offseason.resolveUserFACompensation !== "function") {
+        return { ok: false, summary: "대기 중인 FA 보상 내역이 없습니다." };
+      }
+      let settled = 0;
+      list.forEach((rec) => {
+        const res = gm.Offseason.resolveUserFACompensation(context, rec.id, { mode: "CASH_ONLY" });
+        if (res && res.ok) settled += 1;
+      });
+      return {
+        ok: settled > 0,
+        summary: `[FA 보상 정산 완료] 대기 중인 FA 보상 ${settled}건을 전액 금전보상으로 일괄 정산했습니다.`
       };
     }
 

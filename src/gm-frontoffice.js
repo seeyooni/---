@@ -343,7 +343,7 @@
    *   - 계속 지켜볼 지표: 상태가 계속 바뀌는 것 (엔트리·부상, 예산, 신임도, 경쟁균형세, 2군 육성, 스카우트 배정, 사기)
    *   - 비서 추천: 지표에서 나온 제안 + 시기별 조언. 보류(14일)할 수 있고, 오래 떠 있던 추천은 뒤로 밀려 다른 추천이 올라온다
    * ─────────────────────────────────────────────────────────────── */
-  const ONE_OFF_TASKS = new Set(["DRAFT_WEEK", "STOVE_LEAGUE_RENEWAL_FA", "FOREIGN_6WK_ACTION", "PROTECTION_LIST_SUBMIT", "AI_TRADE_OFFER", "APPOINT_HEADS"]);
+  const ONE_OFF_TASKS = new Set(["DRAFT_WEEK", "STOVE_LEAGUE_RENEWAL_FA", "FOREIGN_6WK_ACTION", "PROTECTION_LIST_SUBMIT", "FA_COMPENSATION_CHOICE", "WAIVER_CLAIM_AVAILABLE", "AI_TRADE_OFFER", "APPOINT_HEADS"]);
   const SNOOZE_DAYS = 14;
 
   function addDays(dateStr, n) {

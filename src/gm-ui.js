@@ -1011,6 +1011,8 @@
   function resolveTaskTarget(taskId, tab, sub) {
     const byId = {
       PROTECTION_LIST_SUBMIT: { tab: "contracts", off: "protect" }, // 보호명단 전용 패널
+      FA_COMPENSATION_CHOICE: { tab: "contracts", off: "fa", faFace: "market" }, // FA 보상선수 직접 선택
+      WAIVER_CLAIM_AVAILABLE: { tab: "contracts", off: "fa", faFace: "market" }, // 정규시즌 웨이버 공시
       FUTURES_DEV_ASSIGN: { tab: "roster2g", rosterSub: "2GUN" }, // 2군 육성은 선수단 2군으로
       FACILITY_INVEST_REC: { tab: "facilities", facFace: "rnd" }, // 시설 투자 추천 → R&D 면
       MORALE_TRADE_DEMAND: { tab: "manager", managerFace: "morale" }, // 사기 면담 → 사기 면
@@ -8824,10 +8826,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     if (btnNext4)
       btnNext4.addEventListener("click", () => {
         const due = upcomingDeadlines(28);
-        if (due.length) {
+        const pendingFa = Array.isArray(STATE.ctx && STATE.ctx.pendingFACompensations) ? STATE.ctx.pendingFACompensations.length : 0;
+        if (due.length || pendingFa > 0) {
+          const parts = [];
+          if (pendingFa > 0) parts.push(`미선택 FA 보상 ${pendingFa}건이 대기 중입니다(2월 1일 이후 전액 금전보상 자동 정산).`);
+          if (due.length) parts.push(`이번 4주 진행 중 마감이 ${due.length}건 지납니다 (${due.map((c) => c.title).join(", ")}).`);
           openConfirmModal({
             title: "마감 일정 경고",
-            message: `이번 4주 진행 중 마감이 ${due.length}건 지납니다 (${due.map((c) => c.title).join(", ")}). 계속할까요?`,
+            message: `${parts.join(" ")} 계속할까요?`,
             confirmLabel: "계속 진행",
             onConfirm: () => runSimWithOverlay(28)
           });
@@ -9448,9 +9454,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         }
         const targetYear = month >= 10 ? ctx.currentYear + 1 : ctx.currentYear;
         const target = `${targetYear}-03-22`;
+        const pendingFaCnt = Array.isArray(ctx.pendingFACompensations) ? ctx.pendingFACompensations.length : 0;
+        const faCompWarn = pendingFaCnt > 0
+          ? ` ⚠️ 현재 미선택 FA 보상 ${pendingFaCnt}건이 대기 중이며, 2월 1일을 지나면 전액 금전보상으로 자동 정산됩니다.`
+          : "";
         openConfirmModal({
           title: "개막일까지 진행",
-          message: `${target.replace(/-/g, ".")} 개막일까지 날짜를 진행합니다. 그 사이 가을야구·연말 결산·비시즌 마감(연봉·FA·외국인)은 자동 처리되고, 주요 소식은 알림함·메아리로 정리됩니다. 계속할까요?`,
+          message: `${target.replace(/-/g, ".")} 개막일까지 날짜를 진행합니다. 그 사이 가을야구·연말 결산·비시즌 마감(연봉·FA·외국인)은 자동 처리되고, 주요 소식은 알림함·메아리로 정리됩니다.${faCompWarn} 계속할까요?`,
           confirmLabel: "개막일까지 진행",
           onConfirm: async () => {
             const jan1Target = `${targetYear}-01-01`;
