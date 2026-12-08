@@ -10,7 +10,7 @@ sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 
-for (const f of ["src/gm-schema.js", "src/gm-setup.js", "src/gm-match-sim.js"]) {
+for (const f of ["src/gm-schema.js", "src/gm-setup.js", "src/gm-match-sim.js", "src/gm-draft.js", "src/gm-extensions.js"]) {
   vm.runInContext(fs.readFileSync(f, "utf8"), sandbox, { filename: f });
 }
 
@@ -160,4 +160,11 @@ for (const [tid, nm] of starterChecks) {
   assert(names.includes(nm), `${tid} ${nm} must be in starting lineup (got: ${names.join(",")})`);
 }
 
-console.log("ALL 2026 ROSTER & RATINGS TESTS PASSED (6/6)");
+// 7. 감독·코치단 영입 요청 & 신인 드래프트 제안 검증
+const staffProp = GM.Extensions.getCoachingStaffProposals(ctx, "SAM");
+assert(staffProp && Array.isArray(staffProp.acquisitionRequests) && staffProp.acquisitionRequests.length === 3, "감독·투수코치·타격코치 영입 요청 3건이어야 함");
+assert(staffProp.acquisitionRequests.every((r) => r.speaker && r.pos && r.targetProfile), "영입 요청 필수 필드 누락");
+assert(staffProp.draftProposal && staffProp.draftProposal.priorityPositions.length === 3, "신인 드래프트 우선 포지션 3건이어야 함");
+assert(staffProp.draftProposal.roundPlan.length === 3 && staffProp.draftProposal.coachNotes.length === 3, "드래프트 라운드 계획·코치 코멘트 누락");
+
+console.log("ALL 2026 ROSTER & RATINGS TESTS PASSED (7/7)");

@@ -1281,6 +1281,184 @@
   }
 
   /**
+   * 감독·코치단 통합 제안 — (1) 선수 영입 요청(FA/트레이드) + (2) 신인 드래프트 우선순위·유형 제안
+   */
+  function getCoachingStaffProposals(context, teamId) {
+    const empty = {
+      managerName: "감독",
+      pitchingCoachName: "투수코치",
+      hittingCoachName: "타격코치",
+      acquisitionRequests: [],
+      draftProposal: { headline: "", priorityPositions: [], roundPlan: [], coachNotes: [], topProspects: [] }
+    };
+    if (!context) return empty;
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : null;
+    if (!team) return empty;
+
+    const staffNames = getStaffNames(team);
+    const gm = getGM();
+    const allPlayers = team.getAllPlayers ? team.getAllPlayers() : [...(team.roster1G || []), ...(team.roster2G || []), ...(team.rosterDev || [])];
+    const POS_KO = { SP: "선발투수", RP: "불펜투수", C: "포수", "1B": "1루수", "2B": "2루수", "3B": "3루수", SS: "유격수", LF: "좌익수", CF: "중견수", RF: "우익수" };
+    const POS_LIST = ["SP", "RP", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
+
+    // 1) 포지션별 니즈 계산 (GM.Draft.analyzeTeamNeeds 재사용, 없으면 경량 폴백)
+    const rawNeeds = gm && gm.Draft && typeof gm.Draft.analyzeTeamNeeds === "function" ? gm.Draft.analyzeTeamNeeds(team) : {};
+    const posStats = POS_LIST.map((pos) => {
+      const grp = allPlayers.filter((p) => (pos === "RP" ? (p.pos === "RP" || p.pos === "CP") : p.pos === pos));
+      const sorted = grp.slice().sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+      const topN = sorted.slice(0, pos === "SP" || pos === "RP" ? 4 : 2);
+      const avgOvr = topN.length ? Math.round(topN.reduce((s, p) => s + p.getTrueOvr(), 0) / topN.length) : 60;
+      const avgAge = topN.length ? +(topN.reduce((s, p) => s + (p.age || 26), 0) / topN.length).toFixed(1) : 30;
+      const unfulfilled = topN.filter((p) => p.nationality === "KOR" && p.militaryStatus === "UNFULFILLED").length;
+      const needObj = rawNeeds[pos];
+      const score = needObj && typeof needObj.score === "number"
+        ? needObj.score
+        : clamp(Math.round((80 - avgOvr) * 1.4 + Math.max(0, avgAge - 29) * 1.6 + Math.max(0, 4 - grp.length) * 3), 0, 40);
+      const reasons = [];
+      if (avgOvr < 76) reasons.push(`주전 평균 OVR ${avgOvr} 열세`);
+      if (avgAge >= 31) reasons.push(`주전 평균 ${avgAge}세 고령화`);
+      if (unfulfilled > 0) reasons.push(`핵심 미필 ${unfulfilled}명 입대 리스크`);
+      if (grp.length <= (pos === "SP" || pos === "RP" ? 5 : 2)) reasons.push(`뎁스 ${grp.length}명 부족`);
+      return {
+        pos,
+        label: POS_KO[pos] || pos,
+        score,
+        count: grp.length,
+        avgOvr,
+        avgAge,
+        unfulfilled,
+        reason: reasons.length ? reasons.join(" · ") : `주전 평균 OVR ${avgOvr} · ${avgAge}세`
+      };
+    }).sort((a, b) => b.score - a.score);
+
+    const faPool = Array.isArray(context.faPool) ? context.faPool : [];
+    const matchMarketCandidates = (pos) => {
+      const matchPos = (p) => (pos === "RP" ? (p.pos === "RP" || p.pos === "CP") : p.pos === pos);
+      const fromFA = faPool
+        .filter((p) => p && matchPos(p))
+        .slice()
+        .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())
+        .slice(0, 2)
+        .map((p) => ({
+          source: "FA",
+          id: p.id,
+          name: p.name,
+          pos: p.pos,
+          age: p.age,
+          ovr: p.getTrueOvr(),
+          grade: (p.faProfile && (p.faProfile.faGrade || p.faProfile.grade)) || p.fa2026Grade || ""
+        }));
+      if (fromFA.length > 0) return fromFA;
+      // FA 풀이 비어 있으면 타 구단 트레이드 가능 상위 자원 2명 제시
+      const others = (context.kboTeams || [])
+        .filter((t) => t && t.id !== team.id)
+        .flatMap((t) => (t.roster1G || []).filter((p) => p && matchPos(p) && p.nationality === "KOR" && p.getTrueOvr() >= 73).map((p) => ({ p, t })))
+        .sort((a, b) => b.p.getTrueOvr() - a.p.getTrueOvr())
+        .slice(0, 2)
+        .map(({ p, t }) => ({ source: "트레이드", id: p.id, teamName: t.name, name: p.name, pos: p.pos, age: p.age, ovr: p.getTrueOvr(), grade: "" }));
+      return others;
+    };
+
+    const topOverall = posStats[0];
+    const topPitch = posStats.find((x) => x.pos === "SP" || x.pos === "RP") || posStats[0];
+    const topBat = posStats.find((x) => x.pos !== "SP" && x.pos !== "RP") || posStats[1] || posStats[0];
+    const rgm = ensureRealisticGMState(team);
+    const archKey = (rgm && rgm.managerArchetype) || "VETERAN_LOVER";
+    const archMap = MANAGER_ARCHETYPES || {};
+    const archLabel = (archMap[archKey] && archMap[archKey].label) || "균형형";
+
+    // 2) 감독·코치단 선수 영입 요청 (최대 3건: 감독 / 투수코치 / 타격코치)
+    const acquisitionRequests = [];
+    const pushReq = (role, coachName, st, profileText) => {
+      if (!st) return;
+      acquisitionRequests.push({
+        role,
+        speaker: `${coachName} ${role}`,
+        pos: st.pos,
+        posLabel: st.label,
+        urgency: st.score >= 22 ? "긴급" : "권장",
+        reason: st.reason,
+        targetProfile: profileText,
+        candidates: matchMarketCandidates(st.pos)
+      });
+    };
+
+    pushReq(
+      "감독",
+      staffNames.managerName,
+      topOverall,
+      archKey === "VETERAN_LOVER"
+        ? `즉시전력 ${topOverall.label} (OVR ${Math.max(76, topOverall.avgOvr + 3)}+ · 경험 풍부한 주전급)`
+        : archKey === "DATA_SABERMETRICS"
+          ? `출루·구위 지표 우수한 ${topOverall.label} (가성비 FA/트레이드)`
+          : `전력 공백 보완용 ${topOverall.label} (주전 경쟁 자원)`
+    );
+    pushReq(
+      "투수코치",
+      staffNames.pitchingCoachName,
+      topPitch,
+      topPitch.pos === "SP"
+        ? `이닝 소화력 갖춘 선발투수 (제구·체력 우선, OVR ${Math.max(75, topPitch.avgOvr + 2)}+)`
+        : `필승조·좌완 추격조 불펜투수 (구위·탈삼진 우선)`
+    );
+    pushReq(
+      "타격코치",
+      staffNames.hittingCoachName,
+      topBat,
+      topBat.pos === "C"
+        ? `수비 안정·프레이밍 우수한 주전급 포수`
+        : ["SS", "2B", "CF"].includes(topBat.pos)
+          ? `수비·주루 겸비한 센터라인 ${topBat.label}`
+          : `장타력·클러치 갖춘 중심타선용 ${topBat.label}`
+    );
+
+    // 3) 신인 드래프트 제안
+    const priorityPositions = posStats.slice(0, 3);
+    const p1 = priorityPositions[0];
+    const p2 = priorityPositions[1] || p1;
+    const p3 = priorityPositions[2] || p2;
+    const preferReady = archKey === "VETERAN_LOVER" || p1.avgOvr < 74;
+    const roundPlan = [
+      { round: "1라운드", plan: `${p1.label}(${p1.pos}) 최우선 — ${preferReady ? "대졸·상위권 즉시전력감" : "고교 최상위 고포텐셜"} 우선 지명` },
+      { round: "2~3라운드", plan: `${p2.label}(${p2.pos}) · ${p3.label}(${p3.pos}) 세대교체 및 뎁스 보강` },
+      { round: "4라운드 이후", plan: `좌완 불펜·포수·유격수 등 희소 포지션 원석 및 육성 자원 확보` }
+    ];
+    const coachNotes = [
+      { speaker: `${staffNames.managerName} 감독`, text: `${archLabel} 기조상 1순위는 ${p1.label} 보강이 가장 시급합니다 (${p1.reason}).` },
+      { speaker: `${staffNames.pitchingCoachName} 투수코치`, text: topPitch.pos === "SP" ? `선발 로테이션(${topPitch.avgAge}세) 세대교체를 위해 강속구·제구 겸비 선발 유망주가 필요합니다.` : `불펜 과부하 완화를 위해 탈삼진 능력 좋은 구원 투수(특히 좌완)를 중위 라운드에 추천합니다.` },
+      { speaker: `${staffNames.hittingCoachName} 타격코치`, text: `${topBat.label}(${topBat.reason}) 자리에 ${["SS", "2B", "CF", "C"].includes(topBat.pos) ? "수비 기본기가 탄탄한 내·외야 센터 자원" : "장타 잠재력이 큰 코너 거포형 타자"}을 우선 검토해 주세요.` }
+    ];
+
+    const prioritySet = new Set(priorityPositions.map((x) => x.pos));
+    const draftPool = Array.isArray(context.draftPool) ? context.draftPool : [];
+    const topProspects = draftPool
+      .filter((p) => p && (prioritySet.has(p.pos) || (prioritySet.has("RP") && p.pos === "CP")))
+      .slice()
+      .sort((a, b) => (b.draftScore || b.potential || 70) - (a.draftScore || a.potential || 70))
+      .slice(0, 3)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        pos: p.pos,
+        posLabel: POS_KO[p.pos] || p.pos,
+        origin: p.origin === "UNIV" ? "대졸" : p.origin === "IND" ? "독립" : "고졸",
+        age: p.age
+      }));
+
+    return {
+      ...staffNames,
+      acquisitionRequests,
+      draftProposal: {
+        headline: `${p1.label} 최우선 · ${p2.label}/${p3.label} 보강 (${preferReady ? "즉시전력 중심" : "고포텐셜 육성 중심"})`,
+        priorityPositions,
+        roundPlan,
+        coachNotes,
+        topProspects
+      }
+    };
+  }
+
+  /**
    * 2차 드래프트 단일 선수 이적·양도금·의무등록 처리 (라이브 순번제 공용)
    */
   function applySecondaryDraftTransfer(context, pickingTeam, formerTeam, player, round, fee, year) {
@@ -8864,6 +9042,7 @@
     runBiennialSecondaryDraft,
     lockSecondaryDraftProtection,
     getSecondaryDraftCoachRecommendations,
+    getCoachingStaffProposals,
     startSecondaryDraftLive,
     getSecondaryDraftLiveStatus,
     stepSecondaryDraftPick,

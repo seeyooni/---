@@ -8174,25 +8174,6 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       }
       // 그 밖의 일반 진행은 토스트 없이 조용히 — 회신은 주간 메아리 스트립이 맡는다 (2026-10-23 디자인 개편)
       renderAll();
-      // [라이벌전 스윕 FX] 유저 구단이 라이벌 시리즈 스윕 승리 시 축하 연출
-      const rivSweep =
-        res.latestWeeklyReport &&
-        res.latestWeeklyReport.kbo &&
-        res.latestWeeklyReport.kbo.rivalryReport &&
-        Array.isArray(res.latestWeeklyReport.kbo.rivalryReport.userHighlights)
-          ? res.latestWeeklyReport.kbo.rivalryReport.userHighlights.find((h) => h.result === "SWEEP_WIN")
-          : null;
-      if (rivSweep && typeof Fx !== "undefined" && Fx && typeof Fx.reveal === "function") {
-        Fx.reveal({
-          kind: "BIG_WIN",
-          badge: rivSweep.name,
-          stamp: "RIVALRY SWEEP",
-          title: `${rivSweep.opponentName} 상대 ${rivSweep.w}연전 스윕!`,
-          subtitle: `팬심 +${rivSweep.fanDelta} · 1군 사기 +${rivSweep.moraleDelta}${rivSweep.revenueBonus ? ` · 흥행 +${fmtMoney(rivSweep.revenueBonus)}` : ""}`,
-          chips: [rivSweep.name, `${rivSweep.w}승 ${rivSweep.l}패`],
-          durationMs: 2200
-        });
-      }
       // [올스타전 v2 자동 결과 모달] 7/17 올스타전 종료 시 결과·홈런더비·로스터 모달 오픈
       const allStarEvent = (res.dailyEvents || []).find((ev) => ev && ev.type === "ALLSTAR_GAME" && ev.report);
       if (allStarEvent && GM.UIRecords && typeof GM.UIRecords.openAllStarModal === "function") {
@@ -8268,27 +8249,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
               : faClosedEvent
                 ? faDeadlineMomentPayload(faClosedEvent, ctx)
                 : null;
-      // [FC26 연출 2단계] 주간/일간 경기 하이라이트 리빌 또는 경량 승패 사운드 (정점 모먼트·회고 리빌과 비충돌)
+      // 경기 승리 풀스크린 팝업(완봉·대승·연승·주간대약진) 제거 — 진행 방해 없이 경량 승패 사운드만 재생
       if (!momentPayload && !retroEvent && res.latestWeeklyReport && res.latestWeeklyReport.kbo) {
         const ut = ctx.getUserTeam ? ctx.getUserTeam() : null;
         if (ut) {
-          const curStr = Fx.computeStreakFromResults(ut._recentResults);
-          const hl = Fx.extractMatchHighlight(
-            res.latestWeeklyReport.kbo.matchResults,
-            ut.id,
-            curStr,
-            (tid) => {
-              const t = ctx.getTeam ? ctx.getTeam(tid) : null;
-              return t ? t.name : tid;
-            }
-          );
-          if (hl && hl.reveal) {
-            Fx.reveal({ ...hl, durationMs: 1850 });
-          } else {
-            const delta = res.latestWeeklyReport.kbo.teamWeeklyDelta && res.latestWeeklyReport.kbo.teamWeeklyDelta[ut.id];
-            if (delta && delta.w > delta.l) Fx.playSfx("win");
-            else if (delta && delta.l > delta.w) Fx.playSfx("loss");
-          }
+          const delta = res.latestWeeklyReport.kbo.teamWeeklyDelta && res.latestWeeklyReport.kbo.teamWeeklyDelta[ut.id];
+          if (delta && delta.w > delta.l) Fx.playSfx("win");
+          else if (delta && delta.l > delta.w) Fx.playSfx("loss");
         }
       }
       // [수정·3b] 감독 기용 거부 딜레마(8주차 자동 트리거) — 진행 직후 자동 표시(기존: 코칭 탭 수동 버튼을 눌러야 드러남).

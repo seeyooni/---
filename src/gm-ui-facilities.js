@@ -666,6 +666,61 @@
     const moraleBox = $("managerMoraleBox");
     const towerBox = $("managerTowerBox");
     const towerHtml = buildManagerConflictTowerHtml(userTeam);
+    const staffProp =
+      typeof ext.getCoachingStaffProposals === "function"
+        ? ext.getCoachingStaffProposals(ctx, userTeam.id)
+        : null;
+    const staffProposalHtml = staffProp
+      ? `
+        <div class="panel" style="margin-bottom:0">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">감독·코치단 선수 영입 요청 &amp; 신인 드래프트 제안</h2>
+              <div class="tiny">${esc(staffProp.managerName)} 감독 · ${esc(staffProp.pitchingCoachName)} 투수코치 · ${esc(staffProp.hittingCoachName)} 타격코치가 현재 로스터를 분석해 보강 대상과 드래프트 방향을 제안합니다.</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn-xs" data-goto-tab="contracts" data-goto-sub="fa">FA 시장 이동</button>
+              <button type="button" class="btn-xs" data-goto-tab="offseason" data-goto-sub="draft">신인 드래프트 이동</button>
+            </div>
+          </div>
+          <div class="grid-2col">
+            <div class="report-box">
+              <strong>선수 영입 요청 (FA · 트레이드)</strong>
+              ${staffProp.acquisitionRequests
+                .map(
+                  (req) => `
+                  <div class="tiny" style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)">
+                    <div><strong>[${esc(req.urgency)}] ${esc(req.speaker)}</strong> — <strong>${esc(req.posLabel)}(${esc(req.pos)})</strong></div>
+                    <div class="muted" style="margin-top:2px">사유: ${esc(req.reason)}</div>
+                    <div style="margin-top:2px">요청 유형: ${esc(req.targetProfile)}</div>
+                    ${
+                      req.candidates && req.candidates.length
+                        ? `<div class="muted" style="margin-top:2px">추천 후보: ${req.candidates
+                            .map((c) => `${esc(c.name)}(${c.age}세·OVR ${c.ovr}${c.grade ? `·${esc(c.grade)}등급` : ""}${c.teamName ? `·${esc(c.teamName)}` : `·${esc(c.source)}`})`)
+                            .join(", ")}</div>`
+                        : ""
+                    }
+                  </div>`
+                )
+                .join("")}
+            </div>
+            <div class="report-box">
+              <strong>신인 드래프트 필요 선수 제안</strong>
+              <div class="tiny" style="margin-top:6px"><strong>방향:</strong> ${esc(staffProp.draftProposal.headline)}</div>
+              <div class="tiny" style="margin-top:6px">
+                ${staffProp.draftProposal.roundPlan
+                  .map((rp) => `<div style="margin-top:3px">• <strong>${esc(rp.round)}</strong>: ${esc(rp.plan)}</div>`)
+                  .join("")}
+              </div>
+              <div class="tiny muted" style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)">
+                ${staffProp.draftProposal.coachNotes
+                  .map((n) => `<div style="margin-top:3px"><strong>${esc(n.speaker)}</strong>: "${esc(n.text)}"</div>`)
+                  .join("")}
+              </div>
+            </div>
+          </div>
+        </div>`
+      : "";
 
     container.innerHTML = `
       <div style="display:grid;gap:16px">
@@ -747,6 +802,7 @@
             </details>
           </div>
         </div>
+        ${staffProposalHtml}
         ${buildCoachStaffTableHtml(userTeam)}
       </div>
     `;

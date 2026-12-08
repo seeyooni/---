@@ -487,10 +487,39 @@ if (logEl) {
         `;
       }
 
+      const staffDraftProp =
+        GM.Extensions && typeof GM.Extensions.getCoachingStaffProposals === "function"
+          ? GM.Extensions.getCoachingStaffProposals(ctx, userTeam.id)
+          : null;
+      const dp = staffDraftProp && staffDraftProp.draftProposal;
+      const staffDraftHtml = dp && dp.priorityPositions && dp.priorityPositions.length
+        ? `
+        <div class="report-box" style="margin-top:8px;border-left:4px solid var(--accent)">
+          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+            <strong>감독·코치단 신인 드래프트 제안</strong>
+            <span class="tiny muted">${esc(dp.headline)}</span>
+          </div>
+          <div class="tiny" style="margin-top:5px">
+            ${dp.roundPlan.map((rp) => `<span style="margin-right:10px"><strong>${esc(rp.round)}</strong>: ${esc(rp.plan)}</span>`).join("")}
+          </div>
+          <div class="tiny muted" style="margin-top:4px">
+            ${dp.coachNotes.map((n) => `<div><strong>${esc(n.speaker)}</strong> — ${esc(n.text)}</div>`).join("")}
+          </div>
+          ${
+            dp.topProspects && dp.topProspects.length
+              ? `<div class="tiny" style="margin-top:4px"><strong>코치단 관심 유망주:</strong> ${dp.topProspects
+                  .map((p) => `${esc(p.name)}(${esc(p.posLabel)}·${esc(p.origin)})`)
+                  .join(", ")}</div>`
+              : ""
+          }
+        </div>`
+        : "";
+
       stageEl.innerHTML = `
         <div class="tiny muted" style="margin-top:6px"><strong>${activeRound}라운드 지명 순서</strong> (1~10순위)</div>
         <div class="draft-round-track">${trackHtml}</div>
         <div class="${barClass}">${barBody}</div>
+        ${staffDraftHtml}
       `;
     }
 
