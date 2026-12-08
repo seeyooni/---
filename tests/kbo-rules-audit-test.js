@@ -243,18 +243,18 @@ function makeCtx() {
   console.log("PASS: 10. [FA 팀별 경쟁구도] 구단별 필요도·예산 기반 경쟁 구단 산출 및 한도 초과 철수");
 }
 
-// 11. 2024-11-01 개막 시 실제 2024 KS 우승(광주 고양이즈) 유지 & 11/3 가상 포스트시즌 미발동
+// 11. 2026-11-01 개막 시 실제 2026 KS 우승(대구 표범즈) 유지 & 11/3 가상 포스트시즌 미발동
 {
   const ctx = makeCtx();
-  assert.strictEqual(ctx.currentDate, "2024-11-01", "기본 시작일은 2024-11-01");
-  const ps2024 = (ctx.postseasonHistory || []).find((h) => h.year === 2024);
-  assert(ps2024 && ps2024.championTeamId === "KIA" && ps2024.runnerUpTeamId === "SAM", "2024 한국시리즈 우승은 광주 고양이즈(KIA), 준우승은 대구 표범즈(SAM)");
+  assert.strictEqual(ctx.currentDate, "2026-11-01", "기본 시작일은 2026-11-01");
+  const ps2026 = (ctx.postseasonHistory || []).find((h) => h.year === 2026);
+  assert(ps2026 && ps2026.championTeamId === "SAM" && ps2026.runnerUpTeamId === "KT", "2026 한국시리즈 우승은 대구 표범즈(SAM), 준우승은 수원 도깨비즈(KT)");
   const step = GM.Setup.advanceDays(ctx, 4); // 11/1 -> 11/5 (11/3 통과)
   const fakePsEvent = (step.events || []).find((e) => e.type === "POSTSEASON_COMPLETED");
-  assert(!fakePsEvent, "2024-11-03 통과 시 가상 2024 포스트시즌이 새로 실행되면 안 됨");
-  const ps2024After = (ctx.postseasonHistory || []).find((h) => h.year === 2024);
-  assert.strictEqual(ps2024After.championTeamId, "KIA", "11/3 통과 후에도 2024 우승은 광주 고양이즈(KIA) 유지");
-  console.log("PASS: 11. [2024 한국시리즈] 광주 고양이즈 통합 우승 시드 및 11/3 가상 포스트시즌 차단");
+  assert(!fakePsEvent, "2026-11-03 통과 시 가상 2026 포스트시즌이 새로 실행되면 안 됨");
+  const ps2026After = (ctx.postseasonHistory || []).find((h) => h.year === 2026);
+  assert.strictEqual(ps2026After.championTeamId, "SAM", "11/3 통과 후에도 2026 우승은 대구 표범즈(SAM) 유지");
+  console.log("PASS: 11. [2026 한국시리즈] 대구 표범즈 우승 시드 및 11/3 가상 포스트시즌 차단");
 }
 
 // 12. FA 시장 12월 중순~1월 순차 페이스 & 전략회의 안건 교체(FA 종료 후 FA 전략 안건 제외 + 연속 반복 방지)
@@ -265,7 +265,7 @@ function makeCtx() {
   assert(ctx.faPool.length >= 6, `우선협상 직후에도 FA 시장에 충분한 선수가 남아있어야 함 (현재 ${ctx.faPool.length}명)`);
   const beforeDecCount = (ctx.faSignedHistory || []).length;
   GM.Setup.advanceDays(ctx, 31); // 11/14 -> 12/15
-  const midDecSigned = (ctx.faSignedHistory || []).filter((h) => String(h.date || "") >= "2024-11-15" && String(h.date || "") <= "2024-12-15").length;
+  const midDecSigned = (ctx.faSignedHistory || []).filter((h) => String(h.date || "") >= "2026-11-15" && String(h.date || "") <= "2026-12-15").length;
   assert(midDecSigned > 0, "11월 중순~12월 중순 사이에 AI FA 계약이 순차적으로 체결되어야 함");
   assert((ctx.faSignedHistory || []).length >= beforeDecCount, "FA 계약 이력이 누적되어야 함");
 

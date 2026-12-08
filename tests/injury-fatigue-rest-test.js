@@ -85,7 +85,7 @@ check("T4 2시즌 실측: 팀당 시즌 부상 6~18건 · 6주+ 장기 부상 �
   let weeks = 0;
   let sumConc = 0;
 
-  while (ctx.currentDate < "2026-10-15") {
+  while (ctx.currentDate < "2028-10-15") {
     const prev = new Set();
     ctx.kboTeams.forEach((t) => t.getAllPlayers().forEach((p) => { if (p.injury && p.injury.active) prev.add(p.id); }));
     GM.Setup.advanceDays(ctx, 7);

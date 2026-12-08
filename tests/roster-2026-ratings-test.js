@@ -54,7 +54,7 @@ assert(hilliard && hilliard.age === 32 && hilliard.getTrueOvr() >= 82, "KT 힐�
 const heoInSeo = findPlayer("HAN", "허인서");
 assert(heoInSeo && heoInSeo.age === 23 && heoInSeo.getTrueOvr() >= 76, "HAN 신인왕 허인서 스펙 오류");
 const moonDongJu = findPlayer("HAN", "문동주");
-assert(moonDongJu && moonDongJu.age === 23 && moonDongJu.getTrueOvr() >= 80, "HAN 문동주 스펙 오류");
+assert(moonDongJu && moonDongJu.age === 23 && moonDongJu.getTrueOvr() >= 75 && moonDongJu.potential >= 90, "HAN 문동주 스펙 오류");
 
 const anWooJin = findPlayer("KIW", "안우진");
 assert(anWooJin && anWooJin.age === 27 && anWooJin.getTrueOvr() >= 85, "KIW 안우진 스펙 오류");

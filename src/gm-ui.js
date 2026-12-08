@@ -1682,7 +1682,7 @@
   let createTargetSlotId = "slot_1";
   let createSelectedTrait = "DATA_ANALYST";
   let createSelectedDifficulty = "NORMAL";
-  let createSelectedTeamId = "KIA";
+  let createSelectedTeamId = "SAM";
 
   async function renderLobbySlots() {
     const container = $("lobbySlotCards");
@@ -1778,7 +1778,7 @@
         return `
           <button type="button" class="create-team-box ${isAct ? "active" : ""}" aria-pressed="${isAct}" data-team="${esc(m.id)}" data-select-create-team="${esc(m.id)}">
             <span class="t-name">${esc(m.kboName)} (${esc(m.name.split(" ")[0])})</span>
-            <span class="t-sub">24시즌 ${m.rank2024}위 · 전력 ${m.tier1G}</span>
+            <span class="t-sub">26시즌 ${m.rank2024}위 · 전력 ${m.tier1G}</span>
             <span class="t-bud">예산 ${(m.budget / 10000).toFixed(0)}억</span>
           </button>
         `;
@@ -1792,7 +1792,7 @@
       descBox.innerHTML = `
         <strong>[${selMeta.rank2024}위 ${esc(selMeta.name)} (${esc(selMeta.kboName)}) — ${esc(selMeta.goalTitle)}]</strong><br/>
         1군 평균 체급 <strong>${selMeta.tier1G}</strong> · 2군 체급 <strong>${selMeta.tier2G}</strong> · 초기 배정 예산 <strong>${fmtMoney(selMeta.budget)}</strong> (구단 난이도: ${esc(selMeta.difficulty)}).<br/>
-        첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2024년 11월 1일</strong> 스토브리그부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
+        첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2026년 11월 1일</strong> 스토브리그부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
       `;
     }
   }
@@ -8786,8 +8786,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         $("gmModalBody").innerHTML = `
           <div style="display:grid;gap:10px;font-size:14.5px;line-height:1.6">
             <div><strong>1. 단장 프로필 &amp; 고정 첫 계약:</strong> 첫 시작 시 단장 이름·특성·담당 구단을 선택하며, <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정 시작합니다. <strong>담당 구단은 한 번 정해지면 변경할 수 없습니다.</strong></div>
-            <div><strong>2. 2024년 11월 1일 스토브리그 개막 &amp; 일자 진행:</strong> 2024년 11월 1일부터 FA·연봉·외국인·코치·트레이드가 순차 활성화되며, <strong>+1일 진행</strong> 및 <strong>+7일 스킵 · +4주 진행</strong>을 지원합니다. +4주 중 멈출 이벤트(심각 부상·AI 트레이드 오퍼·마감 임박·예산 상한 임박)는 단장실에서 정책으로 켜고 끌 수 있고, <strong>신인 드래프트 당일(9/23)에는 무조건 정지</strong>해 직접 지명을 놓치지 않습니다.</div>
-            <div><strong>3. 2024 순위 기반 체급 &amp; 역순 예산:</strong> 1위 KIA(전력 78 / 예산 300억)부터 10위 키움(전력 67 / 예산 437.5억)까지 역순 예산이 배정됩니다. <span class="tiny">※ 실제 KBO와 달리 하위권 구단에 더 많은 예산을 주어 전력 균형(리빌딩 자금)을 만드는 게임적 장치입니다.</span></div>
+            <div><strong>2. 2026년 11월 1일 스토브리그 개막 &amp; 일자 진행:</strong> 2026년 11월 1일부터 FA·연봉·외국인·코치·트레이드가 순차 활성화되며, <strong>+1일 진행</strong> 및 <strong>+7일 스킵 · +4주 진행</strong>을 지원합니다. +4주 중 멈출 이벤트(심각 부상·AI 트레이드 오퍼·마감 임박·예산 상한 임박)는 단장실에서 정책으로 켜고 끌 수 있고, <strong>신인 드래프트 당일(9/23)에는 무조건 정지</strong>해 직접 지명을 놓치지 않습니다.</div>
+            <div><strong>3. 2026 순위 기반 체급 &amp; 역순 예산:</strong> 1위 삼성(전력 78 / 예산 300억)부터 10위 키움(전력 67 / 예산 437.5억)까지 역순 예산이 배정됩니다. <span class="tiny">※ 실제 KBO와 달리 하위권 구단에 더 많은 예산을 주어 전력 균형(리빌딩 자금)을 만드는 게임적 장치입니다.</span></div>
             <div><strong>3-1. 구단 재정 (난이도: 쉬움·보통·어려움):</strong> 예산은 한 해 운영 봉투이고 <strong>여유 예산 = 예산 − 연봉총액</strong>입니다. FA 계약금·첫해 연봉·시설 투자·현금 트레이드는 여유 예산 안에서만 가능합니다. 매 시즌 예산은 <strong>모기업 지원금(리그 평균 연봉 × 직전 순위 역순 배율: 1위 1.67배 ~ 10위 2.29배) + 이월금</strong>으로 정해지고, 정규시즌에는 매주 자체 수입과 운영비가 정산됩니다. 적자(여유 예산 마이너스)로 주간 정산을 맞으면 구단주 신임도가 깎이며, 상위권을 지키려면 구단주 증액 요청이 필요할 수 있습니다.</div>
             <div><strong>3-2. 전력 평준화 제도:</strong> 신인 드래프트·2차 드래프트·외국인 선수 영입은 순위 역순으로 진행됩니다. 예산 상한은 실제 KBO 고정액(2025년 137.12억, 연 5% 상향)이며, 초과 시 <strong>1회 30% · 2회 연속 50% · 3회 이상 연속 100% + 다음 1R 지명권 9단계 하락</strong>(2025-09 이사회 개정)입니다. <span class="tiny">※ 상한액도 실제 KBO와 동일하게 이사회 고정액(2026년 143.97억, 연 5% 상향)을 사용합니다.</span> 비시즌 업무를 직접 처리하지 않으면 마감일(12/1 연봉·FA 공시, 1/15 FA 시장, 1/31 외국인)에 자동 처리됩니다. FA 공시 후 7일은 원소속구단 우선협상 기간으로, 이 기간에도 타 구단 FA는 목록에 공개되지만 협상은 기간이 끝나야 가능합니다.</div>
             <div><strong>3-3. 상무 · MLB 포스팅:</strong> 시작 시 만 25세 이상은 군필, 21~24세는 군필·미필이 섞여 있습니다. 상무는 구단당 4명까지이며 우리 구단 입대는 단장이 직접 결정합니다. MLB 포스팅 제안은 11월 1일~12월 5일에 KBO 7시즌 이상 · 만 31세 이하 · OVR 90+ 또는 단일 능력치 95+ 선수 중 구단당 1명에게만 들어옵니다. 선수는 매 시즌 나이·잠재력·출전 시간에 따라 성장하며, 가끔 각성 시즌이 찾아옵니다.</div>
