@@ -2732,6 +2732,52 @@
       return scoreB - scoreA;
     });
 
+    // [유저 직접 선택] 우리 구단(유저)의 A/B등급 FA가 타구단으로 이적한 경우,
+    //  상대 구단 20/25인 외 명단을 받아 유저가 직접 '보상선수+현금' 또는 '전액 금전보상'을 선택하도록 대기열에 등록
+    if (
+      formerTeam.id === context.userTeamId &&
+      signingTeam.id !== context.userTeamId &&
+      !options.autoResolveUserCompensation &&
+      unprotectedPool.length > 0
+    ) {
+      if (!Array.isArray(context.pendingFACompensations)) context.pendingFACompensations = [];
+      const pendingId = `FACOMP_${context.currentYear || 2025}_${signedFAPlayer.id}_${signingTeam.id}`;
+      const cashWithPlayer = Math.round(prevSalary * gradeRule.cashMultiplierWithComp);
+      const cashOnly = Math.round(prevSalary * gradeRule.cashOnlyMultiplier);
+      const pendingRec = {
+        id: pendingId,
+        date: context.currentDate || null,
+        faPlayerId: signedFAPlayer.id,
+        faPlayerName: signedFAPlayer.name,
+        faGrade: profile.faGrade,
+        prevSalary,
+        signingTeamId: signingTeam.id,
+        signingTeamName: signingTeam.name,
+        formerTeamId: formerTeam.id,
+        formerTeamName: formerTeam.name,
+        protectedCount,
+        cashWithPlayer,
+        cashOnly,
+        protectedIds: Array.from(protectedIds),
+        exposedPlayerIds: unprotectedPool.map((p) => p.id)
+      };
+      context.pendingFACompensations = context.pendingFACompensations.filter((x) => x && x.id !== pendingId);
+      context.pendingFACompensations.push(pendingRec);
+      return {
+        pendingUserChoice: true,
+        pendingId,
+        faGrade: profile.faGrade,
+        protectedLimit: protectedCount,
+        fromTeamId: signingTeam.id,
+        fromTeamName: signingTeam.name,
+        toTeamId: formerTeam.id,
+        toTeamName: formerTeam.name,
+        cashCompensation: 0,
+        compensatedPlayer: null,
+        summary: `${profile.faGrade}등급 보상 선택 대기 — ${signingTeam.name} ${protectedCount}인 외 명단(${unprotectedPool.length}명) 수령 완료 · 직접 지명 또는 전액 금전보상(${(cashOnly / 10000).toFixed(2)}억) 선택`
+      };
+    }
+
     // [kbo_simdata B4] 실제 보상선수는 지명 건수의 약 75%가 투수(20대 투수 유망주·즉시전력 불펜) → 75% 확률로 투수 우선 지명
     const compRng = options.rng || Math.random;
     const pitcherPool = unprotectedPool.filter((p) => p.type === "pitcher");
@@ -2757,7 +2803,7 @@
     signingTeam.rosterDev = signingTeam.rosterDev.filter((p) => p.id !== chosenCompPlayer.id);
 
     chosenCompPlayer.teamId = formerTeam.id;
-    chosenCompPlayer.acquiredVia = { type: "FA_COMPENSATION", date: context.currentDate || null, fromTeamId: chosenCompPlayer.formerTeamId || null }; // 시즌 회고 리포트용 영입 경로
+    chosenCompPlayer.acquiredVia = { type: "FA_COMPENSATION", date: context.currentDate || null, fromTeamId: signingTeam.id }; // 시즌 회고 리포트용 영입 경로
     chosenCompPlayer.teamSinceYear = context.currentYear || 2025; // 소속 구단 연속 시즌 (프랜차이즈 예외)
     if (formerTeam.roster1G.length < entryRegLimit(formerTeam)) {
       chosenCompPlayer.status = "1GUN";
@@ -2791,6 +2837,89 @@
         potential: chosenCompPlayer.potential
       },
       summary: `${profile.faGrade}등급 ${protectedCount}인 외 보상선수 [${chosenCompPlayer.name}(${chosenCompPlayer.pos}, ${chosenCompPlayer.age}세)] 지명 + 보상금 ${(cashComp / 10000).toFixed(2)}억원`
+    };
+  }
+
+  /**
+   * [유저 직접 선택] 대기 중인 우리 구단 FA 보상(보상선수+현금 vs 전액 금전보상)을 최종 확정한다.
+   */
+  function resolveUserFACompensation(context, pendingId, choice = { mode: "CASH_ONLY" }) {
+    if (!context || !Array.isArray(context.pendingFACompensations)) {
+      return { ok: false, reason: "대기 중인 FA 보상 내역이 없습니다." };
+    }
+    const idx = context.pendingFACompensations.findIndex((x) => x && x.id === pendingId);
+    if (idx < 0) return { ok: false, reason: "해당 FA 보상 대기 항목을 찾을 수 없습니다." };
+    const rec = context.pendingFACompensations[idx];
+    const signingTeam = context.getTeam ? context.getTeam(rec.signingTeamId) : null;
+    const formerTeam = context.getTeam ? context.getTeam(rec.formerTeamId) : null;
+    if (!signingTeam || !formerTeam) {
+      context.pendingFACompensations.splice(idx, 1);
+      return { ok: false, reason: "보상 정산 대상 구단을 찾을 수 없습니다." };
+    }
+
+    const mode = String((choice && choice.mode) || "CASH_ONLY").toUpperCase();
+    if (mode === "PLAYER" && choice && choice.playerId) {
+      if (!Array.isArray(rec.exposedPlayerIds) || !rec.exposedPlayerIds.includes(choice.playerId)) {
+        return { ok: false, reason: "상대 구단의 보호명단 외 노출 선수 목록에 없는 선수입니다." };
+      }
+      const chosen = signingTeam.getAllPlayers().find((p) => p.id === choice.playerId);
+      if (!chosen) {
+        return { ok: false, reason: "해당 선수가 상대 구단 로스터에 더 이상 존재하지 않습니다." };
+      }
+      signingTeam.roster1G = signingTeam.roster1G.filter((p) => p.id !== chosen.id);
+      signingTeam.roster2G = signingTeam.roster2G.filter((p) => p.id !== chosen.id);
+      signingTeam.rosterDev = signingTeam.rosterDev.filter((p) => p.id !== chosen.id);
+
+      chosen.teamId = formerTeam.id;
+      chosen.acquiredVia = { type: "FA_COMPENSATION", date: context.currentDate || null, fromTeamId: signingTeam.id };
+      chosen.teamSinceYear = context.currentYear || 2025;
+      claimUniqueNumber(formerTeam, chosen);
+      if (formerTeam.roster1G.length < entryRegLimit(formerTeam)) {
+        chosen.status = "1GUN";
+        formerTeam.roster1G.push(chosen);
+      } else if (formerTeam.roster2G.length < 30) {
+        chosen.status = "2GUN";
+        formerTeam.roster2G.push(chosen);
+      } else {
+        chosen.status = "YUKSEONG";
+        formerTeam.rosterDev.push(chosen);
+      }
+
+      const cashComp = Number(rec.cashWithPlayer) || 0;
+      signingTeam.budget = clamp((signingTeam.budget || 3000000) - cashComp, -7500000, 10000000);
+      formerTeam.budget = clamp((formerTeam.budget || 3000000) + cashComp, -7500000, 10000000);
+      context.pendingFACompensations.splice(idx, 1);
+
+      const summary = `[FA 보상 확정] ${rec.faPlayerName}(${rec.faGrade}등급) 보상 — ${signingTeam.name} ${rec.protectedCount}인 외 [${chosen.name}(${chosen.pos}, ${chosen.age}세)] 지명 + 보상금 ${(cashComp / 10000).toFixed(2)}억원 수령`;
+      if (Array.isArray(context.news)) {
+        context.news.unshift({ date: context.currentDate || "", headline: summary, category: "FA" });
+      }
+      return {
+        ok: true,
+        mode: "PLAYER",
+        faGrade: rec.faGrade,
+        cashCompensation: cashComp,
+        compensatedPlayer: { playerId: chosen.id, name: chosen.name, pos: chosen.pos, age: chosen.age, trueOvr: chosen.getTrueOvr() },
+        summary
+      };
+    }
+
+    const cashOnly = Number(rec.cashOnly) || 0;
+    signingTeam.budget = clamp((signingTeam.budget || 3000000) - cashOnly, -7500000, 10000000);
+    formerTeam.budget = clamp((formerTeam.budget || 3000000) + cashOnly, -7500000, 10000000);
+    context.pendingFACompensations.splice(idx, 1);
+
+    const summary = `[FA 보상 확정] ${rec.faPlayerName}(${rec.faGrade}등급) 보상 — 전액 금전보상 ${(cashOnly / 10000).toFixed(2)}억원 수령 (보상선수 미지명)`;
+    if (Array.isArray(context.news)) {
+      context.news.unshift({ date: context.currentDate || "", headline: summary, category: "FA" });
+    }
+    return {
+      ok: true,
+      mode: "CASH_ONLY",
+      faGrade: rec.faGrade,
+      cashCompensation: cashOnly,
+      compensatedPlayer: null,
+      summary
     };
   }
 
@@ -4769,6 +4898,7 @@
     evaluateFAPlayerMarketProfile,
     declareEligibleFAPlayers,
     executeFACompensation,
+    resolveUserFACompensation,
     runFAMarketSession,
     getRecommendedForeignCandidates,
     ensureForeignProfile,

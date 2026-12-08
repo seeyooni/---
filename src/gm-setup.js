@@ -975,6 +975,7 @@
       (context.npbPool || []).find((p) => p.id === playerId) ||
       (context.faPool || []).find((p) => p.id === playerId) ||
       (context.releasedPool || []).find((p) => p.id === playerId) ||
+      ((context.waiverPool || []).find((w) => w && w.player && w.player.id === playerId) || {}).player ||
       null;
     let isOwnTeam = false;
 
@@ -2160,6 +2161,81 @@
     return null;
   }
 
+  /**
+   * [규약] 정규시즌 웨이버 공시(7일) — 유저 구단이 직접 클레임할 수 있도록 대기 풀 관리
+   */
+  function addDaysIsoSimple(iso, days) {
+    const t = Date.parse(String(iso || ""));
+    if (!Number.isFinite(t)) return iso || null;
+    const d = new Date(t + days * 86400000);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function expireWaiverPool(context) {
+    if (!context || !Array.isArray(context.waiverPool) || context.waiverPool.length === 0) return 0;
+    const cur = String(context.currentDate || "");
+    const keep = [];
+    let expired = 0;
+    context.waiverPool.forEach((entry) => {
+      if (!entry || !entry.player) return;
+      if (cur && entry.expiresDate && cur > entry.expiresDate) {
+        if (!Array.isArray(context.releasedPool)) context.releasedPool = [];
+        entry.player.status = "RELEASED";
+        entry.player.releasedDate = cur;
+        if (!context.releasedPool.some((p) => p && p.id === entry.player.id)) {
+          context.releasedPool.push(entry.player);
+        }
+        expired += 1;
+      } else {
+        keep.push(entry);
+      }
+    });
+    context.waiverPool = keep;
+    return expired;
+  }
+
+  function claimWaiverPlayer(context, playerId, teamId) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    expireWaiverPool(context);
+    const team = context.getTeam(teamId || context.userTeamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    const pool = Array.isArray(context.waiverPool) ? context.waiverPool : [];
+    const idx = pool.findIndex((e) => e && e.player && e.player.id === playerId);
+    if (idx < 0) return { ok: false, reason: "웨이버 공시 명단에서 해당 선수를 찾을 수 없습니다." };
+    const entry = pool[idx];
+    if (entry.fromTeamId === team.id) {
+      return { ok: false, reason: "자구단이 웨이버 공시한 선수는 클레임할 수 없습니다." };
+    }
+    const cost = WAIVER_TRANSFER_FEE + WAIVER_RELOCATION_FEE;
+    if (team.getAvailableBudget() < cost) {
+      return { ok: false, reason: `여유 예산이 부족합니다. (웨이버 이적료·이사비 합계 ${cost}만원 필요)` };
+    }
+    const p = entry.player;
+    const fromTeam = entry.fromTeamId ? context.getTeam(entry.fromTeamId) : null;
+    team.budget = clamp((team.budget || 3000000) - cost, -7500000, 10000000);
+    if (fromTeam) {
+      fromTeam.budget = clamp((fromTeam.budget || 3000000) + WAIVER_TRANSFER_FEE - WAIVER_RELOCATION_FEE, -7500000, 10000000);
+    }
+    p.teamId = team.id;
+    p.teamSinceYear = context.currentYear || 2025;
+    p.acquiredVia = { type: "WAIVER", date: context.currentDate || null, fromTeamId: entry.fromTeamId || null };
+    if (typeof team.enlistPlayer === "function") {
+      team.enlistPlayer(p);
+    } else {
+      p.status = "2GUN";
+      if (!Array.isArray(team.roster2G)) team.roster2G = [];
+      team.roster2G.push(p);
+    }
+    pool.splice(idx, 1);
+    return {
+      ok: true,
+      player: p,
+      transferFeeManwon: WAIVER_TRANSFER_FEE,
+      relocationFeeManwon: WAIVER_RELOCATION_FEE,
+      summary: `[웨이버 클레임 성공] ${p.name}(${p.pos} · ${p.age}세) 영유 완료! (이적료 ${WAIVER_TRANSFER_FEE}만원 + 이사비 ${WAIVER_RELOCATION_FEE}만원 정산)`
+    };
+  }
+
   /** [수정·감사] 방출 풀에서 영구 제거되는 선수의 커리어 스냅샷을 남긴다 — 기존엔 80명 캡 초과분·2/1 시장 정리에서
    *  아카이브 없이 사라져 통산 기록이 무음 소멸했다(출전 기록 보유 선수 포함). 재계약된 선수는 제거 시점 전에
    *  풀에서 빠지므로 아카이브되지 않는다(영구 이탈 시점에만 기록). */
@@ -2215,15 +2291,33 @@
     target.status = "RELEASED";
     // 자유계약 선수 시장: 방출된 국내 선수는 다음 해 2월 1일까지 다른 구단과 계약할 수 있다
     // [규약] 웨이버 — 정규시즌 중 방출 시 성적 역순 구단이 클레임하면 시장에 내려가지 않는다
+    //  타구단 방출 현역 선수(OVR 60+)가 AI 클레임을 통과하면 유저 구단도 7일간 웨이버 클레임할 수 있게 waiverPool에 공시
     const waiverClaim = runWaiverClaims(context, team, target, prevStatus);
     if (!waiverClaim) {
-      if (!Array.isArray(context.releasedPool)) context.releasedPool = [];
       target.formerTeamId = team.id;
       target.releasedDate = context.currentDate;
-      context.releasedPool.push(target);
-      if (context.releasedPool.length > 80) {
-        const dropped = context.releasedPool.splice(0, context.releasedPool.length - 80);
-        archiveReleasedPoolExit(context, dropped, "ROSTER_TRIM", team.id); // [수정·감사] 캡 초과분 기록 보존
+      if (
+        team.id !== context.userTeamId &&
+        prevStatus !== "YUKSEONG" &&
+        isWaiverWindowDate(context.currentDate) &&
+        target.getTrueOvr() >= 60
+      ) {
+        if (!Array.isArray(context.waiverPool)) context.waiverPool = [];
+        expireWaiverPool(context);
+        context.waiverPool.push({
+          player: target,
+          fromTeamId: team.id,
+          fromTeamName: team.name,
+          postedDate: context.currentDate,
+          expiresDate: addDaysIsoSimple(context.currentDate, 7)
+        });
+      } else {
+        if (!Array.isArray(context.releasedPool)) context.releasedPool = [];
+        context.releasedPool.push(target);
+        if (context.releasedPool.length > 80) {
+          const dropped = context.releasedPool.splice(0, context.releasedPool.length - 80);
+          archiveReleasedPoolExit(context, dropped, "ROSTER_TRIM", team.id); // [수정·감사] 캡 초과분 기록 보존
+        }
       }
     }
     if (team.id === context.userTeamId) {
@@ -2658,11 +2752,18 @@
       }
     }
     // [규약 제174조] 타구단에서 영입한 FA는 선수계약 체결 후 1년간 타구단 양도(트레이드) 불가
+    // [규약 제181조 ③] 2차 드래프트 1~2라운드 지명 선수는 의무등록 미충족 시 계약 체결 후 1년간 트레이드 불가
     if (!nationalityMismatch) {
       const faLockedPlayer = [...myPlayers, ...targetPlayers].find((p) => isExternalFATradeLocked(p, context));
       if (faLockedPlayer) {
         nationalityMismatch = true;
         nationalityErrorReason = `⚠️ [KBO 규약 제174조] 타구단에서 영입한 FA ${faLockedPlayer.name} 선수는 계약 체결 후 1년간 트레이드할 수 없습니다.`;
+      } else {
+        const sdLockedPlayer = [...myPlayers, ...targetPlayers].find((p) => isSecondaryDraftTradeLocked(p, context));
+        if (sdLockedPlayer) {
+          nationalityMismatch = true;
+          nationalityErrorReason = `⚠️ [KBO 규약 제181조 ③] 2차 드래프트 1~2R 지명 ${sdLockedPlayer.name} 선수는 의무등록 미충족 상태에서 계약 후 1년간 트레이드할 수 없습니다.`;
+        }
       }
     }
 
@@ -2917,7 +3018,7 @@
     const cand = userTeam
       .getAllPlayers()
       .filter((p) => {
-        if (selected.has(String(p.id)) || hasNoTradeClause(p) || isExternalFATradeLocked(p, context)) return false;
+        if (selected.has(String(p.id)) || hasNoTradeClause(p) || isExternalFATradeLocked(p, context) || isSecondaryDraftTradeLocked(p, context)) return false;
         const isFor = Boolean(p.nationality && p.nationality !== "KOR");
         return hasForeignSelected ? isFor : !isFor;
       })
@@ -2958,6 +3059,20 @@
     return t1 >= t0 && t1 - t0 < 365 * 86400000;
   }
 
+  // [규약 제181조 ③] 2차 드래프트 1~2R 지명 선수는 계약 체결 후 1년간 트레이드 금지 (3R 이하·의무등록 충족자는 예외)
+  function isSecondaryDraftTradeLocked(player, context) {
+    const av = player && player.acquiredVia;
+    if (!av || av.type !== "SECONDARY_DRAFT" || !av.date) return false;
+    const ob = player.secondaryDraftObligation;
+    if (!ob || ob.fulfilled || (Number(ob.round) || 0) >= 3) return false;
+    const curDate = (context && context.currentDate) || null;
+    if (!curDate) return false;
+    const t0 = Date.parse(av.date);
+    const t1 = Date.parse(curDate);
+    if (!Number.isFinite(t0) || !Number.isFinite(t1)) return false;
+    return t1 >= t0 && t1 - t0 < 365 * 86400000;
+  }
+
   /**
    * 단장 간 패키지 트레이드(선수 다수 + 지명권 양도 + 현금) 최종 실행
    */
@@ -2988,6 +3103,13 @@
       return {
         ok: false,
         reason: `[KBO 규약 제174조] 타구단에서 영입한 FA ${blockedFa1Yr.name} 선수는 계약 체결 후 1년간 트레이드할 수 없습니다.`
+      };
+    }
+    const blockedSd1Yr = [...mySelectedGuard, ...targetSelectedGuard].find((p) => isSecondaryDraftTradeLocked(p, context));
+    if (blockedSd1Yr) {
+      return {
+        ok: false,
+        reason: `[KBO 규약 제181조 ③] 2차 드래프트 1~2R 지명 ${blockedSd1Yr.name} 선수는 의무등록 미충족 상태에서 계약 후 1년간 트레이드할 수 없습니다.`
       };
     }
     const ev = evaluateTradePackage(context, { ...spec, targetTeamId: resolvedPartnerId });
@@ -4126,15 +4248,32 @@
             });
           }
         }
+        // 정규시즌 웨이버 공시 7일 만료 처리 → 미클레임 선수는 자유계약(방출) 시장으로 이관
+        if (Array.isArray(context.waiverPool) && context.waiverPool.length > 0) {
+          expireWaiverPool(context);
+        }
         // 2월 1일: 지난해 방출된 자유계약 선수 중 계약하지 못한 선수는 시장에서 빠진다
-        if (month === 2 && dayOfMonth === 1 && Array.isArray(context.releasedPool)) {
-          // [수정·감사] 시장 정리로 풀에서 빠지는 방출자 기록 보존(무음 소멸 방지) — 재계약자는 이미 풀에서 빠져 있음
-          const keepReleased = context.releasedPool.filter(
-            (p) => String(p.releasedDate || "") >= `${context.currentYear}-01-01`
-          );
-          const dropReleased = context.releasedPool.filter((p) => keepReleased.indexOf(p) < 0);
-          archiveReleasedPoolExit(context, dropReleased, "ROSTER_TRIM", null);
-          context.releasedPool = keepReleased;
+        //           미선택 FA 보상 대기가 남아 있으면 전액 금전보상으로 자동 정산한다
+        if (month === 2 && dayOfMonth === 1) {
+          if (
+            Array.isArray(context.pendingFACompensations) &&
+            context.pendingFACompensations.length > 0 &&
+            typeof off.resolveUserFACompensation === "function"
+          ) {
+            context.pendingFACompensations.slice().forEach((rec) => {
+              const res = off.resolveUserFACompensation(context, rec.id, { mode: "CASH_ONLY" });
+              if (res && res.ok) stoveEvent("STOVE_FA_COMP_AUTO", res.summary);
+            });
+          }
+          if (Array.isArray(context.releasedPool)) {
+            // [수정·감사] 시장 정리로 풀에서 빠지는 방출자 기록 보존(무음 소멸 방지) — 재계약자는 이미 풀에서 빠져 있음
+            const keepReleased = context.releasedPool.filter(
+              (p) => String(p.releasedDate || "") >= `${context.currentYear}-01-01`
+            );
+            const dropReleased = context.releasedPool.filter((p) => keepReleased.indexOf(p) < 0);
+            archiveReleasedPoolExit(context, dropReleased, "ROSTER_TRIM", null);
+            context.releasedPool = keepReleased;
+          }
         }
         // [규약] 1월 30일: 12월에 접수된 연봉조정 케이스를 일괄 판정 (신청 마감 1/10 · 종결 1/30)
         // [수정·감사7] 3월 1일 추가 판정 — 2월 접수분이 1/30 단일 트리거로 영구 stale되던 것(S21-4 B-3)
@@ -7365,6 +7504,9 @@
     buildTradeCounterOffers,
     hasNoTradeClause,
     isExternalFATradeLocked,
+    isSecondaryDraftTradeLocked,
+    claimWaiverPlayer,
+    expireWaiverPool,
     executePackageTrade,
     getAsianQuarterCandidates,
     signAsianQuarterPlayer,

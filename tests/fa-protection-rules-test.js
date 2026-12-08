@@ -254,5 +254,100 @@ test("8. [제177조 ① · 제178조] 2차 드래프트 35인 보호명단: 전�
   );
 });
 
+test("9. 유저 구단 FA 유출 시 보상선택 대기열 등록 및 보상선수/전액금전 선택 정산", () => {
+  const ctx = makeCtx("2025-12-10");
+  const userTeam = ctx.getUserTeam();
+  const signingTeam = ctx.kboTeams.find((t) => t.id !== userTeam.id);
+
+  const lostFa = pickDomesticPlayer(signingTeam);
+  lostFa.salary = 60000;
+  lostFa.faProfile = { faGrade: "A", currentSalary: 60000 };
+  lostFa.acquiredVia = { type: "FA", date: "2025-12-10", fromTeamId: userTeam.id };
+
+  const comp = GM.Offseason.executeFACompensation(ctx, signingTeam, userTeam, lostFa);
+  assert(comp.pendingUserChoice === true, "유저 구단 FA 유출은 즉시 자동 처리 대신 대기열에 등록");
+  assert(Array.isArray(ctx.pendingFACompensations) && ctx.pendingFACompensations.length === 1, "대기열 1건");
+
+  const rec = ctx.pendingFACompensations[0];
+  assert(rec.exposedPlayerIds.length > 0, "상대 구단 20인 외 노출 선수 존재");
+  const pickId = rec.exposedPlayerIds[0];
+  const budgetBefore = userTeam.budget;
+  const resolved = GM.Offseason.resolveUserFACompensation(ctx, rec.id, { mode: "PLAYER", playerId: pickId });
+  assert(resolved.ok === true && resolved.mode === "PLAYER", "보상선수 지명 성공");
+  assert(userTeam.getAllPlayers().some((p) => p.id === pickId), "지명한 보상선수가 유저 구단에 합류");
+  assert(!signingTeam.getAllPlayers().some((p) => p.id === pickId), "상대 구단 로스터에서 제거");
+  assert(userTeam.budget === budgetBefore + rec.cashWithPlayer, "보상금 200% 합산 정산");
+  assert(ctx.pendingFACompensations.length === 0, "확정 후 대기열 제거");
+
+  // 전액 금전보상 선택 경로 검증
+  const lostFaB = signingTeam.roster1G.find((p) => p.id !== lostFa.id && (!p.nationality || p.nationality === "KOR"));
+  lostFaB.salary = 40000;
+  lostFaB.faProfile = { faGrade: "B", currentSalary: 40000 };
+  lostFaB.acquiredVia = { type: "FA", date: "2025-12-10", fromTeamId: userTeam.id };
+  const compB = GM.Offseason.executeFACompensation(ctx, signingTeam, userTeam, lostFaB);
+  assert(compB.pendingUserChoice === true, "B등급도 선택 대기열 등록");
+  const recB = ctx.pendingFACompensations[0];
+  const budgetBeforeB = userTeam.budget;
+  const resCash = GM.Offseason.resolveUserFACompensation(ctx, recB.id, { mode: "CASH_ONLY" });
+  assert(resCash.ok === true && resCash.mode === "CASH_ONLY", "전액 금전보상 성공");
+  assert(userTeam.budget === budgetBeforeB + recB.cashOnly, "B등급 전액 금전보상(200%) 정산");
+});
+
+test("10. KBO 제181조 ③: 2차 드래프트 1~2R 지명 선수는 의무등록 미충족 시 1년간 트레이드 금지", () => {
+  const ctx = makeCtx("2026-06-01");
+  const team = ctx.getUserTeam();
+  const r1 = pickDomesticPlayer(team);
+  r1.acquiredVia = { type: "SECONDARY_DRAFT", date: "2025-11-20", fromTeamId: "SSG" };
+  r1.secondaryDraftObligation = { round: 1, requiredDays: 50, registeredDays: 10, ilDays: 0, fulfilled: false, deadlineYear: 2027 };
+  assert(GM.Setup.isSecondaryDraftTradeLocked(r1, ctx) === true, "1R 의무등록 미충족 + 1년 이내 → 트레이드 금지");
+
+  r1.secondaryDraftObligation.fulfilled = true;
+  assert(GM.Setup.isSecondaryDraftTradeLocked(r1, ctx) === false, "의무등록 충족 시 트레이드 허용");
+
+  const r3 = team.roster1G.find((p) => p.id !== r1.id && (!p.nationality || p.nationality === "KOR"));
+  r3.acquiredVia = { type: "SECONDARY_DRAFT", date: "2025-11-20", fromTeamId: "SSG" };
+  r3.secondaryDraftObligation = { round: 3, requiredDays: 0, registeredDays: 0, ilDays: 0, fulfilled: false, deadlineYear: 2027 };
+  assert(GM.Setup.isSecondaryDraftTradeLocked(r3, ctx) === false, "3R 이하는 트레이드 제한 예외");
+});
+
+test("11. 정규시즌 웨이버 공시 풀 클레임 및 7일 만료 이관", () => {
+  const ctx = makeCtx("2025-05-10");
+  const userTeam = ctx.getUserTeam();
+  const otherTeam = ctx.kboTeams.find((t) => t.id !== userTeam.id);
+
+  const wPlayer = otherTeam.roster2G.find((p) => !p.nationality || p.nationality === "KOR");
+  assert(wPlayer, "타구단 2군 선수 존재");
+  otherTeam.roster2G = otherTeam.roster2G.filter((p) => p.id !== wPlayer.id);
+  ctx.waiverPool = [{
+    player: wPlayer,
+    fromTeamId: otherTeam.id,
+    fromTeamName: otherTeam.name,
+    postedDate: "2025-05-10",
+    expiresDate: "2025-05-17"
+  }];
+
+  const bBefore = userTeam.budget;
+  const claim = GM.Setup.claimWaiverPlayer(ctx, wPlayer.id, userTeam.id);
+  assert(claim.ok === true, "유저 구단 웨이버 클레임 성공");
+  assert(userTeam.getAllPlayers().some((p) => p.id === wPlayer.id), "클레임 선수 유저 로스터 합류");
+  assert(userTeam.budget === bBefore - 400, "이적료 300만 + 이사비 100만 = 400만원 차감");
+  assert(ctx.waiverPool.length === 0, "클레임 후 웨이버 풀에서 제거");
+
+  // 7일 만료 시 releasedPool로 이관
+  const wPlayer2 = otherTeam.roster2G.find((p) => !p.nationality || p.nationality === "KOR");
+  otherTeam.roster2G = otherTeam.roster2G.filter((p) => p.id !== wPlayer2.id);
+  ctx.waiverPool = [{
+    player: wPlayer2,
+    fromTeamId: otherTeam.id,
+    fromTeamName: otherTeam.name,
+    postedDate: "2025-05-01",
+    expiresDate: "2025-05-08"
+  }];
+  ctx.currentDate = "2025-05-10";
+  const expired = GM.Setup.expireWaiverPool(ctx);
+  assert(expired === 1 && ctx.waiverPool.length === 0, "기한 만료 시 웨이버 풀에서 제거");
+  assert((ctx.releasedPool || []).some((p) => p.id === wPlayer2.id), "만료 선수는 자유계약(방출) 풀로 이관");
+});
+
 console.log(`\nSummary: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);

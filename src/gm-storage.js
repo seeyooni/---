@@ -145,8 +145,13 @@
         instance[key] = rawContext[key];
       }
     });
-    // 자유계약(방출) 선수 시장도 Player 인스턴스로 복원
+    // 자유계약(방출) 선수 시장 및 정규시즌 웨이버 공시 풀도 Player 인스턴스로 복원
     if (Array.isArray(rawContext.releasedPool)) instance.releasedPool = rawContext.releasedPool.map(hydratePlayer);
+    if (Array.isArray(rawContext.waiverPool)) {
+      instance.waiverPool = rawContext.waiverPool
+        .filter((e) => e && e.player)
+        .map((e) => Object.assign({}, e, { player: hydratePlayer(e.player) }));
+    }
     // [버그 수정] 육성선수 지망생 풀도 Player 인스턴스로 복원 —
     //   누락 시: 불러온 세이브에서 지망생을 계약하면 메서드 없는 평문 객체가 로스터에 들어가
     //   다음 주 진행(runFuturesWeeklySim 의 getTrueOvr 호출)이 예외로 통째 실패했다.

@@ -498,15 +498,35 @@
         buckets[k].sum += demand;
       });
       const roleOrder = ["선발", "불펜", "마무리", "포수", "내야", "외야"];
-      faSumEl.innerHTML = rawFaList.length
-        ? `<div class="weekly-summary-banner"><strong>FA 시장 규모</strong>${roleOrder
-            .filter((k) => buckets[k])
-            .map(
-              (k) =>
-                `<span class="tiny">${k} <strong>${buckets[k].n}명</strong> · 요구 총액 <strong>${fmtMoney(buckets[k].sum)}</strong> (평균 ${fmtMoney(Math.round(buckets[k].sum / buckets[k].n))})</span>`
-            )
-            .join('<span class="sep">·</span>')}</div>`
+      const pendingComps = Array.isArray(ctx.pendingFACompensations) ? ctx.pendingFACompensations : [];
+      const pendingCompHtml = pendingComps.length
+        ? `<div class="report-box" style="margin-bottom:10px;border-left:4px solid var(--warn)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong>[FA 보상 선택 대기 ${pendingComps.length}건] 우리 구단 FA 이적 — 20/25인 외 보상선수 직접 지명 또는 전액 금전보상 선택</strong>
+            </div>
+            <div style="display:grid;gap:6px;margin-top:8px">
+              ${pendingComps
+                .map(
+                  (rec) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border-radius:6px;background:var(--surface-subtle)">
+                    <span class="tiny"><strong>${esc(rec.faPlayerName)}</strong> (${esc(rec.faGrade)}등급 → ${esc(rec.signingTeamName)}) · ${rec.protectedCount}인 외 1명 + ${fmtMoney(rec.cashWithPlayer)} 또는 전액 금전 ${fmtMoney(rec.cashOnly)}</span>
+                    <button type="button" class="btn-xs primary" data-open-fa-comp="${esc(rec.id)}">보상선수 명단 확인·선택</button>
+                  </div>`
+                )
+                .join("")}
+            </div>
+          </div>`
         : "";
+      faSumEl.innerHTML =
+        pendingCompHtml +
+        (rawFaList.length
+          ? `<div class="weekly-summary-banner"><strong>FA 시장 규모</strong>${roleOrder
+              .filter((k) => buckets[k])
+              .map(
+                (k) =>
+                  `<span class="tiny">${k} <strong>${buckets[k].n}명</strong> · 요구 총액 <strong>${fmtMoney(buckets[k].sum)}</strong> (평균 ${fmtMoney(Math.round(buckets[k].sum / buckets[k].n))})</span>`
+              )
+              .join('<span class="sep">·</span>')}</div>`
+          : "");
     }
 
     if (tbody) {
@@ -777,7 +797,11 @@
           </details>
         </div>`;
       }
-      if (GM.NonFA && typeof GM.NonFA.getReleasedMarket === "function" && GM.NonFA.getReleasedMarket(ctx).length > 0) {
+      if (
+        GM.NonFA &&
+        typeof GM.NonFA.getReleasedMarket === "function" &&
+        (GM.NonFA.getReleasedMarket(ctx).length > 0 || (Array.isArray(ctx.waiverPool) && ctx.waiverPool.length > 0))
+      ) {
         repEl.innerHTML += renderReleasedMarketHtml(ctx, ctx.getUserTeam(), "fa");
       }
     }
