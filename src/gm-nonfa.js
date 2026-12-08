@@ -318,6 +318,7 @@
 
     const record = {
       year: context.currentYear,
+      date: context.currentDate || null,
       teamId: team.id,
       teamName: team.name,
       playerId: player.id,

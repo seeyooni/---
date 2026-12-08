@@ -39428,6 +39428,7 @@
 
     const record = {
       year: context.currentYear,
+      date: context.currentDate || null,
       teamId: team.id,
       teamName: team.name,
       playerId: player.id,
@@ -61433,6 +61434,24 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       });
     });
 
+    (ctx.kboTeams || []).forEach((team) => {
+      (team.nonFAExtensions || []).forEach((r) => {
+        if (!r || !r.playerName) return;
+        const total = Number(r.totalAmount) || 0;
+        const guar = Number(r.totalGuaranteed) || 0;
+        items.push({
+          kind: "fa",
+          date: r.date || null,
+          year: r.year || yearOf(r.date),
+          badge: "비FA 다년",
+          text: `${r.teamName || team.name} ${r.playerName}(${r.pos || "-"}) ${r.years || "?"}년 총액 ${fmtMoney(total)}${guar && guar < total ? ` (보장 ${fmtMoney(guar)})` : ""}`,
+          sub: "nonfa",
+          teamIds: [r.teamId || team.id].filter(Boolean),
+          tone: "good"
+        });
+      });
+    });
+
     (ctx.postseasonHistory || []).forEach((h) => {
       if (!h) return;
       items.push({
@@ -63427,7 +63446,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     });
     // [복잡도 2차-1·승인] 리그 잡음 필터(A안) — 타 구단 복귀·군보류수당·외국인 재활 소식은 '메아리 줄'에서 제외.
     //  실측: 2시즌 638건 중 85%가 타 구단(내 구단 9%) → 주당 7.1줄이 3줄 슬롯을 잠식. 알림함 적재·딥링크는 전량 유지(A안).
-    const ECHO_NOISE_TYPES = { RECOVERY: 1, MILITARY_ALLOWANCE: 1, FOREIGN_REHAB_READY: 1 };
+    const ECHO_NOISE_TYPES = { RECOVERY: 1, MILITARY_ALLOWANCE: 1, FOREIGN_REHAB_READY: 1, AI_NONFA_EXTENSION: 1 };
     const userTeamNameForEcho = typeof ctx.getUserTeam === "function" && ctx.getUserTeam() ? ctx.getUserTeam().name : "";
     (res.dailyEvents || []).forEach((ev) => {
       if (!ev.message) return;
