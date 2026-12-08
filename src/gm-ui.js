@@ -10090,6 +10090,23 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         GM.UIFacilities.openDeptMeetingModal(switchMeetingBtn.dataset.meetingSwitch || "");
         return;
       }
+      const tabMeetingBtn = e.target.closest("[data-meeting-tab]");
+      if (tabMeetingBtn && GM.UIFacilities && typeof GM.UIFacilities.setDeptMeetingTab === "function") {
+        GM.UIFacilities.setDeptMeetingTab(tabMeetingBtn.dataset.meetingTab || "stage");
+        return;
+      }
+      if (e.target.closest("[data-meeting-next]")) {
+        if (GM.UIFacilities && typeof GM.UIFacilities.nextDeptMeetingTurn === "function") {
+          GM.UIFacilities.nextDeptMeetingTurn();
+        }
+        return;
+      }
+      if (e.target.closest("[data-meeting-show-all]")) {
+        if (GM.UIFacilities && typeof GM.UIFacilities.showAllDeptMeetingTurns === "function") {
+          GM.UIFacilities.showAllDeptMeetingTurns();
+        }
+        return;
+      }
       const askMeetingBtn = e.target.closest("[data-meeting-ask]");
       if (askMeetingBtn && GM.UIFacilities && typeof GM.UIFacilities.askDeptMeetingQuestion === "function") {
         GM.UIFacilities.askDeptMeetingQuestion(askMeetingBtn.dataset.meetingAsk || "");
