@@ -168,5 +168,10 @@ assert.strictEqual(new Set(staffProp.acquisitionRequests.map((r) => r.pos)).size
 assert(staffProp.draftProposal && staffProp.draftProposal.priorityPositions.length === 3, "신인 드래프트 우선 포지션 3건이어야 함");
 assert(staffProp.draftProposal.roundPlan.length === 3 && staffProp.draftProposal.coachNotes.length === 3, "드래프트 라운드 계획·코치 코멘트 누락");
 assert(staffProp.draftProposal.coachNotes.every((n) => !n.text.includes("타자을")), "조사 오타(타자을) 없어야 함");
+const r1Pos = staffProp.acquisitionRequests[0].pos;
+const resp1 = GM.Extensions.respondCoachingStaffProposal(ctx, "SAM", r1Pos, "ACCEPTED");
+assert(resp1 && resp1.ok && resp1.decision === "ACCEPTED", "코치단 영입 요청 수락 응답 정상 처리되어야 함");
+const respDup = GM.Extensions.respondCoachingStaffProposal(ctx, "SAM", r1Pos, "DEFERRED");
+assert(respDup && !respDup.ok, "동일 포지션 중복 응답은 차단되어야 함");
 
 console.log("ALL 2026 ROSTER & RATINGS TESTS PASSED (7/7)");

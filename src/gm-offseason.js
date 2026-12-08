@@ -1740,7 +1740,7 @@
         p.teamId = null;
         p.faProfile = evaluateFAPlayerMarketProfile(p, context);
         p.fa2026Eligible = false;
-        p.fa2026Grade = null;
+        // fa2026Grade는 2026-11 스토브리그 기간(stoveKey === 2027) 보상/등급 재조회 시 유지 (2027-11 이후엔 determineGrade 가드로 자동 무시)
         context.faPool.push(p);
         newlyDeclared.push(p);
       };
@@ -1995,7 +1995,8 @@
     // [수정] 시장 개장 규모·개장일 스냅샷 — 직접 협상 경로의 구단당 영입 한도가 같은 기준을 쓰고,
     //  '이번 겨울 성사 수' 카운트가 개장일 기준이라 겨울이 바뀌면 자동 리셋된다
     if (targetPhase === "OPEN") {
-      context.faMarketSizeAtOpen = (context.faPool || []).length;
+      // 원소속 우선협상 잔류 인원 포함 전체 FA 공시 규모로 구단당 외부 영입 한도(규약 173조) 스냅샷
+      context.faMarketSizeAtOpen = (context.faPool || []).length + aiPrioritySignings.length;
       context.faMarketOpenDate = context.currentDate || context.faMarketOpenDate || null;
     }
     return {
@@ -2088,17 +2089,42 @@
         }
       }
 
-      // 2) 외부 AI 구단 경쟁 영입 판정
+      // 2) 외부 AI 구단 경쟁 영입 판정 (구단별 외부 영입 상한 준수 + 상위 3개 구단 가중 선택으로 단일 부자 구단 독식 완화)
       if (!winTeam) {
         const comp = getFAMarketCompetition(context, faPlayer, { excludeTeamId: context.userTeamId });
         const compMultiplier = prof.faGrade === "A" ? 2.0 : prof.faGrade === "B" ? 1.0 : 1.5;
         const expectedCompCash = Math.round((prof.prevSalary || 10000) * compMultiplier);
         const minExternalRoom = (prof.demandSigningBonus || 0) + retainAnnual + expectedCompCash;
+        const extLimit = faSignLimitFromMarketSize(context.faMarketSizeAtOpen || (context.faPool || []).length || 20);
+        const openDate = context.faMarketOpenDate || "";
+        const extCountByTeam = {};
+        (context.faSignedHistory || []).forEach((rec) => {
+          if (!rec || rec.isRetention || !rec.toTeamId) return;
+          if (openDate && rec.date && String(rec.date) < String(openDate)) return;
+          extCountByTeam[rec.toTeamId] = (extCountByTeam[rec.toTeamId] || 0) + 1;
+        });
         const candidates = (comp && Array.isArray(comp.rivals) ? comp.rivals : [])
           .map((r) => (context.getTeam ? context.getTeam(r.teamId) : null))
-          .filter((t) => t && t.id !== context.userTeamId && t.getAvailableBudget() >= minExternalRoom);
+          .filter(
+            (t) =>
+              t &&
+              t.id !== context.userTeamId &&
+              (extCountByTeam[t.id] || 0) < extLimit &&
+              t.getAvailableBudget() >= minExternalRoom
+          );
         if (candidates.length > 0) {
-          winTeam = candidates[0];
+          const top3 = candidates.slice(0, 3);
+          const weights = [0.55, 0.30, 0.15].slice(0, top3.length);
+          const wSum = weights.reduce((s, w) => s + w, 0);
+          let roll = rng() * wSum;
+          winTeam = top3[0];
+          for (let wi = 0; wi < top3.length; wi++) {
+            roll -= weights[wi];
+            if (roll <= 0) {
+              winTeam = top3[wi];
+              break;
+            }
+          }
         }
       }
 

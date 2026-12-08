@@ -492,14 +492,15 @@ if (logEl) {
           ? GM.Extensions.getCoachingStaffProposals(ctx, userTeam.id)
           : null;
       const dp = staffDraftProp && staffDraftProp.draftProposal;
+      const isMidLiveDraft = Boolean(canPickNow && live && live.totalPicksMade > 0);
       const staffDraftHtml = dp && dp.priorityPositions && dp.priorityPositions.length
         ? `
-        <div class="report-box" style="margin-top:8px;border-left:4px solid var(--accent)">
-          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+        <details class="report-box" style="margin-top:8px;border-left:4px solid var(--accent)"${isMidLiveDraft ? "" : " open"}>
+          <summary style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
             <strong>감독·코치단 신인 드래프트 제안</strong>
             <span class="tiny muted">${esc(dp.headline)}</span>
-          </div>
-          <div class="tiny" style="margin-top:5px">
+          </summary>
+          <div class="tiny" style="margin-top:6px">
             ${dp.roundPlan.map((rp) => `<span style="margin-right:10px"><strong>${esc(rp.round)}</strong>: ${esc(rp.plan)}</span>`).join("")}
           </div>
           <div class="tiny muted" style="margin-top:4px">
@@ -515,7 +516,7 @@ if (logEl) {
                   .join(" · ")}</div>`
               : ""
           }
-        </div>`
+        </details>`
         : "";
 
       stageEl.innerHTML = `

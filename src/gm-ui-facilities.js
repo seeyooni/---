@@ -691,7 +691,18 @@
                 .map(
                   (req) => `
                   <div class="tiny" style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)">
-                    <div><strong>[${esc(req.urgency)}] ${esc(req.speaker)}</strong> — <strong>${esc(req.posLabel)}(${esc(req.pos)})</strong></div>
+                    <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center">
+                      <div><span class="it ${req.urgency === "긴급" ? "it-bad" : "it-est"}">${esc(req.urgency)}</span> <strong>${esc(req.speaker)}</strong> — <strong>${esc(req.posLabel)}(${esc(req.pos)})</strong></div>
+                      <div>
+                        ${
+                          req.decision === "ACCEPTED"
+                            ? `<span class="it it-fact">약속 수락됨</span>`
+                            : req.decision === "DEFERRED"
+                              ? `<span class="inline-tag">의견 보류됨</span>`
+                              : `<button type="button" class="btn-xs primary" data-staff-proposal-pos="${esc(req.pos)}" data-staff-proposal-decision="ACCEPTED">약속 수락 (+4)</button> <button type="button" class="btn-xs ghost" data-staff-proposal-pos="${esc(req.pos)}" data-staff-proposal-decision="DEFERRED">보류 (-3)</button>`
+                        }
+                      </div>
+                    </div>
                     <div class="muted" style="margin-top:2px">사유: ${esc(req.reason)}</div>
                     <div style="margin-top:2px">요청 유형: ${esc(req.targetProfile)}</div>
                     ${
@@ -701,7 +712,8 @@
                               const modalAttr = c.source === "FA"
                                 ? `data-player-modal="${esc(c.id)}" data-pool="fa"`
                                 : `data-player-modal="${esc(c.id)}" data-team-id="${esc(c.teamId || "")}"`;
-                              const meta = `${c.age}세·OVR ${c.ovr}${c.grade ? `·${esc(c.grade)}등급` : ""}${c.teamName ? `·${esc(c.teamName)}` : `·${esc(c.source)}`}`;
+                              const tagText = c.tag && c.source === "트레이드" ? `·${esc(c.tag)}` : "";
+                              const meta = `${c.age}세·OVR ${c.ovr}${c.grade ? `·${esc(c.grade)}등급` : ""}${c.teamName ? `·${esc(c.teamName)}` : `·${esc(c.source)}`}${tagText}`;
                               return `<button type="button" class="notif-inline-link" ${modalAttr} title="눌러서 선수 상세 보기">${esc(c.name)}(${meta})</button>`;
                             })
                             .join(" · ")}</div>`

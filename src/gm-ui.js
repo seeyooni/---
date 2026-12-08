@@ -8144,7 +8144,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       ctx.echoNote = STATE.echo; // 재진입 노트: 메아리를 저장 대상으로 승격 (불러오기에서 복원, 구세이브엔 없음)
       ctx.notifNote = STATE.notifLog.slice(0, 40); // [복잡도 2차-18] 알림함도 같은 수준으로 승격(표시 캐시, ≤40건)
       const retroEvent = (res.dailyEvents || []).find((ev) => ev.type === "SEASON_RETRO");
-      if (retroEvent) {
+      const isUnplayedRetro =
+        retroEvent &&
+        ((ctx.firstPlayedSeason && ctx.currentYear < ctx.firstPlayedSeason) ||
+          (retroEvent.report &&
+            (retroEvent.report.wins || 0) === 0 &&
+            (retroEvent.report.losses || 0) === 0 &&
+            (retroEvent.report.draws || 0) === 0));
+      if (retroEvent && !isUnplayedRetro) {
         STATE.recordsSubTab = "retro";
         showToast(retroEvent.message, "good", { silent: true });
         if (retroEvent.report) {
@@ -8268,13 +8275,20 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
               : faClosedEvent
                 ? faDeadlineMomentPayload(faClosedEvent, ctx)
                 : null;
-      // 경기 승리 풀스크린 팝업(완봉·대승·연승·주간대약진) 제거 — 진행 방해 없이 경량 승패 사운드만 재생
-      if (!momentPayload && !retroEvent && res.latestWeeklyReport && res.latestWeeklyReport.kbo) {
+      // 경기 승리 풀스크린 팝업(완봉·대승·연승·주간대약진) 제거 — 진행 방해 없이 경량 승패 사운드 + 음소거 유저용 1줄 토스트만 표시
+      if (!momentPayload && (!retroEvent || isUnplayedRetro) && res.latestWeeklyReport && res.latestWeeklyReport.kbo) {
         const ut = ctx.getUserTeam ? ctx.getUserTeam() : null;
         if (ut) {
           const delta = res.latestWeeklyReport.kbo.teamWeeklyDelta && res.latestWeeklyReport.kbo.teamWeeklyDelta[ut.id];
-          if (delta && delta.w > delta.l) Fx.playSfx("win");
-          else if (delta && delta.l > delta.w) Fx.playSfx("loss");
+          if (delta && (delta.w || 0) + (delta.l || 0) + (delta.d || 0) > 0) {
+            if (delta.w > delta.l) Fx.playSfx("win");
+            else if (delta.l > delta.w) Fx.playSfx("loss");
+            if (days > 1) {
+              const tone = delta.w > delta.l ? "good" : delta.l > delta.w ? "bad" : "info";
+              const wk = res.latestWeeklyReport.weekPlayed ? `${res.latestWeeklyReport.weekPlayed}주차 ` : "주간 ";
+              showToast(`${wk}성적: ${delta.w}승 ${delta.l}패${delta.d ? ` ${delta.d}무` : ""}`, tone, { silent: true });
+            }
+          }
         }
       }
       // [수정·3b] 감독 기용 거부 딜레마(8주차 자동 트리거) — 진행 직후 자동 표시(기존: 코칭 탭 수동 버튼을 눌러야 드러남).
@@ -12856,6 +12870,22 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             renderAll();
           } else if (res) {
             showToast(res.reason || "감독 경질 불가", "bad");
+          }
+        }
+        return;
+      }
+
+      const staffPropBtn = e.target.closest("[data-staff-proposal-decision]");
+      if (staffPropBtn) {
+        const pos = staffPropBtn.dataset.staffProposalPos;
+        const decision = staffPropBtn.dataset.staffProposalDecision;
+        if (GM.Extensions && typeof GM.Extensions.respondCoachingStaffProposal === "function") {
+          const res = GM.Extensions.respondCoachingStaffProposal(STATE.ctx, STATE.ctx.userTeamId, pos, decision);
+          if (res && res.ok) {
+            showToast(res.message, decision === "ACCEPTED" ? "good" : "info");
+            renderAll();
+          } else if (res && res.message) {
+            showToast(res.message, "bad");
           }
         }
         return;

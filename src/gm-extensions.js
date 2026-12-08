@@ -1309,7 +1309,8 @@
       const topN = sorted.slice(0, pos === "SP" || pos === "RP" ? 4 : 2);
       const avgOvr = topN.length ? Math.round(topN.reduce((s, p) => s + p.getTrueOvr(), 0) / topN.length) : 60;
       const avgAge = topN.length ? +(topN.reduce((s, p) => s + (p.age || 26), 0) / topN.length).toFixed(1) : 30;
-      const unfulfilled = topN.filter((p) => p.nationality === "KOR" && p.militaryStatus === "UNFULFILLED").length;
+      const unfulfilledPlayers = topN.filter((p) => p.nationality === "KOR" && !p.isAsianQuarter && p.militaryStatus === "UNFULFILLED");
+      const unfulfilled = unfulfilledPlayers.length;
       const needObj = rawNeeds[pos];
       const needVal = typeof needObj === "number" ? needObj : (needObj && typeof needObj.score === "number" ? needObj.score : null);
       const score = needVal != null
@@ -1318,7 +1319,15 @@
       const reasons = [];
       if (avgOvr < 76) reasons.push(`주전 평균 OVR ${avgOvr} 열세`);
       if (avgAge >= 31) reasons.push(`주전 평균 ${avgAge}세 고령화`);
-      if (unfulfilled > 0) reasons.push(`핵심 미필 ${unfulfilled}명 입대 리스크`);
+      if (unfulfilled > 0) {
+        const named = unfulfilledPlayers
+          .slice()
+          .sort((a, b) => (b.age || 0) - (a.age || 0))
+          .slice(0, 2)
+          .map((p) => `${p.name} ${p.age}세`)
+          .join("·");
+        reasons.push(`미필 입대 임박(${named})`);
+      }
       if (grp.length <= (pos === "SP" || pos === "RP" ? 5 : 2)) reasons.push(`뎁스 ${grp.length}명 부족`);
       return {
         pos,
@@ -1350,17 +1359,33 @@
           grade: (p.faProfile && (p.faProfile.faGrade || p.faProfile.grade)) || p.fa2026Grade || ""
         }));
       if (fromFA.length > 0) return fromFA;
-      // FA 풀이 비어 있으면 타 구단 트레이드 현실 후보 2명 제시 (만 25세 이하 OVR 82+ 핵심 언터처블 제외)
+      // FA 풀이 비어 있으면 타 구단 트레이드 현실 후보 2명 제시 (프랜차이즈·장기 다년계약·만25세↓ 82+ 핵심 언터처블 제외, 만료임박·잉여·베테랑 우선)
       const others = (context.kboTeams || [])
         .filter((t) => t && t.id !== team.id)
-        .flatMap((t) =>
-          (t.roster1G || [])
-            .filter((p) => p && matchPos(p) && p.nationality === "KOR" && p.getTrueOvr() >= 73 && !(p.age <= 25 && p.getTrueOvr() >= 82))
-            .map((p) => ({ p, t }))
-        )
-        .sort((a, b) => b.p.getTrueOvr() - a.p.getTrueOvr())
+        .flatMap((t) => {
+          const samePos = (t.roster1G || []).filter((p) => p && matchPos(p));
+          return samePos
+            .filter(
+              (p) =>
+                p.nationality === "KOR" &&
+                p.getTrueOvr() >= 73 &&
+                t.franchisePlayerId !== p.id &&
+                !(p.nonFAContract && p.nonFAContract.active) &&
+                (Number(p.contractYears) || 1) < 3 &&
+                !(p.age <= 25 && p.getTrueOvr() >= 82)
+            )
+            .map((p) => {
+              const expiring = (Number(p.contractYears) || 1) <= 1;
+              const surplus = samePos.filter((x) => x.id !== p.id && x.getTrueOvr() >= p.getTrueOvr() - 2).length >= (pos === "SP" || pos === "RP" ? 3 : 1);
+              const veteran = (p.age || 0) >= 29;
+              const availScore = p.getTrueOvr() + (expiring ? 5 : 0) + (surplus ? 4 : 0) + (veteran ? 2 : 0);
+              const tag = expiring ? "계약만료 임박" : surplus ? "포지션 잉여" : veteran ? "베테랑" : "트레이드";
+              return { p, t, availScore, tag };
+            });
+        })
+        .sort((a, b) => b.availScore - a.availScore)
         .slice(0, 2)
-        .map(({ p, t }) => ({ source: "트레이드", id: p.id, teamId: t.id, teamName: t.name, name: p.name, pos: p.pos, age: p.age, ovr: p.getTrueOvr(), grade: "" }));
+        .map(({ p, t, tag }) => ({ source: "트레이드", id: p.id, teamId: t.id, teamName: t.name, name: p.name, pos: p.pos, age: p.age, ovr: p.getTrueOvr(), grade: "", tag }));
       return others;
     };
 
@@ -1373,6 +1398,8 @@
     const archLabel = (archMap[archKey] && archMap[archKey].label) || "균형형";
     const fmtSpeaker = (name, role) => (!name || name === role ? role : `${name} ${role}`);
 
+    const seasonKey = String(context.currentYear || 2026);
+    const respMap = (rgm && rgm.staffProposalResponses && rgm.staffProposalResponses[seasonKey]) || {};
     // 2) 감독·코치단 선수 영입 요청 (최대 3건: 감독 / 투수코치 / 타격코치 — 포지션 비중복)
     const acquisitionRequests = [];
     const pushReq = (role, coachName, st, profileText) => {
@@ -1385,6 +1412,7 @@
         urgency: st.score >= 22 ? "긴급" : "권장",
         reason: st.reason,
         targetProfile: profileText,
+        decision: respMap[st.pos] || null,
         candidates: matchMarketCandidates(st.pos)
       });
     };
@@ -1486,6 +1514,44 @@
         coachNotes,
         topProspects
       }
+    };
+  }
+
+  /**
+   * 감독·코치단 영입 요청 응답 처리 (약속 수락 / 현장 의견 보류 → 감독 신임도·선수단 신뢰도 반영)
+   */
+  function respondCoachingStaffProposal(context, teamId, pos, decision) {
+    if (!context || !pos) return { ok: false, message: "요청 정보가 올바르지 않습니다." };
+    const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : null;
+    if (!team) return { ok: false, message: "구단을 찾을 수 없습니다." };
+    const norm = decision === "ACCEPTED" ? "ACCEPTED" : "DEFERRED";
+    const rgm = ensureRealisticGMState(team);
+    const mc = ensureManagerConflictState(team);
+    const seasonKey = String(context.currentYear || 2026);
+    if (!rgm.staffProposalResponses || typeof rgm.staffProposalResponses !== "object") {
+      rgm.staffProposalResponses = {};
+    }
+    if (!rgm.staffProposalResponses[seasonKey]) rgm.staffProposalResponses[seasonKey] = {};
+    if (rgm.staffProposalResponses[seasonKey][pos]) {
+      return { ok: false, message: "이미 해당 포지션 영입 요청에 응답했습니다." };
+    }
+    rgm.staffProposalResponses[seasonKey][pos] = norm;
+    if (norm === "ACCEPTED") {
+      mc.managerTrust = clamp((mc.managerTrust || 65) + 4, 0, 100);
+      rgm.clubTrustScore = clamp((rgm.clubTrustScore || 70) + 2, 0, 100);
+      return {
+        ok: true,
+        decision: norm,
+        managerTrust: mc.managerTrust,
+        message: `${pos} 보강 요청을 수락했습니다. (감독 신임도 +4 → ${mc.managerTrust})`
+      };
+    }
+    mc.managerTrust = clamp((mc.managerTrust || 65) - 3, 0, 100);
+    return {
+      ok: true,
+      decision: norm,
+      managerTrust: mc.managerTrust,
+      message: `${pos} 영입 요청을 보류했습니다. (감독 신임도 -3 → ${mc.managerTrust})`
     };
   }
 
@@ -9074,6 +9140,7 @@
     lockSecondaryDraftProtection,
     getSecondaryDraftCoachRecommendations,
     getCoachingStaffProposals,
+    respondCoachingStaffProposal,
     startSecondaryDraftLive,
     getSecondaryDraftLiveStatus,
     stepSecondaryDraftPick,
