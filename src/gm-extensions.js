@@ -1805,6 +1805,12 @@
           p.militaryStatus = "EXEMPT";
           return;
         }
+        // [2026 실명 선수] 사전에 실제 병역 상태(면제·군필·미필)가 시드된 선수는 덮어쓰지 않는다
+        if (p._milSeeded2026 && p.militaryStatus) {
+          if (p.militaryStatus === "UNFULFILLED") unfulfilled += 1;
+          else completed += 1;
+          return;
+        }
         let done;
         if (p.age >= 25) done = true;
         else if (p.age >= 21) done = rng() < (p.age - 20) * 0.2;

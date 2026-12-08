@@ -915,8 +915,11 @@
     let grade = "B";
     let gradeReason = "";
 
-    // [규약 제172조 ①] 1) 세 번째 이상 FA → 자동 C등급 / 2) 두 번째 FA → 신규 C등급이었던 경우만 C, 그 외는 순위 무관 B등급
-    if (faCount >= 3) {
+    // [2026-11 실제 FA 공시 등급] 2027 KBO FA 공식 등급(A/B/C) 우선 적용
+    if (player.fa2026Grade && (!context || context.currentYear === 2026)) {
+      grade = String(player.fa2026Grade).toUpperCase();
+      gradeReason = `2027 KBO FA 공식 공시 ${grade}등급`;
+    } else if (faCount >= 3) {
       grade = "C";
       gradeReason = `FA ${faCount}회차 이상 다회 취득자 (자동 C등급)`;
     } else if (faCount === 2) {
@@ -1715,11 +1718,14 @@
       });
 
       // 시장 가치가 높은 상위 maxPerTeam명만 실제 FA 권리 신청 (나머지는 구단 단년 재계약 잔류)
+      // 단, 2026-11 실제 FA 승인 선수(fa2026Eligible)는 전원 공시(kt 6명 포함)
       candidates.sort((a, b) => (b.getTrueOvr() + b.getWar() * 3) - (a.getTrueOvr() + a.getWar() * 3));
-      const exercisingIds = new Set(candidates.slice(0, maxPerTeam).map((p) => p.id));
+      const seeded2026 = stoveKeyNow === 2027 ? candidates.filter((p) => p.fa2026Eligible) : [];
+      const exercisingList = seeded2026.length > 0 ? seeded2026 : candidates.slice(0, maxPerTeam);
+      const exercisingIds = new Set(exercisingList.map((p) => p.id));
 
       // 미신청 FA 유자격자는 연봉 재계약(적정 연봉) 처리
-      candidates.slice(maxPerTeam).forEach((stayer) => {
+      candidates.filter((p) => !exercisingIds.has(p.id)).forEach((stayer) => {
         stayer.salary = calculateFairSalary(stayer);
         stayer.contractYears = 1;
         // 이번 겨울 재계약을 마쳤다는 표시 — 같은 겨울에 다시 공시를 돌려도 이 선수가 또 FA 로 나가지 않는다(멱등).
@@ -1734,6 +1740,8 @@
         if (p.nonFAContract && p.nonFAContract.active) p.nonFAContract.active = false; // 계약 종료 후 FA 공시
         p.teamId = null;
         p.faProfile = evaluateFAPlayerMarketProfile(p, context);
+        p.fa2026Eligible = false;
+        p.fa2026Grade = null;
         context.faPool.push(p);
         newlyDeclared.push(p);
       };

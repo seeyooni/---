@@ -124,10 +124,27 @@ for (const [tid, nm] of youngStars) {
 for (const t of ctx.kboTeams) {
   for (const p of t.roster1G) {
     if (p.nationality === "KOR" && !p.isAsianQuarter && p.age >= 27) {
-      assert.strictEqual(p.militaryStatus, "COMPLETED", `${t.id}:${p.name}(${p.age}세) must be military COMPLETED`);
+      assert(
+        p.militaryStatus === "COMPLETED" || p.militaryStatus === "EXEMPT",
+        `${t.id}:${p.name}(${p.age}세) must be military COMPLETED or EXEMPT, got ${p.militaryStatus}`
+      );
     }
   }
 }
+// 2026-11 실제 병역(나고야·항저우 AG 면제 / 군필 / 미필) 및 2027 FA 승인 22명 검증
+assert.strictEqual(findPlayer("KIA", "김도영").militaryStatus, "EXEMPT", "김도영 나고야AG 면제");
+assert.strictEqual(findPlayer("SAM", "배찬승").militaryStatus, "EXEMPT", "배찬승 나고야AG 면제");
+assert.strictEqual(findPlayer("KT", "소형준").militaryStatus, "EXEMPT", "소형준 나고야AG 면제");
+assert.strictEqual(findPlayer("KT", "안현민").militaryStatus, "COMPLETED", "안현민 군필");
+assert.strictEqual(findPlayer("HAN", "허인서").militaryStatus, "COMPLETED", "허인서 상무 전역 군필");
+assert.strictEqual(findPlayer("KIA", "정해영").militaryStatus, "UNFULFILLED", "정해영 미필");
+assert.strictEqual(findPlayer("DOO", "김택연").militaryStatus, "UNFULFILLED", "김택연 미필");
+const fa22 = ctx.kboTeams.flatMap((t) => t.roster1G.filter((p) => p.fa2026Eligible));
+assert.strictEqual(fa22.length, 22, `2026-11 FA 승인 선수 22명이어야 함 (got ${fa22.length})`);
+assert.strictEqual(findPlayer("SAM", "구자욱").fa2026Grade, "A", "구자욱 A등급");
+assert.strictEqual(findPlayer("SAM", "원태인").fa2026Grade, "A", "원태인 A등급");
+assert.strictEqual(findPlayer("DOO", "양의지").fa2026Grade, "C", "양의지 C등급");
+assert.strictEqual(findPlayer("KT", "김민혁").fa2026Grade, "A", "KT 김민혁 A등급");
 const wang = findPlayer("HAN", "왕옌청");
 assert(wang && wang.nationality === "TWN", `HAN 왕옌청 nationality must be TWN, got ${wang && wang.nationality}`);
 

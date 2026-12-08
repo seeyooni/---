@@ -4786,7 +4786,7 @@
     KT: [
       "사우어", "보솔리", "고영표", "소형준", "오원석", "김민수", "한승혁", "주권", "우규민", "전용주",
       "손동현", "박지훈", "박영현", "장성우", "조대현", "힐리어드", "오윤석", "허경민", "김상수", "최원준",
-      "배정대", "김현수", "안현민", "한승택", "권동진", "이강민", "장진혁", "문상철", "스기모토"
+      "배정대", "김현수", "안현민", "한승택", "권동진", "이강민", "김민혁", "문상철", "스기모토"
     ],
     LG: [
       "치리노스", "톨허스트", "임찬규", "이정용", "손주영", "우강훈", "배재준", "백승현", "함덕주", "이우찬",
@@ -4920,7 +4920,7 @@
     "한승택": [32, 67, 63, 54, 77, 68, 72],
     "권동진": [28, 72, 63, 78, 77, 72, 77],
     "이강민": [21, 68, 64, 75, 73, 68, 81],
-    "장진혁": [33, 74, 70, 75, 75, 73, 76],
+    "김민혁": [31, 82, 60, 82, 76, 80, 81],
     "문상철": [35, 74, 80, 58, 68, 75, 77],
     "스기모토": [26, 84, 86, 84, 62, 85, 88],
 
@@ -4989,7 +4989,7 @@
     "매닝": [28, 79, 83, 84, 80, 80, 84],
     "최원태": [29, 78, 80, 80, 81, 79, 82],
     "임기영": [33, 76, 73, 72, 75, 75, 76],
-    "원태인": [26, 85, 82, 81, 84, 84, 89],
+    "원태인": [26, 86, 83, 81, 84, 84, 89],
     "육선엽": [21, 72, 79, 82, 60, 76, 87],
     "이승현": [24, 75, 79, 79, 70, 77, 84],
     "백정현": [39, 78, 73, 69, 73, 76, 76],
@@ -5147,7 +5147,7 @@
     "정준재": "RL", "박성한": "RL", "최지훈": "RL", "김재환": "RL", "홍대인": "LL",
     // KT
     "오원석": "LL", "전용주": "LL",
-    "힐리어드": "LL", "KT:최원준": "RL", "김현수": "RL", "권동진": "RL", "장진혁": "RL",
+    "힐리어드": "LL", "KT:최원준": "RL", "김현수": "RL", "권동진": "RL", "김민혁": "LL",
     // LG
     "손주영": "LL", "함덕주": "LL", "이우찬": "LL", "라클란 웰스": "LL",
     "신민재": "RL", "문보경": "RL", "오지환": "RL", "문성주": "LL", "박해민": "RL", "홍창기": "RL", "천성호": "RL",
@@ -5184,7 +5184,7 @@
     // KT
     "힐리어드": ["LF", "RF"], "오윤석": ["1B", "3B"], "허경민": ["2B", "SS"], "김상수": ["2B"],
     "KT:최원준": ["CF", "RF"], "배정대": ["LF", "RF"], "김현수": ["LF", "1B"], "안현민": ["RF", "LF"],
-    "권동진": ["2B", "3B"], "이강민": ["SS"], "장진혁": ["LF", "RF"], "문상철": ["LF"],
+    "권동진": ["2B", "3B"], "이강민": ["SS"], "김민혁": ["LF", "RF"], "문상철": ["LF"],
     // LG
     "신민재": ["CF", "LF"], "문보경": ["1B"], "문성주": ["RF"], "박해민": ["LF", "RF"],
     "홍창기": ["LF", "CF"], "이재원": ["LF", "RF", "1B"], "구본혁": ["3B", "2B"], "천성호": ["3B", "1B"],
@@ -5215,9 +5215,78 @@
     "하주석": ["3B", "2B"], "황영묵": ["SS", "3B"], "이진영": ["RF", "LF"], "채은성": ["RF"]
   };
 
+  // [2026-11 스토브리그 실제 FA 승인 선수 22명 (2027 KBO FA 공식 공시)]
+  const PLAYER_FA_2026 = {
+    "SAM:원태인": { grade: "A", faCount: 1 }, "SAM:구자욱": { grade: "A", faCount: 1 }, "SAM:전병우": { grade: "C", faCount: 1 },
+    "KT:김민수": { grade: "B", faCount: 1 }, "KT:한승혁": { grade: "B", faCount: 1 }, "KT:김상수": { grade: "C", faCount: 3 },
+    "KT:오윤석": { grade: "B", faCount: 1 }, "KT:김민혁": { grade: "A", faCount: 1 }, "KT:배정대": { grade: "A", faCount: 1 },
+    "KIA:김태군": { grade: "B", faCount: 2 }, "KIA:김호령": { grade: "C", faCount: 1 },
+    "LG:박동원": { grade: "B", faCount: 2 }, "LG:홍창기": { grade: "A", faCount: 1 },
+    "DOO:박치국": { grade: "B", faCount: 1 }, "DOO:양의지": { grade: "C", faCount: 3 }, "DOO:정수빈": { grade: "B", faCount: 2 },
+    "SSG:문승원": { grade: "C", faCount: 1 }, "SSG:오태곤": { grade: "C", faCount: 2 }, "SSG:최지훈": { grade: "B", faCount: 1 },
+    "NC:권희동": { grade: "B", faCount: 2 },
+    "HAN:박상원": { grade: "A", faCount: 1 }, "HAN:최재훈": { grade: "B", faCount: 2 }
+  };
+
+  // [2026-11 FA 자격유보(9명) 및 다년계약 진행 중 선수] — 2026-11 FA 미출시(잔여 계약 유지)
+  const FA_MULTIYEAR_2026 = new Set([
+    "KT:고영표", "KIA:나성범", "SSG:김광현", "SSG:김재환", "LOT:박세웅", "NC:박건우", "NC:박민우", "HAN:노시환", "KIW:김재현",
+    "SSG:최정", "SAM:최형우", "SAM:김재윤", "SAM:최원태", "HAN:류현진", "HAN:채은성", "HAN:심우준",
+    "LG:오지환", "LG:박해민", "LG:임찬규", "DOO:양석환", "DOO:박찬호", "LOT:김원중", "LOT:유강남", "LOT:노진혁",
+    "NC:구창모", "KIA:양현종", "KIA:김선빈", "KT:장성우", "KT:허경민", "KT:김현수", "KIW:안치홍"
+  ]);
+
+  // [2026-11 FA 자격 취득 후 미신청 잔류 선수] — 2027 단년 재계약 후 다음 시즌 재자격
+  const FA_DECLINED_2026 = new Set([
+    "SSG:서진용", "SSG:한유섬", "LOT:박승욱", "KIW:최주환"
+  ]);
+
+  // [2026-11 기준 실제 병역 상태] EXEMPT(아시안게임 금메달 등 면제) · COMPLETED(군필) · UNFULFILLED(미필)
+  const PLAYER_MILITARY_2026 = {
+    // 2026 아이치·나고야 AG 금메달 병역 면제
+    "SAM:배찬승": "EXEMPT", "SAM:이재현": "EXEMPT", "KT:소형준": "EXEMPT", "KT:오원석": "EXEMPT",
+    "KIA:김도영": "EXEMPT", "SSG:조형우": "EXEMPT", "SSG:정준재": "EXEMPT",
+    "LOT:최준용": "EXEMPT", "HAN:문현빈": "EXEMPT", "KIW:김건희": "EXEMPT",
+    // 2022 항저우·2018 자카르타 AG 금메달 등 병역 면제
+    "SAM:원태인": "EXEMPT", "SAM:김지찬": "EXEMPT", "SAM:최원태": "EXEMPT",
+    "KT:박영현": "EXEMPT", "KIA:최지민": "EXEMPT",
+    "LG:문보경": "EXEMPT", "LG:함덕주": "EXEMPT", "LG:박해민": "EXEMPT", "LG:임찬규": "EXEMPT",
+    "DOO:곽빈": "EXEMPT", "DOO:박치국": "EXEMPT",
+    "SSG:최지훈": "EXEMPT", "LOT:박세웅": "EXEMPT", "LOT:나균안": "EXEMPT", "LOT:윤동희": "EXEMPT",
+    "NC:김주원": "EXEMPT", "NC:박민우": "EXEMPT", "NC:신민혁": "EXEMPT",
+    "HAN:문동주": "EXEMPT", "HAN:노시환": "EXEMPT", "HAN:강백호": "EXEMPT",
+    // 만 26세 이하 군필(상무·현역·사회복무 전역)
+    "SAM:이승민": "COMPLETED", "SAM:이해승": "COMPLETED",
+    "KT:전용주": "COMPLETED", "KT:손동현": "COMPLETED", "KT:안현민": "COMPLETED",
+    "KIA:김기훈": "COMPLETED", "KIA:박민": "COMPLETED", "KIA:변우혁": "COMPLETED",
+    "LG:우강훈": "COMPLETED", "LG:이주헌": "COMPLETED", "LG:문정빈": "COMPLETED",
+    "DOO:최지강": "COMPLETED", "DOO:안재석": "COMPLETED", "DOO:윤준호": "COMPLETED", "DOO:오명진": "COMPLETED", "DOO:김대한": "COMPLETED",
+    "SSG:김건우": "COMPLETED", "SSG:박시후": "COMPLETED", "SSG:이기순": "COMPLETED", "SSG:전영준": "COMPLETED", "SSG:조병현": "COMPLETED",
+    "LOT:손성빈": "COMPLETED", "LOT:한태양": "COMPLETED",
+    "NC:김녹원": "COMPLETED", "NC:임지민": "COMPLETED", "NC:이준혁": "COMPLETED", "NC:손주환": "COMPLETED",
+    "NC:최정원": "COMPLETED", "NC:김한별": "COMPLETED", "NC:오영수": "COMPLETED",
+    "HAN:김도빈": "COMPLETED", "HAN:장규현": "COMPLETED", "HAN:최인호": "COMPLETED", "HAN:허인서": "COMPLETED",
+    "KIW:윤석원": "COMPLETED", "KIW:이주형": "COMPLETED",
+    // 만 26세 이하 미필(입대 대상)
+    "SAM:육선엽": "UNFULFILLED", "SAM:이승현": "UNFULFILLED", "SAM:김영웅": "UNFULFILLED", "SAM:심재훈": "UNFULFILLED",
+    "KT:박지훈": "UNFULFILLED", "KT:이강민": "UNFULFILLED",
+    "KIA:이의리": "UNFULFILLED", "KIA:황동하": "UNFULFILLED", "KIA:홍민규": "UNFULFILLED",
+    "KIA:정해영": "UNFULFILLED", "KIA:윤도현": "UNFULFILLED", "KIA:정현창": "UNFULFILLED",
+    "LG:박시원": "UNFULFILLED", "LG:최원영": "UNFULFILLED",
+    "DOO:김유성": "UNFULFILLED", "DOO:이병헌": "UNFULFILLED", "DOO:양재훈": "UNFULFILLED",
+    "DOO:최종호": "UNFULFILLED", "DOO:김택연": "UNFULFILLED", "DOO:김민석": "UNFULFILLED",
+    "SSG:이로운": "UNFULFILLED", "SSG:홍대인": "UNFULFILLED", "SSG:채현우": "UNFULFILLED", "SSG:고명준": "UNFULFILLED",
+    "LOT:이민석": "UNFULFILLED", "LOT:이준서": "UNFULFILLED", "LOT:박영민": "UNFULFILLED",
+    "LOT:박준우": "UNFULFILLED", "LOT:이서준": "UNFULFILLED", "LOT:이호준": "UNFULFILLED",
+    "NC:원종해": "UNFULFILLED", "NC:임영규": "UNFULFILLED", "NC:김휘집": "UNFULFILLED",
+    "HAN:박준영": "UNFULFILLED", "HAN:조동욱": "UNFULFILLED", "HAN:정우주": "UNFULFILLED", "HAN:김서현": "UNFULFILLED",
+    "KIW:박윤성": "UNFULFILLED", "KIW:전준표": "UNFULFILLED", "KIW:어준서": "UNFULFILLED",
+    "KIW:최재영": "UNFULFILLED", "KIW:박한결": "UNFULFILLED"
+  };
+
   /**
-   * [E4] 2026 실명 선수 능력치·나이·잠재력·투타 방향·멀티포지션 반영
-   *  - PLAYER_RATINGS_2026 에 등록된 선수의 나이, 투타 방향, 멀티포지션(야수), 5대 능력치, 잠재력, 투수 구종 숙련도 및 스카우팅 리포트를 갱신한다.
+   * [E4] 2026 실명 선수 능력치·나이·잠재력·투타 방향·멀티포지션·병역·FA 반영
+   *  - PLAYER_RATINGS_2026 에 등록된 선수의 나이, 투타 방향, 멀티포지션(야수), 5대 능력치, 잠재력, 실제 병역·FA 상태를 갱신한다.
    */
   function apply2026PlayerRatings(roster1G, teamId, opts = {}) {
     if (!Array.isArray(roster1G)) return 0;
@@ -5253,15 +5322,41 @@
       p.potential = clamp(Math.max(spec[6], trueOvr), 60, 108);
       if (p.nationality === "KOR" && !p.isAsianQuarter) {
         p.kboSeasons = clamp(Math.max(0, p.age - 19), 0, 18);
-        // 실제 나이 기준 병역 재산정 — 랜덤 생성 나이(<27) 잔여로 38~43세 베테랑이 강제 입대되는 버그 방지
-        p.militaryStatus = p.age >= 27 ? "COMPLETED" : "UNFULFILLED";
+        // 실제 2026-11 기준 병역 상태 반영 (아시안게임 면제·군필·미필)
+        const milSpec = PLAYER_MILITARY_2026[teamKey];
+        if (milSpec) {
+          p.militaryStatus = milSpec;
+          p._milSeeded2026 = true;
+        } else {
+          p.militaryStatus = p.age >= 27 ? "COMPLETED" : "UNFULFILLED";
+          p._milSeeded2026 = p.age >= 27;
+        }
         const realStar = KBO_2026_REAL_ROSTER[teamId] && KBO_2026_REAL_ROSTER[teamId].star;
         const isPresetStar = Boolean(realStar && realStar.name === p.name);
+        const reqFa = p.origin === "UNIV" ? 7 : 8;
+        const faSpec = PLAYER_FA_2026[teamKey];
         if (!isPresetStar) {
-          p.faYears = clamp(p.age - 20 - randInt(0, 2, rng), 0, 9);
           const baseSal = trueOvr >= 84 ? 62000 : trueOvr >= 77 ? 30000 : trueOvr >= 71 ? 13500 : 6200;
           p.salary = round100(baseSal * (KBO_GM.SALARY_SCALE || 1.8) + randInt(-1800, 7500, rng));
-          p.contractYears = trueOvr >= 82 && p.age >= 29 && p.faYears < 8 && rng() < 0.35 ? randInt(2, 4, rng) : 1;
+        }
+        if (faSpec) {
+          // 2026-11 스토브리그 실제 FA 승인 선수(22명) — 대표 선수(구자욱·양의지 등) 포함 즉시 FA 공시 대상
+          p.faYears = reqFa;
+          p.contractYears = 1;
+          p.faCount = faSpec.faCount;
+          p.fa2026Eligible = true;
+          p.fa2026Grade = faSpec.grade;
+        } else if (FA_MULTIYEAR_2026.has(teamKey)) {
+          p.faYears = clamp(p.age - 20, 4, reqFa);
+          p.contractYears = Math.max(p.contractYears || 1, randInt(2, 3, rng));
+        } else if (FA_DECLINED_2026.has(teamKey)) {
+          p.faYears = reqFa;
+          p.contractYears = 1;
+          p.underContractFor = 2027;
+        } else if (!isPresetStar) {
+          // 2026-11 비FA 선수는 2026 스토브리그 오공시 방지 (다음 시즌 이후 정상 취득)
+          p.faYears = clamp(p.age - 20 - randInt(0, 2, rng), 0, reqFa - 1);
+          p.contractYears = trueOvr >= 82 && p.age >= 29 && rng() < 0.35 ? randInt(2, 4, rng) : 1;
         }
       }
       if (typeof p.updateScoutingReport === "function") {
