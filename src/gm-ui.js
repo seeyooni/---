@@ -11200,7 +11200,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                   Array.isArray(negState.rivals) && negState.rivals.length
                     ? { heatLabel: negState.heatLabel || `경쟁 (${negState.rivals.length}팀)`, rivals: negState.rivals }
                     : GM.FA && typeof GM.FA.getFAMarketCompetition === "function"
-                      ? GM.FA.getFAMarketCompetition(ctx, p)
+                      ? GM.FA.getFAMarketCompetition(STATE.ctx, p)
                       : null;
                 if (!liveComp || !liveComp.rivals || !liveComp.rivals.length) {
                   return phase === "OPEN"
