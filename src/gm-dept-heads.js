@@ -1260,6 +1260,12 @@
       .filter((p) => (Number(p.age) || 26) >= 29)
       .sort((a, b) => (Number(a.morale) || 75) - (Number(b.morale) || 75))[0] || agingVet;
 
+    const faPoolCount = Array.isArray(context && context.faPool) ? context.faPool.length : 0;
+    const offMod = typeof KBO_GM !== "undefined" && KBO_GM && KBO_GM.Offseason ? KBO_GM.Offseason : null;
+    const faStepDone =
+      offMod && typeof offMod.isStoveStepDone === "function" ? Boolean(offMod.isStoveStepDone(context, "faMarket")) : false;
+    const faMarketClosed = faStepDone || (context && context.faMarketPhase === "OPEN" && faPoolCount === 0);
+
     return {
       team,
       teamName: team.name || team.id,
@@ -1269,6 +1275,8 @@
       month,
       isRegularSeason: Boolean(phaseInfo.isRegularSeason),
       phaseLabel: phaseInfo.label || "시즌",
+      faPoolCount,
+      faMarketClosed,
       rank,
       w,
       l,
@@ -2087,11 +2095,11 @@
       }
     },
 
-    // 11. 스토브리그 FA 시장 전략 (11~1월)
+    // 11. 스토브리그 FA 시장 전략 (11~1월, FA 시장이 아직 열려 있을 때만)
     {
       id: "STOVE_FA_STRATEGY",
       tag: "스토브리그",
-      priority: (m) => (!m.isRegularSeason && (m.month === 11 || m.month === 12 || m.month === 1) ? 94 : 0),
+      priority: (m) => (!m.isRegularSeason && (m.month === 11 || m.month === 12 || m.month === 1) && !m.faMarketClosed ? 94 : 0),
       build: (m, heads) => {
         const k = headSpeaker(heads, "contracts");
         const o = headSpeaker(heads, "ops");
@@ -3230,6 +3238,9 @@
     return list.reverse().slice(0, limit);
   }
 
+  // 쿨다운(21일)이 지난 뒤 다음 회의에서 같은 안건이 반복되지 않도록 63일(3회차) 동안 최근 안건으로 간주
+  const SCENARIO_REPEAT_DAYS = MEETING_COOLDOWN_DAYS * 3;
+
   function isRecentlyHeld(context, scenarioId) {
     const hist = context && Array.isArray(context.deptMeetingHistory) ? context.deptMeetingHistory : [];
     const curMs = Date.parse((context && context.currentDate) || "");
@@ -3237,7 +3248,7 @@
     return hist.some((h) => {
       if (!h || h.scenarioId !== scenarioId) return false;
       const dMs = Date.parse(h.date || "");
-      return Number.isFinite(dMs) && Math.abs(curMs - dMs) < MEETING_COOLDOWN_DAYS * 86400000;
+      return Number.isFinite(dMs) && Math.abs(curMs - dMs) < SCENARIO_REPEAT_DAYS * 86400000;
     });
   }
 
@@ -3246,13 +3257,16 @@
     if (!team) return [];
     const mctx = extractMeetingContext(context, team);
     const heads = getHeads(team);
+    const hist = Array.isArray(context.deptMeetingHistory) ? context.deptMeetingHistory : [];
+    const lastScenarioId = hist.length ? hist[hist.length - 1].scenarioId : null;
     const scored = MEETING_SCENARIOS
       .map((sc) => {
         const base = sc.priority(mctx);
         if (base <= 0) return null;
         const recent = isRecentlyHeld(context, sc.id);
+        const isLast = sc.id === lastScenarioId;
         const tie = seededRoll(`${context.currentDate || ""}:${team.id}:${sc.id}`) % 7;
-        return { sc, score: base - (recent ? 60 : 0) + tie, recent };
+        return { sc, score: base - (recent ? 60 : 0) - (isLast ? 30 : 0) + tie, recent };
       })
       .filter(Boolean)
       .sort((a, b) => b.score - a.score);

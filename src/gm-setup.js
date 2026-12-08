@@ -4259,6 +4259,13 @@
             stoveEvent("FA_VETERAN_DECAY", `[FA 협상] 32세 이상 C등급 야수 FA ${decayed}명의 요구액이 주간 5% 감액되었습니다.`);
           }
         }
+        // [FA 시장 페이스] 자유협상 기간(11월 중순~1월 14일) AI 구단 FA 순차 타결 (12월 중순 중심, 일부 1월 이월)
+        if (typeof off.processDailyAIFASignings === "function") {
+          const aiSigned = off.processDailyAIFASignings(context);
+          if (Array.isArray(aiSigned) && aiSigned.length > 0) {
+            aiSigned.forEach((rec) => stoveEvent("STOVE_FA_AI_SIGNED", rec.summary));
+          }
+        }
         if (month === 1 && dayOfMonth === 15) {
           const openFAs = (context.faPool || []).filter((p) => !p.teamId || p.status === "FA");
           // [수정·감사] 이미 마감(수동·위임 포함)된 겨울은 재실행하지 않는다 — 잔여 FA 재경매·중복 계약 방지

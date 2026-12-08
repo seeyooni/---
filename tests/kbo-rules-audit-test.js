@@ -257,4 +257,32 @@ function makeCtx() {
   console.log("PASS: 11. [2024 한국시리즈] 광주 고양이즈 통합 우승 시드 및 11/3 가상 포스트시즌 차단");
 }
 
-console.log("\nALL 11 KBO RULES & BACKLOG AUDIT TESTS PASSED!");
+// 12. FA 시장 12월 중순~1월 순차 페이스 & 전략회의 안건 교체(FA 종료 후 FA 전략 안건 제외 + 연속 반복 방지)
+{
+  const ctx = makeCtx();
+  GM.Setup.advanceDays(ctx, 13); // 11/1 -> 11/14 (우선협상 종료 직후)
+  assert.strictEqual(ctx.faMarketPhase, "OPEN", "11/14에는 전 구단 자유협상 개시 상태여야 함");
+  assert(ctx.faPool.length >= 6, `우선협상 직후에도 FA 시장에 충분한 선수가 남아있어야 함 (현재 ${ctx.faPool.length}명)`);
+  const beforeDecCount = (ctx.faSignedHistory || []).length;
+  GM.Setup.advanceDays(ctx, 31); // 11/14 -> 12/15
+  const midDecSigned = (ctx.faSignedHistory || []).filter((h) => String(h.date || "") >= "2024-11-15" && String(h.date || "") <= "2024-12-15").length;
+  assert(midDecSigned > 0, "11월 중순~12월 중순 사이에 AI FA 계약이 순차적으로 체결되어야 함");
+  assert((ctx.faSignedHistory || []).length >= beforeDecCount, "FA 계약 이력이 누적되어야 함");
+
+  // 전략회의 1차 의결 후 22일 경과 시 다른 안건으로 교체되는지 확인
+  const firstSession = GM.DeptHeads.createMeetingSession(ctx, null);
+  assert(firstSession && firstSession.id, "첫 전략회의 세션 생성 성공");
+  const decRes = GM.DeptHeads.resolveMeetingDecision(ctx, firstSession.id, firstSession.decisions[0].id);
+  assert(decRes && decRes.ok, "첫 전략회의 의결 성공");
+  GM.Setup.advanceDays(ctx, 22); // 12/15 -> 1/6 (21일 쿨다운 경과)
+  const secondSession = GM.DeptHeads.createMeetingSession(ctx, null);
+  assert(secondSession && secondSession.id !== firstSession.id, `쿨다운 후 다음 회의는 직전 안건(${firstSession.id})과 다른 안건이어야 함`);
+
+  // FA 시장 마감 후에는 STOVE_FA_STRATEGY가 더 이상 추천 안건에 포함되지 않아야 함
+  GM.Setup.advanceDays(ctx, 10); // 1/6 -> 1/16 (1/15 FA 마감 통과)
+  const availAfterFa = GM.DeptHeads.getAvailableMeetings(ctx);
+  assert(!availAfterFa.some((m) => m.id === "STOVE_FA_STRATEGY"), "FA 시장 마감 후에는 STOVE_FA_STRATEGY 안건이 제외되어야 함");
+  console.log(`PASS: 12. [FA 페이스·회의 안건 교체] 11/15~12/15 순차 타결 ${midDecSigned}건, 회의 교체(${firstSession.id}→${secondSession.id}), FA 종료 후 안건 제외`);
+}
+
+console.log("\nALL 12 KBO RULES & BACKLOG AUDIT TESTS PASSED!");

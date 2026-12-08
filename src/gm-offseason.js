@@ -1934,8 +1934,9 @@
           ? 0.69
           : 0.49;
         // 슈퍼스타(OVR 90+)·시장 평가를 원하는 선수는 원소속팀 잔류 확률이 낮다
+        // 우선협상 7일 동안은 빠른 원소속 타결(약 25~30%)만 선반영하고, 나머지는 11월 하순~1월 중순 자유협상에서 순차 타결된다
         const retainProb =
-          baseRetainProb * (faPlayer.getTrueOvr() >= 90 ? 0.6 : 1) * (faPlayer.wantsMarketTest ? 0.5 : 1);
+          baseRetainProb * 0.45 * (faPlayer.getTrueOvr() >= 90 ? 0.6 : 1) * (faPlayer.wantsMarketTest ? 0.5 : 1);
 
         if (rng() < retainProb) {
           const years = prof.demandYears;
@@ -2000,6 +2001,165 @@
           ? `전 구단 자유협상(Open Market) 기간이 개시되었습니다! (타 구단 우선협상 잔류 ${aiPrioritySignings.length}명 / 시장 잔여 FA ${(context.faPool || []).length}명)`
           : `원소속구단 우선협상 기간(PRIORITY)으로 전환되었습니다.`
     };
+  }
+
+  /**
+   * [FA 시장 페이스] 자유협상 기간(11월 중순~1월 14일) 동안 AI 구단 FA 계약을 하루 단위로 순차 타결한다.
+   * - A등급: 주로 11월 하순~12월 중순, B등급: 12월 초~하순, C등급/베테랑/시장평가 희망자는 12월 중순~1월 중순까지 자연스럽게 연장
+   * - 유저가 입찰서를 등록했거나 실전 협상 중인 선수는 AI가 가로채지 않고 보호한다
+   */
+  function processDailyAIFASignings(context, options = {}) {
+    if (!context || context.faMarketPhase !== "OPEN") return [];
+    if (!Array.isArray(context.faPool) || context.faPool.length === 0) return [];
+    if (typeof isStoveStepDone === "function" && isStoveStepDone(context, "faMarket")) return [];
+
+    const today = String(context.currentDate || "");
+    if (!today) return [];
+    const month = Number(today.slice(5, 7)) || 0;
+    const dayOfMonth = Number(today.slice(8, 10)) || 0;
+    if (!(month === 11 || month === 12 || (month === 1 && dayOfMonth < 15))) return [];
+
+    const rng = options.rng || Math.random;
+    const openDate = String(context.faMarketOpenDate || today);
+    const stoveYear = getStoveSeasonKey(context);
+    const maxTargetDate = `${stoveYear}-01-14`;
+    const userBids = context.userFABids && typeof context.userFABids === "object" ? context.userFABids : {};
+    const signedEvents = [];
+    const stillOpen = [];
+
+    if (!Array.isArray(context.faSignedHistory)) context.faSignedHistory = [];
+
+    context.faPool.forEach((faPlayer) => {
+      const prof = faPlayer.faProfile || evaluateFAPlayerMarketProfile(faPlayer, context);
+      faPlayer.faProfile = prof;
+
+      // 최초 1회 목표 타결일 배정 (12월 중순 중심, 일부 C등급·베테랑·시장평가 희망자는 1월로 이월)
+      if (!faPlayer._faTargetDate) {
+        let offsetDays =
+          prof.faGrade === "A"
+            ? 8 + Math.floor(rng() * 26)   // +8~33일 (11/21 ~ 12/16)
+            : prof.faGrade === "B"
+              ? 14 + Math.floor(rng() * 29) // +14~42일 (11/27 ~ 12/25)
+              : 24 + Math.floor(rng() * 37); // +24~60일 (12/7 ~ 1/12)
+        if ((faPlayer.wantsMarketTest || (faPlayer.age || 28) >= 33) && rng() < 0.30) {
+          offsetDays += 10 + Math.floor(rng() * 14);
+        }
+        let target = addDaysToDate(openDate, offsetDays);
+        if (String(target) > maxTargetDate) target = maxTargetDate;
+        faPlayer._faTargetDate = target;
+      }
+
+      if (String(today) < String(faPlayer._faTargetDate)) {
+        stillOpen.push(faPlayer);
+        return;
+      }
+
+      // 유저가 입찰 등록했거나 실전 협상 중인 선수는 건드리지 않는다
+      const neg = faPlayer.faNegotiationState;
+      if (userBids[faPlayer.id] || (neg && neg.round > 0 && !neg.walkedAway)) {
+        stillOpen.push(faPlayer);
+        return;
+      }
+      // 유저 원소속 FA는 11월 중엔 타 구단이 선점하지 않도록 12월 5일 이후로 유예
+      if (faPlayer.formerTeamId === context.userTeamId && month === 11) {
+        faPlayer._faTargetDate = `${today.slice(0, 4)}-12-05`;
+        stillOpen.push(faPlayer);
+        return;
+      }
+
+      const formerTeam = faPlayer.formerTeamId && context.getTeam ? context.getTeam(faPlayer.formerTeamId) : null;
+      const retainAnnual = Math.round(((prof.demandTotal || 0) - (prof.demandSigningBonus || 0)) / Math.max(1, prof.demandYears || 1));
+      let winTeam = null;
+
+      // 1) AI 원소속구단 잔류 판정 (우선협상분과 합산해 전체 잔류율 ~65~70% 유지)
+      if (formerTeam && formerTeam.id !== context.userTeamId) {
+        const canAfford = formerTeam.getAvailableBudget() >= (prof.demandSigningBonus || 0) + retainAnnual;
+        const baseRetain = !canAfford ? 0 : prof.faGrade === "A" ? 0.72 : prof.faGrade === "B" ? 0.60 : 0.45;
+        const retainProb = baseRetain * (faPlayer.getTrueOvr() >= 90 ? 0.65 : 1) * (faPlayer.wantsMarketTest ? 0.55 : 1);
+        if (rng() < retainProb) {
+          winTeam = formerTeam;
+        }
+      }
+
+      // 2) 외부 AI 구단 경쟁 영입 판정
+      if (!winTeam) {
+        const comp = getFAMarketCompetition(context, faPlayer, { excludeTeamId: context.userTeamId });
+        const compMultiplier = prof.faGrade === "A" ? 2.0 : prof.faGrade === "B" ? 1.0 : 1.5;
+        const expectedCompCash = Math.round((prof.prevSalary || 10000) * compMultiplier);
+        const minExternalRoom = (prof.demandSigningBonus || 0) + retainAnnual + expectedCompCash;
+        const candidates = (comp && Array.isArray(comp.rivals) ? comp.rivals : [])
+          .map((r) => (context.getTeam ? context.getTeam(r.teamId) : null))
+          .filter((t) => t && t.id !== context.userTeamId && t.getAvailableBudget() >= minExternalRoom);
+        if (candidates.length > 0) {
+          winTeam = candidates[0];
+        }
+      }
+
+      // 영입 구단이 아직 없으면 7일 뒤 재도전 (1월 이월·가격 조정 유도)
+      if (!winTeam) {
+        const nextTry = addDaysToDate(today, 7);
+        faPlayer._faTargetDate = String(nextTry) > maxTargetDate ? maxTargetDate : nextTry;
+        stillOpen.push(faPlayer);
+        return;
+      }
+
+      const years = prof.demandYears;
+      const isRetention = winTeam.id === faPlayer.formerTeamId;
+      const totalAmount = Math.max(
+        minSalaryOf(context) * years,
+        round100(prof.demandTotal * (isRetention ? 0.94 + rng() * 0.08 : 0.96 + rng() * 0.12))
+      );
+      const split = breakdownContract(totalAmount, prof.faGrade, years);
+
+      winTeam.budget = clamp((winTeam.budget || 3000000) - split.DP, -7500000, 10000000);
+      faPlayer.teamId = winTeam.id;
+      faPlayer.acquiredVia = { type: "FA", date: today, fromTeamId: faPlayer.formerTeamId || null };
+      if (!isRetention) faPlayer.teamSinceYear = context.currentYear || 2025;
+      faPlayer.wantsMarketTest = false;
+      delete faPlayer._faTargetDate;
+      faPlayer.salary = split.annualBaseSalaryManwon;
+      faPlayer.contractYears = contractYearsFor(context, stoveYear, years);
+      faPlayer.faYears = 0;
+      faPlayer.faCount = (Number(faPlayer.faCount) || 0) + 1;
+      faPlayer.prevFaGrade = prof.faGrade || faPlayer.prevFaGrade || "B";
+      faPlayer.faContract = { years, signingBonus: split.DP };
+      winTeam.enlistPlayer(faPlayer);
+
+      let compResult = null;
+      if (formerTeam && !isRetention) {
+        compResult = executeFACompensation(context, winTeam, formerTeam, faPlayer, options);
+      }
+
+      const rec = {
+        playerId: faPlayer.id,
+        playerName: faPlayer.name,
+        pos: faPlayer.pos,
+        age: faPlayer.age,
+        faGrade: prof.faGrade,
+        formerTeamId: faPlayer.formerTeamId,
+        newTeamId: winTeam.id,
+        newTeamName: winTeam.name,
+        isRetention,
+        years,
+        annualSalary: split.annualBaseSalaryManwon,
+        signingBonus: split.DP,
+        incentives: split.Opt,
+        totalAmount,
+        phase: "OPEN",
+        compensation: compResult,
+        date: today,
+        note: isRetention ? "자유협상 원소속 잔류 타결" : "외부 FA 이적 계약"
+      };
+      context.faSignedHistory.push(rec);
+      const eokStr = `${(totalAmount / 10000).toFixed(1)}억`;
+      signedEvents.push({
+        ...rec,
+        summary: `[FA 타결] ${winTeam.name}, ${faPlayer.name}(${faPlayer.pos}, ${prof.faGrade}등급)과 ${years}년 총액 ${eokStr} ${isRetention ? "잔류 계약" : "FA 영입"}`
+      });
+    });
+
+    context.faPool = stillOpen;
+    return signedEvents;
   }
 
   /**
@@ -5029,6 +5189,7 @@
     advanceToOpenFAMarket,
     autoOpenFAMarketIfDue,
     applyVeteranFADemandDecay,
+    processDailyAIFASignings,
     FA_PRIORITY_DAYS,
     filterAndGroupFAPlayers,
     negotiateFAPlayerDirect,
