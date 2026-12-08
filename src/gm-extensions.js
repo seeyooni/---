@@ -1311,8 +1311,9 @@
       const avgAge = topN.length ? +(topN.reduce((s, p) => s + (p.age || 26), 0) / topN.length).toFixed(1) : 30;
       const unfulfilled = topN.filter((p) => p.nationality === "KOR" && p.militaryStatus === "UNFULFILLED").length;
       const needObj = rawNeeds[pos];
-      const score = needObj && typeof needObj.score === "number"
-        ? needObj.score
+      const needVal = typeof needObj === "number" ? needObj : (needObj && typeof needObj.score === "number" ? needObj.score : null);
+      const score = needVal != null
+        ? needVal
         : clamp(Math.round((80 - avgOvr) * 1.4 + Math.max(0, avgAge - 29) * 1.6 + Math.max(0, 4 - grp.length) * 3), 0, 40);
       const reasons = [];
       if (avgOvr < 76) reasons.push(`주전 평균 OVR ${avgOvr} 열세`);
@@ -1349,10 +1350,14 @@
           grade: (p.faProfile && (p.faProfile.faGrade || p.faProfile.grade)) || p.fa2026Grade || ""
         }));
       if (fromFA.length > 0) return fromFA;
-      // FA 풀이 비어 있으면 타 구단 트레이드 가능 상위 자원 2명 제시
+      // FA 풀이 비어 있으면 타 구단 트레이드 현실 후보 2명 제시 (만 25세 이하 OVR 82+ 핵심 언터처블 제외)
       const others = (context.kboTeams || [])
         .filter((t) => t && t.id !== team.id)
-        .flatMap((t) => (t.roster1G || []).filter((p) => p && matchPos(p) && p.nationality === "KOR" && p.getTrueOvr() >= 73).map((p) => ({ p, t })))
+        .flatMap((t) =>
+          (t.roster1G || [])
+            .filter((p) => p && matchPos(p) && p.nationality === "KOR" && p.getTrueOvr() >= 73 && !(p.age <= 25 && p.getTrueOvr() >= 82))
+            .map((p) => ({ p, t }))
+        )
         .sort((a, b) => b.p.getTrueOvr() - a.p.getTrueOvr())
         .slice(0, 2)
         .map(({ p, t }) => ({ source: "트레이드", id: p.id, teamName: t.name, name: p.name, pos: p.pos, age: p.age, ovr: p.getTrueOvr(), grade: "" }));
@@ -1360,20 +1365,21 @@
     };
 
     const topOverall = posStats[0];
-    const topPitch = posStats.find((x) => x.pos === "SP" || x.pos === "RP") || posStats[0];
-    const topBat = posStats.find((x) => x.pos !== "SP" && x.pos !== "RP") || posStats[1] || posStats[0];
+    const topPitch = posStats.find((x) => (x.pos === "SP" || x.pos === "RP") && x.pos !== topOverall.pos) || posStats.find((x) => x.pos === "SP" || x.pos === "RP") || posStats[0];
+    const topBat = posStats.find((x) => x.pos !== "SP" && x.pos !== "RP" && x.pos !== topOverall.pos) || posStats.find((x) => x.pos !== "SP" && x.pos !== "RP") || posStats[1] || posStats[0];
     const rgm = ensureRealisticGMState(team);
-    const archKey = (rgm && rgm.managerArchetype) || "VETERAN_LOVER";
+    const archKey = (rgm && rgm.managerArchetype) || "VETERAN_PREF";
     const archMap = MANAGER_ARCHETYPES || {};
     const archLabel = (archMap[archKey] && archMap[archKey].label) || "균형형";
+    const fmtSpeaker = (name, role) => (!name || name === role ? role : `${name} ${role}`);
 
-    // 2) 감독·코치단 선수 영입 요청 (최대 3건: 감독 / 투수코치 / 타격코치)
+    // 2) 감독·코치단 선수 영입 요청 (최대 3건: 감독 / 투수코치 / 타격코치 — 포지션 비중복)
     const acquisitionRequests = [];
     const pushReq = (role, coachName, st, profileText) => {
       if (!st) return;
       acquisitionRequests.push({
         role,
-        speaker: `${coachName} ${role}`,
+        speaker: fmtSpeaker(coachName, role),
         pos: st.pos,
         posLabel: st.label,
         urgency: st.score >= 22 ? "긴급" : "권장",
@@ -1387,11 +1393,11 @@
       "감독",
       staffNames.managerName,
       topOverall,
-      archKey === "VETERAN_LOVER"
+      archKey === "VETERAN_PREF"
         ? `즉시전력 ${topOverall.label} (OVR ${Math.max(76, topOverall.avgOvr + 3)}+ · 경험 풍부한 주전급)`
-        : archKey === "DATA_SABERMETRICS"
+        : archKey === "DATA_RECEPTIVE"
           ? `출루·구위 지표 우수한 ${topOverall.label} (가성비 FA/트레이드)`
-          : `전력 공백 보완용 ${topOverall.label} (주전 경쟁 자원)`
+          : `현장 전술에 맞는 ${topOverall.label} (주전 경쟁 자원)`
     );
     pushReq(
       "투수코치",
@@ -1417,33 +1423,44 @@
     const p1 = priorityPositions[0];
     const p2 = priorityPositions[1] || p1;
     const p3 = priorityPositions[2] || p2;
-    const preferReady = archKey === "VETERAN_LOVER" || p1.avgOvr < 74;
+    const preferReady = archKey === "VETERAN_PREF" || p1.avgOvr < 74;
     const roundPlan = [
       { round: "1라운드", plan: `${p1.label}(${p1.pos}) 최우선 — ${preferReady ? "대졸·상위권 즉시전력감" : "고교 최상위 고포텐셜"} 우선 지명` },
       { round: "2~3라운드", plan: `${p2.label}(${p2.pos}) · ${p3.label}(${p3.pos}) 세대교체 및 뎁스 보강` },
       { round: "4라운드 이후", plan: `좌완 불펜·포수·유격수 등 희소 포지션 원석 및 육성 자원 확보` }
     ];
+    const batDraftDesc =
+      topBat.pos === "C"
+        ? "안정적인 포구·송구 능력을 갖춘 주전급 포수 자원을"
+        : ["SS", "2B", "CF"].includes(topBat.pos)
+          ? "수비 기본기가 탄탄한 내·외야 센터 자원을"
+          : "장타 잠재력이 큰 코너 거포형 타자를";
     const coachNotes = [
-      { speaker: `${staffNames.managerName} 감독`, text: `${archLabel} 기조상 1순위는 ${p1.label} 보강이 가장 시급합니다 (${p1.reason}).` },
-      { speaker: `${staffNames.pitchingCoachName} 투수코치`, text: topPitch.pos === "SP" ? `선발 로테이션(${topPitch.avgAge}세) 세대교체를 위해 강속구·제구 겸비 선발 유망주가 필요합니다.` : `불펜 과부하 완화를 위해 탈삼진 능력 좋은 구원 투수(특히 좌완)를 중위 라운드에 추천합니다.` },
-      { speaker: `${staffNames.hittingCoachName} 타격코치`, text: `${topBat.label}(${topBat.reason}) 자리에 ${["SS", "2B", "CF", "C"].includes(topBat.pos) ? "수비 기본기가 탄탄한 내·외야 센터 자원" : "장타 잠재력이 큰 코너 거포형 타자"}을 우선 검토해 주세요.` }
+      { speaker: fmtSpeaker(staffNames.managerName, "감독"), text: `${archLabel} 기조상 1순위는 ${p1.label} 보강이 가장 시급합니다 (${p1.reason}).` },
+      { speaker: fmtSpeaker(staffNames.pitchingCoachName, "투수코치"), text: topPitch.pos === "SP" ? `선발 로테이션(${topPitch.avgAge}세) 세대교체를 위해 강속구·제구 겸비 선발 유망주가 필요합니다.` : `불펜 과부하 완화를 위해 탈삼진 능력 좋은 구원 투수(특히 좌완)를 중위 라운드에 추천합니다.` },
+      { speaker: fmtSpeaker(staffNames.hittingCoachName, "타격코치"), text: `${topBat.label}(${topBat.reason}) 자리에 ${batDraftDesc} 우선 검토해 주세요.` }
     ];
 
-    const prioritySet = new Set(priorityPositions.map((x) => x.pos));
     const draftPool = Array.isArray(context.draftPool) ? context.draftPool : [];
-    const topProspects = draftPool
-      .filter((p) => p && (prioritySet.has(p.pos) || (prioritySet.has("RP") && p.pos === "CP")))
-      .slice()
-      .sort((a, b) => (b.draftScore || b.potential || 70) - (a.draftScore || a.potential || 70))
-      .slice(0, 3)
-      .map((p) => ({
-        id: p.id,
-        name: p.name,
-        pos: p.pos,
-        posLabel: POS_KO[p.pos] || p.pos,
-        origin: p.origin === "UNIV" ? "대졸" : p.origin === "IND" ? "독립" : "고졸",
-        age: p.age
-      }));
+    const usedIds = new Set();
+    const topProspects = [];
+    priorityPositions.forEach((pp) => {
+      const match = draftPool
+        .filter((p) => p && !usedIds.has(p.id) && (p.pos === pp.pos || (pp.pos === "RP" && p.pos === "CP")))
+        .slice()
+        .sort((a, b) => (b.draftScore || b.potential || 70) - (a.draftScore || a.potential || 70))[0];
+      if (match) {
+        usedIds.add(match.id);
+        topProspects.push({
+          id: match.id,
+          name: match.name,
+          pos: match.pos,
+          posLabel: POS_KO[match.pos] || match.pos,
+          origin: match.origin === "UNIV" ? "대졸" : match.origin === "IND" ? "독립" : "고졸",
+          age: match.age
+        });
+      }
+    });
 
     return {
       ...staffNames,

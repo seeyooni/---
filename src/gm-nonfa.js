@@ -512,7 +512,7 @@
       if (team.id === context.userTeamId) return;
       const targets = team
         .getAllPlayers()
-        .filter((p) => isEligible(context, team, p).ok && yearsToFA(p) <= 1 && p.getTrueOvr() >= 76)
+        .filter((p) => !p.fa2026Eligible && isEligible(context, team, p).ok && yearsToFA(p) <= 1 && p.getTrueOvr() >= 76)
         .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())
         .slice(0, 1);
       targets.forEach((p) => {

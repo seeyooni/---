@@ -1720,8 +1720,7 @@
       // 시장 가치가 높은 상위 maxPerTeam명만 실제 FA 권리 신청 (나머지는 구단 단년 재계약 잔류)
       // 단, 2026-11 실제 FA 승인 선수(fa2026Eligible)는 전원 공시(kt 6명 포함)
       candidates.sort((a, b) => (b.getTrueOvr() + b.getWar() * 3) - (a.getTrueOvr() + a.getWar() * 3));
-      const seeded2026 = stoveKeyNow === 2027 ? candidates.filter((p) => p.fa2026Eligible) : [];
-      const exercisingList = seeded2026.length > 0 ? seeded2026 : candidates.slice(0, maxPerTeam);
+      const exercisingList = stoveKeyNow === 2027 ? candidates.filter((p) => p.fa2026Eligible) : candidates.slice(0, maxPerTeam);
       const exercisingIds = new Set(exercisingList.map((p) => p.id));
 
       // 미신청 FA 유자격자는 연봉 재계약(적정 연봉) 처리

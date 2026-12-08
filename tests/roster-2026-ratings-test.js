@@ -164,7 +164,9 @@ for (const [tid, nm] of starterChecks) {
 const staffProp = GM.Extensions.getCoachingStaffProposals(ctx, "SAM");
 assert(staffProp && Array.isArray(staffProp.acquisitionRequests) && staffProp.acquisitionRequests.length === 3, "감독·투수코치·타격코치 영입 요청 3건이어야 함");
 assert(staffProp.acquisitionRequests.every((r) => r.speaker && r.pos && r.targetProfile), "영입 요청 필수 필드 누락");
+assert.strictEqual(new Set(staffProp.acquisitionRequests.map((r) => r.pos)).size, 3, "감독·투수코치·타격코치 영입 요청 포지션이 중복되면 안 됨");
 assert(staffProp.draftProposal && staffProp.draftProposal.priorityPositions.length === 3, "신인 드래프트 우선 포지션 3건이어야 함");
 assert(staffProp.draftProposal.roundPlan.length === 3 && staffProp.draftProposal.coachNotes.length === 3, "드래프트 라운드 계획·코치 코멘트 누락");
+assert(staffProp.draftProposal.coachNotes.every((n) => !n.text.includes("타자을")), "조사 오타(타자을) 없어야 함");
 
 console.log("ALL 2026 ROSTER & RATINGS TESTS PASSED (7/7)");
