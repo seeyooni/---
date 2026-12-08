@@ -2178,6 +2178,103 @@
    * - 전 구단 개방 기간(OPEN)에는 타 AI 구단 경쟁 오퍼 생성 및 에이전트 역제안(Counter-Offer) 발생
    * - 타결 시 즉시 구단 로스터 편입 및 외부 A/B/C 등급 보상선수/보상금 정산
    */
+  /**
+   * [FA 팀별 경쟁구도] FA 선수 1명에 대해 실제 구단별 포지션 필요도·여유 예산·원소속 여부를 바탕으로
+   * 관심 구단(최대 3팀)·참여 사유·예상 입찰액·최대 한도·시장 과열도(쟁탈전/경쟁/단독 협상)를 산출한다.
+   */
+  function getFAMarketCompetition(context, faPlayer, options = {}) {
+    if (!context || !faPlayer) {
+      return { heat: "COOL", heatLabel: "단독 협상", rivals: [], topRival: null };
+    }
+    const prof = faPlayer.faProfile || evaluateFAPlayerMarketProfile(faPlayer);
+    const excludeTeamId = options.excludeTeamId != null ? options.excludeTeamId : context.userTeamId;
+    const analyzeNeedsFn =
+      (KBO_GM && KBO_GM.Draft && typeof KBO_GM.Draft.analyzeTeamNeeds === "function" && KBO_GM.Draft.analyzeTeamNeeds) ||
+      (() => ({}));
+
+    const compMultiplier = prof.faGrade === "A" ? 2.0 : prof.faGrade === "B" ? 1.0 : 1.5;
+    const expectedCompCash = Math.round((prof.prevSalary || 10000) * compMultiplier);
+    const demandYears = Math.max(1, prof.demandYears || 4);
+    const demandAnnual = prof.demandTotal / demandYears;
+    const demandBonus = prof.demandSigningBonus || prof.demandTotal * 0.35;
+    const gradeBoost = prof.faGrade === "A" ? 12 : prof.faGrade === "B" ? 6 : 0;
+
+    const rivals = [];
+    (context.kboTeams || []).forEach((team) => {
+      if (!team || team.id === excludeTeamId) return;
+      const isFormerTeam = team.id === faPlayer.formerTeamId;
+      // 스몰마켓(NC·키움) A급 외부 영입 자제 (runFAMarketSession과 동일 규칙)
+      if (!isFormerTeam && prof.faGrade === "A" && ["NC", "KIW"].includes(team.id)) return;
+
+      const minBudgetRequired = demandBonus + demandAnnual + (isFormerTeam ? 0 : expectedCompCash);
+      const teamRoom = typeof team.getAvailableBudget === "function" ? team.getAvailableBudget() : 0;
+      if (teamRoom < minBudgetRequired) return;
+
+      const needs = analyzeNeedsFn(team) || {};
+      const posNeed = Number(needs[faPlayer.pos] || 0);
+      const roomBonus = clamp(((teamRoom - minBudgetRequired) / 600000) * 14, 0, 18);
+      const interestScore = Math.round(
+        (isFormerTeam ? 42 : 16) + Math.min(48, posNeed * 7) + roomBonus + gradeBoost
+      );
+
+      // 원소속이거나 실질 관심이 충분한 구단만 경쟁 후보에 포함
+      if (!isFormerTeam && interestScore < 44) return;
+
+      const reason = isFormerTeam
+        ? "원소속 잔류 의지"
+        : posNeed >= 6
+          ? "포지션 급구"
+          : teamRoom >= minBudgetRequired * 2.0
+            ? "자금력 우위"
+            : "전력 보강";
+
+      const baseFactor = prof.faGrade === "A" ? 0.98 : prof.faGrade === "B" ? 0.95 : 0.91;
+      const estFactor = clamp(baseFactor + (interestScore - 52) * 0.0018, 0.88, 1.07);
+      const estTotal = Math.max(minSalaryOf(context) * demandYears, round100(prof.demandTotal * estFactor));
+      const maxCeilingManwon = round100(
+        estTotal * (isFormerTeam ? 1.12 : posNeed >= 6 ? 1.10 : 1.06)
+      );
+      const split = breakdownContract(estTotal, prof.faGrade, demandYears);
+      const ev = evaluateOfferAcceptance(
+        faPlayer,
+        { Y: split.Y, DP: split.DP, BS: split.BS, Opt: split.Opt },
+        prof.breakdown,
+        { isHomeTeam: isFormerTeam, context }
+      );
+
+      rivals.push({
+        teamId: team.id,
+        teamName: team.name,
+        isFormerTeam,
+        reason,
+        posNeed: +posNeed.toFixed(1),
+        interestScore,
+        Y: split.Y,
+        DP: split.DP,
+        BS: split.BS,
+        Opt: split.Opt,
+        annualBS: split.annualBaseSalaryManwon,
+        totalManwon: split.totalManwon,
+        maxCeilingManwon,
+        U_offer: ev.U_offer,
+        status: "ACTIVE",
+        raised: false
+      });
+    });
+
+    rivals.sort((a, b) => b.interestScore - a.interestScore || b.totalManwon - a.totalManwon);
+    const topRivals = rivals.slice(0, 3);
+    const count = topRivals.length;
+    const heat = count >= 3 || (count >= 2 && prof.faGrade === "A") ? "HOT" : count >= 1 ? "WARM" : "COOL";
+    const heatLabel = heat === "HOT" ? `쟁탈전 (${count}팀)` : heat === "WARM" ? `경쟁 (${count}팀)` : "단독 협상";
+    return {
+      heat,
+      heatLabel,
+      rivals: topRivals,
+      topRival: topRivals[0] || null
+    };
+  }
+
   function negotiateFAPlayerDirect(context, playerId, offerSpec = {}, options = {}) {
     if (!context || !Array.isArray(context.faPool)) {
       return { ok: false, message: "유효한 FA 시장 컨텍스트가 없습니다." };
@@ -2232,49 +2329,31 @@
 
     const persona = getNegotiationPersona(faPlayer);
     const rng = options.rng || Math.random;
-    const makeCompetingBid = () => {
-      const candidateTeams = (context.kboTeams || []).filter(
-        (t) => t.id !== userTeam.id && t.getAvailableBudget() >= prof.demandTotal / Math.max(1, prof.demandYears || 1)
-      );
-      if (candidateTeams.length === 0) return null;
-      const seed = String(faPlayer.id || "FA")
-        .split("")
-        .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-      const rivalTeam = candidateTeams[seed % candidateTeams.length];
-      const rivalFactor = prof.faGrade === "A" ? 1.02 : prof.faGrade === "B" ? 0.98 : 0.94;
-      const rivalTotal = round100(prof.demandTotal * rivalFactor);
-      const rivalSplit = breakdownContract(rivalTotal, prof.faGrade, prof.demandYears);
-      const rivalEval = evaluateOfferAcceptance(
-        faPlayer,
-        { Y: rivalSplit.Y, DP: rivalSplit.DP, BS: rivalSplit.BS, Opt: rivalSplit.Opt },
-        prof.breakdown,
-        { isHomeTeam: rivalTeam.id === faPlayer.formerTeamId, context }
-      );
-      return {
-        teamId: rivalTeam.id,
-        teamName: rivalTeam.name,
-        Y: rivalSplit.Y,
-        DP: rivalSplit.DP,
-        BS: rivalSplit.BS,
-        Opt: rivalSplit.Opt,
-        annualBS: rivalSplit.annualBaseSalaryManwon,
-        totalManwon: rivalSplit.totalManwon,
-        U_offer: rivalEval.U_offer
-      };
-    };
+    const buildCompetitionSnapshot = () => getFAMarketCompetition(context, faPlayer, { excludeTeamId: userTeam.id });
 
     // 2. 선수별 다회차 협상 상태 초기화/조회
     if (!faPlayer.faNegotiationState) {
-      const competingBid = phase === "OPEN" ? makeCompetingBid() : null;
+      const comp = phase === "OPEN" ? buildCompetitionSnapshot() : { heat: "COOL", heatLabel: "우선협상", rivals: [], topRival: null };
       faPlayer.faNegotiationState = {
         round: 0,
         maxRounds: persona && persona.patience >= 0.6 ? 4 : 3,
         status: "ACTIVE", // ACTIVE | COUNTERED | SIGNED | WALKED_AWAY
         patience: 100,
-        competingBid,
+        competingBid: comp.topRival,
+        rivals: comp.rivals,
+        heat: comp.heat,
+        heatLabel: comp.heatLabel,
+        rivalEvents: [],
         lastCounterOffer: null,
         history: []
       };
+    } else if (phase === "OPEN" && (!Array.isArray(faPlayer.faNegotiationState.rivals) || !faPlayer.faNegotiationState.rivals.length) && !faPlayer.faNegotiationState.competingBid) {
+      // 우선협상에서 시작해 오픈마켓으로 넘어온 협상에도 팀별 경쟁구도 주입
+      const comp = buildCompetitionSnapshot();
+      faPlayer.faNegotiationState.rivals = comp.rivals;
+      faPlayer.faNegotiationState.competingBid = comp.topRival;
+      faPlayer.faNegotiationState.heat = comp.heat;
+      faPlayer.faNegotiationState.heatLabel = comp.heatLabel;
     }
 
     const negState = faPlayer.faNegotiationState;
@@ -2383,9 +2462,51 @@
       }
     );
 
-    // 오픈 마켓에서 경쟁 입찰이 없을 때 2라운드부터 leakRisk 확률로 경쟁 오퍼 등장
-    if (phase === "OPEN" && !negState.competingBid && negState.round >= 2 && persona && rng() < persona.leakRisk) {
-      negState.competingBid = makeCompetingBid();
+    // [FA 팀별 경쟁구도] 오픈 마켓에서 유저 제안에 따라 경쟁 구단이 상향 입찰하거나 한도 초과 시 철수
+    if (phase === "OPEN") {
+      if (!Array.isArray(negState.rivalEvents)) negState.rivalEvents = [];
+      if ((!Array.isArray(negState.rivals) || !negState.rivals.length) && negState.round >= 2 && persona && rng() < persona.leakRisk) {
+        const comp = buildCompetitionSnapshot();
+        negState.rivals = comp.rivals;
+        negState.heat = comp.heat;
+        negState.heatLabel = comp.heatLabel;
+      }
+      if (Array.isArray(negState.rivals) && negState.rivals.length) {
+        negState.rivals.forEach((rv) => {
+          if (rv.status !== "ACTIVE") return;
+          if (totalOfferManwon > rv.maxCeilingManwon) {
+            rv.status = "DROPPED";
+            negState.rivalEvents.push(`${rv.teamName} 철수 (한도 ${(rv.maxCeilingManwon / 10000).toFixed(1)}억 초과)`);
+          } else if (
+            negState.round >= 2 &&
+            !rv.raised &&
+            rv.interestScore >= 65 &&
+            totalOfferManwon >= rv.totalManwon * 0.96 &&
+            rv.maxCeilingManwon > totalOfferManwon
+          ) {
+            const raisedTotal = Math.min(rv.maxCeilingManwon, round100(totalOfferManwon * 1.03));
+            if (raisedTotal > rv.totalManwon) {
+              const raisedSplit = breakdownContract(raisedTotal, prof.faGrade, rv.Y);
+              const raisedEval = evaluateOfferAcceptance(
+                faPlayer,
+                { Y: raisedSplit.Y, DP: raisedSplit.DP, BS: raisedSplit.BS, Opt: raisedSplit.Opt },
+                prof.breakdown,
+                { isHomeTeam: rv.isFormerTeam, context }
+              );
+              rv.DP = raisedSplit.DP;
+              rv.BS = raisedSplit.BS;
+              rv.Opt = raisedSplit.Opt;
+              rv.annualBS = raisedSplit.annualBaseSalaryManwon;
+              rv.totalManwon = raisedSplit.totalManwon;
+              rv.U_offer = raisedEval.U_offer;
+              rv.raised = true;
+              negState.rivalEvents.push(`${rv.teamName} 상향 입찰 → ${rv.Y}년 ${(rv.totalManwon / 10000).toFixed(1)}억`);
+            }
+          }
+        });
+        const activeRivals = negState.rivals.filter((rv) => rv.status === "ACTIVE").sort((a, b) => b.U_offer - a.U_offer);
+        negState.competingBid = activeRivals[0] || null;
+      }
     }
 
     // 오픈 마켓에서 경쟁 구단 오퍼가 있을 경우 경쟁 오퍼 대비 경쟁력 체크
@@ -4887,6 +5008,7 @@
   FA_MODULE.getFAMarketPhaseStatus = getFAMarketPhaseStatus;
   FA_MODULE.advanceToOpenFAMarket = advanceToOpenFAMarket;
   FA_MODULE.filterAndGroupFAPlayers = filterAndGroupFAPlayers;
+  FA_MODULE.getFAMarketCompetition = getFAMarketCompetition;
   FA_MODULE.negotiateFAPlayerDirect = negotiateFAPlayerDirect;
 
   if (KBO_GM) {

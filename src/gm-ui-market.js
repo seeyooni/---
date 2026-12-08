@@ -695,6 +695,22 @@
                 : `<div class="tiny text-good" style="margin-top:2px">협상 진행중 (${negState.round}/${negState.maxRounds}차)</div>`
               : "";
 
+            const compInfo =
+              GM.FA && typeof GM.FA.getFAMarketCompetition === "function"
+                ? GM.FA.getFAMarketCompetition(ctx, p)
+                : null;
+            const compBadgeHtml =
+              compInfo && compInfo.rivals && compInfo.rivals.length
+                ? (() => {
+                    const cls = compInfo.heat === "HOT" ? "text-bad font-bold" : "text-warn";
+                    const names = compInfo.rivals.map((r) => (r.teamName || r.teamId).split(" ")[0]).join("·");
+                    const tip = compInfo.rivals
+                      .map((r) => `${r.teamName}(${r.reason}) 예상 ${r.Y}년 ${(r.totalManwon / 10000).toFixed(1)}억`)
+                      .join(" / ");
+                    return `<div class="tiny ${cls}" style="margin-top:2px" title="${esc(tip)}">${esc(compInfo.heatLabel)} · ${esc(names)}</div>`;
+                  })()
+                : `<div class="tiny muted" style="margin-top:2px">단독 협상 예상</div>`;
+
             // [복잡도 2차-6·승인] 표 밀도 9열→7열 — ① 등급·순위를 선수명 셀로 ② WAR을 능력치 셀로 병합
             //  ③ 보상 규약 전문은 title 툴팁(리스크 금액만 본문) ④ 나이/등급계수 소문자 행 제거(FA 모달 '산출 근거'에 존재).
             return `
@@ -710,6 +726,7 @@
                   <div class="tiny ${isHomeFA ? "text-good font-bold" : "muted"}" style="margin-top:2px">
                     ${isHomeFA ? "내 구단 원소속 (우선협상 우대)" : isPriorityRestricted ? "우선협상 종료 후 영입 가능" : "외부 FA 영입 가능"}
                   </div>
+                  ${compBadgeHtml}
                 </td>
                 <td class="tnum">
                   <div><strong class="text-good">OVR ${p.getTrueOvr()}</strong> <span class="tiny muted">(잠재 ${p.potential})</span> · <strong>${(prof.WAR_3yr || p.getWar()).toFixed(2)}</strong> <span class="tiny muted">3년가중WAR</span></div>

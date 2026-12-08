@@ -6724,16 +6724,16 @@
 
   // KBO 10개 구단 기본 메타데이터 (v16.8 구단명·연고지·파크팩터 연동, 예산 단위: 만원 [1,500,000 = 150억])
   const KBO_TEAM_META = [
-    { id: "KIA", name: "광주 고양이즈", futures: "함평 고양이즈", city: "광주", park: { name: "광주 챔피언스필드", hr: 1.020, xbh: 1.020, hit: 1.015, dome: false }, baseBudget: 3875000 },
-    { id: "SAM", name: "대구 표범즈",   futures: "경산 표범즈",   city: "대구", park: { name: "대구 팔각구장",     hr: 1.380, xbh: 1.220, hit: 1.065, dome: false }, baseBudget: 3750000 },
-    { id: "LG",  name: "서울 쌍둥이즈", futures: "이천 쌍둥이즈", city: "서울", park: { name: "잠실야구장",       hr: 0.710, xbh: 0.830, hit: 0.952, dome: false }, baseBudget: 4250000 },
-    { id: "DOO", name: "잠실 판다즈",   futures: "이천 판다즈",   city: "잠실", park: { name: "잠실야구장",       hr: 0.710, xbh: 0.830, hit: 0.952, dome: false }, baseBudget: 3625000 },
-    { id: "KT",  name: "수원 도깨비즈", futures: "익산 도깨비즈", city: "수원", park: { name: "수원 위즈파크",     hr: 1.040, xbh: 1.020, hit: 1.005, dome: false }, baseBudget: 3500000 },
-    { id: "SSG", name: "인천 물범즈",   futures: "강화 물범즈",   city: "인천", park: { name: "문학야구장",       hr: 1.220, xbh: 1.130, hit: 1.035, dome: false }, baseBudget: 4000000 },
-    { id: "LOT", name: "부산 갈매기즈", futures: "김해 갈매기즈", city: "부산", park: { name: "사직야구장",       hr: 0.810, xbh: 0.890, hit: 0.975, dome: false }, baseBudget: 3950000 },
-    { id: "HAN", name: "대전 송골매즈", futures: "서산 송골매즈", city: "대전", park: { name: "대전 신구장",       hr: 0.980, xbh: 1.000, hit: 1.010, dome: false }, baseBudget: 3700000 },
-    { id: "NC",  name: "창원 도마뱀즈", futures: "마산 도마뱀즈", city: "창원", park: { name: "창원 NC파크",      hr: 1.080, xbh: 1.050, hit: 1.020, dome: false }, baseBudget: 3450000 },
-    { id: "KIW", name: "고척 용사즈",   futures: "고양 용사즈",   city: "고척", park: { name: "고척 스카이돔",     hr: 0.830, xbh: 0.900, hit: 0.965, dome: true  }, baseBudget: 2950000 }
+    { id: "KIA", name: "광주 고양이즈", futures: "함평 고양이즈", city: "광주", park: { name: "광주 챔피언스필드", hr: 1.010, xbh: 1.010, hit: 1.008, dome: false }, baseBudget: 3875000 },
+    { id: "SAM", name: "대구 표범즈",   futures: "경산 표범즈",   city: "대구", park: { name: "대구 팔각구장",     hr: 1.200, xbh: 1.110, hit: 1.032, dome: false }, baseBudget: 3750000 },
+    { id: "LG",  name: "서울 쌍둥이즈", futures: "이천 쌍둥이즈", city: "서울", park: { name: "잠실야구장",       hr: 0.840, xbh: 0.910, hit: 0.975, dome: false }, baseBudget: 4250000 },
+    { id: "DOO", name: "잠실 판다즈",   futures: "이천 판다즈",   city: "잠실", park: { name: "잠실야구장",       hr: 0.840, xbh: 0.910, hit: 0.975, dome: false }, baseBudget: 3625000 },
+    { id: "KT",  name: "수원 도깨비즈", futures: "익산 도깨비즈", city: "수원", park: { name: "수원 위즈파크",     hr: 1.020, xbh: 1.010, hit: 1.003, dome: false }, baseBudget: 3500000 },
+    { id: "SSG", name: "인천 물범즈",   futures: "강화 물범즈",   city: "인천", park: { name: "문학야구장",       hr: 1.120, xbh: 1.070, hit: 1.018, dome: false }, baseBudget: 4000000 },
+    { id: "LOT", name: "부산 갈매기즈", futures: "김해 갈매기즈", city: "부산", park: { name: "사직야구장",       hr: 0.900, xbh: 0.940, hit: 0.988, dome: false }, baseBudget: 3950000 },
+    { id: "HAN", name: "대전 송골매즈", futures: "서산 송골매즈", city: "대전", park: { name: "대전 신구장",       hr: 0.990, xbh: 1.000, hit: 1.005, dome: false }, baseBudget: 3700000 },
+    { id: "NC",  name: "창원 도마뱀즈", futures: "마산 도마뱀즈", city: "창원", park: { name: "창원 NC파크",      hr: 1.040, xbh: 1.030, hit: 1.010, dome: false }, baseBudget: 3450000 },
+    { id: "KIW", name: "고척 용사즈",   futures: "고양 용사즈",   city: "고척", park: { name: "고척 스카이돔",     hr: 0.910, xbh: 0.950, hit: 0.982, dome: true  }, baseBudget: 2950000 }
   ];
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -15721,6 +15721,103 @@
    * - 전 구단 개방 기간(OPEN)에는 타 AI 구단 경쟁 오퍼 생성 및 에이전트 역제안(Counter-Offer) 발생
    * - 타결 시 즉시 구단 로스터 편입 및 외부 A/B/C 등급 보상선수/보상금 정산
    */
+  /**
+   * [FA 팀별 경쟁구도] FA 선수 1명에 대해 실제 구단별 포지션 필요도·여유 예산·원소속 여부를 바탕으로
+   * 관심 구단(최대 3팀)·참여 사유·예상 입찰액·최대 한도·시장 과열도(쟁탈전/경쟁/단독 협상)를 산출한다.
+   */
+  function getFAMarketCompetition(context, faPlayer, options = {}) {
+    if (!context || !faPlayer) {
+      return { heat: "COOL", heatLabel: "단독 협상", rivals: [], topRival: null };
+    }
+    const prof = faPlayer.faProfile || evaluateFAPlayerMarketProfile(faPlayer);
+    const excludeTeamId = options.excludeTeamId != null ? options.excludeTeamId : context.userTeamId;
+    const analyzeNeedsFn =
+      (KBO_GM && KBO_GM.Draft && typeof KBO_GM.Draft.analyzeTeamNeeds === "function" && KBO_GM.Draft.analyzeTeamNeeds) ||
+      (() => ({}));
+
+    const compMultiplier = prof.faGrade === "A" ? 2.0 : prof.faGrade === "B" ? 1.0 : 1.5;
+    const expectedCompCash = Math.round((prof.prevSalary || 10000) * compMultiplier);
+    const demandYears = Math.max(1, prof.demandYears || 4);
+    const demandAnnual = prof.demandTotal / demandYears;
+    const demandBonus = prof.demandSigningBonus || prof.demandTotal * 0.35;
+    const gradeBoost = prof.faGrade === "A" ? 12 : prof.faGrade === "B" ? 6 : 0;
+
+    const rivals = [];
+    (context.kboTeams || []).forEach((team) => {
+      if (!team || team.id === excludeTeamId) return;
+      const isFormerTeam = team.id === faPlayer.formerTeamId;
+      // 스몰마켓(NC·키움) A급 외부 영입 자제 (runFAMarketSession과 동일 규칙)
+      if (!isFormerTeam && prof.faGrade === "A" && ["NC", "KIW"].includes(team.id)) return;
+
+      const minBudgetRequired = demandBonus + demandAnnual + (isFormerTeam ? 0 : expectedCompCash);
+      const teamRoom = typeof team.getAvailableBudget === "function" ? team.getAvailableBudget() : 0;
+      if (teamRoom < minBudgetRequired) return;
+
+      const needs = analyzeNeedsFn(team) || {};
+      const posNeed = Number(needs[faPlayer.pos] || 0);
+      const roomBonus = clamp(((teamRoom - minBudgetRequired) / 600000) * 14, 0, 18);
+      const interestScore = Math.round(
+        (isFormerTeam ? 42 : 16) + Math.min(48, posNeed * 7) + roomBonus + gradeBoost
+      );
+
+      // 원소속이거나 실질 관심이 충분한 구단만 경쟁 후보에 포함
+      if (!isFormerTeam && interestScore < 44) return;
+
+      const reason = isFormerTeam
+        ? "원소속 잔류 의지"
+        : posNeed >= 6
+          ? "포지션 급구"
+          : teamRoom >= minBudgetRequired * 2.0
+            ? "자금력 우위"
+            : "전력 보강";
+
+      const baseFactor = prof.faGrade === "A" ? 0.98 : prof.faGrade === "B" ? 0.95 : 0.91;
+      const estFactor = clamp(baseFactor + (interestScore - 52) * 0.0018, 0.88, 1.07);
+      const estTotal = Math.max(minSalaryOf(context) * demandYears, round100(prof.demandTotal * estFactor));
+      const maxCeilingManwon = round100(
+        estTotal * (isFormerTeam ? 1.12 : posNeed >= 6 ? 1.10 : 1.06)
+      );
+      const split = breakdownContract(estTotal, prof.faGrade, demandYears);
+      const ev = evaluateOfferAcceptance(
+        faPlayer,
+        { Y: split.Y, DP: split.DP, BS: split.BS, Opt: split.Opt },
+        prof.breakdown,
+        { isHomeTeam: isFormerTeam, context }
+      );
+
+      rivals.push({
+        teamId: team.id,
+        teamName: team.name,
+        isFormerTeam,
+        reason,
+        posNeed: +posNeed.toFixed(1),
+        interestScore,
+        Y: split.Y,
+        DP: split.DP,
+        BS: split.BS,
+        Opt: split.Opt,
+        annualBS: split.annualBaseSalaryManwon,
+        totalManwon: split.totalManwon,
+        maxCeilingManwon,
+        U_offer: ev.U_offer,
+        status: "ACTIVE",
+        raised: false
+      });
+    });
+
+    rivals.sort((a, b) => b.interestScore - a.interestScore || b.totalManwon - a.totalManwon);
+    const topRivals = rivals.slice(0, 3);
+    const count = topRivals.length;
+    const heat = count >= 3 || (count >= 2 && prof.faGrade === "A") ? "HOT" : count >= 1 ? "WARM" : "COOL";
+    const heatLabel = heat === "HOT" ? `쟁탈전 (${count}팀)` : heat === "WARM" ? `경쟁 (${count}팀)` : "단독 협상";
+    return {
+      heat,
+      heatLabel,
+      rivals: topRivals,
+      topRival: topRivals[0] || null
+    };
+  }
+
   function negotiateFAPlayerDirect(context, playerId, offerSpec = {}, options = {}) {
     if (!context || !Array.isArray(context.faPool)) {
       return { ok: false, message: "유효한 FA 시장 컨텍스트가 없습니다." };
@@ -15775,49 +15872,31 @@
 
     const persona = getNegotiationPersona(faPlayer);
     const rng = options.rng || Math.random;
-    const makeCompetingBid = () => {
-      const candidateTeams = (context.kboTeams || []).filter(
-        (t) => t.id !== userTeam.id && t.getAvailableBudget() >= prof.demandTotal / Math.max(1, prof.demandYears || 1)
-      );
-      if (candidateTeams.length === 0) return null;
-      const seed = String(faPlayer.id || "FA")
-        .split("")
-        .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-      const rivalTeam = candidateTeams[seed % candidateTeams.length];
-      const rivalFactor = prof.faGrade === "A" ? 1.02 : prof.faGrade === "B" ? 0.98 : 0.94;
-      const rivalTotal = round100(prof.demandTotal * rivalFactor);
-      const rivalSplit = breakdownContract(rivalTotal, prof.faGrade, prof.demandYears);
-      const rivalEval = evaluateOfferAcceptance(
-        faPlayer,
-        { Y: rivalSplit.Y, DP: rivalSplit.DP, BS: rivalSplit.BS, Opt: rivalSplit.Opt },
-        prof.breakdown,
-        { isHomeTeam: rivalTeam.id === faPlayer.formerTeamId, context }
-      );
-      return {
-        teamId: rivalTeam.id,
-        teamName: rivalTeam.name,
-        Y: rivalSplit.Y,
-        DP: rivalSplit.DP,
-        BS: rivalSplit.BS,
-        Opt: rivalSplit.Opt,
-        annualBS: rivalSplit.annualBaseSalaryManwon,
-        totalManwon: rivalSplit.totalManwon,
-        U_offer: rivalEval.U_offer
-      };
-    };
+    const buildCompetitionSnapshot = () => getFAMarketCompetition(context, faPlayer, { excludeTeamId: userTeam.id });
 
     // 2. 선수별 다회차 협상 상태 초기화/조회
     if (!faPlayer.faNegotiationState) {
-      const competingBid = phase === "OPEN" ? makeCompetingBid() : null;
+      const comp = phase === "OPEN" ? buildCompetitionSnapshot() : { heat: "COOL", heatLabel: "우선협상", rivals: [], topRival: null };
       faPlayer.faNegotiationState = {
         round: 0,
         maxRounds: persona && persona.patience >= 0.6 ? 4 : 3,
         status: "ACTIVE", // ACTIVE | COUNTERED | SIGNED | WALKED_AWAY
         patience: 100,
-        competingBid,
+        competingBid: comp.topRival,
+        rivals: comp.rivals,
+        heat: comp.heat,
+        heatLabel: comp.heatLabel,
+        rivalEvents: [],
         lastCounterOffer: null,
         history: []
       };
+    } else if (phase === "OPEN" && (!Array.isArray(faPlayer.faNegotiationState.rivals) || !faPlayer.faNegotiationState.rivals.length) && !faPlayer.faNegotiationState.competingBid) {
+      // 우선협상에서 시작해 오픈마켓으로 넘어온 협상에도 팀별 경쟁구도 주입
+      const comp = buildCompetitionSnapshot();
+      faPlayer.faNegotiationState.rivals = comp.rivals;
+      faPlayer.faNegotiationState.competingBid = comp.topRival;
+      faPlayer.faNegotiationState.heat = comp.heat;
+      faPlayer.faNegotiationState.heatLabel = comp.heatLabel;
     }
 
     const negState = faPlayer.faNegotiationState;
@@ -15926,9 +16005,51 @@
       }
     );
 
-    // 오픈 마켓에서 경쟁 입찰이 없을 때 2라운드부터 leakRisk 확률로 경쟁 오퍼 등장
-    if (phase === "OPEN" && !negState.competingBid && negState.round >= 2 && persona && rng() < persona.leakRisk) {
-      negState.competingBid = makeCompetingBid();
+    // [FA 팀별 경쟁구도] 오픈 마켓에서 유저 제안에 따라 경쟁 구단이 상향 입찰하거나 한도 초과 시 철수
+    if (phase === "OPEN") {
+      if (!Array.isArray(negState.rivalEvents)) negState.rivalEvents = [];
+      if ((!Array.isArray(negState.rivals) || !negState.rivals.length) && negState.round >= 2 && persona && rng() < persona.leakRisk) {
+        const comp = buildCompetitionSnapshot();
+        negState.rivals = comp.rivals;
+        negState.heat = comp.heat;
+        negState.heatLabel = comp.heatLabel;
+      }
+      if (Array.isArray(negState.rivals) && negState.rivals.length) {
+        negState.rivals.forEach((rv) => {
+          if (rv.status !== "ACTIVE") return;
+          if (totalOfferManwon > rv.maxCeilingManwon) {
+            rv.status = "DROPPED";
+            negState.rivalEvents.push(`${rv.teamName} 철수 (한도 ${(rv.maxCeilingManwon / 10000).toFixed(1)}억 초과)`);
+          } else if (
+            negState.round >= 2 &&
+            !rv.raised &&
+            rv.interestScore >= 65 &&
+            totalOfferManwon >= rv.totalManwon * 0.96 &&
+            rv.maxCeilingManwon > totalOfferManwon
+          ) {
+            const raisedTotal = Math.min(rv.maxCeilingManwon, round100(totalOfferManwon * 1.03));
+            if (raisedTotal > rv.totalManwon) {
+              const raisedSplit = breakdownContract(raisedTotal, prof.faGrade, rv.Y);
+              const raisedEval = evaluateOfferAcceptance(
+                faPlayer,
+                { Y: raisedSplit.Y, DP: raisedSplit.DP, BS: raisedSplit.BS, Opt: raisedSplit.Opt },
+                prof.breakdown,
+                { isHomeTeam: rv.isFormerTeam, context }
+              );
+              rv.DP = raisedSplit.DP;
+              rv.BS = raisedSplit.BS;
+              rv.Opt = raisedSplit.Opt;
+              rv.annualBS = raisedSplit.annualBaseSalaryManwon;
+              rv.totalManwon = raisedSplit.totalManwon;
+              rv.U_offer = raisedEval.U_offer;
+              rv.raised = true;
+              negState.rivalEvents.push(`${rv.teamName} 상향 입찰 → ${rv.Y}년 ${(rv.totalManwon / 10000).toFixed(1)}억`);
+            }
+          }
+        });
+        const activeRivals = negState.rivals.filter((rv) => rv.status === "ACTIVE").sort((a, b) => b.U_offer - a.U_offer);
+        negState.competingBid = activeRivals[0] || null;
+      }
     }
 
     // 오픈 마켓에서 경쟁 구단 오퍼가 있을 경우 경쟁 오퍼 대비 경쟁력 체크
@@ -18430,6 +18551,7 @@
   FA_MODULE.getFAMarketPhaseStatus = getFAMarketPhaseStatus;
   FA_MODULE.advanceToOpenFAMarket = advanceToOpenFAMarket;
   FA_MODULE.filterAndGroupFAPlayers = filterAndGroupFAPlayers;
+  FA_MODULE.getFAMarketCompetition = getFAMarketCompetition;
   FA_MODULE.negotiateFAPlayerDirect = negotiateFAPlayerDirect;
 
   if (KBO_GM) {
@@ -30232,7 +30354,7 @@
       name: "광주 고양이즈",
       futures: "함평 고양이즈",
       city: "광주",
-      park: { name: "광주 챔피언스필드", hr: 1.020, xbh: 1.020, hit: 1.015, dome: false },
+      park: { name: "광주 챔피언스필드", hr: 1.010, xbh: 1.010, hit: 1.008, dome: false },
       tier1G: 78,
       tier2G: 62,
       budget: 3000000, // 300억 원 (x2.5)
@@ -30249,7 +30371,7 @@
       name: "대구 표범즈",
       futures: "경산 표범즈",
       city: "대구",
-      park: { name: "대구 팔각구장", hr: 1.380, xbh: 1.220, hit: 1.065, dome: false },
+      park: { name: "대구 팔각구장", hr: 1.200, xbh: 1.110, hit: 1.032, dome: false },
       tier1G: 76,
       tier2G: 60,
       budget: 3125000, // 312.5억 원 (x2.5)
@@ -30266,7 +30388,7 @@
       name: "서울 쌍둥이즈",
       futures: "이천 쌍둥이즈",
       city: "서울",
-      park: { name: "잠실야구장", hr: 0.710, xbh: 0.830, hit: 0.952, dome: false },
+      park: { name: "잠실야구장", hr: 0.840, xbh: 0.910, hit: 0.975, dome: false },
       tier1G: 76,
       tier2G: 61,
       budget: 3250000, // 325억 원 (x2.5)
@@ -30283,7 +30405,7 @@
       name: "잠실 판다즈",
       futures: "이천 판다즈",
       city: "잠실",
-      park: { name: "잠실야구장", hr: 0.710, xbh: 0.830, hit: 0.952, dome: false },
+      park: { name: "잠실야구장", hr: 0.840, xbh: 0.910, hit: 0.975, dome: false },
       tier1G: 74,
       tier2G: 59,
       budget: 3500000, // 350억 원 (x2.5)
@@ -30300,7 +30422,7 @@
       name: "수원 도깨비즈",
       futures: "익산 도깨비즈",
       city: "수원",
-      park: { name: "수원 위즈파크", hr: 1.040, xbh: 1.020, hit: 1.005, dome: false },
+      park: { name: "수원 위즈파크", hr: 1.020, xbh: 1.010, hit: 1.003, dome: false },
       tier1G: 73,
       tier2G: 59,
       budget: 3625000, // 362.5억 원 (x2.5)
@@ -30317,7 +30439,7 @@
       name: "인천 물범즈",
       futures: "강화 물범즈",
       city: "인천",
-      park: { name: "문학야구장", hr: 1.220, xbh: 1.130, hit: 1.035, dome: false },
+      park: { name: "문학야구장", hr: 1.120, xbh: 1.070, hit: 1.018, dome: false },
       tier1G: 73,
       tier2G: 58,
       budget: 3750000, // 375억 원 (x2.5)
@@ -30334,7 +30456,7 @@
       name: "부산 갈매기즈",
       futures: "김해 갈매기즈",
       city: "부산",
-      park: { name: "사직야구장", hr: 0.810, xbh: 0.890, hit: 0.975, dome: false },
+      park: { name: "사직야구장", hr: 0.900, xbh: 0.940, hit: 0.988, dome: false },
       tier1G: 71,
       tier2G: 58,
       budget: 3875000, // 387.5억 원 (x2.5)
@@ -30351,7 +30473,7 @@
       name: "대전 송골매즈",
       futures: "서산 송골매즈",
       city: "대전",
-      park: { name: "대전 신구장", hr: 0.980, xbh: 1.000, hit: 1.010, dome: false },
+      park: { name: "대전 신구장", hr: 0.990, xbh: 1.000, hit: 1.005, dome: false },
       tier1G: 71,
       tier2G: 60,
       budget: 4000000, // 400억 원 (x2.5)
@@ -30368,7 +30490,7 @@
       name: "창원 도마뱀즈",
       futures: "마산 도마뱀즈",
       city: "창원",
-      park: { name: "창원 NC파크", hr: 1.080, xbh: 1.050, hit: 1.020, dome: false },
+      park: { name: "창원 NC파크", hr: 1.040, xbh: 1.030, hit: 1.010, dome: false },
       tier1G: 70,
       tier2G: 57,
       budget: 4125000, // 412.5억 원 (x2.5)
@@ -30385,7 +30507,7 @@
       name: "고척 용사즈",
       futures: "고양 용사즈",
       city: "고척",
-      park: { name: "고척 스카이돔", hr: 0.830, xbh: 0.900, hit: 0.965, dome: true },
+      park: { name: "고척 스카이돔", hr: 0.910, xbh: 0.950, hit: 0.982, dome: true },
       tier1G: 67,
       tier2G: 56,
       budget: 4375000, // 437.5억 원 (x2.5)
@@ -52983,6 +53105,22 @@
                 : `<div class="tiny text-good" style="margin-top:2px">협상 진행중 (${negState.round}/${negState.maxRounds}차)</div>`
               : "";
 
+            const compInfo =
+              GM.FA && typeof GM.FA.getFAMarketCompetition === "function"
+                ? GM.FA.getFAMarketCompetition(ctx, p)
+                : null;
+            const compBadgeHtml =
+              compInfo && compInfo.rivals && compInfo.rivals.length
+                ? (() => {
+                    const cls = compInfo.heat === "HOT" ? "text-bad font-bold" : "text-warn";
+                    const names = compInfo.rivals.map((r) => (r.teamName || r.teamId).split(" ")[0]).join("·");
+                    const tip = compInfo.rivals
+                      .map((r) => `${r.teamName}(${r.reason}) 예상 ${r.Y}년 ${(r.totalManwon / 10000).toFixed(1)}억`)
+                      .join(" / ");
+                    return `<div class="tiny ${cls}" style="margin-top:2px" title="${esc(tip)}">${esc(compInfo.heatLabel)} · ${esc(names)}</div>`;
+                  })()
+                : `<div class="tiny muted" style="margin-top:2px">단독 협상 예상</div>`;
+
             // [복잡도 2차-6·승인] 표 밀도 9열→7열 — ① 등급·순위를 선수명 셀로 ② WAR을 능력치 셀로 병합
             //  ③ 보상 규약 전문은 title 툴팁(리스크 금액만 본문) ④ 나이/등급계수 소문자 행 제거(FA 모달 '산출 근거'에 존재).
             return `
@@ -52998,6 +53136,7 @@
                   <div class="tiny ${isHomeFA ? "text-good font-bold" : "muted"}" style="margin-top:2px">
                     ${isHomeFA ? "내 구단 원소속 (우선협상 우대)" : isPriorityRestricted ? "우선협상 종료 후 영입 가능" : "외부 FA 영입 가능"}
                   </div>
+                  ${compBadgeHtml}
                 </td>
                 <td class="tnum">
                   <div><strong class="text-good">OVR ${p.getTrueOvr()}</strong> <span class="tiny muted">(잠재 ${p.potential})</span> · <strong>${(prof.WAR_3yr || p.getWar()).toFixed(2)}</strong> <span class="tiny muted">3년가중WAR</span></div>
@@ -66686,13 +66825,38 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                     </div>`
                   : ""
               }
-              ${
-                negState.competingBid && phase === "OPEN"
-                  ? `<div class="tiny" style="margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--warn-soft);color:var(--warn)">
-                      <strong>경쟁 입찰:</strong> ${esc(negState.competingBid.teamName)} · ${negState.competingBid.Y}년 총액 <strong class="tnum">${fmtMoney(negState.competingBid.totalManwon)}</strong>
-                     </div>`
-                  : ""
-              }
+              ${(() => {
+                const liveComp =
+                  Array.isArray(negState.rivals) && negState.rivals.length
+                    ? { heatLabel: negState.heatLabel || `경쟁 (${negState.rivals.length}팀)`, rivals: negState.rivals }
+                    : GM.FA && typeof GM.FA.getFAMarketCompetition === "function"
+                      ? GM.FA.getFAMarketCompetition(ctx, p)
+                      : null;
+                if (!liveComp || !liveComp.rivals || !liveComp.rivals.length) {
+                  return phase === "OPEN"
+                    ? `<div class="tiny muted" style="margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--surface-2)"><strong>구단별 경쟁 구도:</strong> 현재 뚜렷한 경쟁 구단 없음 (단독 협상 유리)</div>`
+                    : "";
+                }
+                const evs = Array.isArray(negState.rivalEvents) ? negState.rivalEvents.slice(-2) : [];
+                return `<div class="tiny" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--warn-soft);color:var(--text-main)">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                    <strong style="color:var(--warn)">구단별 경쟁 구도 · ${esc(liveComp.heatLabel)}${phase === "PRIORITY" ? " (자유협상 전환 시 예상)" : ""}</strong>
+                    ${negState.competingBid && phase === "OPEN" ? `<span class="tnum" style="color:var(--warn)">선두 ${esc(negState.competingBid.teamName)} ${fmtMoney(negState.competingBid.totalManwon)}</span>` : ""}
+                  </div>
+                  <div style="display:grid;gap:3px">
+                    ${liveComp.rivals
+                      .map((rv) => {
+                        const dropped = rv.status === "DROPPED";
+                        return `<div style="display:flex;justify-content:space-between;gap:8px;${dropped ? "opacity:0.55;text-decoration:line-through" : ""}">
+                          <span><strong>${esc(rv.teamName)}</strong> <span class="muted">(${esc(rv.reason)}${rv.raised ? " · 상향" : ""}${dropped ? " · 철수" : ""})</span></span>
+                          <span class="tnum">${rv.Y}년 <strong>${fmtMoney(rv.totalManwon)}</strong></span>
+                        </div>`;
+                      })
+                      .join("")}
+                  </div>
+                  ${evs.length ? `<div class="muted" style="margin-top:4px;border-top:1px solid var(--border);padding-top:3px">${evs.map((e) => esc(e)).join(" · ")}</div>` : ""}
+                </div>`;
+              })()}
             </div>
 
             ${
@@ -68789,9 +68953,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     if (!initialCtx) {
       initialCtx = await GM.Storage.loadGame("auto_save");
     }
-    if (!initialCtx && GM.Setup && typeof GM.Setup.initNewGameSession === "function") {
-      // 슬롯 1에 샘플 세이브가 없으면 빈 슬롯 상태로 두어 유저가 직접 '새 단장 만들기'로 구단을 선택하게 함
-      initialCtx = GM.initGMGameContext({ userTeamId: "KIA", scoutLevel: 2 });
+    if (!initialCtx && GM.Setup && typeof GM.Setup.createGameContextSync === "function") {
+      // [R3] 단일 부트스트랩 경로 — createGameContextSync 직접 호출
+      initialCtx = GM.Setup.createGameContextSync({ userTeamId: "KIA", baseScoutLevel: 2, autoSave: false });
     }
 
     STATE.ctx = initialCtx;

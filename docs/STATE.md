@@ -14,10 +14,10 @@
 | 자가진단(365일) | PASS · errors 0 | `npm run verify` |
 | 배선감사(1,000회 = 52,000주) | allAssertionsPassed | `gm-balance.js › runWiringAudit1000` (Auditor) |
 | 밸런스(8시즌×3) | err:null | `gm-balance.js › runBalanceCheck` |
-| 검증 스위트 | 평균 **6.0/9** (3회: 5·7·6, `verify:fast` 8/9 · OPS 0.743 / ERA 4.389 / K/9 7.30 / ERA 3.00 이하 8.8%) | `docs/baseline.json` |
-| **FA 원소속 잔류율** | **69.7%** (4시즌 × **3표본 pooled** · 251건, 목표 65~70% · 판정 허용 55~78%) | `npm run verify` 게임플레이 지표 |
+| 검증 스위트 | 평균 **6.33/9** (3회: 6·7·6 · OPS 0.737 / ERA 4.284 / K/9 7.28 / 팀 OPS 격차 0.129 / OVR 85+ 10명) | `docs/baseline.json` |
+| **FA 원소속 잔류율** | **74.3%** (4시즌 × **3표본 pooled** · 253건, 목표 65~70% · 판정 허용 55~78%) | `npm run verify` 게임플레이 지표 |
 | 카나리아 사냥 (`hunt`) | 자가진단 40/40 PASS · 20×730일 불변식 위반 0건 | `npm run hunt` |
-| 전체 단위 테스트 | **28/28 PASS** (`tests/*-test.js` 전수 통과 · KBO 규약 감사 9/9 포함) | `tests/kbo-rules-audit-test.js` 외 27종 |
+| 전체 단위 테스트 | **28/28 PASS** (`tests/*-test.js` 전수 통과 · KBO 규약·FA 경쟁구도 감사 10/10 포함) | `tests/kbo-rules-audit-test.js` 외 27종 |
 | 분리 무결성 | `dist` 가 `src` 와 동기 (24모듈) | `npm run build:check` |
 | 테스트 페이지 동기 | `tests/verify.html` = index.html + suites.js 생성물 | `npm run sync-tests:check` |
 | 시각·접근성 전수 점검 | 데스크톱(1440×900) 라이트·다크 양 테마 × 7화면 AA 대비 위반 0 · 가로 넘침 0 · console 0 · aria 0 | Playwright Chromium 실측 |
@@ -81,8 +81,8 @@
 |---|---|---|---|
 | ~~R1~~ | ~~FA 개장시장 이적 0건~~ | `gm-offseason.js › runFAMarketSession` | ✅ **해결** — 아래 "R1 해결 기록" 참고 |
 | R2 | **OVR 85+ ↔ OPS 0.900+ 구조적 결합** — 함께 움직여 동시 충족 불가 | `gm-schema.js › GROWTH`, 드래프트 잠재력 밴드 | ✅ **해결(2026-10-22)** — 밴드 14~23은 무효 환산이었음. 목표치를 실측 기반 4~10으로 재정의. 아래 "R2 해결 기록" 참고 |
-| R3 | **부트스트랩 2개** — 로비 배경은 구버전 경로를 타서 최신 기능(2026 실제 로스터 등)이 빠짐 | `gm-schema.js › initGMGameContext` vs `gm-setup.js › createGameContextSync` | 미해결 (`gm-ui.js` 부팅에서 호출) |
-| R4 | **중복 템플릿** — `ROSTER_1G_TEMPLATE`, `ROSTER_2G_TEMPLATE` 가 schema/setup 양쪽에 존재 | `gm-schema.js`, `gm-setup.js` | 미해결 |
+| R3 | **부트스트랩 2개** — 로비 배경은 구버전 경로를 타서 최신 기능(2026 실제 로스터 등)이 빠짐 | `gm-schema.js › initGMGameContext` vs `gm-setup.js › createGameContextSync` | ✅ **해결** — `initGMGameContext`를 `createGameContextSync` 위임 래퍼로 단일화하고 `gm-ui.js` 로비 부팅도 직접 호출로 통일 |
+| R4 | **중복 템플릿** — `ROSTER_1G_TEMPLATE`, `ROSTER_2G_TEMPLATE` 가 schema/setup 양쪽에 존재 | `gm-schema.js`, `gm-setup.js` | ✅ **해결** — `gm-schema.js` 사본 제거, `gm-setup.js` 단일 원천만 유지 |
 | R5 | §3-4 **FA 계약금 균등 안분** 미구현 (계약금 저장 필드 없음) | `gm-nonfa.js › capSalaryOf` | ✅ **해결(2026-10-21)** — FA 타결 3경로가 `faContract = { years, signingBonus }` 기록, 산정액에 계약금/연수 산입, 만료 겨울 재계약에서 해제 |
 | R6 | §3-2 **양도금 최초구단 반환** 미구현 (의무등록 승계만 구현) | `gm-extensions.js › processSecondaryDraftObligations` | ✅ **해결(2026-10-22)** — 의무 객체에 최초 지명 구단·양도금 기록, 최종 미이행 시 원소속→최초 지명 구단 반환 |
 | R7 | **퓨처스→1군 할인 계수**(0.85 / 0.72)는 목표 스탯의 근사값, 별도 튜닝 안 됨 | `gm-match-sim.js › lgAdaptMul` | ✅ **해결(2026-10-22)** — 실측 튜닝(0.82/0.80) + 타자 죽은 코드 활성화. 아래 "R7 해결 기록" 참고 |

@@ -204,4 +204,43 @@ function makeCtx() {
   console.log("PASS: 9. [S20-9 B3] Retro 장부 선수 탐색에 releasedPool·npbPool 포함");
 }
 
-console.log("\nALL 9 KBO RULES & BACKLOG AUDIT TESTS PASSED!");
+// 10. FA 팀별 경쟁구도 — 구단별 포지션 필요도·예산 기반 경쟁 구단 산출 + 상한 초과 시 철수
+{
+  const ctx = makeCtx();
+  ctx.faMarketPhase = "OPEN";
+  const other = ctx.kboTeams.find((t) => t.id === "LG");
+  const star = other.roster1G.find((p) => p.nationality === "KOR" && p.type === "batter") || other.roster1G[0];
+  star.salary = 60000;
+  star.formerTeamId = other.id;
+  star.formerTeamName = other.name;
+  star.faProfile = GM.Offseason.evaluateFAPlayerMarketProfile(star);
+  star.faProfile.faGrade = "A";
+  ctx.faPool = [star];
+
+  const comp = GM.FA.getFAMarketCompetition(ctx, star);
+  assert(comp && Array.isArray(comp.rivals) && comp.rivals.length >= 1, "A급 FA에 1개 이상 경쟁 구단이 산출되어야 함");
+  assert(comp.rivals.every((r) => r.teamId !== ctx.userTeamId), "경쟁 구단에 유저 구단은 제외되어야 함");
+  assert(
+    comp.rivals.every((r) => r.isFormerTeam || !["NC", "KIW"].includes(r.teamId)),
+    "스몰마켓(NC·키움)은 A급 외부 FA 경쟁에서 제외되어야 함"
+  );
+  assert(comp.rivals[0].reason && comp.rivals[0].maxCeilingManwon >= comp.rivals[0].totalManwon, "경쟁 구단 사유와 최대 한도가 설정되어야 함");
+
+  // 유저가 모든 경쟁 구단의 maxCeiling을 넘는 초대형 오퍼 제시 시 경쟁 구단 철수(DROPPED) 확인
+  const maxCeil = Math.max(...comp.rivals.map((r) => r.maxCeilingManwon));
+  const bigOffer = maxCeil + 100000;
+  const userTeam = ctx.getUserTeam();
+  userTeam.budget = 9000000;
+  const res = GM.FA.negotiateFAPlayerDirect(ctx, star.id, {
+    Y: comp.rivals[0].Y,
+    DP: Math.round(bigOffer * 0.4),
+    BS: Math.round(bigOffer * 0.6),
+    Opt: 0
+  });
+  assert.strictEqual(res.ok, true, "초대형 오퍼 협상 호출 성공");
+  const droppedCount = (star.faNegotiationState.rivals || []).filter((r) => r.status === "DROPPED").length;
+  assert.strictEqual(droppedCount, star.faNegotiationState.rivals.length, "모든 경쟁 구단이 한도 초과로 철수해야 함");
+  console.log("PASS: 10. [FA 팀별 경쟁구도] 구단별 필요도·예산 기반 경쟁 구단 산출 및 한도 초과 철수");
+}
+
+console.log("\nALL 10 KBO RULES & BACKLOG AUDIT TESTS PASSED!");

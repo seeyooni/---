@@ -257,16 +257,16 @@
 
   // KBO 10개 구단 기본 메타데이터 (v16.8 구단명·연고지·파크팩터 연동, 예산 단위: 만원 [1,500,000 = 150억])
   const KBO_TEAM_META = [
-    { id: "KIA", name: "광주 고양이즈", futures: "함평 고양이즈", city: "광주", park: { name: "광주 챔피언스필드", hr: 1.020, xbh: 1.020, hit: 1.015, dome: false }, baseBudget: 3875000 },
-    { id: "SAM", name: "대구 표범즈",   futures: "경산 표범즈",   city: "대구", park: { name: "대구 팔각구장",     hr: 1.380, xbh: 1.220, hit: 1.065, dome: false }, baseBudget: 3750000 },
-    { id: "LG",  name: "서울 쌍둥이즈", futures: "이천 쌍둥이즈", city: "서울", park: { name: "잠실야구장",       hr: 0.710, xbh: 0.830, hit: 0.952, dome: false }, baseBudget: 4250000 },
-    { id: "DOO", name: "잠실 판다즈",   futures: "이천 판다즈",   city: "잠실", park: { name: "잠실야구장",       hr: 0.710, xbh: 0.830, hit: 0.952, dome: false }, baseBudget: 3625000 },
-    { id: "KT",  name: "수원 도깨비즈", futures: "익산 도깨비즈", city: "수원", park: { name: "수원 위즈파크",     hr: 1.040, xbh: 1.020, hit: 1.005, dome: false }, baseBudget: 3500000 },
-    { id: "SSG", name: "인천 물범즈",   futures: "강화 물범즈",   city: "인천", park: { name: "문학야구장",       hr: 1.220, xbh: 1.130, hit: 1.035, dome: false }, baseBudget: 4000000 },
-    { id: "LOT", name: "부산 갈매기즈", futures: "김해 갈매기즈", city: "부산", park: { name: "사직야구장",       hr: 0.810, xbh: 0.890, hit: 0.975, dome: false }, baseBudget: 3950000 },
-    { id: "HAN", name: "대전 송골매즈", futures: "서산 송골매즈", city: "대전", park: { name: "대전 신구장",       hr: 0.980, xbh: 1.000, hit: 1.010, dome: false }, baseBudget: 3700000 },
-    { id: "NC",  name: "창원 도마뱀즈", futures: "마산 도마뱀즈", city: "창원", park: { name: "창원 NC파크",      hr: 1.080, xbh: 1.050, hit: 1.020, dome: false }, baseBudget: 3450000 },
-    { id: "KIW", name: "고척 용사즈",   futures: "고양 용사즈",   city: "고척", park: { name: "고척 스카이돔",     hr: 0.830, xbh: 0.900, hit: 0.965, dome: true  }, baseBudget: 2950000 }
+    { id: "KIA", name: "광주 고양이즈", futures: "함평 고양이즈", city: "광주", park: { name: "광주 챔피언스필드", hr: 1.010, xbh: 1.010, hit: 1.008, dome: false }, baseBudget: 3875000 },
+    { id: "SAM", name: "대구 표범즈",   futures: "경산 표범즈",   city: "대구", park: { name: "대구 팔각구장",     hr: 1.200, xbh: 1.110, hit: 1.032, dome: false }, baseBudget: 3750000 },
+    { id: "LG",  name: "서울 쌍둥이즈", futures: "이천 쌍둥이즈", city: "서울", park: { name: "잠실야구장",       hr: 0.840, xbh: 0.910, hit: 0.975, dome: false }, baseBudget: 4250000 },
+    { id: "DOO", name: "잠실 판다즈",   futures: "이천 판다즈",   city: "잠실", park: { name: "잠실야구장",       hr: 0.840, xbh: 0.910, hit: 0.975, dome: false }, baseBudget: 3625000 },
+    { id: "KT",  name: "수원 도깨비즈", futures: "익산 도깨비즈", city: "수원", park: { name: "수원 위즈파크",     hr: 1.020, xbh: 1.010, hit: 1.003, dome: false }, baseBudget: 3500000 },
+    { id: "SSG", name: "인천 물범즈",   futures: "강화 물범즈",   city: "인천", park: { name: "문학야구장",       hr: 1.120, xbh: 1.070, hit: 1.018, dome: false }, baseBudget: 4000000 },
+    { id: "LOT", name: "부산 갈매기즈", futures: "김해 갈매기즈", city: "부산", park: { name: "사직야구장",       hr: 0.900, xbh: 0.940, hit: 0.988, dome: false }, baseBudget: 3950000 },
+    { id: "HAN", name: "대전 송골매즈", futures: "서산 송골매즈", city: "대전", park: { name: "대전 신구장",       hr: 0.990, xbh: 1.000, hit: 1.005, dome: false }, baseBudget: 3700000 },
+    { id: "NC",  name: "창원 도마뱀즈", futures: "마산 도마뱀즈", city: "창원", park: { name: "창원 NC파크",      hr: 1.040, xbh: 1.030, hit: 1.010, dome: false }, baseBudget: 3450000 },
+    { id: "KIW", name: "고척 용사즈",   futures: "고양 용사즈",   city: "고척", park: { name: "고척 스카이돔",     hr: 0.910, xbh: 0.950, hit: 0.982, dome: true  }, baseBudget: 2950000 }
   ];
 
   /* ═══════════════════════════════════════════════════════════════════════

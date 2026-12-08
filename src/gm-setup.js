@@ -55,7 +55,7 @@
       name: "광주 고양이즈",
       futures: "함평 고양이즈",
       city: "광주",
-      park: { name: "광주 챔피언스필드", hr: 1.020, xbh: 1.020, hit: 1.015, dome: false },
+      park: { name: "광주 챔피언스필드", hr: 1.010, xbh: 1.010, hit: 1.008, dome: false },
       tier1G: 78,
       tier2G: 62,
       budget: 3000000, // 300억 원 (x2.5)
@@ -72,7 +72,7 @@
       name: "대구 표범즈",
       futures: "경산 표범즈",
       city: "대구",
-      park: { name: "대구 팔각구장", hr: 1.380, xbh: 1.220, hit: 1.065, dome: false },
+      park: { name: "대구 팔각구장", hr: 1.200, xbh: 1.110, hit: 1.032, dome: false },
       tier1G: 76,
       tier2G: 60,
       budget: 3125000, // 312.5억 원 (x2.5)
@@ -89,7 +89,7 @@
       name: "서울 쌍둥이즈",
       futures: "이천 쌍둥이즈",
       city: "서울",
-      park: { name: "잠실야구장", hr: 0.710, xbh: 0.830, hit: 0.952, dome: false },
+      park: { name: "잠실야구장", hr: 0.840, xbh: 0.910, hit: 0.975, dome: false },
       tier1G: 76,
       tier2G: 61,
       budget: 3250000, // 325억 원 (x2.5)
@@ -106,7 +106,7 @@
       name: "잠실 판다즈",
       futures: "이천 판다즈",
       city: "잠실",
-      park: { name: "잠실야구장", hr: 0.710, xbh: 0.830, hit: 0.952, dome: false },
+      park: { name: "잠실야구장", hr: 0.840, xbh: 0.910, hit: 0.975, dome: false },
       tier1G: 74,
       tier2G: 59,
       budget: 3500000, // 350억 원 (x2.5)
@@ -123,7 +123,7 @@
       name: "수원 도깨비즈",
       futures: "익산 도깨비즈",
       city: "수원",
-      park: { name: "수원 위즈파크", hr: 1.040, xbh: 1.020, hit: 1.005, dome: false },
+      park: { name: "수원 위즈파크", hr: 1.020, xbh: 1.010, hit: 1.003, dome: false },
       tier1G: 73,
       tier2G: 59,
       budget: 3625000, // 362.5억 원 (x2.5)
@@ -140,7 +140,7 @@
       name: "인천 물범즈",
       futures: "강화 물범즈",
       city: "인천",
-      park: { name: "문학야구장", hr: 1.220, xbh: 1.130, hit: 1.035, dome: false },
+      park: { name: "문학야구장", hr: 1.120, xbh: 1.070, hit: 1.018, dome: false },
       tier1G: 73,
       tier2G: 58,
       budget: 3750000, // 375억 원 (x2.5)
@@ -157,7 +157,7 @@
       name: "부산 갈매기즈",
       futures: "김해 갈매기즈",
       city: "부산",
-      park: { name: "사직야구장", hr: 0.810, xbh: 0.890, hit: 0.975, dome: false },
+      park: { name: "사직야구장", hr: 0.900, xbh: 0.940, hit: 0.988, dome: false },
       tier1G: 71,
       tier2G: 58,
       budget: 3875000, // 387.5억 원 (x2.5)
@@ -174,7 +174,7 @@
       name: "대전 송골매즈",
       futures: "서산 송골매즈",
       city: "대전",
-      park: { name: "대전 신구장", hr: 0.980, xbh: 1.000, hit: 1.010, dome: false },
+      park: { name: "대전 신구장", hr: 0.990, xbh: 1.000, hit: 1.005, dome: false },
       tier1G: 71,
       tier2G: 60,
       budget: 4000000, // 400억 원 (x2.5)
@@ -191,7 +191,7 @@
       name: "창원 도마뱀즈",
       futures: "마산 도마뱀즈",
       city: "창원",
-      park: { name: "창원 NC파크", hr: 1.080, xbh: 1.050, hit: 1.020, dome: false },
+      park: { name: "창원 NC파크", hr: 1.040, xbh: 1.030, hit: 1.010, dome: false },
       tier1G: 70,
       tier2G: 57,
       budget: 4125000, // 412.5억 원 (x2.5)
@@ -208,7 +208,7 @@
       name: "고척 용사즈",
       futures: "고양 용사즈",
       city: "고척",
-      park: { name: "고척 스카이돔", hr: 0.830, xbh: 0.900, hit: 0.965, dome: true },
+      park: { name: "고척 스카이돔", hr: 0.910, xbh: 0.950, hit: 0.982, dome: true },
       tier1G: 67,
       tier2G: 56,
       budget: 4375000, // 437.5억 원 (x2.5)

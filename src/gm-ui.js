@@ -11160,13 +11160,38 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                     </div>`
                   : ""
               }
-              ${
-                negState.competingBid && phase === "OPEN"
-                  ? `<div class="tiny" style="margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--warn-soft);color:var(--warn)">
-                      <strong>경쟁 입찰:</strong> ${esc(negState.competingBid.teamName)} · ${negState.competingBid.Y}년 총액 <strong class="tnum">${fmtMoney(negState.competingBid.totalManwon)}</strong>
-                     </div>`
-                  : ""
-              }
+              ${(() => {
+                const liveComp =
+                  Array.isArray(negState.rivals) && negState.rivals.length
+                    ? { heatLabel: negState.heatLabel || `경쟁 (${negState.rivals.length}팀)`, rivals: negState.rivals }
+                    : GM.FA && typeof GM.FA.getFAMarketCompetition === "function"
+                      ? GM.FA.getFAMarketCompetition(ctx, p)
+                      : null;
+                if (!liveComp || !liveComp.rivals || !liveComp.rivals.length) {
+                  return phase === "OPEN"
+                    ? `<div class="tiny muted" style="margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--surface-2)"><strong>구단별 경쟁 구도:</strong> 현재 뚜렷한 경쟁 구단 없음 (단독 협상 유리)</div>`
+                    : "";
+                }
+                const evs = Array.isArray(negState.rivalEvents) ? negState.rivalEvents.slice(-2) : [];
+                return `<div class="tiny" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--warn-soft);color:var(--text-main)">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                    <strong style="color:var(--warn)">구단별 경쟁 구도 · ${esc(liveComp.heatLabel)}${phase === "PRIORITY" ? " (자유협상 전환 시 예상)" : ""}</strong>
+                    ${negState.competingBid && phase === "OPEN" ? `<span class="tnum" style="color:var(--warn)">선두 ${esc(negState.competingBid.teamName)} ${fmtMoney(negState.competingBid.totalManwon)}</span>` : ""}
+                  </div>
+                  <div style="display:grid;gap:3px">
+                    ${liveComp.rivals
+                      .map((rv) => {
+                        const dropped = rv.status === "DROPPED";
+                        return `<div style="display:flex;justify-content:space-between;gap:8px;${dropped ? "opacity:0.55;text-decoration:line-through" : ""}">
+                          <span><strong>${esc(rv.teamName)}</strong> <span class="muted">(${esc(rv.reason)}${rv.raised ? " · 상향" : ""}${dropped ? " · 철수" : ""})</span></span>
+                          <span class="tnum">${rv.Y}년 <strong>${fmtMoney(rv.totalManwon)}</strong></span>
+                        </div>`;
+                      })
+                      .join("")}
+                  </div>
+                  ${evs.length ? `<div class="muted" style="margin-top:4px;border-top:1px solid var(--border);padding-top:3px">${evs.map((e) => esc(e)).join(" · ")}</div>` : ""}
+                </div>`;
+              })()}
             </div>
 
             ${
@@ -13263,9 +13288,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     if (!initialCtx) {
       initialCtx = await GM.Storage.loadGame("auto_save");
     }
-    if (!initialCtx && GM.Setup && typeof GM.Setup.initNewGameSession === "function") {
-      // 슬롯 1에 샘플 세이브가 없으면 빈 슬롯 상태로 두어 유저가 직접 '새 단장 만들기'로 구단을 선택하게 함
-      initialCtx = GM.initGMGameContext({ userTeamId: "KIA", scoutLevel: 2 });
+    if (!initialCtx && GM.Setup && typeof GM.Setup.createGameContextSync === "function") {
+      // [R3] 단일 부트스트랩 경로 — createGameContextSync 직접 호출
+      initialCtx = GM.Setup.createGameContextSync({ userTeamId: "KIA", baseScoutLevel: 2, autoSave: false });
     }
 
     STATE.ctx = initialCtx;
