@@ -5941,6 +5941,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         if (p && p.name && p.name.length >= 2) activePlayersByName.push({ name: p.name, id: p.id, teamId: t.id });
       });
     });
+    (ctx.faPool || []).forEach((p) => {
+      if (p && p.name && p.name.length >= 2) activePlayersByName.push({ name: p.name, id: p.id, teamId: p.formerTeamId || "" });
+    });
     activePlayersByName.sort((a, b) => b.name.length - a.name.length);
     const findMentionedPlayers = (txt) => {
       const s = String(txt || "");
@@ -5951,10 +5954,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         if (usedIds.has(pl.id)) continue;
         const pos = s.indexOf(pl.name);
         if (pos === -1) continue;
-        // 앞 글자가 한글이면 일반 단어 내부 오탐 방지
+        const end = pos + pl.name.length;
+        // 앞·뒤 글자가 한글이면 다른 선수 이름(예: '박민우' 안의 '박민')이나 일반 단어 내부 오탐 방지
         if (pos > 0 && /[가-힣]/.test(s[pos - 1])) continue;
+        if (end < s.length && /[가-힣]/.test(s[end]) && !/^(?:은|는|이|가|을|를|의|와|과|도|로|에게)(?:[^가-힣]|$)/.test(s.slice(end))) continue;
+        // 이미 더 긴 이름(예: 박민우)이 차지한 구간과 겹치면 건너뜀
+        if (hits.some((h) => pos < h.end && end > h.pos)) continue;
         usedIds.add(pl.id);
-        hits.push({ pl, pos });
+        hits.push({ pl, pos, end });
       }
       hits.sort((a, b) => a.pos - b.pos);
       return hits.slice(0, 3).map((h) => h.pl);
