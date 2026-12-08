@@ -3556,10 +3556,11 @@
       userRecord: { ...userSummary }
     });
 
+    const userGames = userSummary.w + userSummary.l + userSummary.d;
     return {
       gamesSimulated: games,
       userRecord: userSummary,
-      summary: `[시범경기 ${context.currentYear}] ${games}경기 진행 — 우리 구단 ${userSummary.w}승 ${userSummary.l}패 ${userSummary.d}무 · 관중 동원 및 분위기 상승(전 구단 팬심 +1.5)`
+      summary: `[시범경기 ${context.currentYear}] 우리 구단 ${userGames}경기 ${userSummary.w}승 ${userSummary.l}패 ${userSummary.d}무 (리그 전체 ${games}경기) · 관중 동원 및 분위기 상승(전 구단 팬심 +1.5)`
     };
   }
 
