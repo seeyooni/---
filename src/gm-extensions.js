@@ -1360,7 +1360,7 @@
         )
         .sort((a, b) => b.p.getTrueOvr() - a.p.getTrueOvr())
         .slice(0, 2)
-        .map(({ p, t }) => ({ source: "트레이드", id: p.id, teamName: t.name, name: p.name, pos: p.pos, age: p.age, ovr: p.getTrueOvr(), grade: "" }));
+        .map(({ p, t }) => ({ source: "트레이드", id: p.id, teamId: t.id, teamName: t.name, name: p.name, pos: p.pos, age: p.age, ovr: p.getTrueOvr(), grade: "" }));
       return others;
     };
 
@@ -1442,13 +1442,27 @@
     ];
 
     const draftPool = Array.isArray(context.draftPool) ? context.draftPool : [];
+    const evalProspect = KBO_GM && KBO_GM.Draft && typeof KBO_GM.Draft.evaluateProspectForTeam === "function"
+      ? (p) => {
+          const ev = KBO_GM.Draft.evaluateProspectForTeam(team, p, context, 1, rawNeeds, () => 0.5);
+          const base = typeof ev === "number" ? ev : (ev && typeof ev.totalScore === "number" ? ev.totalScore : 70);
+          return base + (preferReady && p.origin === "UNIV" ? 2.5 : 0);
+        }
+      : (p) => {
+          const se = p.scoutError || { ovrMin: 50, ovrMax: 65 };
+          return ((se.ovrMin || 50) + (se.ovrMax || 65)) / 2 + (preferReady && p.origin === "UNIV" ? 3 : 0);
+        };
+    const isEligibleDraft = KBO_GM && KBO_GM.Draft && typeof KBO_GM.Draft.isProspectDraftEligible === "function"
+      ? (p) => KBO_GM.Draft.isProspectDraftEligible(p)
+      : () => true;
     const usedIds = new Set();
     const topProspects = [];
     priorityPositions.forEach((pp) => {
-      const match = draftPool
-        .filter((p) => p && !usedIds.has(p.id) && (p.pos === pp.pos || (pp.pos === "RP" && p.pos === "CP")))
+      const posCands = draftPool.filter((p) => p && !usedIds.has(p.id) && (p.pos === pp.pos || (pp.pos === "RP" && p.pos === "CP")));
+      const eligibleCands = posCands.filter(isEligibleDraft);
+      const match = (eligibleCands.length ? eligibleCands : posCands)
         .slice()
-        .sort((a, b) => (b.draftScore || b.potential || 70) - (a.draftScore || a.potential || 70))[0];
+        .sort((a, b) => evalProspect(b) - evalProspect(a))[0];
       if (match) {
         usedIds.add(match.id);
         topProspects.push({

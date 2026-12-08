@@ -508,11 +508,15 @@
    * ═══════════════════════════════════════════════════════════════════════ */
   function runAIExtensions(context, rng = Math.random) {
     const signed = [];
+    const stoveKeyNow =
+      KBO_GM.Offseason && typeof KBO_GM.Offseason.getStoveSeasonKey === "function"
+        ? KBO_GM.Offseason.getStoveSeasonKey(context)
+        : (context && context.currentMonth >= 10 ? context.currentYear + 1 : context && context.currentYear);
     (context.kboTeams || []).forEach((team) => {
       if (team.id === context.userTeamId) return;
       const targets = team
         .getAllPlayers()
-        .filter((p) => !p.fa2026Eligible && isEligible(context, team, p).ok && yearsToFA(p) <= 1 && p.getTrueOvr() >= 76)
+        .filter((p) => !p.fa2026Eligible && p.underContractFor !== stoveKeyNow && isEligible(context, team, p).ok && yearsToFA(p) <= 1 && p.getTrueOvr() >= 76)
         .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())
         .slice(0, 1);
       targets.forEach((p) => {

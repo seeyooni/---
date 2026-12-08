@@ -3810,7 +3810,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       p.status === "MILITARY"
         ? `<span class="status-text good" ${p.lastGrowthNote ? `title="${esc(String(p.lastGrowthNote).replace(/^\[.*?\]\s*/, ""))}"` : ""}>상무 복무중 (전역 D-${p.militaryDaysLeft || 0}일${p.lastGrowthNote ? " · 복무 성장 중" : ""})</span>`
         : p.injury && p.injury.active
-          ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${ilBadge ? ` · ${ilBadge}` : ""}${p.inRehab ? " · 재활" : ""}</span>`
+          ? `<span class="status-text bad">부상(${p.injury.weeksLeft}주)${ilBadge ? ` · ${ilBadge}` : ""}${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.inRehab ? " · 재활" : ""}</span>`
           : `<span class="status-text good">피로 ${p.fatigue || 0}${p.nationalTeamDuty && p.nationalTeamDuty.active ? ` · <strong style="color:var(--accent,#2563eb)" title="${esc(p.nationalTeamDuty.label || "국가대표")} 차출 (${esc(p.nationalTeamDuty.endDate || "")}까지)">[국대]</strong>` : ""}${ilBadge ? ` · ${ilBadge}` : ""}${regBadge}${p.joinDate ? ` · <strong class="text-bad">합류 예정 ${esc(p.joinDate)}</strong>` : ""}${milStatus === "UNFULFILLED" && p.age >= 25 ? ` · <strong class="text-bad">미필(${p.age}세)</strong>` : ""}${p.inRehab ? ` · <strong>재활</strong>` : ""}</span>`;
     // [규약 §151] 품위손상 제재 배지 — 출장정지 잔여 경기 / 실격 기간
     const disc = p.discipline;
@@ -3969,6 +3969,23 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           ? ` <span class="it it-est" title="${esc(callupItem.label || "근접")}">근접</span>`
           : "";
 
+    const faContractBadge =
+      p.nationality === "KOR" && !p.isAsianQuarter
+        ? p.fa2026Eligible
+          ? ` <span class="it it-est" title="2026-11 스토브리그 FA 공시 예정 (${esc(p.fa2026Grade || "")}등급)">예비FA${p.fa2026Grade ? `(${esc(p.fa2026Grade)})` : ""}</span>`
+          : (Number(p.contractYears) || 1) >= 2
+            ? ` <span class="inline-tag" title="다년계약 잔여 ${Number(p.contractYears)}년">다년${Number(p.contractYears)}Y</span>`
+            : ""
+        : "";
+    const milInlineBadge =
+      p.nationality === "KOR" && !p.isAsianQuarter && p.status !== "MILITARY"
+        ? milStatus === "EXEMPT"
+          ? ` <span class="inline-tag" title="병역 면제 (아시안게임 금메달 등)">면제</span>`
+          : milStatus === "UNFULFILLED" && p.age < 25
+            ? ` <span class="inline-tag" title="병역 미필 (${p.age}세)">미필</span>`
+            : ""
+        : "";
+
     return `
       <tr class="player-row" data-player-modal="${p.id}" data-team-id="${viewTeam.id}">
         <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span>${posSetTag}${famTag}</td>
@@ -3976,6 +3993,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           ${Number.isInteger(p.number) ? `<span class="tiny muted tnum" style="margin-right:4px" title="등번호">#${p.number}</span>` : ""}<strong>${esc(p.name)}</strong>
           ${callupBadge}
           ${originBadge}
+          ${faContractBadge}${milInlineBadge}
           ${roleBadges}
         </td>
         <td class="tnum num">${p.age}</td>
@@ -8141,8 +8159,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           });
         }
       } else if (res.draftWeekTriggered) {
-        STATE.activeTab = "offseason";
+        STATE.activeTab = "scouting";
         STATE.offseasonSubTab = "draft";
+        STATE.draftFace = "warroom";
         showToast(`[9월 23일] ${ctx.currentYear} KBO 신인 드래프트 지명 기간이 개막했습니다!`, "good");
       } else if (res.postseasonWeekTriggered) {
         STATE.activeTab = "pennant";

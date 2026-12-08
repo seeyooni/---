@@ -680,7 +680,8 @@
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button type="button" class="btn-xs" data-goto-tab="contracts" data-goto-sub="fa">FA 시장 이동</button>
-              <button type="button" class="btn-xs" data-goto-tab="offseason" data-goto-sub="draft">신인 드래프트 이동</button>
+              <button type="button" class="btn-xs" data-goto-tab="trade">트레이드 협상실</button>
+              <button type="button" class="btn-xs" data-goto-tab="offseason" data-goto-sub="draft" data-goto-draftface="warroom">신인 드래프트 이동</button>
             </div>
           </div>
           <div class="grid-2col">
@@ -695,9 +696,15 @@
                     <div style="margin-top:2px">요청 유형: ${esc(req.targetProfile)}</div>
                     ${
                       req.candidates && req.candidates.length
-                        ? `<div class="muted" style="margin-top:2px">추천 후보: ${req.candidates
-                            .map((c) => `${esc(c.name)}(${c.age}세·OVR ${c.ovr}${c.grade ? `·${esc(c.grade)}등급` : ""}${c.teamName ? `·${esc(c.teamName)}` : `·${esc(c.source)}`})`)
-                            .join(", ")}</div>`
+                        ? `<div class="muted" style="margin-top:3px">추천 후보: ${req.candidates
+                            .map((c) => {
+                              const modalAttr = c.source === "FA"
+                                ? `data-player-modal="${esc(c.id)}" data-pool="fa"`
+                                : `data-player-modal="${esc(c.id)}" data-team-id="${esc(c.teamId || "")}"`;
+                              const meta = `${c.age}세·OVR ${c.ovr}${c.grade ? `·${esc(c.grade)}등급` : ""}${c.teamName ? `·${esc(c.teamName)}` : `·${esc(c.source)}`}`;
+                              return `<button type="button" class="notif-inline-link" ${modalAttr} title="눌러서 선수 상세 보기">${esc(c.name)}(${meta})</button>`;
+                            })
+                            .join(" · ")}</div>`
                         : ""
                     }
                   </div>`

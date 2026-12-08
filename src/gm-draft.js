@@ -233,7 +233,7 @@
 
     Object.keys(TARGET_POS_DEPTH).forEach((pos) => {
       const targetCount = TARGET_POS_DEPTH[pos];
-      const group = allPlayers.filter((p) => p.pos === pos);
+      const group = allPlayers.filter((p) => (pos === "RP" ? (p.pos === "RP" || p.pos === "CP") : p.pos === pos));
       const count = group.length;
 
       // 상위 주전급(1~2명, 선발투수는 4명) 평균 능력치 및 연령 확인
@@ -254,8 +254,13 @@
       const qualityGap = Math.min(Math.max(0, 74 - avgTopOvr) * 1.0, 15.0);
       // 3) 주전 고령화 점수 (40점 만점 중 10점, 평균 30세 초과 시 세대교체 필요)
       const agingUrgency = Math.min(Math.max(0, avgTopAge - 30) * 1.0, 10.0);
+      // 4) 핵심 미필(만 24세 이하 제외 or 1군급 미필) 입대 리스크 가점 (최대 4점)
+      const unfulfilledCore = topGroup.filter(
+        (p) => p.nationality === "KOR" && !p.isAsianQuarter && p.militaryStatus === "UNFULFILLED" && (p.age || 0) >= 24
+      ).length;
+      const militaryUrgency = Math.min(unfulfilledCore * 2.0, 4.0);
 
-      needs[pos] = +(depthShortage + qualityGap + agingUrgency).toFixed(2);
+      needs[pos] = +(depthShortage + qualityGap + agingUrgency + militaryUrgency).toFixed(2);
     });
 
     return needs;

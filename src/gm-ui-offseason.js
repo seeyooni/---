@@ -508,8 +508,11 @@ if (logEl) {
           ${
             dp.topProspects && dp.topProspects.length
               ? `<div class="tiny" style="margin-top:4px"><strong>코치단 관심 유망주:</strong> ${dp.topProspects
-                  .map((p) => `${esc(p.name)}(${esc(p.posLabel)}·${esc(p.origin)})`)
-                  .join(", ")}</div>`
+                  .map((p) => {
+                    const inBoard = Array.isArray(ctx.draftBoard) && ctx.draftBoard.includes(p.id);
+                    return `<button type="button" class="notif-inline-link" data-player-modal="${esc(p.id)}" data-pool="draft" title="눌러서 스카우트 리포트 보기">${esc(p.name)}(${esc(p.posLabel)}·${esc(p.origin)})</button><button type="button" class="btn-xs" style="margin-left:2px;padding:1px 4px" data-draft-board-toggle="${esc(p.id)}" aria-label="${esc(p.name)} 보드 토글" title="${inBoard ? "내 보드에서 제거" : "내 보드에 추가"}">${inBoard ? "★" : "☆"}</button>`;
+                  })
+                  .join(" · ")}</div>`
               : ""
           }
         </div>`

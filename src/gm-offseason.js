@@ -915,8 +915,8 @@
     let grade = "B";
     let gradeReason = "";
 
-    // [2026-11 실제 FA 공시 등급] 2027 KBO FA 공식 등급(A/B/C) 우선 적용
-    if (player.fa2026Grade && (!context || context.currentYear === 2026)) {
+    // [2026-11 실제 FA 공시 등급] 2027 KBO FA 공식 등급(A/B/C) 우선 적용 (2027년 1월 스토브리그 연장 포함)
+    if (player.fa2026Grade && (!context || getStoveSeasonKey(context) === 2027)) {
       grade = String(player.fa2026Grade).toUpperCase();
       gradeReason = `2027 KBO FA 공식 공시 ${grade}등급`;
     } else if (faCount >= 3) {
@@ -3250,8 +3250,16 @@
     const faSignCountByTeam = {}; // [PDF 14 · 계획서 P-2] 구단당 FA 영입 수 카운트
     const rejectedUserBids = []; // [수정] 일괄입찰 게이트(예산·구단주 승인)로 무효 처리된 유저 입찰 — 결과 리포트로 피드백
 
-    // FA 시장의 모든 선수를 대상으로 비공개 경쟁 입찰 진행
-    const poolSnapshot = context.faPool.slice();
+    // FA 시장의 모든 선수를 대상으로 비공개 경쟁 입찰 진행 (A→B→C 등급·대형 매물 우선 처리로 자팀 핵심 예산 선소진 방지)
+    const gradeOrder = { A: 0, B: 1, C: 2 };
+    const poolSnapshot = context.faPool.slice().sort((a, b) => {
+      const pa = a.faProfile || evaluateFAPlayerMarketProfile(a, context);
+      const pb = b.faProfile || evaluateFAPlayerMarketProfile(b, context);
+      const ga = gradeOrder[pa.faGrade || pa.grade] ?? 2;
+      const gb = gradeOrder[pb.faGrade || pb.grade] ?? 2;
+      if (ga !== gb) return ga - gb;
+      return (pb.demandTotal || 0) - (pa.demandTotal || 0);
+    });
     context.faPool = [];
     // [PDF 14 · 계획서 P-2] FA 획득 구단 제한 — 리그 FA 권리 행사 선수 수에 따라 구단당 1~4명
     //  [단계 추정: 1~9명 1명 · 10~19명 2명 · 20~29명 3명 · 30명 이상 4명 — 규약 세부 단계 비공개]
