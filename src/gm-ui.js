@@ -10130,6 +10130,11 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         GM.UIFacilities.openDeptMeetingModal(openMeetingBtn.dataset.openDeptMeeting || "");
         return;
       }
+      const oneOnOneBtn = e.target.closest("[data-dept-oneonone]");
+      if (oneOnOneBtn && GM.UIFacilities && typeof GM.UIFacilities.openDeptOneOnOneModal === "function") {
+        GM.UIFacilities.openDeptOneOnOneModal(oneOnOneBtn.dataset.deptOneonone || "");
+        return;
+      }
       const switchMeetingBtn = e.target.closest("[data-meeting-switch]");
       if (switchMeetingBtn && GM.UIFacilities && typeof GM.UIFacilities.openDeptMeetingModal === "function") {
         GM.UIFacilities.openDeptMeetingModal(switchMeetingBtn.dataset.meetingSwitch || "");

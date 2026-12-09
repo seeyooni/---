@@ -936,15 +936,21 @@
         }
       </div>`;
 
+    const liveRows = typeof DH.getDeptReport === "function" ? DH.getDeptReport(ctx) : [];
+    const liveByDept = {};
+    liveRows.forEach((r) => {
+      if (r && r.dept) liveByDept[r.dept] = r;
+    });
+    const allReports = typeof DH.getDeptReports === "function" ? DH.getDeptReports(ctx, 30) : [];
+    const cState = typeof DH.ensureConflictState === "function" ? DH.ensureConflictState(team) : { byDept: {} };
+
     box.innerHTML = `
       <div style="display:grid;gap:12px">
         ${meetingBannerHtml}
         <div class="weekly-summary-banner">
           <strong>부서 팀장에게 반복 업무를 위임합니다.</strong> 선임한 부서의 정형 업무는 팀장이 기본안으로 자동 처리하고,
           되돌릴 수 없거나 큰 가치의 결정(트레이드 성사·선수 방출 등)만 단장에게 보고됩니다.
-          부서마다 <strong>위임(자동 처리)</strong> 또는 <strong>승인(보고만)</strong> 정책을 고를 수 있습니다 —
-          승인 모드에서는 팀장이 실행하지 않고, 그 업무가 단장의 결정 대기함에 그대로 남습니다.
-          계약은 1시즌 단위이며 <strong>매 시즌 첫 업무</strong>로 재인선합니다.
+          각 팀장 카드에서 <strong>현재 업무 현황·최근 보고</strong>를 확인하고, <strong>1:1 면담</strong>으로 직접 소통·지시할 수 있습니다.
         </div>
         ${DH.DEPTS.map((dept) => {
           const meta = DH.DEPT_META[dept];
@@ -954,13 +960,48 @@
           const recommendKey = meta.recByArchetype[arch];
           const headArch = head ? meta.archetypes.find((a) => a.key === head.archetype) || {} : null;
           const recLabel = ((meta.archetypes.find((a) => a.key === recommendKey) || {}).label) || "";
+          const live = liveByDept[dept] || {};
+          const fr = (cState.byDept && cState.byDept[dept] && Number(cState.byDept[dept].friction)) || 0;
+          const frTag = fr >= 70 ? "위기" : fr >= 45 ? "주의" : "안정";
+          const frCls = fr >= 70 ? "it-warn" : fr >= 45 ? "it-warn" : "it-good";
+          const deptReps = allReports.filter((r) => r && r.dept === dept).slice(0, 2);
+          const oneCd =
+            head && typeof DH.getOneOnOneCooldown === "function"
+              ? DH.getOneOnOneCooldown(ctx, dept)
+              : { canMeet: false, daysLeft: 0 };
           const headLine = head
             ? `${esc(headArch.label || head.archetype)} · ${esc(meta.skillLabel)} <strong>${head.skill}</strong> · 연봉 ${fmtMoney(
                 head.salaryManwon
               )} · 누적 처리 <strong>${(head.stats && head.stats.handled) || 0}</strong>건 · 누적 예외 <strong>${
                 (head.stats && head.stats.exceptions) || 0
-              }</strong>건(재보고 포함)`
+              }</strong>건 <span class="it ${frCls}" style="margin-left:4px">마찰 ${fr} (${frTag})</span>`
             : `이 부서의 반복 업무가 전부 단장에게 남아 있습니다. 구단 성향에는 <strong>${esc(recLabel)}</strong> 을 추천합니다.`;
+          const workStatusHtml = head
+            ? `<div style="margin-top:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);display:grid;gap:4px">
+                <div class="tiny">
+                  <strong>현재 업무 현황:</strong>
+                  ${
+                    live.exceptions > 0
+                      ? `<span class="text-bad">단장 판단 대기 ${live.exceptions}건</span>${live.note ? ` · ${esc(live.note)}` : ""}`
+                      : live.offers && live.offers.length
+                        ? `보류 오퍼 ${live.offers.length}건 검토 중 · 최우선 ${esc(live.offers[0].fromTeamName)} (${esc(live.offers[0].verdict)})`
+                        : live.note
+                          ? esc(live.note)
+                          : "특이 예외 없음 · 정상 업무 수행 중"
+                  }${live.quality ? ` <span class="muted">(${esc(live.quality)})</span>` : ""}
+                </div>
+                <div class="tiny muted">
+                  <strong>최근 보고:</strong>
+                  ${
+                    deptReps.length
+                      ? deptReps
+                          .map((r) => `<span>[${esc(r.date || "최근")}] ${esc((r.lines || []).join(" · "))}</span>`)
+                          .join(" / ")
+                      : "아직 제출된 정기 보고가 없습니다. 날짜를 진행하면 팀장 업무 내역이 자동 기록됩니다."
+                  }
+                </div>
+              </div>`
+            : "";
           const cards = cands
             .map((c) => {
               const a = meta.archetypes.find((x) => x.key === c.archetype) || { label: c.archetype, desc: "" };
@@ -997,13 +1038,23 @@
                       : ""
                   }
                 </div>
-                ${head ? `<button type="button" class="btn-xs text-bad" data-dept-dismiss="${dept}">해임</button>` : ""}
+                ${
+                  head
+                    ? `<div style="display:flex;gap:6px;align-items:center;flex-shrink:0">
+                        <button type="button" class="btn-xs ${oneCd.canMeet ? "primary" : "ghost"}" data-dept-oneonone="${dept}" title="${
+                          oneCd.canMeet ? `${meta.label} 팀장과 1:1 면담을 진행합니다` : `다음 1:1 면담까지 ${oneCd.daysLeft}일 남았습니다`
+                        }">${oneCd.canMeet ? "1:1 면담" : `면담 (${oneCd.daysLeft}일 후)`}</button>
+                        <button type="button" class="btn-xs text-bad" data-dept-dismiss="${dept}">해임</button>
+                      </div>`
+                    : ""
+                }
               </div>
+              ${workStatusHtml}
               ${
                 // [복잡도 1차] 임명 완료 부서는 후보 카드(3장×6부서=18장)를 접는다 — 요약줄·정책·해임은 상시 유지(헌법 ③).
                 //  미임명 부서는 매년 첫 필수 결정이라 그대로 펼침.
                 head
-                  ? `<details class="front-deep"><summary>후보 ${cands.length}명 보기 · 교체 선임</summary><div class="scout-grid" style="margin-top:8px">${cards}</div></details>`
+                  ? `<details class="front-deep" style="margin-top:8px"><summary>후보 ${cands.length}명 보기 · 교체 선임</summary><div class="scout-grid" style="margin-top:8px">${cards}</div></details>`
                   : `<div class="scout-grid">${cards}</div>`
               }
             </div>`;
@@ -1278,8 +1329,9 @@
       return;
     }
 
-    const avail = typeof DH.getAvailableMeetings === "function" ? DH.getAvailableMeetings(ctx).slice(0, 5) : [];
-    const switcherHtml = !resolved && avail.length > 1
+    const isOneOnOne = Boolean(session && session.isOneOnOne);
+    const avail = !isOneOnOne && typeof DH.getAvailableMeetings === "function" ? DH.getAvailableMeetings(ctx).slice(0, 5) : [];
+    const switcherHtml = !isOneOnOne && !resolved && avail.length > 1
       ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--border)">
           <span class="tiny muted">다른 안건:</span>
           ${avail
@@ -1303,7 +1355,7 @@
 
     const questionsHtml = allTurnsShown && !resolved && Array.isArray(session.questions) && session.questions.length
       ? `<div style="padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface)">
-          <div class="tiny muted" style="margin-bottom:8px"><strong>단장 추가 질의</strong> — 의결 전 팀장들에게 궁금한 점을 물어볼 수 있습니다.</div>
+          <div class="tiny muted" style="margin-bottom:8px"><strong>${isOneOnOne ? "1:1 면담 질의" : "단장 추가 질의"}</strong> — ${isOneOnOne ? "지시 전 팀장의 현재 애로사항과 의견을 직접 물어보세요." : "의결 전 팀장들에게 궁금한 점을 물어볼 수 있습니다."}</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px">
             ${session.questions
               .map((q) => {
@@ -1319,7 +1371,7 @@
       ? ""
       : !resolved
         ? `<div style="padding-top:6px">
-            <div style="font-weight:700;font-size:14.5px;margin-bottom:10px">단장 최종 의결</div>
+            <div style="font-weight:700;font-size:14.5px;margin-bottom:10px">${isOneOnOne ? "1:1 면담 마무리 지시" : "단장 최종 의결"}</div>
             <div style="display:grid;gap:8px">
               ${(session.decisions || [])
                 .map(
@@ -1336,9 +1388,9 @@
             </div>
           </div>`
         : `<div style="padding:14px 16px;border:1px solid var(--good);border-radius:10px;background:var(--surface)">
-            <div style="font-weight:700;color:var(--good);margin-bottom:4px">✓ 의결 완료 — ${esc(resolved.decisionLabel)}</div>
-            <div class="tiny muted" style="margin-bottom:12px">${resolved.effectsApplied && resolved.effectsApplied.length ? `즉시 반영: <strong style="color:var(--text-main)">${esc(resolved.effectsApplied.join(" · "))}</strong>` : "회의록에 기록되었습니다."} · 다음 전략회의는 7일 후 소집할 수 있습니다.</div>
-            <button type="button" class="btn-xs primary" data-meeting-close="1">회의실 나가기</button>
+            <div style="font-weight:700;color:var(--good);margin-bottom:4px">✓ ${isOneOnOne ? "1:1 면담 완료" : "의결 완료"} — ${esc(resolved.decisionLabel)}</div>
+            <div class="tiny muted" style="margin-bottom:12px">${resolved.effectsApplied && resolved.effectsApplied.length ? `즉시 반영: <strong style="color:var(--text-main)">${esc(resolved.effectsApplied.join(" · "))}</strong>` : "회의록에 기록되었습니다."} · ${isOneOnOne ? "이 팀장과의 다음 1:1 면담은 14일 후 가능합니다." : "다음 전략회의는 7일 후 소집할 수 있습니다."}</div>
+            <button type="button" class="btn-xs primary" data-meeting-close="1">${isOneOnOne ? "면담 마치기" : "회의실 나가기"}</button>
           </div>`;
 
     stageEl.innerHTML = `
@@ -1417,6 +1469,33 @@
     if (stageEl) stageEl.scrollTop = 0;
   }
 
+  function openDeptOneOnOneModal(dept) {
+    const ctx = B().STATE.ctx;
+    const DH = GM.DeptHeads;
+    if (!ctx || !DH || typeof DH.createOneOnOneSession !== "function") return;
+    const cd = typeof DH.getOneOnOneCooldown === "function" ? DH.getOneOnOneCooldown(ctx, dept) : { canMeet: true, daysLeft: 0 };
+    if (!cd.canMeet) {
+      B().showToast(`이 팀장과의 1:1 면담은 ${cd.daysLeft}일 후에 다시 진행할 수 있습니다.`, "info");
+      return;
+    }
+    const session = DH.createOneOnOneSession(ctx, dept);
+    if (!session) {
+      B().showToast("임명된 팀장이 없어 1:1 면담을 열 수 없습니다.", "info");
+      return;
+    }
+    activeMeetingTab = "stage";
+    activeMeetingState = {
+      session,
+      askedIds: [],
+      transcript: (session.turns || []).slice(),
+      visibleCount: (session.turns || []).length,
+      resolved: null
+    };
+    renderDeptMeetingModal();
+    const stageEl = $("deptMeetingStage");
+    if (stageEl) stageEl.scrollTop = 0;
+  }
+
   function askDeptMeetingQuestion(questionId) {
     if (!activeMeetingState || activeMeetingState.resolved || !activeMeetingState.session) return;
     const { session, askedIds, transcript } = activeMeetingState;
@@ -1438,13 +1517,22 @@
     const DH = GM.DeptHeads;
     if (!ctx || !DH || !activeMeetingState || activeMeetingState.resolved || !activeMeetingState.session) return;
     const { session, transcript } = activeMeetingState;
-    const res = DH.resolveMeetingDecision(ctx, session.id, decisionId);
+    const isOneOnOne = Boolean(session.isOneOnOne);
+    const res = isOneOnOne
+      ? DH.resolveOneOnOneDecision(ctx, session.dept, decisionId)
+      : DH.resolveMeetingDecision(ctx, session.id, decisionId);
     if (!res || !res.ok) {
       B().showToast((res && res.reason) || "의결 처리에 실패했습니다.", "bad");
       return;
     }
     const gmName = (session.meta && session.meta.gmName) || "단장";
-    transcript.push({ dept: "gm", speaker: gmName, role: "단장", stance: "단장", text: `최종 의결합니다: 「${res.decisionLabel}」 안으로 진행하십시오.` });
+    transcript.push({
+      dept: "gm",
+      speaker: gmName,
+      role: "단장",
+      stance: "단장",
+      text: isOneOnOne ? `알겠습니다. 「${res.decisionLabel}」 방향으로 진행해 주십시오.` : `최종 의결합니다: 「${res.decisionLabel}」 안으로 진행하십시오.`
+    });
     (res.reactions || []).forEach((r) => transcript.push(r));
     activeMeetingState.visibleCount = transcript.length;
     activeMeetingState.resolved = res;
@@ -1452,7 +1540,7 @@
     renderDeptMeetingModal();
     const stageEl = $("deptMeetingStage");
     if (stageEl) stageEl.scrollTop = stageEl.scrollHeight;
-    B().showToast(`전략회의 의결 완료: ${res.decisionLabel}`, "good");
+    B().showToast(`${isOneOnOne ? "1:1 면담 완료" : "전략회의 의결 완료"}: ${res.decisionLabel}`, "good");
   }
 
   GM.UIFacilities = {
@@ -1460,6 +1548,7 @@
     renderManagerTab,
     renderDeptHeadsPanel,
     openDeptMeetingModal,
+    openDeptOneOnOneModal,
     closeDeptMeetingRoom,
     refreshDeptMeetingRoomIfOpen,
     setDeptMeetingTab,

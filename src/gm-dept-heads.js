@@ -3370,6 +3370,210 @@
     };
   }
 
+  /* ── 부서장 개별 1:1 면담 (부서별 14일 쿨다운 · 전략회의 쿨다운과 독립) ── */
+  const ONE_ON_ONE_COOLDOWN_DAYS = 14;
+
+  function getOneOnOneCooldown(context, dept) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    if (!team || !DEPTS.includes(dept)) return { canMeet: false, daysLeft: ONE_ON_ONE_COOLDOWN_DAYS, lastDate: null };
+    const map = team._deptOneOnOneLastDate || {};
+    const lastDate = map[dept] || null;
+    if (!lastDate || !context.currentDate) return { canMeet: true, daysLeft: 0, lastDate };
+    const elapsed = Math.round((Date.parse(context.currentDate) - Date.parse(lastDate)) / 86400000);
+    if (!Number.isFinite(elapsed) || elapsed >= ONE_ON_ONE_COOLDOWN_DAYS) return { canMeet: true, daysLeft: 0, lastDate };
+    return { canMeet: false, daysLeft: Math.max(1, ONE_ON_ONE_COOLDOWN_DAYS - elapsed), lastDate };
+  }
+
+  function createOneOnOneSession(context, dept) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    if (!team || !DEPTS.includes(dept)) return null;
+    const heads = getHeads(team);
+    const head = heads[dept];
+    if (!head) return null;
+    const meta = DEPT_META[dept];
+    const arch = (meta.archetypes || []).find((a) => a.key === head.archetype) || { label: head.archetype, desc: "" };
+    const policy = getDelegationPolicy(context, dept);
+    const cState = ensureConflictState(team);
+    const deptConflict = (cState.byDept && cState.byDept[dept]) || { friction: 18, overruledCount: 0 };
+    const friction = Number(deptConflict.friction) || 0;
+    const overruled = Number(deptConflict.overruledCount) || 0;
+    const liveRow = (getDeptReport(context) || []).find((r) => r.dept === dept) || {};
+    const recentReps = (getDeptReports(context, 30) || []).filter((r) => r.dept === dept).slice(0, 2);
+    const handledTotal = (head.stats && head.stats.handled) || 0;
+    const exTotal = (head.stats && head.stats.exceptions) || 0;
+    const sp = { dept, speaker: head.name, role: `${meta.label} 팀장` };
+    const gmName = (context.gmProfile && context.gmProfile.name) || "단장";
+
+    const moodIntro =
+      friction >= 70
+        ? `단장님, 솔직히 요즘 부서 내부 분위기가 상당히 무겁습니다(마찰도 ${friction}). 오늘 허심탄회하게 방향을 맞추고 싶습니다.`
+        : friction >= 45
+          ? `단장님, 바쁘신데 자리 마련해 주셔서 감사합니다. 최근 업무 조율 과정에서 몇 가지 짚고 싶은 부분이 있습니다(마찰도 ${friction}).`
+          : `단장님, 호출해 주셔서 감사합니다. ${meta.label} 파트는 현재 안정적으로 돌아가고 있습니다.`;
+
+    const statusLine = `지금까지 누적 ${handledTotal}건 처리(예외 ${exTotal}건), 업무 방식은 '${policy === "AUTO" ? "위임(자동 처리)" : "승인(보고 후 대기)"}' 기준입니다.${
+      liveRow.note ? ` 현재 핵심 현안은 "${liveRow.note}" 쪽입니다.` : ""
+    }${liveRow.quality ? ` (${liveRow.quality})` : ""}`;
+
+    const recentText = recentReps.length
+      ? recentReps.map((r) => `[${r.date || "최근"}] ${(r.lines || []).join(" · ")}`).join(" / ")
+      : "아직 누적된 정기 보고는 없으며, 다가오는 주간 업무를 준비 중입니다.";
+
+    const supportAdvice = {
+      contracts: "핵심 주력 재계약·FA 협상 시 상한선만 미리 잡아주시면 제가 조건을 깎아오겠습니다.",
+      scouting: "드래프트·외국인 스카우팅 리포트를 신뢰하고 실사 예산을 꾸준히 유지해 주시면 발굴 정확도가 올라갑니다.",
+      trade: "트레이드 데드라인 전 매물 기준(즉시전력 vs 유망주)만 명확히 정해주시면 상대 단장들과 빠르게 타진하겠습니다.",
+      futures: "2군 유망주 맞춤훈련과 콜업 시기를 현장과 미리 조율해 주시면 육성 효율이 크게 오릅니다.",
+      ops: "개막 전 스폰서·티켓·마케팅 일정을 선제 확정해 주시면 구단 수익과 팬심이 안정적으로 뒷받침됩니다.",
+      coaching: "감독님과 프런트 사이의 보강 요청·출전 기조 이견만 단장님께서 중간에서 조율해 주시면 현장이 흔들리지 않습니다."
+    };
+
+    return {
+      id: `ONE_ON_ONE_${dept}`,
+      isOneOnOne: true,
+      dept,
+      tag: "1:1 면담",
+      title: `${meta.label} 팀장 ${head.name} 1:1 면담`,
+      subtitle: `${arch.label} · ${meta.skillLabel} ${head.skill} · 마찰도 ${friction}/100 (${conflictLevelOf(friction)})`,
+      participants: [dept],
+      turns: [
+        turn(sp, "보고", moodIntro),
+        turn(sp, "현황", `${statusLine} 최근 업무 기록: ${recentText}`)
+      ],
+      questions: [
+        {
+          id: "q_workload",
+          label: "요즘 부서에서 가장 신경 쓰고 있는 현안과 애로사항이 뭔가?",
+          replies: [
+            turn(
+              sp,
+              "답변",
+              liveRow.exceptions > 0
+                ? `현재 단장님 판단이 필요한 예외 안건이 ${liveRow.exceptions}건 대기 중입니다. ${(liveRow.escalations || []).map((e) => e.reason).filter(Boolean).join(", ") || "중요 의사결정"} 건을 우선 정리해 주시면 부서 업무가 풀립니다.`
+                : liveRow.note
+                  ? `가장 신경 쓰는 건 "${liveRow.note}"입니다. 큰 돌발 변수는 없지만 선제적으로 챙기고 있습니다.`
+                  : `현재 밀린 예외 안건은 없습니다. ${meta.label} 파트 일상 업무는 계획대로 진행되고 있습니다.`
+            )
+          ]
+        },
+        {
+          id: "q_policy",
+          label: "지금 위임 방식과 내 지시 스타일에 불편한 점은 없나?",
+          replies: [
+            turn(
+              sp,
+              friction >= 45 ? "우려" : "답변",
+              policy === "APPROVE"
+                ? `현재 '승인(보고만)' 방식이라 작은 안건도 단장님 결재를 기다려야 해 속도가 다소 느립니다.${overruled > 0 ? ` 그동안 제 의견이 ${overruled}차례 기각돼 팀원들도 눈치를 보는 편입니다.` : ""}`
+                : `자동 위임으로 재량을 주셔서 업무 속도는 빠릅니다.${overruled > 0 ? ` 다만 과거 ${overruled}차례 방향이 엇갈렸던 만큼 큰 결정 전에는 사전 공유를 더 자주 드리겠습니다.` : " 현재 호흡에 만족합니다."}`
+            )
+          ]
+        },
+        {
+          id: "q_support",
+          label: "성과를 더 끌어올리려면 단장인 내가 무엇을 지원하면 좋겠나?",
+          replies: [
+            turn(sp, "제안", `${arch.desc ? `제 성향(${arch.label})을 살려 ` : ""}${supportAdvice[dept] || "명확한 목표만 공유해 주시면 최선을 다하겠습니다."}`)
+          ]
+        }
+      ],
+      decisions: [
+        {
+          id: "encourage_delegate",
+          label: "격려 · 재량 신뢰 (자동 위임 강화)",
+          summary: "팀장의 전문성을 신뢰하고 권한을 실어주어 부서 마찰을 크게 낮춥니다.",
+          effectsLabel: `${meta.label} 마찰 -14 · 1군 사기 +2 · 위임(자동 처리) 설정`,
+          apply: (ctx, tm) => {
+            adjustDeptFriction(tm, dept, -14, false);
+            setDelegationPolicy(ctx, dept, "AUTO");
+            const out = applyMeetingDeltas(ctx, tm, { morale: 2 });
+            return [`${meta.label} 마찰 -14`, "정책: 자동 위임"].concat(out);
+          },
+          reactions: [turn(sp, "찬성", "믿고 맡겨주셔서 감사합니다. 단장님 기대에 부응하도록 확실히 챙기겠습니다.")]
+        },
+        {
+          id: "align_focus",
+          label: "업무 기조 조율 · 핵심 과제 집중 지시",
+          summary: "구단 목표와 부서 실행 방향을 맞추고 팀장의 집중 역량을 끌어올립니다.",
+          effectsLabel: `${meta.label} 마찰 -6 · ${meta.skillLabel} +1 · 구단주 신임 +2`,
+          apply: (ctx, tm) => {
+            adjustDeptFriction(tm, dept, -6, false);
+            head.skill = clamp((Number(head.skill) || 60) + 1, 1, 95);
+            const out = applyMeetingDeltas(ctx, tm, { ownerTrust: 2 });
+            return [`${meta.label} 마찰 -6`, `${meta.skillLabel} +1 (${head.skill})`].concat(out);
+          },
+          reactions: [turn(sp, "찬성", "방향이 훨씬 명확해졌습니다. 핵심 과제부터 우선순위를 다시 잡겠습니다.")]
+        },
+        {
+          id: "strict_review",
+          label: "성과 점검 · 보고 체계 강화 (승인 모드 전환)",
+          summary: "세부 보고를 요구하고 기강을 잡아 역량을 끌어올리되, 부서 마찰이 소폭 증가합니다.",
+          effectsLabel: `${meta.skillLabel} +2 · 승인(보고만) 전환 · ${meta.label} 마찰 +8`,
+          apply: (ctx, tm) => {
+            adjustDeptFriction(tm, dept, 8, false);
+            head.skill = clamp((Number(head.skill) || 60) + 2, 1, 95);
+            setDelegationPolicy(ctx, dept, "APPROVE");
+            return [`${meta.skillLabel} +2 (${head.skill})`, "정책: 승인(보고만)", `${meta.label} 마찰 +8`];
+          },
+          reactions: [turn(sp, "수용", "알겠습니다. 당분간 모든 주요 사안을 단장님께 직접 보고하고 승인받겠습니다.")]
+        }
+      ],
+      meta: {
+        teamName: team.name,
+        gmName,
+        date: context.currentDate || "",
+        budgetText: fmtEokShort(team.budget || 0)
+      }
+    };
+  }
+
+  function resolveOneOnOneDecision(context, dept, decisionId) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    if (!team || !DEPTS.includes(dept)) return { ok: false, reason: "부서 정보를 찾을 수 없습니다." };
+    const cd = getOneOnOneCooldown(context, dept);
+    if (!cd.canMeet) {
+      return { ok: false, reason: `이 팀장과의 1:1 면담은 14일 간격으로 가능합니다. (${cd.daysLeft}일 후 가능)` };
+    }
+    const session = createOneOnOneSession(context, dept);
+    if (!session) return { ok: false, reason: "임명된 팀장이 없습니다." };
+    const dec = (session.decisions || []).find((d) => d.id === decisionId);
+    if (!dec) return { ok: false, reason: "선택한 면담 지시를 찾을 수 없습니다." };
+
+    const effectsApplied = typeof dec.apply === "function" ? dec.apply(context, team) : [];
+    if (!team._deptOneOnOneLastDate || typeof team._deptOneOnOneLastDate !== "object") {
+      team._deptOneOnOneLastDate = {};
+    }
+    team._deptOneOnOneLastDate[dept] = context.currentDate || "";
+
+    const meta = DEPT_META[dept];
+    const head = getHeads(team)[dept];
+    if (!Array.isArray(context.deptReports)) context.deptReports = [];
+    context.deptReports.push({
+      date: context.currentDate || null,
+      year: Number(context.currentYear) || null,
+      week: Number(context.currentWeek) || null,
+      dept,
+      label: `${meta.label} · 1:1 면담`,
+      head: head ? head.name : meta.label,
+      handled: 1,
+      exceptions: 0,
+      lines: [`1:1 면담 완료: ${dec.label}${effectsApplied.length ? ` (${effectsApplied.join(" · ")})` : ""}`]
+    });
+    if (context.deptReports.length > REPORT_CAP) {
+      context.deptReports = context.deptReports.slice(-REPORT_CAP);
+    }
+
+    return {
+      ok: true,
+      isOneOnOne: true,
+      dept,
+      title: session.title,
+      decisionLabel: dec.label,
+      effectsApplied,
+      reactions: dec.reactions || []
+    };
+  }
+
   /* ── 자가점검 (assert 기반 · 외부 프레임워크 없음) ── */
   function selfCheck() {
     const errors = [];
@@ -3591,6 +3795,9 @@
     createMeetingSession,
     resolveMeetingDecision,
     getMeetingHistory,
+    getOneOnOneCooldown,
+    createOneOnOneSession,
+    resolveOneOnOneDecision,
     selfCheck
   };
 });
