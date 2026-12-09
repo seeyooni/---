@@ -430,12 +430,27 @@
     const g = (typeof KBO_GM !== "undefined" && KBO_GM) || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || {};
     const team = context && context.getUserTeam ? context.getUserTeam() : null;
     const out = [];
-    const add = (id, title, desc, target, badge) => out.push({ id, title, desc, target, kind: "SEASONAL", badge: badge || "" });
+    const add = (id, title, desc, target, badge, quickActionLabel) =>
+      out.push({ id, title, desc, target, kind: "SEASONAL", badge: badge || "", quickActionLabel: quickActionLabel || "" });
     const isSpringSeason = m === 1 || m === 2 || (m === 3 && day < 22);
 
     if (isSpringSeason && team) {
-      // 1) 메인 스폰서 · 구장 광고 계약 (미확정 시)
+      const allP = team.getAllPlayers ? team.getAllPlayers() : [...(team.roster1G || []), ...(team.roster2G || [])];
       const mkt = g.Economy && typeof g.Economy.getMarketingSummary === "function" ? g.Economy.getMarketingSummary(context, team) : null;
+
+      // 1) 1월 연봉조정위원회 & 미계약(캠프 불참) 선수 정리
+      const arbPlayers = allP.filter((p) => p && p.arbitrationPending);
+      if (m === 1 && arbPlayers.length > 0) {
+        add(
+          "ADV_SPRING_ARBITRATION",
+          `1월 연봉조정위원회 · 미계약 선수 ${arbPlayers.length}명 정리 (${arbPlayers[0].name} 등)`,
+          "1월 10일 신청 마감·1월 30일 연봉조정위 판정 전까지 미계약 선수를 정리해 스프링캠프 불참(Holdout)을 막으세요.",
+          { tab: "manager", managerFace: "archetype" },
+          "스프링캠프 의무"
+        );
+      }
+
+      // 2) 메인 스폰서 · 구장 광고 계약 (미확정 시)
       if (!mkt || !mkt.sponsorLocked) {
         add(
           "ADV_SPRING_SPONSOR",
@@ -446,7 +461,7 @@
         );
       }
 
-      // 2) 코칭스태프 보직 점검 & 현장 보강 요청 합의 (해당 시즌 응답 전)
+      // 3) 코칭스태프 보직 점검 & 현장 보강 요청 합의 (해당 시즌 응답 전)
       const rgm = team.realisticGMState;
       const seasonKey = String(context.currentYear || 2026);
       const responded = rgm && rgm.staffProposalResponses && rgm.staffProposalResponses[seasonKey];
@@ -460,7 +475,7 @@
         );
       }
 
-      // 3) 스프링캠프 장소 · 훈련 방향 확정 (1~2월, 당해 캠프 미확정 시)
+      // 4) 스프링캠프 장소 · 훈련 방향 확정 (1~2월, 당해 캠프 미확정 시)
       const campSt = context.springCampState || context.activeSpringCamp;
       const campReady = Boolean(campSt && (campSt.year === context.currentYear || campSt.isActive || campSt.completed));
       if ((m === 1 || m === 2) && !campReady) {
@@ -473,8 +488,19 @@
         );
       }
 
-      // 4) 외국인 선수 3명 · 아시아쿼터 계약 및 캠프 합류 점검 (슬롯 미달 시)
-      const allP = team.getAllPlayers ? team.getAllPlayers() : [...(team.roster1G || []), ...(team.roster2G || [])];
+      // 5) 주장(캡틴) 선임 & 선수단 캠프 미팅 (당해 미선임 시)
+      if (team.captainYear !== context.currentYear) {
+        add(
+          "ADV_SPRING_CAPTAIN",
+          `${context.currentYear} 시즌 주장(캡틴) 선임 · 선수단 캠프 미팅`,
+          "스프링캠프 출국 전 베테랑 주장을 선임하고 선수단 미팅을 열어 1군 사기(+4)와 프런트 신뢰도(+3)를 결집하세요.",
+          { tab: "roster", sub: "1GUN" },
+          "스프링캠프 의무",
+          "주장 선임 & 미팅"
+        );
+      }
+
+      // 6) 외국인 선수 3명 · 아시아쿼터 계약 및 캠프 합류 점검 (슬롯 미달 시)
       const foreignCnt = allP.filter((p) => p && p.nationality !== "KOR" && !p.isAsianQuarter).length;
       const asianCnt = allP.filter((p) => p && p.isAsianQuarter).length;
       if (foreignCnt < 3 || asianCnt < 1) {
@@ -487,7 +513,74 @@
         );
       }
 
-      // 5) 개막 전 국내 선수 연봉 재계약 (1~2월) / 개막 29인 엔트리·로테이션 확정 (3월)
+      // 7) 소속선수 정원(65명) · 육성선수 등록 점검 (당해 미점검 시)
+      const regCnt = (team.roster1G ? team.roster1G.length : 0) + (team.roster2G ? team.roster2G.length : 0);
+      const devCnt = team.rosterDev ? team.rosterDev.length : 0;
+      if (team._roster65CheckedYear !== context.currentYear) {
+        add(
+          "ADV_SPRING_ROSTER65",
+          `소속선수 정원(${regCnt}/65명) · 육성선수(${devCnt}명) 등록 점검`,
+          regCnt > 65
+            ? `KBO 소속선수 정원(65명)을 ${regCnt - 65}명 초과했습니다. 개막 전 2군 일부를 육성선수로 전환해 등록 규정을 맞추세요.`
+            : `현재 소속선수 ${regCnt}/65명(육성 ${devCnt}명)입니다. 개막 전 KBO 선수단 등록 명단을 최종 확정하세요.`,
+          { tab: "roster", sub: "2GUN" },
+          "스프링캠프 의무",
+          regCnt > 65 ? "65명 정원 자동 조정" : "등록 점검 완료"
+        );
+      }
+
+      // 8) 신인·2군 유망주 캠프 맞춤 훈련 과제 지정 (1~2월, 미지정자 있을 때)
+      const fPool = [...(team.roster2G || []), ...(team.rosterDev || [])];
+      const unassignedDev = fPool.filter((p) => p && !p.trainingFocus).length;
+      if ((m === 1 || m === 2) && unassignedDev > 0) {
+        add(
+          "ADV_SPRING_DEV_CAMP",
+          `신인·2군 유망주 캠프 맞춤 훈련 과제 지정 (${unassignedDev}명 미지정)`,
+          "캠프 기간 유망주별 핵심 과제(구속·제구·신구종·선구안·파워)를 배정하면 시즌 성장 속도가 +25% 빨라집니다.",
+          { tab: "roster", sub: "2GUN" },
+          "스프링캠프 의무",
+          "맞춤훈련 일괄 배정"
+        );
+      }
+
+      // 9) 동계 R&D 인프라(재활센터·바이오메카닉스 랩) 증축 점검 (1~2월)
+      const fac = g.Extensions && typeof g.Extensions.ensureTeamFacilities === "function" ? g.Extensions.ensureTeamFacilities(team) : team.facilities;
+      const canUpFac = fac && (fac.rehabCenter < 5 || fac.biomechLab < 5 || fac.scoutHq < 5);
+      if ((m === 1 || m === 2) && canUpFac && team.getAvailableBudget && team.getAvailableBudget() >= 375000) {
+        add(
+          "ADV_SPRING_FACILITIES",
+          "동계 R&D 인프라(재활센터·바이오메카닉스) 증축 점검",
+          `여유 예산(${(team.getAvailableBudget() / 10000).toFixed(1)}억)으로 개막 전 시설을 증축해 부상 예방과 성장 버프를 확보하세요.`,
+          { tab: "facilities", facFace: "rnd" },
+          "스프링캠프 의무"
+        );
+      }
+
+      // 10) 개막 티켓 가격 정책 · 유니폼 스토어/스페셜 유니폼 확정 (2~3월 개막 전)
+      if ((m === 2 || (m === 3 && day < 22)) && mkt && (!mkt.directStore || (mkt.specialRemaining || 0) > 0) && team._springTicketCheckedYear !== context.currentYear) {
+        add(
+          "ADV_SPRING_TICKET_MD",
+          "개막 티켓 가격 정책 · 유니폼 스토어/스페셜 유니폼 확정",
+          "시범경기 전 홈 티켓 정책과 직영 스토어(수익률 15%→28%)·개막 스페셜 유니폼 출시 여부를 결정하세요.",
+          { tab: "facilities", facFace: "stadium" },
+          "스프링캠프 의무",
+          "마케팅 점검 완료"
+        );
+      }
+
+      // 11) 구단 출정식 · 팬 페스트 개최 (2~3월 개막 전, 당해 미개최 시)
+      if ((m === 2 || (m === 3 && day < 22)) && team._fanFestYear !== context.currentYear) {
+        add(
+          "ADV_SPRING_FANFEST",
+          `${context.currentYear} 시즌 구단 출정식 · 팬 페스트 개최`,
+          "개막 직전 팬 출정식을 개최(0.5억)해 팬심(+3.5)과 구단주 신임도(+2), 개막전 흥행 열기를 끌어올리세요.",
+          { tab: "facilities", facFace: "stadium" },
+          "스프링캠프 의무",
+          "출정식 개최 (0.5억)"
+        );
+      }
+
+      // 12) 개막 29인 엔트리 · 5선발 로테이션 최종 확정 (3월 1일~21일)
       if (m === 3 && day < 22) {
         add(
           "ADV_OPENING",
@@ -537,7 +630,7 @@
     const fresh = advicePool.filter((r) => !isSnoozed(context, r.id));
     const curM = Number(today.slice(5, 7));
     const curD = Number(today.slice(8, 10));
-    const seasonalLimit = curM === 1 || curM === 2 || (curM === 3 && curD < 22) ? 4 : 1;
+    const seasonalLimit = curM === 1 || curM === 2 || (curM === 3 && curD < 22) ? 6 : 1;
     const seasonal = fresh.filter((r) => r.kind === "SEASONAL").slice(0, seasonalLimit);
     // 이미 보이던 추천 먼저(순서 유지), 그다음 기다리던 추천
     const assistant = fresh

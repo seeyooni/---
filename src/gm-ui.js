@@ -1022,8 +1022,15 @@
       APPOINT_HEADS: { tab: "pennant", pennantSub: "heads" }, // 부서장 인선 → 단장실 › 프런트 부서장 면
       ADV_SPRING_SPONSOR: { tab: "facilities", facFace: "stadium" }, // 스프링캠프 의무: 메인 스폰서·광고 계약
       ADV_SPRING_COACHING: { tab: "manager", managerFace: "archetype" }, // 스프링캠프 의무: 코칭스태프·보강 요청 합의
+      ADV_SPRING_ARBITRATION: { tab: "manager", managerFace: "archetype" }, // 스프링캠프 의무: 1월 연봉조정위·미계약 정리
       ADV_CAMP: { tab: "contracts", off: "camp" }, // 스프링캠프 의무: 캠프 장소·훈련 확정
+      ADV_SPRING_CAPTAIN: { tab: "roster1g", rosterSub: "1GUN" }, // 스프링캠프 의무: 주장 선임·미팅
       ADV_SPRING_FOREIGN: { tab: "scouting", off: "foreign" }, // 스프링캠프 의무: 외국인·아시아쿼터 합류 점검
+      ADV_SPRING_ROSTER65: { tab: "roster2g", rosterSub: "2GUN" }, // 스프링캠프 의무: 소속선수 65명·육성 등록 점검
+      ADV_SPRING_DEV_CAMP: { tab: "roster2g", rosterSub: "2GUN" }, // 스프링캠프 의무: 신인·2군 캠프 맞춤훈련
+      ADV_SPRING_FACILITIES: { tab: "facilities", facFace: "rnd" }, // 스프링캠프 의무: 동계 R&D 증축 점검
+      ADV_SPRING_TICKET_MD: { tab: "facilities", facFace: "stadium" }, // 스프링캠프 의무: 개막 티켓·유니폼 MD 확정
+      ADV_SPRING_FANFEST: { tab: "facilities", facFace: "stadium" }, // 스프링캠프 의무: 구단 출정식·팬 페스트
       ADV_OPENING: { tab: "roster1g", rosterSub: "1GUN" } // 스프링캠프 의무: 개막 29인 엔트리·로테이션
     };
     if (taskId && byId[taskId]) return byId[taskId];
@@ -2077,7 +2084,11 @@
             </div>
             <div class="decision-actions">
               <button type="button" class="btn-xs" ${targetAttrs(r)}>보기</button>
-              ${r.kind === "ASSISTANT" && r.quickActionLabel ? `<button type="button" class="btn-xs ghost" data-assistant-quick-task="${esc(r.id)}">맡기기</button>` : ""}
+              ${
+                r.quickActionLabel
+                  ? `<button type="button" class="btn-xs ${r.kind === "SEASONAL" ? "primary" : "ghost"}" data-assistant-quick-task="${esc(r.id)}">${r.kind === "SEASONAL" ? esc(r.quickActionLabel) : "맡기기"}</button>`
+                  : ""
+              }
               <button type="button" class="btn-xs ghost" data-fo-snooze="${esc(r.id)}" title="14일 동안 이 추천을 숨깁니다">2주 보류</button>
             </div>
           </li>`

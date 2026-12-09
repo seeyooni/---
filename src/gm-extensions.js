@@ -7932,6 +7932,87 @@
       if (gm && gm.DeptHeads) return gm.DeptHeads.autoAppointDefaults(context);
     }
 
+    // [스프링캠프 의무 ①·②] 주장 선임 · 65명 정원 점검 · 출정식 팬 페스트 · 캠프 맞춤훈련 · 마케팅 점검
+    if (taskId === "ADV_SPRING_CAPTAIN") {
+      const year = context.currentYear || 2027;
+      if (userTeam.captainYear === year) return { ok: false, reason: "이미 이번 시즌 주장을 선임했습니다." };
+      const cands = (userTeam.roster1G || [])
+        .filter((p) => p && p.nationality === "KOR")
+        .slice()
+        .sort((a, b) => (b.getTrueOvr() + Math.min(b.age || 25, 36) * 0.6) - (a.getTrueOvr() + Math.min(a.age || 25, 36) * 0.6));
+      const cap = cands[0] || (userTeam.roster1G || [])[0];
+      if (!cap) return { ok: false, reason: "주장으로 선임할 1군 선수가 없습니다." };
+      userTeam.captainId = cap.id;
+      userTeam.captainName = cap.name;
+      userTeam.captainYear = year;
+      (userTeam.roster1G || []).forEach((p) => {
+        if (p) p.morale = clamp((p.morale ?? 75) + 4, 0, 100);
+      });
+      const rgm = ensureRealisticGMState(userTeam);
+      rgm.clubTrustScore = clamp((rgm.clubTrustScore || 75) + 3, 0, 100);
+      return {
+        ok: true,
+        summary: `[스프링캠프 완료] ${cap.name}(${cap.pos}·${cap.age}세) 선수를 ${year} 시즌 주장으로 선임하고 선수단 미팅을 열었습니다! (1군 사기 +4 · 선수단 신뢰도 +3)`
+      };
+    }
+
+    if (taskId === "ADV_SPRING_ROSTER65") {
+      const year = context.currentYear || 2027;
+      const r1 = userTeam.roster1G || [];
+      const r2 = userTeam.roster2G || [];
+      if (!Array.isArray(userTeam.rosterDev)) userTeam.rosterDev = [];
+      let moved = 0;
+      if (r1.length + r2.length > 65) {
+        const excess = r1.length + r2.length - 65;
+        const toMove = r2
+          .slice()
+          .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())
+          .slice(0, excess);
+        const moveIds = new Set(toMove.map((p) => p.id));
+        userTeam.roster2G = r2.filter((p) => !moveIds.has(p.id));
+        toMove.forEach((p) => {
+          p.status = "DEV";
+          userTeam.rosterDev.push(p);
+        });
+        moved = toMove.length;
+      }
+      userTeam._roster65CheckedYear = year;
+      const curReg = (userTeam.roster1G || []).length + (userTeam.roster2G || []).length;
+      return {
+        ok: true,
+        summary:
+          moved > 0
+            ? `[스프링캠프 완료] 2군 ${moved}명을 육성선수로 전환해 KBO 소속선수 정원(${curReg}/65명)을 맞췄습니다!`
+            : `[스프링캠프 완료] ${year} 시즌 KBO 소속선수 등록 점검 완료 (소속 ${curReg}/65명 · 육성 ${userTeam.rosterDev.length}명).`
+      };
+    }
+
+    if (taskId === "ADV_SPRING_FANFEST") {
+      const year = context.currentYear || 2027;
+      if (userTeam._fanFestYear === year) return { ok: false, reason: "이미 이번 시즌 구단 출정식을 개최했습니다." };
+      const cost = 5000; // 0.5억
+      if (userTeam.getAvailableBudget && userTeam.getAvailableBudget() < cost) {
+        return { ok: false, reason: "출정식 개최 예산(0.5억)이 부족합니다." };
+      }
+      userTeam.budget = (userTeam.budget || 0) - cost;
+      userTeam.fanRatio = clamp(+((userTeam.fanRatio || 60) + 3.5).toFixed(1), 0, 100);
+      userTeam.ownerTrust = clamp((userTeam.ownerTrust || 70) + 2, 0, 100);
+      userTeam._fanFestYear = year;
+      return {
+        ok: true,
+        summary: `[스프링캠프 완료] ${year} 시즌 구단 출정식·팬 페스트를 성황리에 개최했습니다! (비용 0.5억 · 팬심 +3.5 → ${userTeam.fanRatio} · 구단주 신임 +2)`
+      };
+    }
+
+    if (taskId === "ADV_SPRING_DEV_CAMP") {
+      return executeAssistantQuickAction(context, "FUTURES_DEV_ASSIGN", options);
+    }
+
+    if (taskId === "ADV_SPRING_TICKET_MD") {
+      userTeam._springTicketCheckedYear = context.currentYear || 2027;
+      return { ok: true, summary: `[스프링캠프 완료] ${userTeam._springTicketCheckedYear} 시즌 티켓 정책 및 유니폼·MD 계획을 최종 확인했습니다.` };
+    }
+
     return { ok: false, reason: "처리할 항목이 없거나 이미 완료되었습니다." };
   }
 
