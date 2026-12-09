@@ -1019,7 +1019,12 @@
       DRAFT_WEEK: { tab: "scouting", off: "draft", draftFace: "warroom" }, // 지명일 → 드래프트 워룸
       SCOUT_DISPATCH_CHECK: { tab: "scouting", off: "draft", draftFace: "dispatch" }, // 파견 권장 → 파견·조사
       AI_TRADE_OFFER: { tab: "trade", off: "trade" }, // AI 트레이드 오퍼 → 협상실
-      APPOINT_HEADS: { tab: "pennant", pennantSub: "heads" } // 부서장 인선 → 단장실 › 프런트 부서장 면
+      APPOINT_HEADS: { tab: "pennant", pennantSub: "heads" }, // 부서장 인선 → 단장실 › 프런트 부서장 면
+      ADV_SPRING_SPONSOR: { tab: "facilities", facFace: "stadium" }, // 스프링캠프 의무: 메인 스폰서·광고 계약
+      ADV_SPRING_COACHING: { tab: "manager", managerFace: "archetype" }, // 스프링캠프 의무: 코칭스태프·보강 요청 합의
+      ADV_CAMP: { tab: "contracts", off: "camp" }, // 스프링캠프 의무: 캠프 장소·훈련 확정
+      ADV_SPRING_FOREIGN: { tab: "scouting", off: "foreign" }, // 스프링캠프 의무: 외국인·아시아쿼터 합류 점검
+      ADV_OPENING: { tab: "roster1g", rosterSub: "1GUN" } // 스프링캠프 의무: 개막 29인 엔트리·로테이션
     };
     if (taskId && byId[taskId]) return byId[taskId];
     if (tab === "roster" || tab === "roster1g" || tab === "roster2g") {
@@ -2065,7 +2070,7 @@
             .map(
               (r) => `
           <li class="decision is-rec">
-            <span class="it it-opinion">${r.kind === "SEASONAL" ? "시기 조언" : "비서 추천"}</span>
+            <span class="it ${r.badge === "스프링캠프 의무" ? "it-warn" : "it-opinion"}">${esc(r.badge || (r.kind === "SEASONAL" ? "시기 조언" : "비서 추천"))}</span>
             <div>
               <p class="decision-title">${esc(cleanTitle(r.title))}</p>
               <div class="decision-desc">${esc(r.desc)}${r.ageDays >= 7 ? ` <span class="tiny muted">· ${r.ageDays}일째</span>` : ""}</div>

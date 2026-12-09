@@ -422,15 +422,86 @@
     return items;
   }
 
-  // 시기별 조언 (달력 기준, 같은 시기에는 같은 조언이 나오지만 날짜가 지나면 바뀐다)
+  // 시기별 조언 (달력 기준, 같은 시기에는 같은 조언이 나오지만 날짜가 지나면 바뀐다 — 스프링캠프 시즌은 실제 KBO 단장 의무 체크리스트 연동)
   function seasonalAdvice(context) {
     const d = String(context.currentDate);
     const m = Number(d.slice(5, 7));
     const day = Number(d.slice(8, 10));
+    const g = (typeof KBO_GM !== "undefined" && KBO_GM) || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || {};
+    const team = context && context.getUserTeam ? context.getUserTeam() : null;
     const out = [];
-    const add = (id, title, desc, target) => out.push({ id, title, desc, target, kind: "SEASONAL" });
-    if (m === 1 || m === 2) add("ADV_CAMP", "스프링캠프 전 코치진과 캠프 장소를 정하세요", "캠프 장소·훈련 방향에 따라 시즌 초 컨디션과 성장이 달라집니다.", { tab: "offseason", sub: "camp" });
-    if (m === 3 && day < 22) add("ADV_OPENING", "개막 엔트리를 점검하세요", "29명 엔트리와 선발 로테이션을 개막 전에 확정하세요.", { tab: "roster", sub: "1GUN" });
+    const add = (id, title, desc, target, badge) => out.push({ id, title, desc, target, kind: "SEASONAL", badge: badge || "" });
+    const isSpringSeason = m === 1 || m === 2 || (m === 3 && day < 22);
+
+    if (isSpringSeason && team) {
+      // 1) 메인 스폰서 · 구장 광고 계약 (미확정 시)
+      const mkt = g.Economy && typeof g.Economy.getMarketingSummary === "function" ? g.Economy.getMarketingSummary(context, team) : null;
+      if (!mkt || !mkt.sponsorLocked) {
+        add(
+          "ADV_SPRING_SPONSOR",
+          "메인 스폰서 · 구장 광고 계약 체결",
+          "개막 전 메인 스폰서(안정형·성적 연동형·흥행 연동형)와 구장 펜스·전광판 광고 계약을 확정하세요. 정규시즌 4주차 이후엔 변경할 수 없습니다.",
+          { tab: "facilities", facFace: "stadium" },
+          "스프링캠프 의무"
+        );
+      }
+
+      // 2) 코칭스태프 보직 점검 & 현장 보강 요청 합의 (해당 시즌 응답 전)
+      const rgm = team.realisticGMState;
+      const seasonKey = String(context.currentYear || 2026);
+      const responded = rgm && rgm.staffProposalResponses && rgm.staffProposalResponses[seasonKey];
+      if (!responded || Object.keys(responded).length === 0) {
+        add(
+          "ADV_SPRING_COACHING",
+          "코칭스태프 보직 점검 · 현장 보강 요청 합의",
+          "스프링캠프 합류 전 1·2군 코칭스태프 구성과 감독·투수·타격코치의 보강 요청(수락/보류)을 정리해 시즌 중 현장 갈등을 예방하세요.",
+          { tab: "manager", managerFace: "archetype" },
+          "스프링캠프 의무"
+        );
+      }
+
+      // 3) 스프링캠프 장소 · 훈련 방향 확정 (1~2월, 당해 캠프 미확정 시)
+      const campSt = context.springCampState || context.activeSpringCamp;
+      const campReady = Boolean(campSt && (campSt.year === context.currentYear || campSt.isActive || campSt.completed));
+      if ((m === 1 || m === 2) && !campReady) {
+        add(
+          "ADV_CAMP",
+          "스프링캠프 장소 · 훈련 방향 확정 (참가활동기간 1/25~)",
+          "KBO 참가활동기간(1월 25일 개시)에 맞춰 1·2차 스프링캠프 장소(해외/국내)와 팀 중점 훈련 과제를 확정하세요.",
+          { tab: "offseason", sub: "camp" },
+          "스프링캠프 의무"
+        );
+      }
+
+      // 4) 외국인 선수 3명 · 아시아쿼터 계약 및 캠프 합류 점검 (슬롯 미달 시)
+      const allP = team.getAllPlayers ? team.getAllPlayers() : [...(team.roster1G || []), ...(team.roster2G || [])];
+      const foreignCnt = allP.filter((p) => p && p.nationality !== "KOR" && !p.isAsianQuarter).length;
+      const asianCnt = allP.filter((p) => p && p.isAsianQuarter).length;
+      if (foreignCnt < 3 || asianCnt < 1) {
+        add(
+          "ADV_SPRING_FOREIGN",
+          `외국인 선수(${foreignCnt}/3) · 아시아쿼터(${asianCnt}/1) 캠프 합류 점검`,
+          "스프링캠프 출국 전 외국인 선수 3명과 아시아쿼터 1명의 계약·메디컬·비자 절차를 마무리해 개막 로스터 공백을 막으세요.",
+          { tab: "offseason", sub: "foreign" },
+          "스프링캠프 의무"
+        );
+      }
+
+      // 5) 개막 전 국내 선수 연봉 재계약 (1~2월) / 개막 29인 엔트리·로테이션 확정 (3월)
+      if (m === 3 && day < 22) {
+        add(
+          "ADV_OPENING",
+          "개막 29인 엔트리 · 5선발 로테이션 최종 확정",
+          "시범경기 결과를 바탕으로 개막전 29명 엔트리와 선발 로테이션·필승조 보직을 최종 확정하세요.",
+          { tab: "roster", sub: "1GUN" },
+          "스프링캠프 의무"
+        );
+      }
+    } else if (m === 1 || m === 2) {
+      add("ADV_CAMP", "스프링캠프 전 코치진과 캠프 장소를 정하세요", "캠프 장소·훈련 방향에 따라 시즌 초 컨디션과 성장이 달라집니다.", { tab: "offseason", sub: "camp" });
+    } else if (m === 3 && day < 22) {
+      add("ADV_OPENING", "개막 엔트리를 점검하세요", "29명 엔트리와 선발 로테이션을 개막 전에 확정하세요.", { tab: "roster", sub: "1GUN" });
+    }
     if (m >= 4 && m <= 6) add("ADV_EARLY", "시즌 초 기록을 보고 1군 승격 후보를 고르세요", "2군 성적이 좋은 유망주는 1군 경험으로 더 빨리 큽니다.", { tab: "roster", sub: "2GUN" });
     if (m === 7) add("ADV_TRADE_DEADLINE", "7월 말 트레이드 마감 전 보강을 검토하세요", "순위 경쟁 중이라면 부족한 포지션을, 처졌다면 유망주 확보를 노릴 때입니다.", { tab: "offseason", sub: "trade" });
     if (m === 8 || (m === 9 && day < 23)) add("ADV_DRAFT_PREP", "드래프트 방침과 스카우트 파견을 점검하세요", "청소년 대표 직관과 스카우트 조사도가 지명 정확도를 좌우합니다.", { tab: "offseason", sub: "draft" });
@@ -464,7 +535,10 @@
       }
     });
     const fresh = advicePool.filter((r) => !isSnoozed(context, r.id));
-    const seasonal = fresh.filter((r) => r.kind === "SEASONAL").slice(0, 1);
+    const curM = Number(today.slice(5, 7));
+    const curD = Number(today.slice(8, 10));
+    const seasonalLimit = curM === 1 || curM === 2 || (curM === 3 && curD < 22) ? 4 : 1;
+    const seasonal = fresh.filter((r) => r.kind === "SEASONAL").slice(0, seasonalLimit);
     // 이미 보이던 추천 먼저(순서 유지), 그다음 기다리던 추천
     const assistant = fresh
       .filter((r) => r.kind === "ASSISTANT")
