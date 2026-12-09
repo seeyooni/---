@@ -3591,6 +3591,258 @@
     };
   }
 
+  /* ── 선수 개별 1:1 면담 (라커룸 소통 · 선수당 21일 독립 쿨다운) ── */
+  const PLAYER_ONE_ON_ONE_COOLDOWN_DAYS = 21;
+
+  function findOwnPlayer(team, playerId) {
+    if (!team || !playerId) return null;
+    const pool = [
+      ...(team.roster1G || []),
+      ...(team.roster2G || []),
+      ...(team.rosterDev || []),
+      ...(team.foreignRehabList || [])
+    ];
+    return pool.find((p) => p && p.id === playerId) || null;
+  }
+
+  function getPlayerOneOnOneCooldown(context, playerId) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    const p = findOwnPlayer(team, playerId);
+    if (!p) return { canMeet: false, daysLeft: PLAYER_ONE_ON_ONE_COOLDOWN_DAYS, lastDate: null };
+    const lastDate = p._lastGmOneOnOneDate || null;
+    if (!lastDate || !context.currentDate) return { canMeet: true, daysLeft: 0, lastDate };
+    const elapsed = Math.round((Date.parse(context.currentDate) - Date.parse(lastDate)) / 86400000);
+    if (!Number.isFinite(elapsed) || elapsed >= PLAYER_ONE_ON_ONE_COOLDOWN_DAYS) return { canMeet: true, daysLeft: 0, lastDate };
+    return { canMeet: false, daysLeft: Math.max(1, PLAYER_ONE_ON_ONE_COOLDOWN_DAYS - elapsed), lastDate };
+  }
+
+  function createPlayerOneOnOneSession(context, playerId) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    const p = findOwnPlayer(team, playerId);
+    if (!team || !p) return null;
+
+    const morale = Math.round(Number(p.morale ?? 75));
+    const fatigue = Math.round(Number(p.fatigue) || 0);
+    const condPct = Math.round((Number(p.cond ?? 1) || 1) * 100);
+    const ovr = typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr) || 70;
+    const isDomestic = !p.nationality || p.nationality === "KOR";
+    const reqFa = p.origin === "UNIV" ? 7 : 8;
+    const toFa = Math.max(0, reqFa - (Number(p.faYears) || 0));
+    const isCaptain = team.captainId === p.id;
+    const hasInjury = Boolean(p.injury && (p.injury.active || (p.injury.daysLeft || 0) > 0));
+    const roleLabel = `${p.pos || "선수"} · ${p.status === "1GUN" ? "1군" : p.status === "2GUN" ? "2군" : "육성"}`;
+    const sp = { dept: "player", speaker: p.name, role: roleLabel };
+    const gmName = (context.gmProfile && context.gmProfile.name) || "단장";
+
+    const intro = p.tradeDemand
+      ? `단장님, 솔직히 말씀드리겠습니다. 지금 상황에서는 제 역할을 찾기 어렵습니다. 트레이드든 기용 보장든 확실한 답을 듣고 싶습니다.`
+      : morale <= 45
+        ? `단장님, 부르셨습니까. 요즘 솔직히 야구가 잘 풀리지 않아 마음고생이 큽니다(사기 ${morale}).`
+        : hasInjury
+          ? `단장님, 부상으로 팀에 보탬이 되지 못해 죄송합니다. 하루빨리 완벽한 몸 상태로 돌아가고 싶습니다.`
+          : isDomestic && toFa <= 1 && ovr >= 74
+            ? `단장님, 자리 마련해 주셔서 감사합니다. 이제 FA 자격이 눈앞이라 저도 미래를 진지하게 고민하고 있습니다.`
+            : p.status !== "1GUN" && (p.age || 25) <= 24
+              ? `단장님, 불러주셔서 영광입니다! 2군에서 매일 이를 악물고 준비하고 있습니다. 1군 기회를 꼭 잡고 싶습니다.`
+              : isCaptain
+                ? `단장님, 주장으로서 선수단 분위기 잘 다잡고 있습니다. 오늘 편하게 말씀 나누시죠.`
+                : `단장님, 호출해 주셔서 감사합니다. 시즌 준비와 경기력 끌어올리는 데 집중하고 있습니다.`;
+
+    const statusBrief = `현재 OVR ${ovr} · 사기 ${morale}/100 · 컨디션 ${condPct}% · 피로도 ${fatigue}${
+      hasInjury ? ` · 부상 재활 중(${p.injury.daysLeft || "치료"}일)` : ""
+    }${isDomestic ? ` · FA까지 ${toFa === 0 ? "자격 충족" : `${toFa}시즌`}` : " · 외국인/아시아쿼터"}.`;
+
+    const yr = context.currentYear || 2027;
+    const canBoostTrust = p._oneOnOneTrustYear !== yr;
+    const mgrBoostCapOk = (team._playerOneOnOneMgrBoostCountYear === yr ? team._playerOneOnOneMgrBoostCount || 0 : 0) < 3;
+
+    return {
+      id: `PLAYER_ONE_ON_ONE_${p.id}`,
+      isOneOnOne: true,
+      isPlayerOneOnOne: true,
+      playerId: p.id,
+      playerName: p.name,
+      playerRole: roleLabel,
+      tag: "선수 1:1 면담",
+      title: `${p.name}(${p.pos}·${p.age}세) 단장실 1:1 면담`,
+      subtitle: statusBrief,
+      participants: ["player"],
+      turns: [turn(sp, morale <= 45 || p.tradeDemand ? "우려" : "인사", intro)],
+      questions: [
+        {
+          id: "pq_body",
+          label: "요즘 몸 상태와 경기 감각, 라커룸 분위기는 어떤가?",
+          replies: [
+            turn(
+              sp,
+              fatigue >= 65 || hasInjury ? "우려" : "답변",
+              hasInjury
+                ? `재활은 계획대로 가고 있습니다만 무리하면 재발할까 걱정입니다. 구단 메디컬 일정에 맞춰 복귀하고 싶습니다.`
+                : fatigue >= 65
+                  ? `솔직히 피로가 꽤 쌓였습니다(피로도 ${fatigue}). 하루이틀 숨 고를 틈이 있으면 훨씬 나은 공/스윙이 나올 것 같습니다.`
+                  : `몸 상태는 나쁘지 않습니다(컨디션 ${condPct}%). 동료들과 호흡도 잘 맞고 있습니다.`
+            )
+          ]
+        },
+        {
+          id: "pq_future",
+          label: "앞으로의 역할이나 계약(FA)에 대해 솔직하게 바라는 점이 있나?",
+          replies: [
+            turn(
+              sp,
+              "답변",
+              isDomestic && toFa <= 1
+                ? `저도 이 팀에서 팬들 사랑받으며 오래 뛰고 싶습니다. 구단이 제 가치를 인정해 준다면 다년계약이나 잔류를 최우선으로 생각하겠습니다.`
+                : p.status !== "1GUN"
+                  ? `단장님께서 저를 믿고 1군 콜업 기회만 한 번 주신다면 확실히 증명해 보이겠습니다.`
+                  : `지금 맡은 보직에서 끝까지 팀 승리에 기여하고 싶습니다. 프런트에서 믿어주시면 흔들리지 않겠습니다.`
+            )
+          ]
+        },
+        {
+          id: "pq_club",
+          label: "현장 코칭스태프나 구단 지원에서 아쉬운 점이 있으면 말해 보게.",
+          replies: [
+            turn(
+              sp,
+              morale <= 50 ? "우려" : "답변",
+              morale <= 50
+                ? `출전 기조나 역할이 자주 흔들릴 때 선수들이 가장 불안해합니다. 방향만 명확히 잡아주시면 좋겠습니다.`
+                : `트레이닝과 전력분석 지원에 만족합니다. 단장님께서 직접 불러 얘기 들어주신 것만으로도 큰 힘이 됩니다.`
+            )
+          ]
+        }
+      ],
+      decisions: [
+        {
+          id: "trust_role",
+          label: "신뢰 표명 · 핵심 역할 약속",
+          summary: "구단의 신뢰를 직접 전하고 선수 사기를 크게 끌어올립니다. (트레이드 요구 완화 · FA 잔류 호감도 확보)",
+          effectsLabel: `${p.name} 사기 +10${p.tradeDemand ? " · 트레이드 불만 진정" : ""}${isDomestic && toFa <= 1 ? " · FA 잔류 호감" : ""}${canBoostTrust ? " · 선수단 신뢰 +1" : ""}`,
+          apply: (ctx, tm) => {
+            p.morale = clamp((Number(p.morale ?? 75)) + 10, 0, 100);
+            const eff = [`${p.name} 사기 +10 (${Math.round(p.morale)})`];
+            if (p.tradeDemand && p.morale >= 55) {
+              p.tradeDemand = false;
+              eff.push("트레이드 요구 철회");
+            }
+            if (isDomestic && toFa <= 1) {
+              p._faLoyaltyBonus = true;
+              eff.push("FA 잔류 호감 확보");
+            }
+            if (canBoostTrust) {
+              const ext = gm().Extensions;
+              if (ext && typeof ext.ensureRealisticGMState === "function") {
+                const rgm = ext.ensureRealisticGMState(tm);
+                rgm.clubTrustScore = clamp((rgm.clubTrustScore || 75) + 1, 0, 100);
+              }
+              p._oneOnOneTrustYear = yr;
+              eff.push("선수단 신뢰 +1");
+            }
+            return eff;
+          },
+          reactions: [turn(sp, "찬성", "단장님께서 직접 믿어주시니 마음이 확 놓입니다. 그라운드에서 결과로 보답하겠습니다!")]
+        },
+        {
+          id: "mental_rest",
+          label: "컨디션 케어 · 멘탈 재정비 지원",
+          summary: "피로도를 낮추고 컨디션·회복 속도를 챙겨 부상 위험을 줄입니다.",
+          effectsLabel: `${p.name} 피로 -18 · 체력 +10 · 사기 +6${hasInjury && (p.injury.daysLeft || 0) > 1 ? " · 재활 -1일" : ""}`,
+          apply: () => {
+            p.fatigue = clamp((Number(p.fatigue) || 0) - 18, 0, 100);
+            p.stamina = clamp((Number(p.stamina ?? 80)) + 10, 0, 100);
+            p.morale = clamp((Number(p.morale ?? 75)) + 6, 0, 100);
+            const eff = [`${p.name} 피로 -18`, "체력 +10", "사기 +6"];
+            if (hasInjury && (p.injury.daysLeft || 0) > 1) {
+              p.injury.daysLeft = Math.max(1, p.injury.daysLeft - 1);
+              eff.push(`재활 -1일 (${p.injury.daysLeft}일 남음)`);
+            }
+            return eff;
+          },
+          reactions: [turn(sp, "찬성", "몸 상태까지 세심하게 챙겨주셔서 감사합니다. 확실히 회복해서 좋은 컨디션으로 나서겠습니다.")]
+        },
+        {
+          id: "challenge_pro",
+          label: "경쟁 자극 · 프로 의식 강조",
+          summary: "실력으로 증명하라는 분명한 메시지를 전해 경기 집중력(컨디션)과 현장 기강을 세웁니다.",
+          effectsLabel: `${p.name} 컨디션 +5% · ${(p.age || 25) <= 24 ? "사기 +4 (유망주 분발)" : "사기 -4"}${mgrBoostCapOk ? " · 감독 신임 +2" : ""}`,
+          apply: (ctx, tm) => {
+            p.cond = clamp(+((Number(p.cond ?? 1) || 1) + 0.05).toFixed(2), 0.7, 1.15);
+            const mDelta = (p.age || 25) <= 24 ? 4 : -4;
+            p.morale = clamp((Number(p.morale ?? 75)) + mDelta, 0, 100);
+            const eff = [`${p.name} 컨디션 +5%`, `사기 ${mDelta >= 0 ? "+" : ""}${mDelta}`];
+            if (mgrBoostCapOk) {
+              const out = applyMeetingDeltas(ctx, tm, { managerTrust: 2 });
+              tm._playerOneOnOneMgrBoostCountYear = yr;
+              tm._playerOneOnOneMgrBoostCount = (tm._playerOneOnOneMgrBoostCount || 0) + 1;
+              eff.push(...out);
+            }
+            return eff;
+          },
+          reactions: [
+            turn(
+              sp,
+              (p.age || 25) <= 24 ? "찬성" : "수용",
+              (p.age || 25) <= 24
+                ? "알겠습니다! 실력으로 반드시 1군 자리를 쟁취하겠습니다."
+                : "단장님 뜻은 알겠습니다. 결국 그라운드 성적으로 보여드리겠습니다."
+            )
+          ]
+        }
+      ],
+      meta: {
+        teamName: team.name,
+        gmName,
+        date: context.currentDate || "",
+        budgetText: fmtEokShort(team.budget || 0)
+      }
+    };
+  }
+
+  function resolvePlayerOneOnOneDecision(context, playerId, decisionId) {
+    const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
+    const p = findOwnPlayer(team, playerId);
+    if (!team || !p) return { ok: false, reason: "선수를 찾을 수 없습니다." };
+    const cd = getPlayerOneOnOneCooldown(context, playerId);
+    if (!cd.canMeet) {
+      return { ok: false, reason: `${p.name} 선수와의 1:1 면담은 21일 간격으로 가능합니다. (${cd.daysLeft}일 후 가능)` };
+    }
+    const session = createPlayerOneOnOneSession(context, playerId);
+    if (!session) return { ok: false, reason: "면담 세션을 열 수 없습니다." };
+    const dec = (session.decisions || []).find((d) => d.id === decisionId);
+    if (!dec) return { ok: false, reason: "선택한 면담 지시를 찾을 수 없습니다." };
+
+    const effectsApplied = typeof dec.apply === "function" ? dec.apply(context, team) : [];
+    p._lastGmOneOnOneDate = context.currentDate || "";
+
+    if (!Array.isArray(context.deptReports)) context.deptReports = [];
+    context.deptReports.push({
+      date: context.currentDate || null,
+      year: Number(context.currentYear) || null,
+      week: Number(context.currentWeek) || null,
+      dept: "coaching",
+      label: `라커룸 · ${p.name} 1:1 면담`,
+      head: p.name,
+      handled: 1,
+      exceptions: 0,
+      lines: [`선수 1:1 면담: ${dec.label}${effectsApplied.length ? ` (${effectsApplied.join(" · ")})` : ""}`]
+    });
+    if (context.deptReports.length > REPORT_CAP) {
+      context.deptReports = context.deptReports.slice(-REPORT_CAP);
+    }
+
+    return {
+      ok: true,
+      isOneOnOne: true,
+      isPlayerOneOnOne: true,
+      playerId,
+      title: session.title,
+      decisionLabel: dec.label,
+      effectsApplied,
+      reactions: dec.reactions || []
+    };
+  }
+
   /* ── 자가점검 (assert 기반 · 외부 프레임워크 없음) ── */
   function selfCheck() {
     const errors = [];
@@ -3815,6 +4067,9 @@
     getOneOnOneCooldown,
     createOneOnOneSession,
     resolveOneOnOneDecision,
+    getPlayerOneOnOneCooldown,
+    createPlayerOneOnOneSession,
+    resolvePlayerOneOnOneDecision,
     selfCheck
   };
 });

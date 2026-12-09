@@ -1278,25 +1278,34 @@
       metaEl.textContent = `${m.date || ctx.currentDate} · 가용 예산 ${m.budgetText || fmtMoney(team.budget)}${session && session.tag ? ` · ${session.tag}` : ""}`;
     }
 
-    // 참석자 바: 현재 안건에 실제 참석한 팀장만 간결한 칩으로 표시
+    // 참석자 바: 현재 안건에 실제 참석한 팀장(또는 1:1 면담 선수)만 간결한 칩으로 표시
     if (seatsEl) {
-      const cState = typeof DH.ensureConflictState === "function" ? DH.ensureConflictState(team) : { byDept: {} };
-      const shownDepts = session && activeParts.size ? DH.DEPTS.filter((d) => activeParts.has(d)) : DH.DEPTS;
-      const seatChips = shownDepts.map((dept) => {
-        const meta = DH.DEPT_META[dept];
-        const h = heads[dept];
-        const isSpk = Boolean(lastTurn && lastTurn.dept === dept);
-        const fr = (cState.byDept && cState.byDept[dept] && Number(cState.byDept[dept].friction)) || 0;
-        const frCls = fr >= 80 ? "is-crisis" : fr >= 65 ? "is-warn" : "";
-        const name = h ? h.name : `${meta.label} 대행`;
-        const avatarText = h ? speakerInitials(h.name, meta.label) : speakerInitials(meta.label, "대");
-        return `
-          <div class="meeting-seat ${isSpk ? "is-speaking" : ""} ${frCls}" title="${esc(meta.label)} · ${esc(name)}${fr >= 45 ? ` (마찰 ${fr})` : ""}">
+      if (session && session.isPlayerOneOnOne) {
+        const avatarText = speakerInitials(session.playerName, "선");
+        seatsEl.innerHTML = `<span class="tiny muted" style="flex-shrink:0;margin-right:2px">면담</span>
+          <div class="meeting-seat is-speaking" title="${esc(session.playerName)} · ${esc(session.playerRole || "")}">
             <span class="meeting-seat-avatar">${esc(avatarText)}</span>
-            <span><strong>${esc(name)}</strong>${h ? ` <span class="muted">${esc(meta.label)}</span>` : ""}</span>
+            <span><strong>${esc(session.playerName)}</strong> <span class="muted">${esc(session.playerRole || "")}</span></span>
           </div>`;
-      });
-      seatsEl.innerHTML = `<span class="tiny muted" style="flex-shrink:0;margin-right:2px">참석</span>${seatChips.join("")}`;
+      } else {
+        const cState = typeof DH.ensureConflictState === "function" ? DH.ensureConflictState(team) : { byDept: {} };
+        const shownDepts = session && activeParts.size ? DH.DEPTS.filter((d) => activeParts.has(d)) : DH.DEPTS;
+        const seatChips = shownDepts.map((dept) => {
+          const meta = DH.DEPT_META[dept];
+          const h = heads[dept];
+          const isSpk = Boolean(lastTurn && lastTurn.dept === dept);
+          const fr = (cState.byDept && cState.byDept[dept] && Number(cState.byDept[dept].friction)) || 0;
+          const frCls = fr >= 80 ? "is-crisis" : fr >= 65 ? "is-warn" : "";
+          const name = h ? h.name : `${meta.label} 대행`;
+          const avatarText = h ? speakerInitials(h.name, meta.label) : speakerInitials(meta.label, "대");
+          return `
+            <div class="meeting-seat ${isSpk ? "is-speaking" : ""} ${frCls}" title="${esc(meta.label)} · ${esc(name)}${fr >= 45 ? ` (마찰 ${fr})` : ""}">
+              <span class="meeting-seat-avatar">${esc(avatarText)}</span>
+              <span><strong>${esc(name)}</strong>${h ? ` <span class="muted">${esc(meta.label)}</span>` : ""}</span>
+            </div>`;
+        });
+        seatsEl.innerHTML = `<span class="tiny muted" style="flex-shrink:0;margin-right:2px">참석</span>${seatChips.join("")}`;
+      }
     }
 
     // 권한 · 위임 지침 탭 본문
@@ -1394,7 +1403,7 @@
           </div>`
         : `<div style="padding:14px 16px;border:1px solid var(--good);border-radius:10px;background:var(--surface)">
             <div style="font-weight:700;color:var(--good);margin-bottom:4px">✓ ${isOneOnOne ? "1:1 면담 완료" : "의결 완료"} — ${esc(resolved.decisionLabel)}</div>
-            <div class="tiny muted" style="margin-bottom:12px">${resolved.effectsApplied && resolved.effectsApplied.length ? `즉시 반영: <strong style="color:var(--text-main)">${esc(resolved.effectsApplied.join(" · "))}</strong>` : "회의록에 기록되었습니다."} · ${isOneOnOne ? "이 팀장과의 다음 1:1 면담은 14일 후 가능합니다." : "다음 전략회의는 7일 후 소집할 수 있습니다."}</div>
+            <div class="tiny muted" style="margin-bottom:12px">${resolved.effectsApplied && resolved.effectsApplied.length ? `즉시 반영: <strong style="color:var(--text-main)">${esc(resolved.effectsApplied.join(" · "))}</strong>` : "회의록에 기록되었습니다."} · ${session.isPlayerOneOnOne ? "이 선수와의 다음 1:1 면담은 21일 후 가능합니다." : isOneOnOne ? "이 팀장과의 다음 1:1 면담은 14일 후 가능합니다." : "다음 전략회의는 7일 후 소집할 수 있습니다."}</div>
             <button type="button" class="btn-xs primary" data-meeting-close="1">${isOneOnOne ? "면담 마치기" : "회의실 나가기"}</button>
           </div>`;
 
@@ -1501,6 +1510,36 @@
     if (stageEl) stageEl.scrollTop = 0;
   }
 
+  function openPlayerOneOnOneModal(playerId) {
+    const ctx = B().STATE.ctx;
+    const DH = GM.DeptHeads;
+    if (!ctx || !DH || typeof DH.createPlayerOneOnOneSession !== "function") return;
+    const cd =
+      typeof DH.getPlayerOneOnOneCooldown === "function"
+        ? DH.getPlayerOneOnOneCooldown(ctx, playerId)
+        : { canMeet: true, daysLeft: 0 };
+    if (!cd.canMeet) {
+      B().showToast(`이 선수와의 1:1 면담은 ${cd.daysLeft}일 후에 다시 진행할 수 있습니다.`, "info");
+      return;
+    }
+    const session = DH.createPlayerOneOnOneSession(ctx, playerId);
+    if (!session) {
+      B().showToast("면담 가능한 소속 선수를 찾을 수 없습니다.", "info");
+      return;
+    }
+    activeMeetingTab = "stage";
+    activeMeetingState = {
+      session,
+      askedIds: [],
+      transcript: (session.turns || []).slice(),
+      visibleCount: (session.turns || []).length,
+      resolved: null
+    };
+    renderDeptMeetingModal();
+    const stageEl = $("deptMeetingStage");
+    if (stageEl) stageEl.scrollTop = 0;
+  }
+
   function askDeptMeetingQuestion(questionId) {
     if (!activeMeetingState || activeMeetingState.resolved || !activeMeetingState.session) return;
     const { session, askedIds, transcript } = activeMeetingState;
@@ -1523,9 +1562,11 @@
     if (!ctx || !DH || !activeMeetingState || activeMeetingState.resolved || !activeMeetingState.session) return;
     const { session, transcript } = activeMeetingState;
     const isOneOnOne = Boolean(session.isOneOnOne);
-    const res = isOneOnOne
-      ? DH.resolveOneOnOneDecision(ctx, session.dept, decisionId)
-      : DH.resolveMeetingDecision(ctx, session.id, decisionId);
+    const res = session.isPlayerOneOnOne
+      ? DH.resolvePlayerOneOnOneDecision(ctx, session.playerId, decisionId)
+      : isOneOnOne
+        ? DH.resolveOneOnOneDecision(ctx, session.dept, decisionId)
+        : DH.resolveMeetingDecision(ctx, session.id, decisionId);
     if (!res || !res.ok) {
       B().showToast((res && res.reason) || "의결 처리에 실패했습니다.", "bad");
       return;
@@ -1554,6 +1595,7 @@
     renderDeptHeadsPanel,
     openDeptMeetingModal,
     openDeptOneOnOneModal,
+    openPlayerOneOnOneModal,
     closeDeptMeetingRoom,
     refreshDeptMeetingRoomIfOpen,
     setDeptMeetingTab,

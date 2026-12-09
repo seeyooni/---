@@ -6518,6 +6518,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         if (player.inRehab) {
           qa.push(`<button type="button" class="btn-xs ghost" data-rehab-exit="${player.id}">재활군 복귀</button>`);
         }
+        if (GM.DeptHeads && typeof GM.DeptHeads.getPlayerOneOnOneCooldown === "function") {
+          const pCd = GM.DeptHeads.getPlayerOneOnOneCooldown(ctx, player.id);
+          qa.push(
+            `<button type="button" class="btn-xs ${pCd.canMeet ? "primary" : "ghost"}" data-player-oneonone="${player.id}" title="${
+              pCd.canMeet ? "선수를 단장실로 불러 1:1 면담을 진행합니다" : `다음 1:1 면담까지 ${pCd.daysLeft}일 남았습니다`
+            }">${pCd.canMeet ? "단장실 1:1 면담" : `1:1 면담 (${pCd.daysLeft}일 후)`}</button>`
+          );
+        }
         if (qa.length) {
           ownDevSummaryHtml += `<div class="scout-actions" style="margin-top:8px">${qa.join("")}</div>`;
         }
@@ -10140,6 +10148,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       const oneOnOneBtn = e.target.closest("[data-dept-oneonone]");
       if (oneOnOneBtn && GM.UIFacilities && typeof GM.UIFacilities.openDeptOneOnOneModal === "function") {
         GM.UIFacilities.openDeptOneOnOneModal(oneOnOneBtn.dataset.deptOneonone || "");
+        return;
+      }
+      const playerOneOnOneBtn = e.target.closest("[data-player-oneonone]");
+      if (playerOneOnOneBtn && GM.UIFacilities && typeof GM.UIFacilities.openPlayerOneOnOneModal === "function") {
+        const mb = $("gmModalBackdrop");
+        if (mb) mb.hidden = true;
+        GM.UIFacilities.openPlayerOneOnOneModal(playerOneOnOneBtn.dataset.playerOneonone || "");
         return;
       }
       const switchMeetingBtn = e.target.closest("[data-meeting-switch]");
