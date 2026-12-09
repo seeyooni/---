@@ -8013,6 +8013,124 @@
       return { ok: true, summary: `[스프링캠프 완료] ${userTeam._springTicketCheckedYear} 시즌 티켓 정책 및 유니폼·MD 계획을 최종 확인했습니다.` };
     }
 
+    // [시즌 중 · 스토브리그 단장 직접 결재] 데드라인 노선 · 메디컬 보호 · 구단주 예산 협상 · 감독 재신임 · 보류/은퇴 예우
+    if (taskId === "ADV_TRADE_DEADLINE_STANCE") {
+      const year = context.currentYear || 2027;
+      const rgm = ensureRealisticGMState(userTeam);
+      const standings = Array.isArray(context.standings) ? context.standings : [];
+      const row = standings.find((s) => s && s.teamId === userTeam.id) || {};
+      const rank = Number(row.rank) || 5;
+      const stance = rank <= 4 ? "BUYER" : rank >= 8 ? "SELLER" : "HYBRID";
+      const stanceLabel = stance === "BUYER" ? "윈나우(바이어)" : stance === "SELLER" ? "리빌딩(셀러)" : "균형 유지(하이브리드)";
+      rgm.deadlineStance = stance;
+      userTeam._deadlineStanceYear = year;
+      userTeam.ownerTrust = clamp((userTeam.ownerTrust || 70) + 2, 0, 100);
+      if (gm && gm.DeptHeads && typeof gm.DeptHeads.ensureConflictState === "function") {
+        const cs = gm.DeptHeads.ensureConflictState(userTeam);
+        if (cs.byDept && cs.byDept.trade) cs.byDept.trade.friction = clamp((cs.byDept.trade.friction || 18) - 5, 0, 100);
+      }
+      return {
+        ok: true,
+        summary: `[데드라인 노선 선언] 현재 ${rank}위 기준 「${stanceLabel}」 노선을 공식 선언했습니다! (구단주 신임 +2 · 트레이드팀 마찰 -5)`
+      };
+    }
+
+    if (taskId === "ADV_SEASON_MEDICAL_LOAD") {
+      const dStr = String(context.currentDate || `${context.currentYear || 2027}-06-01`);
+      const ymKey = `${Number(dStr.slice(0, 4))}-${Number(dStr.slice(5, 7))}`;
+      const r1 = userTeam.roster1G || [];
+      let healed = 0;
+      let rested = 0;
+      r1.forEach((p) => {
+        if (!p) return;
+        if (p.injury && (p.injury.daysLeft || 0) > 1) {
+          p.injury.daysLeft = Math.max(1, p.injury.daysLeft - 2);
+          healed++;
+        } else if (p.type === "pitcher" && p.seasonStats && (p.seasonStats.ip || 0) >= 95) {
+          p.stamina = clamp((p.stamina ?? 80) + 12, 0, 100);
+          rested++;
+        }
+        p.morale = clamp((p.morale ?? 75) + 2, 0, 100);
+      });
+      userTeam._medicalReviewMonth = ymKey;
+      return {
+        ok: true,
+        summary: `[메디컬 보호 결재] 부상 복귀 관리(${healed}명 재활 -2일) 및 고이닝 투수 보호(${rested}명 체력 +12 · 1군 사기 +2)를 확정했습니다.`
+      };
+    }
+
+    if (taskId === "ADV_OFFSEASON_OWNER_BUDGET") {
+      const year = context.currentYear || 2027;
+      if (userTeam._ownerBudgetReviewYear === year) return { ok: false, reason: "이미 올해 구단주 시즌 결산 및 예산 협상을 마쳤습니다." };
+      const standings = Array.isArray(context.standings) ? context.standings : [];
+      const row = standings.find((s) => s && s.teamId === userTeam.id) || {};
+      const rank = Number(row.rank) || 5;
+      const ot = Number(userTeam.ownerTrust) || 65;
+      let grant = 30000; // 3억
+      let trustGain = 1;
+      let tier = "긴축 기조 속 최소 보강 실탄";
+      if (rank <= 3 || ot >= 75) {
+        grant = 150000; // 15억
+        trustGain = 3;
+        tier = "구단주 특별 우승·흥행 지원금";
+      } else if (rank <= 5 || ot >= 55) {
+        grant = 80000; // 8억
+        trustGain = 2;
+        tier = "안정적 전력 보강 증액";
+      }
+      userTeam.budget = (userTeam.budget || 0) + grant;
+      userTeam.ownerTrust = clamp(ot + trustGain, 0, 100);
+      userTeam._ownerBudgetReviewYear = year;
+      return {
+        ok: true,
+        summary: `[구단주 결산·예산 협상 완료] ${tier} ${(grant / 10000).toFixed(1)}억 원을 확보했습니다! (구단주 신임 +${trustGain} → ${userTeam.ownerTrust})`
+      };
+    }
+
+    if (taskId === "ADV_OFFSEASON_MANAGER_REVIEW") {
+      const year = context.currentYear || 2027;
+      if (userTeam._managerReviewYear === year) return { ok: false, reason: "이미 올해 사령탑 거취 점검을 완료했습니다." };
+      const mc = ensureManagerConflictState(userTeam);
+      if (mc.managerTrust <= 20) {
+        return { ok: false, reason: "감독 신임도가 20 이하입니다. 코칭스태프 면에서 경질 또는 청문회 처리를 진행하세요." };
+      }
+      mc.managerTrust = clamp((mc.managerTrust || 65) + 6, 0, 100);
+      mc.conflictGauge = clamp(100 - mc.managerTrust, 0, 100);
+      (userTeam.roster1G || []).forEach((p) => {
+        if (p) p.morale = clamp((p.morale ?? 75) + 3, 0, 100);
+      });
+      userTeam._managerReviewYear = year;
+      return {
+        ok: true,
+        summary: `[사령탑 재신임 확정] ${mc.managerName} 감독 체제로 다음 시즌을 이어가기로 확정했습니다! (감독 신임 +6 → ${mc.managerTrust} · 1군 사기 +3)`
+      };
+    }
+
+    if (taskId === "ADV_OFFSEASON_RESERVE_RETIRE") {
+      const year = context.currentYear || 2027;
+      if (userTeam._reserveRetireReviewYear === year) return { ok: false, reason: "이미 올해 보류명단·은퇴 예우 점검을 완료했습니다." };
+      const allP = userTeam.getAllPlayers ? userTeam.getAllPlayers() : [...(userTeam.roster1G || []), ...(userTeam.roster2G || [])];
+      const vets = allP.filter((p) => p && p.nationality === "KOR" && (p.age || 0) >= 36);
+      const rgm = ensureRealisticGMState(userTeam);
+      userTeam._reserveRetireReviewYear = year;
+      if (vets.length > 0) {
+        userTeam.fanRatio = clamp(+((userTeam.fanRatio || 60) + 2.5).toFixed(1), 0, 100);
+        rgm.clubTrustScore = clamp((rgm.clubTrustScore || 75) + 3, 0, 100);
+        (userTeam.roster1G || []).forEach((p) => {
+          if (p) p.morale = clamp((p.morale ?? 75) + 3, 0, 100);
+        });
+        return {
+          ok: true,
+          summary: `[보류명단 · 은퇴 예우 완료] ${vets[0].name} 등 베테랑 ${vets.length}명의 은퇴식·코치 연수 예우와 35인 보호명단 점검을 마쳤습니다! (팬심 +2.5 · 선수단 신뢰 +3 · 사기 +3)`
+        };
+      }
+      rgm.clubTrustScore = clamp((rgm.clubTrustScore || 75) + 2, 0, 100);
+      return {
+        ok: true,
+        summary: `[보류명단 · 35인 보호 점검 완료] ${year} 시즌 보류선수 명단과 2차 드래프트 35인 보호 구성을 최종 확인했습니다! (선수단 신뢰 +2)`
+      };
+    }
+
     return { ok: false, reason: "처리할 항목이 없거나 이미 완료되었습니다." };
   }
 

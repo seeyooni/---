@@ -1031,7 +1031,14 @@
       ADV_SPRING_FACILITIES: { tab: "facilities", facFace: "rnd" }, // 스프링캠프 의무: 동계 R&D 증축 점검
       ADV_SPRING_TICKET_MD: { tab: "facilities", facFace: "stadium" }, // 스프링캠프 의무: 개막 티켓·유니폼 MD 확정
       ADV_SPRING_FANFEST: { tab: "facilities", facFace: "stadium" }, // 스프링캠프 의무: 구단 출정식·팬 페스트
-      ADV_OPENING: { tab: "roster1g", rosterSub: "1GUN" } // 스프링캠프 의무: 개막 29인 엔트리·로테이션
+      ADV_OPENING: { tab: "roster1g", rosterSub: "1GUN" }, // 스프링캠프 의무: 개막 29인 엔트리·로테이션
+      ADV_SEASON_FOREIGN_REPLACE: { tab: "scouting", off: "foreign" }, // 시즌 중: 외국인 교체 결단
+      ADV_TRADE_DEADLINE_STANCE: { tab: "trade", off: "trade" }, // 시즌 중: 7/31 트레이드 데드라인 노선 선언
+      ADV_SEASON_MEDICAL_LOAD: { tab: "roster1g", rosterSub: "1GUN" }, // 시즌 중: 핵심 주력 부상·이닝 관리
+      ADV_SEASON_NONFA_EXT: { tab: "contracts", off: "nonfa" }, // 시즌 중: 비FA 다년계약 선제 협상
+      ADV_OFFSEASON_OWNER_BUDGET: { tab: "pennant", pennantSub: "owner" }, // 스토브리그: 구단주 결산·예산 협상
+      ADV_OFFSEASON_MANAGER_REVIEW: { tab: "manager", managerFace: "archetype" }, // 스토브리그: 감독 재신임·경질·면접
+      ADV_OFFSEASON_RESERVE_RETIRE: { tab: "contracts", off: "nonfa" } // 스토브리그: 보류명단·35인 보호·은퇴 예우
     };
     if (taskId && byId[taskId]) return byId[taskId];
     if (tab === "roster" || tab === "roster1g" || tab === "roster2g") {

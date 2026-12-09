@@ -759,8 +759,13 @@
                   )
                   .join("")}
               </select>
-              <button type="button" class="btn-xs ghost" data-rgm-set-archetype="1">성향 변경 적용</button>
-              <button type="button" class="btn-xs primary" data-rgm-open-usage-refusal="1">기용 거부(벤치 방치) 면담 모달</button>
+              <button type="button" class="btn-xs ghost" data-rgm-set-archetype="1">철학·성향 면접 적용</button>
+              ${
+                userTeam._managerReviewYear !== ctx.currentYear && mc.managerTrust > 20
+                  ? `<button type="button" class="btn-xs primary" data-assistant-quick-task="ADV_OFFSEASON_MANAGER_REVIEW">현 감독 재신임 확정</button>`
+                  : ""
+              }
+              <button type="button" class="btn-xs ghost" data-rgm-open-usage-refusal="1">기용 거부(벤치 방치) 면담</button>
               <!-- [복잡도 2차-15] '보호선수 감독 외압 면담' 제거 — 외압·파국 면 헤더 + 보호명단 패널에 이미 존재(진입 3→2곳) -->
             </div>
           </div>

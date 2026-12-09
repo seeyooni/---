@@ -595,11 +595,136 @@
     } else if (m === 3 && day < 22) {
       add("ADV_OPENING", "개막 엔트리를 점검하세요", "29명 엔트리와 선발 로테이션을 개막 전에 확정하세요.", { tab: "roster", sub: "1GUN" });
     }
+
+    // ── [시즌 중 · 스토브리그 단장 직접 결재 7종] ──
+    if (team) {
+      const year = context.currentYear || Number(String(context.currentDate || "2027").slice(0, 4));
+      const allP = team.getAllPlayers ? team.getAllPlayers() : [...(team.roster1G || []), ...(team.roster2G || [])];
+      const r1 = team.roster1G || [];
+      const rgm = team.realisticGMState || {};
+
+      // 1) 시즌 중 외국인 선수 교체 결단 (4~9월: 부진 URGENT 또는 14일 이상 부상 시)
+      if (m >= 4 && m <= 9) {
+        const fIssues = allP.filter(
+          (p) =>
+            p &&
+            p.nationality !== "KOR" &&
+            !p.isAsianQuarter &&
+            ((p.foreignStatus && p.foreignStatus.replaceSignal === "URGENT") || (p.injury && (p.injury.daysLeft || 0) >= 14))
+        );
+        if (fIssues.length > 0) {
+          add(
+            "ADV_SEASON_FOREIGN_REPLACE",
+            `외국인 선수 교체 결단 필요 (${fIssues[0].name}${fIssues.length > 1 ? ` 외 ${fIssues.length - 1}명` : ""})`,
+            "부진 또는 장기 부상 외국인 선수에 대해 웨이버 공시 후 대체 외국인(또는 부상 대체 6주 계약) 영입을 결정하세요.",
+            { tab: "scouting", sub: "foreign" },
+            "단장 직결"
+          );
+        }
+      }
+
+      // 2) 트레이드 데드라인(7월 31일) 노선 선언 (6~7월)
+      if ((m === 6 || m === 7) && team._deadlineStanceYear !== year) {
+        add(
+          "ADV_TRADE_DEADLINE_STANCE",
+          "7/31 트레이드 데드라인 노선 선언 (바이어 · 유지 · 셀러)",
+          "현재 순위에 맞춰 윈나우(바이어)/유지/리빌딩(셀러) 노선을 공식 선언해 트레이드팀·스카우팅팀과 구단주 기대치를 정렬하세요.",
+          { tab: "offseason", sub: "trade" },
+          "단장 직결",
+          "순위 기준 노선 선언"
+        );
+      }
+
+      // 3) 핵심 주력 부상 복귀 · 투구수/이닝 관리 최종 결정 (4~9월, 월 1회)
+      const ymKey = `${year}-${m}`;
+      if (m >= 4 && m <= 9 && team._medicalReviewMonth !== ymKey) {
+        const injuredKey = r1.filter((p) => p && p.injury && (p.injury.daysLeft || 0) > 0);
+        const heavyPitchers = r1.filter((p) => p && p.type === "pitcher" && p.seasonStats && (p.seasonStats.ip || 0) >= 95);
+        if (injuredKey.length > 0 || heavyPitchers.length > 0) {
+          const targetName = injuredKey[0] ? injuredKey[0].name : heavyPitchers[0].name;
+          add(
+            "ADV_SEASON_MEDICAL_LOAD",
+            `핵심 주력 부상 복귀 · 이닝/투구수 관리 결정 (${targetName} 등)`,
+            "현장은 조기 복귀·연투를 원하고 메디컬은 휴식을 권고합니다. 단장 직권으로 보호 프로토콜을 결재해 큰 부상을 예방하세요.",
+            { tab: "roster", sub: "1GUN" },
+            "단장 직결",
+            "메디컬 보호 결재"
+          );
+        }
+      }
+
+      // 4) 시즌 중 비FA 다년계약 선제 협상 (5~11월: FA 임박 핵심 국내 스타 있을 때)
+      if (m >= 5 && m <= 11) {
+        const isLocked = (p) => Boolean(p && ((p.contractYears || 1) > 1 || (p.nonFAContract && p.nonFAContract.active)));
+        const nonFaCands = r1
+          .filter(
+            (p) =>
+              p &&
+              p.nationality === "KOR" &&
+              !isLocked(p) &&
+              typeof p.getTrueOvr === "function" &&
+              p.getTrueOvr() >= 76 &&
+              ((p.faYearsLeft != null && p.faYearsLeft <= 1) || p.fa2026Grade)
+          )
+          .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+        if (nonFaCands.length > 0) {
+          add(
+            "ADV_SEASON_NONFA_EXT",
+            `비FA 다년계약 선제 협상 (${nonFaCands[0].name} 등 ${nonFaCands.length}명)`,
+            "핵심 예비 FA 선수가 시장에 나가기 전 비FA 다년계약으로 선제 잔류를 추진하세요.",
+            { tab: "offseason", sub: "nonfa" },
+            "단장 직결"
+          );
+        }
+      }
+
+      // 5) 포스트시즌 종료 직후 구단주 시즌 결산 보고 & 내년 예산 협상 (10~11월)
+      if ((m === 10 || m === 11) && team._ownerBudgetReviewYear !== year) {
+        add(
+          "ADV_OFFSEASON_OWNER_BUDGET",
+          `${year} 시즌 구단주 결산 보고 · 내년 예산 협상`,
+          "올 시즌 성적과 흥행 결과를 구단주에게 보고하고 내년 스토브리그·FA 운영 예산을 직접 확보하세요.",
+          { tab: "pennant", sub: "owner" },
+          "스토브리그 직결",
+          "결산 보고 & 예산 협상"
+        );
+      }
+
+      // 6) 감독·수석코치 재신임 / 경질 및 새 사령탑 면접 (10~12월)
+      if ((m === 10 || m === 11 || m === 12) && team._managerReviewYear !== year) {
+        const mgrName = (team.coachingStaff && team.coachingStaff.manager && team.coachingStaff.manager.name) || "1군 감독";
+        const mgrTrust = (team.managerConflictState && team.managerConflictState.managerTrust) ?? 65;
+        add(
+          "ADV_OFFSEASON_MANAGER_REVIEW",
+          `${mgrName} 감독 재신임 / 경질 · 차기 사령탑 철학 점검`,
+          mgrTrust <= 20
+            ? "감독 신임도가 위기 수준입니다. 코칭스태프 면에서 경질 및 새 사령탑 철학 선임을 결정하세요."
+            : "시즌을 마감하며 현 감독의 재신임 또는 야구 철학(육성·윈나우·데이터) 재정립을 확정하세요.",
+          { tab: "manager", managerFace: "archetype" },
+          "스토브리그 직결",
+          mgrTrust <= 20 ? "" : "현 감독 재신임 확정"
+        );
+      }
+
+      // 7) 보류선수 명단(11월 25일) · 2차 드래프트 35인 보호 · 은퇴 선수 예우 확정 (11월)
+      if (m === 11 && team._reserveRetireReviewYear !== year) {
+        const vets = allP.filter((p) => p && p.nationality === "KOR" && (p.age || 0) >= 36);
+        add(
+          "ADV_OFFSEASON_RESERVE_RETIRE",
+          `보류선수 명단(11/25) · 35인 보호 · 은퇴 예우 확정${vets.length ? ` (베테랑 ${vets.length}명)` : ""}`,
+          "보류선수 명단 정리와 2차 드래프트 35인 보호명단, 베테랑 은퇴식·코치 연수 예우를 최종 확정하세요.",
+          { tab: "offseason", sub: "nonfa" },
+          "스토브리그 직결",
+          "은퇴 예우 · 명단 확정"
+        );
+      }
+    }
+
     if (m >= 4 && m <= 6) add("ADV_EARLY", "시즌 초 기록을 보고 1군 승격 후보를 고르세요", "2군 성적이 좋은 유망주는 1군 경험으로 더 빨리 큽니다.", { tab: "roster", sub: "2GUN" });
-    if (m === 7) add("ADV_TRADE_DEADLINE", "7월 말 트레이드 마감 전 보강을 검토하세요", "순위 경쟁 중이라면 부족한 포지션을, 처졌다면 유망주 확보를 노릴 때입니다.", { tab: "offseason", sub: "trade" });
+    if (m === 7 && (!team || team._deadlineStanceYear === (context.currentYear || 2027))) {
+      add("ADV_TRADE_DEADLINE", "7월 말 트레이드 마감 전 보강을 검토하세요", "순위 경쟁 중이라면 부족한 포지션을, 처졌다면 유망주 확보를 노릴 때입니다.", { tab: "offseason", sub: "trade" });
+    }
     if (m === 8 || (m === 9 && day < 23)) add("ADV_DRAFT_PREP", "드래프트 방침과 스카우트 파견을 점검하세요", "청소년 대표 직관과 스카우트 조사도가 지명 정확도를 좌우합니다.", { tab: "offseason", sub: "draft" });
-    if (m === 10) add("ADV_POSTSEASON", "포스트시즌 결과에 따라 겨울 예산을 계획하세요", "배당금과 구단주 신임이 다음 시즌 예산에 반영됩니다.", { tab: "pennant", sub: "rank" });
-    if (m === 11) add("ADV_NONFA", "FA 직전 핵심 선수와 비FA 다년계약을 검토하세요", "12월 1일 공시 전에 묶지 않으면 다른 구단과 경쟁해야 합니다.", { tab: "offseason", sub: "nonfa" });
     if (m === 12) add("ADV_CAP", "12월 10일 예산 상한 심사 전에 상한을 확인하세요", "상한을 넘으면 제재금, 3회 연속 초과면 1라운드 지명권이 밀립니다.", { tab: "offseason", sub: "nonfa" });
     return out;
   }
@@ -630,7 +755,7 @@
     const fresh = advicePool.filter((r) => !isSnoozed(context, r.id));
     const curM = Number(today.slice(5, 7));
     const curD = Number(today.slice(8, 10));
-    const seasonalLimit = curM === 1 || curM === 2 || (curM === 3 && curD < 22) ? 6 : 1;
+    const seasonalLimit = curM === 1 || curM === 2 || (curM === 3 && curD < 22) ? 6 : 4;
     const seasonal = fresh.filter((r) => r.kind === "SEASONAL").slice(0, seasonalLimit);
     // 이미 보이던 추천 먼저(순서 유지), 그다음 기다리던 추천
     const assistant = fresh
