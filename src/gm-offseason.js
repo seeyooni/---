@@ -1499,8 +1499,10 @@
     }
 
     // 포스팅 불허 등으로 시장 평가를 원하게 된 선수는 원소속팀 프리미엄이 사라진다
+    const loyaltyHomeBoost = options.isHomeTeam && player._faLoyaltyBonus && !player.wantsMarketTest ? 0.04 : 0;
     const homeTeamBonus =
-      options.isHomeTeam && !player.wantsMarketTest ? (options.isPriorityPhase ? 1.07 : 1.03) : options.isHomeTeam ? 0.97 : 1.0;
+      (options.isHomeTeam && !player.wantsMarketTest ? (options.isPriorityPhase ? 1.07 : 1.03) : options.isHomeTeam ? 0.97 : 1.0) +
+      loyaltyHomeBoost;
     const negotiatorBonus = options.hasNegotiatorTrait ? 1.05 : 1.0;
 
     const optUtilityManwon =
@@ -2790,6 +2792,7 @@
       if (KBO_GM && KBO_GM.Press && typeof KBO_GM.Press.notifyBigSigning === "function") {
         KBO_GM.Press.notifyBigSigning(context, userTeam, faPlayer, "FA");
       }
+      delete faPlayer._faLoyaltyBonus;
 
       const signedRecord = {
         playerId: faPlayer.id,

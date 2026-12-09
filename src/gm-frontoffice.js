@@ -430,9 +430,74 @@
     const g = (typeof KBO_GM !== "undefined" && KBO_GM) || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || {};
     const team = context && context.getUserTeam ? context.getUserTeam() : null;
     const out = [];
-    const add = (id, title, desc, target, badge, quickActionLabel) =>
-      out.push({ id, title, desc, target, kind: "SEASONAL", badge: badge || "", quickActionLabel: quickActionLabel || "" });
+    const add = (id, title, desc, target, badge, quickActionLabel, extra) =>
+      out.push({ id, title, desc, target, kind: "SEASONAL", badge: badge || "", quickActionLabel: quickActionLabel || "", ...(extra || {}) });
     const isSpringSeason = m === 1 || m === 2 || (m === 3 && day < 22);
+
+    // 0) 대기 중인 기자회견 최우선 노출 (홍보실 서브탭에 숨지 않도록 단장실 첫 화면으로 끌어올림)
+    if (team && team.pressState && team.pressState.pendingBriefing) {
+      const pb = team.pressState.pendingBriefing;
+      add(
+        "ADV_PRESS_BRIEFING",
+        `[기자회견 대기] ${pb.title || "언론 브리핑"} (마감 ${pb.deadline || "-"})`,
+        "취재진이 단장의 공식 입장을 기다리고 있습니다. 답변 톤에 따라 팬심·언론 여론·구단주·감독 신임이 움직입니다.",
+        { tab: "pennant", pennantSub: "press" },
+        "긴급 언론 대응",
+        "기자회견장 입장",
+        { briefingId: pb.id }
+      );
+    }
+
+    // 0-b) 사기 저하 · 트레이드 요구 · FA 임박 주전 선수 1:1 면담 권유
+    if (team) {
+      const allOwn = team.getAllPlayers ? team.getAllPlayers() : [...(team.roster1G || []), ...(team.roster2G || [])];
+      const dh = g.DeptHeads;
+      const canTalk = (p) => !dh || typeof dh.getPlayerOneOnOneCooldown !== "function" || Boolean(dh.getPlayerOneOnOneCooldown(context, p.id).canMeet);
+      const toFaOf = (p) => Math.max(0, 8 - (Number(p.faYears) || 0));
+      const ovrOf = (p) => (typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr || 0));
+      let pick = null;
+      let pickReason = "";
+      let pickScore = 0;
+      for (const p of allOwn) {
+        if (!p || !canTalk(p)) continue;
+        const mor = Number(p.morale ?? 75);
+        const isDom = p.nationality === "KOR";
+        const toFa = toFaOf(p);
+        const ovr = ovrOf(p);
+        let score = 0;
+        let reason = "";
+        if (p.tradeDemand) {
+          score = 100 + ovr;
+          reason = "트레이드 요구 중";
+        } else if (mor <= 52) {
+          score = 70 + (55 - mor) + (p.status === "1GUN" ? 15 : 0);
+          reason = `사기 저하 (${Math.round(mor)})`;
+        } else if (isDom && toFa <= 1 && ovr >= 75 && !p._faLoyaltyBonus && !p.isMultiYearExtended) {
+          score = 50 + ovr * 0.4;
+          reason = "FA 임박 주전 · 잔류 호감 확보";
+        }
+        if (score > pickScore) {
+          pickScore = score;
+          pick = p;
+          pickReason = reason;
+        }
+      }
+      if (pick) {
+        add(
+          "ADV_PLAYER_ONEONONE",
+          `선수 1:1 면담 권유 — ${pick.name}(${pick.pos}) · ${pickReason}`,
+          pick.tradeDemand
+            ? "트레이드 요구 중인 선수를 단장실로 불러 신뢰를 표명하면 불만을 진정시킬 수 있습니다."
+            : pickReason.includes("FA")
+              ? "FA 직전 주전 선수와 1:1 면담으로 신뢰를 전하면 재계약·비FA 협상 시 잔류 호감 보너스가 적용됩니다."
+              : "사기가 떨어진 선수를 단장실로 불러 멘탈 케어 또는 역할 신뢰를 전달하세요.",
+          { tab: "roster", sub: pick.status === "2GUN" ? "2GUN" : "1GUN" },
+          "선수단 관리",
+          "1:1 면담 열기",
+          { playerId: pick.id }
+        );
+      }
+    }
 
     if (isSpringSeason && team) {
       const allP = team.getAllPlayers ? team.getAllPlayers() : [...(team.roster1G || []), ...(team.roster2G || [])];
@@ -1110,6 +1175,14 @@
         "공개 공약의 기한이 다가오는데 목표를 달성할 수 있습니까?",
         "공약을 지키지 못한다면 어떤 책임을 지겠습니까?"
       ]
+    },
+    GM_BRIEFING: {
+      title: "단장 긴급 언론 브리핑",
+      goal: "구단 운영 방향과 현장 신뢰 확립을",
+      questions: [
+        "최근 구단 행보와 선수단 운영 기조에 대해 팬들과 취재진에게 직접 설명해 주시겠습니까?",
+        "현장 코칭스태프와 프런트의 소통, 그리고 남은 시즌 방향성은 어떻게 잡아가고 있습니까?"
+      ]
     }
   };
 
@@ -1529,6 +1602,20 @@
       player.morale = clamp(numeric(player.morale) + fitted.morale);
       player.moraleReason = "단장 기자회견 발언";
     });
+    // 감독 신임도 연동: 현장 감싸기(PROTECT)는 감독 신임 상승, 갈등 중 원칙론(PRINCIPLE)은 하락
+    let managerTrustDelta = 0;
+    const rawMgrDelta =
+      toneKey === "PROTECT"
+        ? (briefing.trigger === "MANAGER_CONFLICT" ? 4 : 2)
+        : toneKey === "PRINCIPLE" && briefing.trigger === "MANAGER_CONFLICT"
+          ? -2
+          : 0;
+    if (rawMgrDelta !== 0 && team.managerConflictState && typeof team.managerConflictState === "object") {
+      const prevMgr = numeric(team.managerConflictState.managerTrust, 65);
+      const nextMgr = clamp(prevMgr + (repeated ? Math.round(rawMgrDelta * 0.5) : rawMgrDelta));
+      team.managerConflictState.managerTrust = nextMgr;
+      managerTrustDelta = roundDelta(nextMgr - prevMgr);
+    }
     const after = getMetrics(team);
     const deltas = {
       fan: roundDelta(after.fan - before.fan),
@@ -1552,14 +1639,14 @@
       state.promises.push(promise);
     }
     if (!briefing.responses || typeof briefing.responses !== "object") briefing.responses = {};
-    briefing.responses[questionId] = { tone: toneKey, deltas, headline, promise };
+    briefing.responses[questionId] = { tone: toneKey, deltas, managerTrustDelta, headline, promise };
     if (isBriefingComplete(briefing)) {
       if (state.pendingBriefing === briefing) state.pendingBriefing = null;
       else state.queue = state.queue.filter((item) => item !== briefing);
     }
-    state.history.push({ date, trigger: briefing.trigger, tone: toneKey, summary: option.text, deltas });
+    state.history.push({ date, trigger: briefing.trigger, tone: toneKey, summary: option.text, deltas, managerTrustDelta });
     if (state.history.length > 40) state.history = state.history.slice(-40);
-    return { ok: true, deltas, headline, promise };
+    return { ok: true, deltas, managerTrustDelta, headline, promise };
   }
 
   const PR_STYLE_TONE_ORDER = {
@@ -1728,6 +1815,29 @@
     return { fanDelta: roundDelta(team.fanRatio - before), crisisMultiplier };
   }
 
+  const EMERGENCY_COOLDOWN_DAYS = 30;
+
+  function getEmergencyBriefingCooldown(context, team) {
+    const state = ensurePressState(team);
+    if (!state || !state.cooldowns.GM_BRIEFING) return 0;
+    const date = String((context && context.currentDate) || "");
+    const diff = daysBetween(state.cooldowns.GM_BRIEFING, date);
+    if (!Number.isFinite(diff) || diff < 0) return 0;
+    return Math.max(0, EMERGENCY_COOLDOWN_DAYS - diff);
+  }
+
+  function callEmergencyBriefing(context, team) {
+    const state = ensurePressState(team);
+    if (!state) return { ok: false, reason: "구단 정보를 찾을 수 없습니다." };
+    if (state.pendingBriefing) return { ok: false, reason: "이미 대기 중인 기자회견이 있습니다. 먼저 진행해 주세요." };
+    const cd = getEmergencyBriefingCooldown(context, team);
+    if (cd > 0) return { ok: false, reason: `긴급 언론 브리핑은 ${cd}일 후 다시 소집할 수 있습니다.` };
+    const briefing = scheduleBriefing(context, team, "GM_BRIEFING");
+    if (!briefing) return { ok: false, reason: "기자회견을 소집할 수 없습니다." };
+    state.cooldowns.GM_BRIEFING = String((context && context.currentDate) || "");
+    return { ok: true, briefing };
+  }
+
   return {
     ensurePressState,
     TONES,
@@ -1740,7 +1850,9 @@
     settlePromises,
     delegateBriefing,
     applyWeeklyMediaInfluence,
-    previewOptionEffects
+    previewOptionEffects,
+    callEmergencyBriefing,
+    getEmergencyBriefingCooldown
   };
 });
 

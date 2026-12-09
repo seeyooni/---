@@ -1038,7 +1038,9 @@
       ADV_SEASON_NONFA_EXT: { tab: "contracts", off: "nonfa" }, // 시즌 중: 비FA 다년계약 선제 협상
       ADV_OFFSEASON_OWNER_BUDGET: { tab: "pennant", pennantSub: "owner" }, // 스토브리그: 구단주 결산·예산 협상
       ADV_OFFSEASON_MANAGER_REVIEW: { tab: "manager", managerFace: "archetype" }, // 스토브리그: 감독 재신임·경질·면접
-      ADV_OFFSEASON_RESERVE_RETIRE: { tab: "contracts", off: "nonfa" } // 스토브리그: 보류명단·35인 보호·은퇴 예우
+      ADV_OFFSEASON_RESERVE_RETIRE: { tab: "contracts", off: "nonfa" }, // 스토브리그: 보류명단·35인 보호·은퇴 예우
+      ADV_PRESS_BRIEFING: { tab: "pennant", pennantSub: "press" }, // 대기 중 기자회견
+      ADV_PLAYER_ONEONONE: { tab: "roster1g", rosterSub: "1GUN" } // 선수 1:1 면담 권유
     };
     if (taskId && byId[taskId]) return byId[taskId];
     if (tab === "roster" || tab === "roster1g" || tab === "roster2g") {
@@ -2084,7 +2086,7 @@
             .map(
               (r) => `
           <li class="decision is-rec">
-            <span class="it ${r.badge === "스프링캠프 의무" ? "it-warn" : "it-opinion"}">${esc(r.badge || (r.kind === "SEASONAL" ? "시기 조언" : "비서 추천"))}</span>
+            <span class="it ${r.badge === "스프링캠프 의무" || r.badge === "긴급 언론 대응" ? "it-warn" : "it-opinion"}">${esc(r.badge || (r.kind === "SEASONAL" ? "시기 조언" : "비서 추천"))}</span>
             <div>
               <p class="decision-title">${esc(cleanTitle(r.title))}</p>
               <div class="decision-desc">${esc(r.desc)}${r.ageDays >= 7 ? ` <span class="tiny muted">· ${r.ageDays}일째</span>` : ""}</div>
@@ -2093,7 +2095,7 @@
               <button type="button" class="btn-xs" ${targetAttrs(r)}>보기</button>
               ${
                 r.quickActionLabel
-                  ? `<button type="button" class="btn-xs ${r.kind === "SEASONAL" ? "primary" : "ghost"}" data-assistant-quick-task="${esc(r.id)}">${r.kind === "SEASONAL" ? esc(r.quickActionLabel) : "맡기기"}</button>`
+                  ? `<button type="button" class="btn-xs ${r.kind === "SEASONAL" ? "primary" : "ghost"}" data-assistant-quick-task="${esc(r.id)}"${r.playerId ? ` data-player-id="${esc(r.playerId)}"` : ""}${r.briefingId ? ` data-briefing-id="${esc(r.briefingId)}"` : ""}>${r.kind === "SEASONAL" ? esc(r.quickActionLabel) : "맡기기"}</button>`
                   : ""
               }
               <button type="button" class="btn-xs ghost" data-fo-snooze="${esc(r.id)}" title="14일 동안 이 추천을 숨깁니다">2주 보류</button>
@@ -2590,19 +2592,22 @@
       .join("");
   }
 
-  function formatPressDeltaChips(deltas) {
+  function formatPressDeltaChips(deltas, managerTrustDelta) {
     const labels = [
       ["fan", "팬심"],
       ["media", "여론"],
       ["trust", "구단주"],
       ["morale", "사기"]
     ];
-    return labels
+    const chips = labels
       .filter(([k]) => Number(deltas && deltas[k]) !== 0)
       .map(([k, label]) => {
         const v = Number(deltas[k]);
         return `${label} ${v > 0 ? "+" : ""}${v}`;
       });
+    const mDelta = Number(managerTrustDelta) || 0;
+    if (mDelta !== 0) chips.push(`감독 신임 ${mDelta > 0 ? "+" : ""}${mDelta}`);
+    return chips;
   }
 
   function closePressConf() {
@@ -2705,6 +2710,7 @@
       </div>
     `).join("");
 
+    const emergencyCd = typeof Press.getEmergencyBriefingCooldown === "function" ? Press.getEmergencyBriefingCooldown(ctx, team) : 0;
     const pendingHtml = pending ? `
       <section class="fo-card card-important" style="margin-bottom:14px;">
         <div class="fo-card-head">
@@ -2722,6 +2728,10 @@
         <div class="fo-card-head">
           <h3 class="fo-card-title">대기 중인 기자회견 없음</h3>
           <span class="fo-card-note">정기 미디어데이(개막·올스타·마감·PS) 및 돌발 이슈 발생 시 자동 소집</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;">
+          <button type="button" class="btn-xs primary" data-press-call-emergency ${emergencyCd > 0 ? "disabled" : ""}>${emergencyCd > 0 ? `긴급 언론 브리핑 소집 (${emergencyCd}일 후 가능)` : "단장 긴급 언론 브리핑 소집"}</button>
+          <span class="tiny muted">단장이 직접 취재진을 불러 여론·팬심·감독 신임을 관리합니다. (30일 쿨타임)</span>
         </div>
       </section>
     `;
@@ -2741,7 +2751,7 @@
         <td class="tnum">${esc(h.date || "-")}</td>
         <td>${esc(h.tone || "-")}</td>
         <td>${esc(h.summary || "")}</td>
-        <td class="tnum tiny">${esc(formatPressDeltaChips(h.deltas).join(" · ") || "변동 없음")}</td>
+        <td class="tnum tiny">${esc(formatPressDeltaChips(h.deltas, h.managerTrustDelta).join(" · ") || "변동 없음")}</td>
       </tr>
     `).join("") : `<tr><td colspan="4" class="tiny muted">아직 기자회견 기록이 없습니다.</td></tr>`;
 
@@ -10000,6 +10010,19 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         return;
       }
       // 기자회견·홍보실 인터랙션
+      const pressCallBtn = e.target.closest("[data-press-call-emergency]");
+      if (pressCallBtn && STATE.ctx && GM && GM.Press && typeof GM.Press.callEmergencyBriefing === "function") {
+        const team = STATE.ctx.getUserTeam();
+        const res = GM.Press.callEmergencyBriefing(STATE.ctx, team);
+        if (res && res.ok && res.briefing) {
+          showToast("단장 긴급 언론 브리핑을 소집했습니다.", "good");
+          renderAll();
+          openPressConf(res.briefing.id);
+        } else if (res && res.reason) {
+          showToast(res.reason, "info");
+        }
+        return;
+      }
       const pressOpenBtn = e.target.closest("[data-press-open]");
       if (pressOpenBtn) {
         openPressConf(pressOpenBtn.dataset.pressOpen);
@@ -10036,7 +10059,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           } else {
             closePressConf();
             if (typeof Fx !== "undefined" && Fx && typeof Fx.reveal === "function") {
-              Fx.reveal({ kind: "SIGN", badge: "기자회견 완료", title: res.headline, chips: formatPressDeltaChips(res.deltas) });
+              Fx.reveal({ kind: "SIGN", badge: "기자회견 완료", title: res.headline, chips: formatPressDeltaChips(res.deltas, res.managerTrustDelta) });
             }
           }
           renderAll();
@@ -12486,6 +12509,19 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         if (tid === "AI_TRADE_OFFER") {
           navigateTo({ tab: "trade", off: "trade" }, { focus: false });
           showToast("트레이드 오퍼는 협상실에서 직접 수락/거절합니다 — 협상실로 이동했습니다.", "info");
+          return;
+        }
+        if (tid === "ADV_PRESS_BRIEFING") {
+          openPressConf(quickTaskBtn.dataset.briefingId || "");
+          return;
+        }
+        if (tid === "ADV_PLAYER_ONEONONE") {
+          const pid = quickTaskBtn.dataset.playerId || "";
+          if (pid && UIFacilities && typeof UIFacilities.openPlayerOneOnOneModal === "function") {
+            UIFacilities.openPlayerOneOnOneModal(pid);
+          } else {
+            navigateTo({ tab: "roster1g", rosterSub: "1GUN" }, { focus: false });
+          }
           return;
         }
         // [수정·감사] 비서 버튼도 마감을 존중한다(FA 시장 1/15·외국인 1/31을 앞당겨 소비하지 않음) + 클릭 즉시 버튼 잠금(연타 차단)

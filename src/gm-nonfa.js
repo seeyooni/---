@@ -113,13 +113,15 @@
     const room = team.getAvailableBudget();
     const capMul = room > marketAAV * 2 ? 1.05 : 1.0;
     const traitMul = context.gmProfile && context.gmProfile.trait === "NEGOTIATOR" ? 0.95 : 1.0;
-    const aav = round100(Math.max(5000, marketAAV * leverage * posPremium * injuryMul * capMul * traitMul));
+    const loyaltyMul = player._faLoyaltyBonus ? 0.95 : 1.0;
+    const aav = round100(Math.max(5000, marketAAV * leverage * posPremium * injuryMul * capMul * traitMul * loyaltyMul));
     const notes = [];
     notes.push(ytf <= 1 ? "FA 직전 — 협상력 최대" : `FA까지 ${ytf}년 — 미래 리스크 회피로 ${Math.round((1 - leverage) * 100)}% 할인`);
     if (posNote) notes.push(posNote);
     if (injured) notes.push("최근 큰 부상 — 요구액 -10%, 옵션 비중 수용");
     if (capMul > 1) notes.push("구단 여유 예산을 보고 +5%");
     if (traitMul < 1) notes.push("협상의 달인 -5%");
+    if (loyaltyMul < 1) notes.push("단장 1:1 면담 신뢰(잔류 호감) -5%");
     return {
       playerId: player.id,
       aav,
@@ -315,6 +317,7 @@
         ? g.Offseason.contractYearsFor(context, startYear, ev.years)
         : ev.years + (startYear > context.currentYear ? 1 : 0);
     player.isMultiYearExtended = true;
+    delete player._faLoyaltyBonus;
 
     const record = {
       year: context.currentYear,
