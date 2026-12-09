@@ -440,14 +440,14 @@
       const canMidReview = Boolean(pledge && !pledge.midReviewDone && ((m === 7 && day >= 15) || m === 8));
       if (!pledge) {
         const prog0 = GM.Career.getSeasonPledgeProgress(ctx, team, "POSTSEASON");
-        const canDeclare = prog0.games < 20;
+        const canDeclare = m >= 1 && m <= 4 && prog0.games < 20;
         const cards = Object.values(GM.Career.SEASON_PLEDGES).map((def) => `
           <div class="career-offer-card" style="gap:6px">
             <strong>${esc(def.label)}</strong>
             <div class="tiny muted">${esc(def.desc)}</div>
             <div class="tiny">달성 보상: 예산 +${(def.rewardBudget / 10000).toFixed(0)}억 · 신임 +${def.rewardTrust} · 팬심 +${def.rewardFan}</div>
             <div class="tiny muted">미달 페널티: 신임 ${def.penaltyTrust} · 팬심 ${def.penaltyFan}</div>
-            <button type="button" class="btn btn-sm btn-primary" data-pledge-declare="${esc(def.id)}" ${canDeclare ? "" : "disabled"}>${canDeclare ? "이 목표로 공약 선언" : "선언 기간 종료 (20G 이후)"}</button>
+            <button type="button" class="btn btn-sm btn-primary" data-pledge-declare="${esc(def.id)}" ${canDeclare ? "" : "disabled"}>${canDeclare ? "이 목표로 공약 선언" : (m >= 10 ? "새해 스프링캠프(1~4월) 선언 가능" : "선언 기간 종료 (20G 이후)")}</button>
           </div>
         `).join("");
         pledgeHtml = `

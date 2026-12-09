@@ -2883,6 +2883,10 @@
     const def = SEASON_PLEDGES[pledgeId];
     if (!team || !def) return { ok: false, reason: "유효하지 않은 공약입니다." };
     const year = Number((context && context.currentYear) || 2027);
+    const curM = Number(String((context && context.currentDate) || "").slice(5, 7)) || 3;
+    if (curM >= 10 || curM < 1) {
+      return { ok: false, reason: "시즌 개막 공약은 새해(1~4월, 정규시즌 20경기 전)에 선언할 수 있습니다." };
+    }
     if (team.seasonPledge && team.seasonPledge.year === year) {
       return { ok: false, reason: `${year} 시즌 공약('${team.seasonPledge.label}')은 이미 선언했습니다.` };
     }

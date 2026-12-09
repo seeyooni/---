@@ -46328,6 +46328,10 @@
     const def = SEASON_PLEDGES[pledgeId];
     if (!team || !def) return { ok: false, reason: "유효하지 않은 공약입니다." };
     const year = Number((context && context.currentYear) || 2027);
+    const curM = Number(String((context && context.currentDate) || "").slice(5, 7)) || 3;
+    if (curM >= 10 || curM < 1) {
+      return { ok: false, reason: "시즌 개막 공약은 새해(1~4월, 정규시즌 20경기 전)에 선언할 수 있습니다." };
+    }
     if (team.seasonPledge && team.seasonPledge.year === year) {
       return { ok: false, reason: `${year} 시즌 공약('${team.seasonPledge.label}')은 이미 선언했습니다.` };
     }
@@ -52981,14 +52985,14 @@
       const canMidReview = Boolean(pledge && !pledge.midReviewDone && ((m === 7 && day >= 15) || m === 8));
       if (!pledge) {
         const prog0 = GM.Career.getSeasonPledgeProgress(ctx, team, "POSTSEASON");
-        const canDeclare = prog0.games < 20;
+        const canDeclare = m >= 1 && m <= 4 && prog0.games < 20;
         const cards = Object.values(GM.Career.SEASON_PLEDGES).map((def) => `
           <div class="career-offer-card" style="gap:6px">
             <strong>${esc(def.label)}</strong>
             <div class="tiny muted">${esc(def.desc)}</div>
             <div class="tiny">달성 보상: 예산 +${(def.rewardBudget / 10000).toFixed(0)}억 · 신임 +${def.rewardTrust} · 팬심 +${def.rewardFan}</div>
             <div class="tiny muted">미달 페널티: 신임 ${def.penaltyTrust} · 팬심 ${def.penaltyFan}</div>
-            <button type="button" class="btn btn-sm btn-primary" data-pledge-declare="${esc(def.id)}" ${canDeclare ? "" : "disabled"}>${canDeclare ? "이 목표로 공약 선언" : "선언 기간 종료 (20G 이후)"}</button>
+            <button type="button" class="btn btn-sm btn-primary" data-pledge-declare="${esc(def.id)}" ${canDeclare ? "" : "disabled"}>${canDeclare ? "이 목표로 공약 선언" : (m >= 10 ? "새해 스프링캠프(1~4월) 선언 가능" : "선언 기간 종료 (20G 이후)")}</button>
           </div>
         `).join("");
         pledgeHtml = `
@@ -70654,8 +70658,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         }
         if (tid === "ADV_PLAYER_ONEONONE") {
           const pid = quickTaskBtn.dataset.playerId || "";
-          if (pid && UIFacilities && typeof UIFacilities.openPlayerOneOnOneModal === "function") {
-            UIFacilities.openPlayerOneOnOneModal(pid);
+          if (pid && GM.UIFacilities && typeof GM.UIFacilities.openPlayerOneOnOneModal === "function") {
+            GM.UIFacilities.openPlayerOneOnOneModal(pid);
           } else {
             navigateTo({ tab: "roster1g", rosterSub: "1GUN" }, { focus: false });
           }

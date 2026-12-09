@@ -12535,8 +12535,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         }
         if (tid === "ADV_PLAYER_ONEONONE") {
           const pid = quickTaskBtn.dataset.playerId || "";
-          if (pid && UIFacilities && typeof UIFacilities.openPlayerOneOnOneModal === "function") {
-            UIFacilities.openPlayerOneOnOneModal(pid);
+          if (pid && GM.UIFacilities && typeof GM.UIFacilities.openPlayerOneOnOneModal === "function") {
+            GM.UIFacilities.openPlayerOneOnOneModal(pid);
           } else {
             navigateTo({ tab: "roster1g", rosterSub: "1GUN" }, { focus: false });
           }
