@@ -901,6 +901,117 @@
     return events;
   }
 
+  function generateDeadlineOfferForStance(context, stance, rng) {
+    if (!context || !Array.isArray(context.kboTeams)) return null;
+    const existing = activeUserOffer(context);
+    if (existing && existing.isUrgentTDL) return existing;
+    const r = typeof rng === "function" ? rng : makeSeededRng(`TDL_STANCE|${context.currentDate || ""}|${stance || "HYBRID"}`);
+    const userTeam = context.getUserTeam && context.getUserTeam();
+    if (!userTeam) return null;
+    ensureSeasonObjectives(context);
+
+    const others = context.kboTeams.filter((t) => t && t.id !== userTeam.id);
+    if (!others.length) return null;
+    let partner = null;
+    let give = null;
+    let want = null;
+    let cash = 0;
+
+    if (stance === "BUYER") {
+      // 리빌딩/중하위 구단이 즉전력 베테랑을 내놓고 유저 유망주를 요구
+      const sellers = others.filter((t) => t.aiGmObjective === "REBUILD" || t.aiGmObjective === "BALANCED");
+      const pool = sellers.length ? sellers : others;
+      partner = pool[Math.floor(r() * pool.length)];
+      const vetPool = (partner.roster1G || [])
+        .filter((p) => p && !isForeign(p) && healthy(p) && (p.age || 25) >= 26 && p.getTrueOvr() >= 73)
+        .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+      const prosPool = [...(userTeam.roster2G || []), ...(userTeam.roster1G || [])]
+        .filter((p) => p && !isForeign(p) && healthy(p) && (p.age || 30) <= 24)
+        .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+      give = vetPool[0] || null;
+      want = prosPool[Math.min(1, prosPool.length - 1)] || prosPool[0] || null;
+      cash = 0;
+    } else if (stance === "SELLER") {
+      // 윈나우 구단이 유저 FA 임박 주전을 노리고 유망주 + 현금 오버페이 제시
+      const buyers = others.filter((t) => t.aiGmObjective === "WIN_NOW");
+      const pool = buyers.length ? buyers : others;
+      partner = pool[Math.floor(r() * pool.length)];
+      const userVets = (userTeam.roster1G || [])
+        .filter((p) => p && !isForeign(p) && healthy(p) && p.getTrueOvr() >= 74)
+        .sort((a, b) => (b.faYears || 0) - (a.faYears || 0) || b.getTrueOvr() - a.getTrueOvr());
+      const rivalPros = [...(partner.roster2G || []), ...(partner.roster1G || [])]
+        .filter((p) => p && !isForeign(p) && healthy(p) && (p.age || 30) <= 24)
+        .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+      want = userVets[0] || null;
+      give = rivalPros[0] || null;
+      const avail = partner.getAvailableBudget ? partner.getAvailableBudget() : 0;
+      cash = Math.min(20000, Math.max(0, Math.round((avail - 60000) * 0.25)));
+    } else {
+      // 하이브리드: 중위권 라이벌이 1:1 전력 보강 스왑 제안
+      partner = others[Math.floor(r() * others.length)];
+      const rivalPool = (partner.roster1G || [])
+        .filter((p) => p && !isForeign(p) && healthy(p) && p.getTrueOvr() >= 71)
+        .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+      const userPool = (userTeam.roster1G || [])
+        .filter((p) => p && !isForeign(p) && healthy(p) && p.getTrueOvr() >= 71)
+        .sort((a, b) => b.getTrueOvr() - a.getTrueOvr());
+      give = rivalPool[Math.min(2, rivalPool.length - 1)] || rivalPool[0] || null;
+      want = userPool[Math.min(2, userPool.length - 1)] || userPool[0] || null;
+      cash = 0;
+    }
+
+    if (partner && give && want) {
+      const offer = {
+        id: `TDL_STANCE_${context.currentYear || 2027}_W${context.currentWeek || 1}_${partner.id}_${want.id}`,
+        type: "AI_TRADE_OFFER",
+        isUrgentTDL: true,
+        stanceOrigin: stance,
+        teamId: userTeam.id,
+        fromTeamId: partner.id,
+        fromTeamName: partner.name,
+        fromObjectiveLabel: stance === "BUYER" ? "즉전력 매도" : stance === "SELLER" ? "우승 승부수" : "전력 스왑",
+        givePlayerId: give.id,
+        givePlayerName: give.name,
+        givePlayerPos: give.pos,
+        givePlayerOvr: give.getTrueOvr(),
+        wantPlayerId: want.id,
+        wantPlayerName: want.name,
+        wantPlayerPos: want.pos,
+        wantPlayerOvr: want.getTrueOvr(),
+        cashGiveManwon: cash,
+        createdWeek: context.currentWeek || 1,
+        createdYear: context.currentYear || 2027,
+        expiresWeek: (context.currentWeek || 1) + 2,
+        resolved: false,
+        title:
+          stance === "BUYER"
+            ? `[데드라인 바이어 역제안] ${partner.name}, 즉전력 ${give.name}(${give.pos}·OVR ${give.getTrueOvr()}) ↔ 유망주 ${want.name} 제안`
+            : stance === "SELLER"
+              ? `[데드라인 셀러 영입전] ${partner.name}, 주전 ${want.name}(${want.pos}) 영입 오퍼 (${give.name}${cash > 0 ? ` + ${(cash / 10000).toFixed(1)}억` : ""})`
+              : `[데드라인 1:1 스왑 제안] ${partner.name}, ${give.name}(${give.pos}·OVR ${give.getTrueOvr()}) ↔ ${want.name}(${want.pos}) 맞트레이드 제안`,
+        description: `${partner.name} 단장이 귀 구단의 ${stance === "BUYER" ? "윈나우(바이어)" : stance === "SELLER" ? "리빌딩(셀러)" : "균형 유지(하이브리드)"} 노선 선언을 보고 긴급 트레이드를 제안했습니다. 협상실에서 수락/거절할 수 있습니다.`
+      };
+      if (!Array.isArray(context.pendingEvents)) context.pendingEvents = [];
+      context.pendingEvents.push(offer);
+      if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+      context.leagueNews.unshift({
+        date: context.currentDate || "",
+        type: "TRADE",
+        headline: offer.title,
+        text: offer.description
+      });
+      if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+      return offer;
+    }
+
+    const fallback = maybeGenerateUserOffer(context, r, { force: true });
+    if (fallback) {
+      fallback.isUrgentTDL = true;
+      fallback.title = `[데드라인 긴급 오퍼] ${fallback.fromTeamName} 단장이 ${fallback.wantPlayerName}(${fallback.wantPlayerPos}) 영입을 제안`;
+    }
+    return fallback;
+  }
+
   return {
     AI_TRADE_CAP,
     ensureSeasonObjectives,
@@ -911,6 +1022,7 @@
     executeTeamTrade,
     attemptLeagueTrade,
     maybeGenerateUserOffer,
+    generateDeadlineOfferForStance,
     resolveUserOffer,
     runWeeklyLeagueActivity,
     tradesThisYearByTeam, // [수정·감사] 유저 개시 트레이드의 상대 구단 상한 검사 공용

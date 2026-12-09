@@ -11304,9 +11304,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                 }
                 const evs = Array.isArray(negState.rivalEvents) ? negState.rivalEvents.slice(-2) : [];
                 return `<div class="tiny" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--warn-soft);color:var(--text-main)">
-                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-                    <strong style="color:var(--warn)">구단별 경쟁 구도 · ${esc(liveComp.heatLabel)}${phase === "PRIORITY" ? " (자유협상 전환 시 예상)" : ""}</strong>
-                    ${negState.competingBid && phase === "OPEN" ? `<span class="tnum" style="color:var(--warn)">선두 ${esc(negState.competingBid.teamName)} ${fmtMoney(negState.competingBid.totalManwon)}</span>` : ""}
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+                    <strong style="color:var(--warn)">구단별 경쟁 구도 · ${esc(liveComp.heatLabel)}${phase === "PRIORITY" ? " (자유협상 전환 시 예상)" : ""}${p._faLoyaltyBonus && isHome ? " · 잔류 호감 적용" : ""}</strong>
+                    ${
+                      negState.competingBid && phase === "OPEN"
+                        ? `<span style="display:inline-flex;align-items:center;gap:6px"><span class="tnum" style="color:var(--warn)">선두 ${esc(negState.competingBid.teamName)} ${fmtMoney(negState.competingBid.totalManwon)}</span><button type="button" class="btn-xs primary" id="faMatchRivalBtn">선두 조건 매칭</button></span>`
+                        : ""
+                    }
                   </div>
                   <div style="display:grid;gap:3px">
                     ${liveComp.rivals
@@ -11466,6 +11470,18 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             const el = $(id);
             if (el) el.addEventListener("change", () => renderFAProposalEval(p.id));
           });
+          const matchRivalBtn = $("faMatchRivalBtn");
+          if (matchRivalBtn && negState.competingBid) {
+            matchRivalBtn.addEventListener("click", () => {
+              const cb = negState.competingBid;
+              if ($("faModY")) $("faModY").value = cb.Y || 4;
+              if ($("faModDP")) $("faModDP").value = toEokNum(cb.DP || 0);
+              if ($("faModBS")) $("faModBS").value = toEokNum(cb.BS || 0);
+              if ($("faModOpt")) $("faModOpt").value = toEokNum(cb.Opt || 0);
+              renderFAProposalEval(p.id);
+              showToast(`${cb.teamName}의 선두 조건(${cb.Y}년 ${fmtMoney(cb.totalManwon)})을 제안서에 그대로 반영했습니다.`, "info");
+            });
+          }
         }
         return;
       }

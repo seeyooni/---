@@ -8020,7 +8020,7 @@
       const standings = Array.isArray(context.standings) ? context.standings : [];
       const row = standings.find((s) => s && s.teamId === userTeam.id) || {};
       const rank = Number(row.rank) || 5;
-      const stance = rank <= 4 ? "BUYER" : rank >= 8 ? "SELLER" : "HYBRID";
+      const stance = (options && options.stance) || (rank <= 4 ? "BUYER" : rank >= 8 ? "SELLER" : "HYBRID");
       const stanceLabel = stance === "BUYER" ? "윈나우(바이어)" : stance === "SELLER" ? "리빌딩(셀러)" : "균형 유지(하이브리드)";
       rgm.deadlineStance = stance;
       userTeam._deadlineStanceYear = year;
@@ -8029,9 +8029,16 @@
         const cs = gm.DeptHeads.ensureConflictState(userTeam);
         if (cs.byDept && cs.byDept.trade) cs.byDept.trade.friction = clamp((cs.byDept.trade.friction || 18) - 5, 0, 100);
       }
+      const gmRoot = (typeof KBO_GM !== "undefined" && KBO_GM) || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || {};
+      const aiGm = gmRoot.AIGM;
+      const tdlOffer =
+        aiGm && typeof aiGm.generateDeadlineOfferForStance === "function"
+          ? aiGm.generateDeadlineOfferForStance(context, stance)
+          : null;
       return {
         ok: true,
-        summary: `[데드라인 노선 선언] 현재 ${rank}위 기준 「${stanceLabel}」 노선을 공식 선언했습니다! (구단주 신임 +2 · 트레이드팀 마찰 -5)`
+        offer: tdlOffer,
+        summary: `[데드라인 노선 선언] 현재 ${rank}위 기준 「${stanceLabel}」 노선을 공식 선언했습니다! (구단주 신임 +2 · 트레이드팀 마찰 -5)${tdlOffer ? ` → ${tdlOffer.fromTeamName} 단장의 긴급 트레이드 역제안이 도착했습니다!` : ""}`
       };
     }
 

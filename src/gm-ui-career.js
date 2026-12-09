@@ -596,6 +596,15 @@
             </div>
           </div>
           ${barsHtml}
+          ${
+            r.clubReport
+              ? `<div class="tiny" style="margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--surface-2);display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+                  ${r.clubReport.mvp ? `<span><strong>구단 MVP</strong> ${esc(r.clubReport.mvp.name)}(${esc(r.clubReport.mvp.pos)}·${r.clubReport.mvp.age}세) WAR ${Number(r.clubReport.mvp.war || 0).toFixed(2)}</span>` : ""}
+                  ${r.clubReport.roy ? `<span><strong>영건(U23)</strong> ${esc(r.clubReport.roy.name)}(${esc(r.clubReport.roy.pos)}·${r.clubReport.roy.age}세) WAR ${Number(r.clubReport.roy.war || 0).toFixed(2)}</span>` : ""}
+                  <span><strong>1군 세대교체</strong> 평균 ${r.clubReport.avgAge1G}세${r.clubReport.ageDelta !== null && r.clubReport.ageDelta !== undefined ? ` (${r.clubReport.ageDelta > 0 ? "+" : ""}${r.clubReport.ageDelta})` : ""} · U24 ${r.clubReport.u24Count1G}명 / 32세+ ${r.clubReport.vetCount1G}명</span>
+                </div>`
+              : ""
+          }
         </section>
       `;
     }

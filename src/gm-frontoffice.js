@@ -2238,6 +2238,40 @@
     }
     const repAfter = clamp(repBefore + repDelta, 0, 100);
 
+    // 구단 연말 어워드(MVP·영건) 및 1군 세대교체 지표 스냅샷
+    let clubReport = null;
+    if (team) {
+      const r1 = Array.isArray(team.roster1G) ? team.roster1G.filter(Boolean) : [];
+      const r2 = Array.isArray(team.roster2G) ? team.roster2G.filter(Boolean) : [];
+      const allP = [...r1, ...r2];
+      const warOf = (p) => {
+        if (p.metrics && Number.isFinite(Number(p.metrics.war))) return Number(p.metrics.war);
+        if (Array.isArray(p.career) && p.career.length) {
+          const yrRec = p.career.find((c) => c && Number(c.year) === year) || p.career[p.career.length - 1];
+          if (yrRec && Number.isFinite(Number(yrRec.war))) return Number(yrRec.war);
+        }
+        return Number((p.seasonStats && p.seasonStats.war) || 0);
+      };
+      const ovrOf = (p) => (typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr || 0));
+      const mvpP = [...allP].sort((a, b) => warOf(b) - warOf(a) || ovrOf(b) - ovrOf(a))[0] || null;
+      const royP = allP
+        .filter((p) => (Number(p.age) || 30) <= 23 && !p.isForeign)
+        .sort((a, b) => warOf(b) - warOf(a) || ovrOf(b) - ovrOf(a))[0] || null;
+      const avgAge1G = r1.length
+        ? Math.round((r1.reduce((s, p) => s + (Number(p.age) || 27), 0) / r1.length) * 10) / 10
+        : 0;
+      const prevRev = career.reviews && career.reviews.length ? career.reviews[career.reviews.length - 1] : null;
+      const prevAge = prevRev && prevRev.clubReport && Number(prevRev.clubReport.avgAge1G);
+      clubReport = {
+        mvp: mvpP ? { name: mvpP.name, pos: mvpP.pos, age: mvpP.age, war: Math.round(warOf(mvpP) * 100) / 100, ovr: ovrOf(mvpP) } : null,
+        roy: royP ? { name: royP.name, pos: royP.pos, age: royP.age, war: Math.round(warOf(royP) * 100) / 100, ovr: ovrOf(royP) } : null,
+        avgAge1G,
+        ageDelta: prevAge ? Math.round((avgAge1G - prevAge) * 10) / 10 : null,
+        u24Count1G: r1.filter((p) => (Number(p.age) || 30) <= 24).length,
+        vetCount1G: r1.filter((p) => (Number(p.age) || 0) >= 32).length
+      };
+    }
+
     return {
       year,
       teamId: (team && team.id) || context.userTeamId,
@@ -2268,6 +2302,7 @@
       repBefore,
       repDelta: repAfter - repBefore,
       repAfter,
+      clubReport,
       comment: buildReviewComment(archetype, gradeInfo.grade, champion, rank, targetRank)
     };
   }

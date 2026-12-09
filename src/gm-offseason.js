@@ -2695,7 +2695,18 @@
               rv.totalManwon = raisedSplit.totalManwon;
               rv.U_offer = raisedEval.U_offer;
               rv.raised = true;
-              negState.rivalEvents.push(`${rv.teamName} 상향 입찰 → ${rv.Y}년 ${(rv.totalManwon / 10000).toFixed(1)}억`);
+              const evTxt = `${rv.teamName} 상향 입찰 → ${rv.Y}년 ${(rv.totalManwon / 10000).toFixed(1)}억`;
+              negState.rivalEvents.push(evTxt);
+              if (context) {
+                if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+                context.leagueNews.unshift({
+                  date: context.currentDate || "",
+                  type: "FA",
+                  headline: `[FA 영입전 속보] ${rv.teamName}, ${faPlayer.name}에 ${rv.Y}년 ${(rv.totalManwon / 10000).toFixed(1)}억 상향 베팅!`,
+                  text: `${rv.teamName}이(가) FA ${faPlayer.name} 영입전에서 조건을 끌어올리며 경쟁에 불을 붙였습니다.`
+                });
+                if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+              }
             }
           }
         });
@@ -2704,10 +2715,11 @@
       }
     }
 
-    // 오픈 마켓에서 경쟁 구단 오퍼가 있을 경우 경쟁 오퍼 대비 경쟁력 체크
+    // 오픈 마켓에서 경쟁 구단 오퍼가 있을 경우 경쟁 오퍼 대비 경쟁력 체크 (1:1 면담 잔류 호감 시 매칭 문턱 완화)
     const competingBid = phase === "OPEN" ? negState.competingBid : null;
+    const matchThreshold = isHomeTeam && faPlayer._faLoyaltyBonus && !faPlayer.wantsMarketTest ? 0.91 : 0.97;
     const beatsCompetingBid =
-      !competingBid || evalResult.U_offer >= competingBid.U_offer * 0.97 || options.acceptCounterOffer;
+      !competingBid || evalResult.U_offer >= competingBid.U_offer * matchThreshold || options.acceptCounterOffer;
 
     const offerForFeedback = {
       Y: offerY,
