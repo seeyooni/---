@@ -3482,38 +3482,55 @@
           id: "encourage_delegate",
           label: "격려 · 재량 신뢰 (자동 위임 강화)",
           summary: "팀장의 전문성을 신뢰하고 권한을 실어주어 부서 마찰을 크게 낮춥니다.",
-          effectsLabel: `${meta.label} 마찰 -14 · 1군 사기 +2 · 위임(자동 처리) 설정`,
+          effectsLabel: `${meta.label} 마찰 -12 · 1군 사기 +1 · 위임(자동 처리) 설정`,
           apply: (ctx, tm) => {
-            adjustDeptFriction(tm, dept, -14, false);
+            adjustDeptFriction(tm, dept, -12, false);
             setDelegationPolicy(ctx, dept, "AUTO");
-            const out = applyMeetingDeltas(ctx, tm, { morale: 2 });
-            return [`${meta.label} 마찰 -14`, "정책: 자동 위임"].concat(out);
+            const out = applyMeetingDeltas(ctx, tm, { morale: 1 });
+            return [`${meta.label} 마찰 -12`, "정책: 자동 위임"].concat(out);
           },
           reactions: [turn(sp, "찬성", "믿고 맡겨주셔서 감사합니다. 단장님 기대에 부응하도록 확실히 챙기겠습니다.")]
         },
         {
           id: "align_focus",
           label: "업무 기조 조율 · 핵심 과제 집중 지시",
-          summary: "구단 목표와 부서 실행 방향을 맞추고 팀장의 집중 역량을 끌어올립니다.",
-          effectsLabel: `${meta.label} 마찰 -6 · ${meta.skillLabel} +1 · 구단주 신임 +2`,
+          summary: "구단 목표와 부서 실행 방향을 맞추고 팀장의 집중 역량을 끌어올립니다(역량 향상은 시즌당 1회).",
+          effectsLabel:
+            head._oneOnOneSkillYear !== (context.currentYear || 2027)
+              ? `${meta.label} 마찰 -8 · ${meta.skillLabel} +1 (시즌 1회)`
+              : `${meta.label} 마찰 -8 · 업무 방향 정렬`,
           apply: (ctx, tm) => {
-            adjustDeptFriction(tm, dept, -6, false);
-            head.skill = clamp((Number(head.skill) || 60) + 1, 1, 95);
-            const out = applyMeetingDeltas(ctx, tm, { ownerTrust: 2 });
-            return [`${meta.label} 마찰 -6`, `${meta.skillLabel} +1 (${head.skill})`].concat(out);
+            const yr = ctx.currentYear || 2027;
+            adjustDeptFriction(tm, dept, -8, false);
+            const eff = [`${meta.label} 마찰 -8`];
+            if (head._oneOnOneSkillYear !== yr) {
+              head.skill = clamp((Number(head.skill) || 60) + 1, 1, 95);
+              head._oneOnOneSkillYear = yr;
+              eff.push(`${meta.skillLabel} +1 (${head.skill})`);
+            }
+            return eff;
           },
           reactions: [turn(sp, "찬성", "방향이 훨씬 명확해졌습니다. 핵심 과제부터 우선순위를 다시 잡겠습니다.")]
         },
         {
           id: "strict_review",
           label: "성과 점검 · 보고 체계 강화 (승인 모드 전환)",
-          summary: "세부 보고를 요구하고 기강을 잡아 역량을 끌어올리되, 부서 마찰이 소폭 증가합니다.",
-          effectsLabel: `${meta.skillLabel} +2 · 승인(보고만) 전환 · ${meta.label} 마찰 +8`,
+          summary: "세부 보고를 요구하고 기강을 잡아 역량을 끌어올리되(시즌당 1회), 부서 마찰이 소폭 증가합니다.",
+          effectsLabel:
+            head._oneOnOneSkillYear !== (context.currentYear || 2027)
+              ? `${meta.skillLabel} +2 (시즌 1회) · 승인(보고만) 전환 · ${meta.label} 마찰 +8`
+              : `승인(보고만) 전환 · ${meta.label} 마찰 +8`,
           apply: (ctx, tm) => {
+            const yr = ctx.currentYear || 2027;
             adjustDeptFriction(tm, dept, 8, false);
-            head.skill = clamp((Number(head.skill) || 60) + 2, 1, 95);
             setDelegationPolicy(ctx, dept, "APPROVE");
-            return [`${meta.skillLabel} +2 (${head.skill})`, "정책: 승인(보고만)", `${meta.label} 마찰 +8`];
+            const eff = ["정책: 승인(보고만)", `${meta.label} 마찰 +8`];
+            if (head._oneOnOneSkillYear !== yr) {
+              head.skill = clamp((Number(head.skill) || 60) + 2, 1, 95);
+              head._oneOnOneSkillYear = yr;
+              eff.unshift(`${meta.skillLabel} +2 (${head.skill})`);
+            }
+            return eff;
           },
           reactions: [turn(sp, "수용", "알겠습니다. 당분간 모든 주요 사안을 단장님께 직접 보고하고 승인받겠습니다.")]
         }

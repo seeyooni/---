@@ -678,8 +678,10 @@
         }
       }
 
-      // 5) 포스트시즌 종료 직후 구단주 시즌 결산 보고 & 내년 예산 협상 (10~11월)
-      if ((m === 10 || m === 11) && team._ownerBudgetReviewYear !== year) {
+      // 5) 포스트시즌 종료 직후 구단주 시즌 결산 보고 & 내년 예산 협상 (10~11월, 실제 시즌 경기 소화 후)
+      const myStanding = Array.isArray(context.standings) ? context.standings.find((s) => s && s.teamId === team.id) : null;
+      const playedSeason = Boolean(year > 2026 || (myStanding && ((myStanding.w || 0) + (myStanding.l || 0) + (myStanding.d || 0)) > 0));
+      if ((m === 10 || m === 11) && playedSeason && team._ownerBudgetReviewYear !== year) {
         add(
           "ADV_OFFSEASON_OWNER_BUDGET",
           `${year} 시즌 구단주 결산 보고 · 내년 예산 협상`,
@@ -690,8 +692,8 @@
         );
       }
 
-      // 6) 감독·수석코치 재신임 / 경질 및 새 사령탑 면접 (10~12월)
-      if ((m === 10 || m === 11 || m === 12) && team._managerReviewYear !== year) {
+      // 6) 감독·수석코치 재신임 / 경질 및 새 사령탑 면접 (10~12월, 실제 시즌 경기 소화 후)
+      if ((m === 10 || m === 11 || m === 12) && playedSeason && team._managerReviewYear !== year) {
         const mgrName = (team.coachingStaff && team.coachingStaff.manager && team.coachingStaff.manager.name) || "1군 감독";
         const mgrTrust = (team.managerConflictState && team.managerConflictState.managerTrust) ?? 65;
         add(
