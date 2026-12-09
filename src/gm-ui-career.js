@@ -429,6 +429,61 @@
       </div>
     `;
 
+    // 1-b) 시즌 개막 공약 · 올스타 중간 평가 카드
+    let pledgeHtml = "";
+    if (team && GM.Career && GM.Career.SEASON_PLEDGES) {
+      const curYear = Number(ctx.currentYear) || 2027;
+      const pledge = team.seasonPledge && team.seasonPledge.year === curYear ? team.seasonPledge : null;
+      const dStr = String(ctx.currentDate || "");
+      const m = Number(dStr.slice(5, 7));
+      const day = Number(dStr.slice(8, 10));
+      const canMidReview = Boolean(pledge && !pledge.midReviewDone && ((m === 7 && day >= 15) || m === 8));
+      if (!pledge) {
+        const prog0 = GM.Career.getSeasonPledgeProgress(ctx, team, "POSTSEASON");
+        const canDeclare = prog0.games < 20;
+        const cards = Object.values(GM.Career.SEASON_PLEDGES).map((def) => `
+          <div class="career-offer-card" style="gap:6px">
+            <strong>${esc(def.label)}</strong>
+            <div class="tiny muted">${esc(def.desc)}</div>
+            <div class="tiny">달성 보상: 예산 +${(def.rewardBudget / 10000).toFixed(0)}억 · 신임 +${def.rewardTrust} · 팬심 +${def.rewardFan}</div>
+            <div class="tiny muted">미달 페널티: 신임 ${def.penaltyTrust} · 팬심 ${def.penaltyFan}</div>
+            <button type="button" class="btn btn-sm btn-primary" data-pledge-declare="${esc(def.id)}" ${canDeclare ? "" : "disabled"}>${canDeclare ? "이 목표로 공약 선언" : "선언 기간 종료 (20G 이후)"}</button>
+          </div>
+        `).join("");
+        pledgeHtml = `
+          <section class="fo-card" style="margin-bottom:14px">
+            <div class="fo-card-head">
+              <h2 class="fo-card-title">${curYear} 시즌 개막 공약 · 구단주 목표 설정</h2>
+              <span class="fo-card-note">개막 전~20경기 전 선언 가능 · 올스타 중간 평가 & 시즌 말 결산 연동</span>
+            </div>
+            <div class="fo-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px">${cards}</div>
+          </section>
+        `;
+      } else {
+        const prog = GM.Career.getSeasonPledgeProgress(ctx, team, pledge.id);
+        const midStatus = pledge.midReviewDone
+          ? (pledge.midResult && pledge.midResult.onTrack ? "순항 (+3억 · 신임 +3)" : "분발 필요 (신임 -2)")
+          : (canMidReview ? "올스타 중간 평가 대기 중" : "올스타 브레이크(7/15~) 예정");
+        const finalStatus = pledge.finalSettled
+          ? (pledge.finalResult && pledge.finalResult.achieved ? "최종 달성 완료" : "최종 미달")
+          : "시즌 종료 구단주 결산 시 정산";
+        pledgeHtml = `
+          <section class="fo-card" style="margin-bottom:14px">
+            <div class="fo-card-head">
+              <h2 class="fo-card-title">${curYear} 시즌 개막 공약: ${esc(pledge.label)}</h2>
+              <span class="fo-card-note">선언일 ${esc(pledge.declaredDate || "-")}</span>
+            </div>
+            <div class="hof-chip-row" style="margin-top:6px">
+              <span class="hof-chip">진척: ${esc(prog.summaryText)}</span>
+              <span class="hof-chip">중간 평가: ${esc(midStatus)}</span>
+              <span class="hof-chip">최종 정산: ${esc(finalStatus)}</span>
+            </div>
+            ${canMidReview ? `<div style="margin-top:8px"><button type="button" class="btn btn-sm btn-primary" data-pledge-midreview>올스타 중간 평가 보고</button></div>` : ""}
+          </section>
+        `;
+      }
+    }
+
     // 2) 계약 협상 / 재취업 시장 섹션
     let pendingHtml = "";
     if (pending) {
@@ -603,7 +658,7 @@
       </div>
     `;
 
-    box.innerHTML = kpiHtml + pendingHtml + reviewHtml + historyHtml;
+    box.innerHTML = kpiHtml + pledgeHtml + pendingHtml + reviewHtml + historyHtml;
   }
 
   GM.UICareer = {

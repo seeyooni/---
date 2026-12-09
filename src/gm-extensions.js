@@ -8059,6 +8059,15 @@
       };
     }
 
+    if (taskId === "ADV_MIDSEASON_PLEDGE_REVIEW") {
+      const gmRoot = (typeof KBO_GM !== "undefined" && KBO_GM) || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || {};
+      const careerMod = gmRoot.Career;
+      if (!careerMod || typeof careerMod.evaluateMidseasonPledge !== "function") {
+        return { ok: false, reason: "중간 평가 모듈을 찾을 수 없습니다." };
+      }
+      return careerMod.evaluateMidseasonPledge(context, userTeam);
+    }
+
     if (taskId === "ADV_OFFSEASON_OWNER_BUDGET") {
       const year = context.currentYear || 2027;
       if (userTeam._ownerBudgetReviewYear === year) return { ok: false, reason: "이미 올해 구단주 시즌 결산 및 예산 협상을 마쳤습니다." };
@@ -8081,9 +8090,15 @@
       userTeam.budget = (userTeam.budget || 0) + grant;
       userTeam.ownerTrust = clamp(ot + trustGain, 0, 100);
       userTeam._ownerBudgetReviewYear = year;
+      const gmRoot = (typeof KBO_GM !== "undefined" && KBO_GM) || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || {};
+      const careerMod = gmRoot.Career;
+      const pledgeRes = careerMod && typeof careerMod.settleSeasonPledge === "function"
+        ? careerMod.settleSeasonPledge(context, userTeam)
+        : null;
+      const pledgeNote = pledgeRes && pledgeRes.ok ? ` / ${pledgeRes.summary}` : "";
       return {
         ok: true,
-        summary: `[구단주 결산·예산 협상 완료] ${tier} ${(grant / 10000).toFixed(1)}억 원을 확보했습니다! (구단주 신임 +${trustGain} → ${userTeam.ownerTrust})`
+        summary: `[구단주 결산·예산 협상 완료] ${tier} ${(grant / 10000).toFixed(1)}억 원을 확보했습니다! (구단주 신임 +${trustGain} → ${userTeam.ownerTrust})${pledgeNote}`
       };
     }
 

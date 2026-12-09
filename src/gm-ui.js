@@ -1036,9 +1036,11 @@
       ADV_TRADE_DEADLINE_STANCE: { tab: "trade", off: "trade" }, // 시즌 중: 7/31 트레이드 데드라인 노선 선언
       ADV_SEASON_MEDICAL_LOAD: { tab: "roster1g", rosterSub: "1GUN" }, // 시즌 중: 핵심 주력 부상·이닝 관리
       ADV_SEASON_NONFA_EXT: { tab: "contracts", off: "nonfa" }, // 시즌 중: 비FA 다년계약 선제 협상
-      ADV_OFFSEASON_OWNER_BUDGET: { tab: "pennant", pennantSub: "owner" }, // 스토브리그: 구단주 결산·예산 협상
+      ADV_OFFSEASON_OWNER_BUDGET: { tab: "pennant", pennantSub: "career" }, // 스토브리그: 구단주 결산·예산 협상
       ADV_OFFSEASON_MANAGER_REVIEW: { tab: "manager", managerFace: "archetype" }, // 스토브리그: 감독 재신임·경질·면접
       ADV_OFFSEASON_RESERVE_RETIRE: { tab: "contracts", off: "nonfa" }, // 스토브리그: 보류명단·35인 보호·은퇴 예우
+      ADV_SPRING_PLEDGE: { tab: "pennant", pennantSub: "career" }, // 스프링캠프: 시즌 개막 공약 선언
+      ADV_MIDSEASON_PLEDGE_REVIEW: { tab: "pennant", pennantSub: "career" }, // 올스타 브레이크: 구단주 공약 중간 평가
       ADV_PRESS_BRIEFING: { tab: "pennant", pennantSub: "press" }, // 대기 중 기자회견
       ADV_PLAYER_ONEONONE: { tab: "roster1g", rosterSub: "1GUN" } // 선수 1:1 면담 권유
     };
@@ -9848,6 +9850,22 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       gmCareerBox.addEventListener("click", (e) => {
         const ctx = STATE.ctx;
         if (!ctx || !GM.Career) return;
+        const pledgeBtn = e.target.closest("[data-pledge-declare]");
+        if (pledgeBtn && typeof GM.Career.declareSeasonPledge === "function") {
+          const team = ctx.getUserTeam();
+          const res = GM.Career.declareSeasonPledge(ctx, team, pledgeBtn.dataset.pledgeDeclare);
+          showToast((res && (res.summary || res.reason)) || "공약 선언 처리에 실패했습니다.", res && res.ok ? "good" : "warn");
+          if (res && res.ok) renderAll();
+          return;
+        }
+        const midRevBtn = e.target.closest("[data-pledge-midreview]");
+        if (midRevBtn && typeof GM.Career.evaluateMidseasonPledge === "function") {
+          const team = ctx.getUserTeam();
+          const res = GM.Career.evaluateMidseasonPledge(ctx, team);
+          showToast((res && (res.summary || res.reason)) || "중간 평가 처리에 실패했습니다.", res && res.ok ? (res.onTrack ? "good" : "warn") : "info");
+          if (res && res.ok) renderAll();
+          return;
+        }
         const scoutBtn = e.target.closest("[data-career-scout]");
         if (scoutBtn) {
           STATE.rosterViewTeamId = scoutBtn.dataset.careerScout;

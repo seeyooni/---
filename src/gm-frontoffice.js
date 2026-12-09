@@ -515,6 +515,18 @@
         );
       }
 
+      // 1-b) 시즌 개막 공약 선언 (2~3월 개막 전, 당해 미선언 시)
+      const pledge = team.seasonPledge && team.seasonPledge.year === context.currentYear ? team.seasonPledge : null;
+      if ((m === 2 || (m === 3 && day < 22)) && !pledge) {
+        add(
+          "ADV_SPRING_PLEDGE",
+          `${context.currentYear} 시즌 개막 공약 선언 (가을야구 · 5할 승률 · 유망주 육성)`,
+          "구단주·팬 앞에서 올 시즌 목표를 공약하세요. 올스타 중간 평가와 시즌 말 결산에서 달성 여부에 따라 예산·신임도가 갈립니다.",
+          { tab: "pennant", sub: "career" },
+          "스프링캠프 의무"
+        );
+      }
+
       // 2) 메인 스폰서 · 구장 광고 계약 (미확정 시)
       if (!mkt || !mkt.sponsorLocked) {
         add(
@@ -700,6 +712,19 @@
         );
       }
 
+      // 2-b) 올스타 브레이크 구단주 공약 중간 평가 (7/15~8/31, 당해 공약 선언 시)
+      const curPledge = team.seasonPledge && team.seasonPledge.year === year ? team.seasonPledge : null;
+      if (curPledge && !curPledge.midReviewDone && ((m === 7 && day >= 15) || m === 8)) {
+        add(
+          "ADV_MIDSEASON_PLEDGE_REVIEW",
+          `올스타 브레이크 구단주 중간 평가 — '${curPledge.label}' 점검`,
+          "전반기 성적과 공약 이행 진척도를 구단주에게 보고하세요. 순항 중이면 후반기 보강 지원금과 신임 보너스를 받습니다.",
+          { tab: "pennant", sub: "career" },
+          "단장 직결",
+          "중간 평가 보고"
+        );
+      }
+
       // 3) 핵심 주력 부상 복귀 · 투구수/이닝 관리 최종 결정 (4~9월, 월 1회)
       const ymKey = `${year}-${m}`;
       if (m >= 4 && m <= 9 && team._medicalReviewMonth !== ymKey) {
@@ -751,7 +776,7 @@
           "ADV_OFFSEASON_OWNER_BUDGET",
           `${year} 시즌 구단주 결산 보고 · 내년 예산 협상`,
           "올 시즌 성적과 흥행 결과를 구단주에게 보고하고 내년 스토브리그·FA 운영 예산을 직접 확보하세요.",
-          { tab: "pennant", sub: "owner" },
+          { tab: "pennant", sub: "career" },
           "스토브리그 직결",
           "결산 보고 & 예산 협상"
         );
@@ -2774,11 +2799,199 @@
     };
   }
 
+  /* ── 개막 시즌 목표 공약 · 올스타 중간 평가 · 시즌 말 정산 ── */
+  const SEASON_PLEDGES = {
+    POSTSEASON: {
+      id: "POSTSEASON",
+      label: "가을야구 진출 (5위 이내)",
+      desc: "정규시즌 5위 이내 진입을 목표로 합니다. 올스타 6위 이내 순항 · 최종 5위 이내 달성.",
+      rewardBudget: 100000, // 10억
+      rewardTrust: 6,
+      rewardFan: 5,
+      penaltyTrust: -6,
+      penaltyFan: -4
+    },
+    WIN500: {
+      id: "WIN500",
+      label: "5할 승률 달성 (.500 이상)",
+      desc: "정규시즌 승률 .500 이상을 목표로 합니다. 올스타 .480 이상 순항 · 최종 .500 이상 달성.",
+      rewardBudget: 60000, // 6억
+      rewardTrust: 4,
+      rewardFan: 3,
+      penaltyTrust: -4,
+      penaltyFan: -2
+    },
+    YOUTH: {
+      id: "YOUTH",
+      label: "유망주 육성 (U-25 1군 5명 이상)",
+      desc: "25세 이하 선수 5명 이상에게 1군 출장 기회(20G+/80PA+/50IP+)를 부여합니다. 올스타 3명 이상 순항.",
+      rewardBudget: 50000, // 5억
+      rewardTrust: 4,
+      rewardFan: 2,
+      penaltyTrust: -3,
+      penaltyFan: -1
+    }
+  };
+
+  function getSeasonPledgeProgress(context, team, pledgeId) {
+    const standings = Array.isArray(context && context.standings) ? context.standings : [];
+    const row = standings.find((s) => s && team && s.teamId === team.id) || {};
+    const rank = Number(row.rank) || 0;
+    const wins = Number(row.w) || 0;
+    const losses = Number(row.l) || 0;
+    const games = wins + losses + (Number(row.d) || 0);
+    const winPct = wins + losses > 0 ? wins / (wins + losses) : 0;
+
+    const allP = team && typeof team.getAllPlayers === "function" ? team.getAllPlayers() : [...((team && team.roster1G) || []), ...((team && team.roster2G) || [])];
+    let youngMid = 0;
+    let youngFinal = 0;
+    for (const p of allP) {
+      if (!p || (Number(p.age) || 99) > 25) continue;
+      const rec = p.rec || {};
+      const g = Number(rec.g) || 0;
+      const pa = Number(rec.pa) || 0;
+      const ip = Number(rec.ip) || 0;
+      if (g >= 10 || pa >= 30 || ip >= 15) youngMid += 1;
+      if (g >= 20 || pa >= 80 || ip >= 50) youngFinal += 1;
+    }
+
+    if (pledgeId === "POSTSEASON") {
+      return {
+        games,
+        midOnTrack: rank > 0 && rank <= 6,
+        finalAchieved: rank > 0 && rank <= 5,
+        summaryText: rank > 0 ? `현재 ${rank}위 (${wins}승 ${losses}패)` : "정규시즌 개막 전"
+      };
+    }
+    if (pledgeId === "WIN500") {
+      return {
+        games,
+        midOnTrack: wins + losses > 0 && winPct >= 0.48,
+        finalAchieved: wins + losses > 0 && winPct >= 0.5,
+        summaryText: wins + losses > 0 ? `현재 승률 ${winPct.toFixed(3)} (${wins}승 ${losses}패)` : "정규시즌 개막 전"
+      };
+    }
+    return {
+      games,
+      midOnTrack: youngMid >= 3,
+      finalAchieved: youngFinal >= 5,
+      summaryText: `U-25 1군 출장 — 중간 기준 ${youngMid}/3명 · 최종 기준 ${youngFinal}/5명`
+    };
+  }
+
+  function declareSeasonPledge(context, team, pledgeId) {
+    const def = SEASON_PLEDGES[pledgeId];
+    if (!team || !def) return { ok: false, reason: "유효하지 않은 공약입니다." };
+    const year = Number((context && context.currentYear) || 2027);
+    if (team.seasonPledge && team.seasonPledge.year === year) {
+      return { ok: false, reason: `${year} 시즌 공약('${team.seasonPledge.label}')은 이미 선언했습니다.` };
+    }
+    const prog = getSeasonPledgeProgress(context, team, pledgeId);
+    if (prog.games >= 20) {
+      return { ok: false, reason: "정규시즌 20경기 이후에는 개막 공약을 새로 선언할 수 없습니다." };
+    }
+    team.seasonPledge = {
+      year,
+      id: def.id,
+      label: def.label,
+      declaredDate: String((context && context.currentDate) || `${year}-03-01`),
+      midReviewDone: false,
+      midResult: null,
+      finalSettled: false,
+      finalResult: null
+    };
+    team.ownerTrust = clamp((Number(team.ownerTrust) || 65) + 1, 0, 100);
+    team.fanRatio = clamp(+((Number(team.fanRatio) || 55) + 1).toFixed(1), 0, 100);
+    if (Array.isArray(context && context.leagueNews)) {
+      context.leagueNews.unshift({
+        date: team.seasonPledge.declaredDate,
+        type: "OWNER",
+        headline: `[개막 공약] ${team.name}, ${year} 시즌 목표 '${def.label}' 공식 선언!`,
+        text: `단장이 구단주와 팬 앞에서 '${def.label}' 공약을 내걸었습니다.`
+      });
+    }
+    return {
+      ok: true,
+      pledge: team.seasonPledge,
+      summary: `[개막 공약 선언] '${def.label}' 목표를 확정했습니다! (구단주 신임 +1 · 팬심 +1)`
+    };
+  }
+
+  function evaluateMidseasonPledge(context, team) {
+    const year = Number((context && context.currentYear) || 2027);
+    const pledge = team && team.seasonPledge && team.seasonPledge.year === year ? team.seasonPledge : null;
+    if (!pledge) return { ok: false, reason: "선언된 올해 시즌 공약이 없습니다." };
+    if (pledge.midReviewDone) return { ok: false, reason: "이미 올스타 중간 평가를 마쳤습니다." };
+    const prog = getSeasonPledgeProgress(context, team, pledge.id);
+    const onTrack = Boolean(prog.midOnTrack);
+    pledge.midReviewDone = true;
+    pledge.midResult = {
+      date: String((context && context.currentDate) || `${year}-07-16`),
+      onTrack,
+      statusText: prog.summaryText
+    };
+    if (onTrack) {
+      const bonus = 30000; // 3억
+      team.budget = (Number(team.budget) || 0) + bonus;
+      team.ownerTrust = clamp((Number(team.ownerTrust) || 65) + 3, 0, 100);
+      team.fanRatio = clamp(+((Number(team.fanRatio) || 55) + 2).toFixed(1), 0, 100);
+      return {
+        ok: true,
+        onTrack: true,
+        summary: `[구단주 중간 평가 · 순항] '${pledge.label}' (${prog.summaryText}) — 구단주가 후반기 보강 지원금 3.0억 원을 지급했습니다! (신임 +3 · 팬심 +2)`
+      };
+    }
+    team.ownerTrust = clamp((Number(team.ownerTrust) || 65) - 2, 0, 100);
+    return {
+      ok: true,
+      onTrack: false,
+      summary: `[구단주 중간 평가 · 분발 필요] '${pledge.label}' (${prog.summaryText}) — 구단주가 후반기 반등을 주문했습니다. (구단주 신임 -2)`
+    };
+  }
+
+  function settleSeasonPledge(context, team) {
+    const year = Number((context && context.currentYear) || 2027);
+    const pledge = team && team.seasonPledge && team.seasonPledge.year === year ? team.seasonPledge : null;
+    if (!pledge || pledge.finalSettled) return { ok: false, skipped: true };
+    const def = SEASON_PLEDGES[pledge.id];
+    if (!def) return { ok: false, skipped: true };
+    const prog = getSeasonPledgeProgress(context, team, pledge.id);
+    const achieved = Boolean(prog.finalAchieved);
+    pledge.finalSettled = true;
+    pledge.finalResult = {
+      date: String((context && context.currentDate) || `${year}-11-01`),
+      achieved,
+      statusText: prog.summaryText
+    };
+    if (achieved) {
+      team.budget = (Number(team.budget) || 0) + def.rewardBudget;
+      team.ownerTrust = clamp((Number(team.ownerTrust) || 65) + def.rewardTrust, 0, 100);
+      team.fanRatio = clamp(+((Number(team.fanRatio) || 55) + def.rewardFan).toFixed(1), 0, 100);
+      return {
+        ok: true,
+        achieved: true,
+        budgetDelta: def.rewardBudget,
+        trustDelta: def.rewardTrust,
+        summary: `개막 공약 '${def.label}' 달성! (+${(def.rewardBudget / 10000).toFixed(1)}억 · 신임 +${def.rewardTrust} · 팬심 +${def.rewardFan})`
+      };
+    }
+    team.ownerTrust = clamp((Number(team.ownerTrust) || 65) + def.penaltyTrust, 0, 100);
+    team.fanRatio = clamp(+((Number(team.fanRatio) || 55) + def.penaltyFan).toFixed(1), 0, 100);
+    return {
+      ok: true,
+      achieved: false,
+      budgetDelta: 0,
+      trustDelta: def.penaltyTrust,
+      summary: `개막 공약 '${def.label}' 미달 (${prog.summaryText} · 신임 ${def.penaltyTrust} · 팬심 ${def.penaltyFan})`
+    };
+  }
+
   return {
     ARCHETYPE_WEIGHTS,
     ARCHETYPE_LABELS,
     GRADE_TABLE,
     BASE_SALARY_BY_ARCHETYPE,
+    SEASON_PLEDGES,
     normalizeArchetype,
     getArchetypeLabel,
     ensureCareerState,
@@ -2789,7 +3002,11 @@
     evaluateSeasonEnd,
     acceptJobOffer,
     retireGM,
-    autoResolvePendingDecision
+    autoResolvePendingDecision,
+    getSeasonPledgeProgress,
+    declareSeasonPledge,
+    evaluateMidseasonPledge,
+    settleSeasonPledge
   };
 });
 
