@@ -8234,13 +8234,11 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         retroEvent &&
         ((ctx.firstPlayedSeason && ctx.currentYear < ctx.firstPlayedSeason) ||
           (retroEvent.report &&
-            (retroEvent.report.wins || 0) === 0 &&
-            (retroEvent.report.losses || 0) === 0 &&
-            (retroEvent.report.draws || 0) === 0));
+            ((retroEvent.report.record && retroEvent.report.record.games) || 0) === 0));
       if (retroEvent && !isUnplayedRetro) {
         STATE.recordsSubTab = "retro";
         showToast(retroEvent.message, "good", { silent: true });
-        if (retroEvent.report) {
+        if (retroEvent.report && !(GM.UIRecords && typeof GM.UIRecords.openSeasonReviewModal === "function")) {
           Fx.reveal({
             kind: "POSTSEASON",
             badge: `${ctx.currentYear} 시즌 결산 리포트`,
@@ -8340,14 +8338,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           openTDLSummaryModal(ctx, tdlSummaryEv.report);
         }
       }
-      // [11/4 시즌 결산 특집호 모달 — 포스트시즌 종료 다음 날 자동 1회 오픈]
-      const seasonRetroEv = (res.dailyEvents || []).find((ev) => ev && ev.type === "SEASON_RETRO" && ev.report);
-      if (seasonRetroEv && GM.UIRecords && typeof GM.UIRecords.openSeasonReviewModal === "function") {
-        const bdCheckSr = $("gmModalBackdrop");
-        if (!bdCheckSr || bdCheckSr.hidden) {
-          GM.UIRecords.openSeasonReviewModal(ctx, seasonRetroEv.report);
-        }
-      }
+      // [11/4 시즌 결산 특집호 모달 대상 — 미진행 시즌(0경기) 제외, 모먼트 큐(우승 등) 뒤에 안전하게 체이닝]
+      const seasonRetroEv = (!isUnplayedRetro && retroEvent && retroEvent.report) ? retroEvent : null;
       const afterBrief = res.todaysBriefing;
       const newItems = afterBrief && Array.isArray(afterBrief.mustDo) ? afterBrief.mustDo.filter((t) => !beforeIds.has(t.id) && !STATE.quickDoneIds.has(t.id)) : [];
       // 순간 톤-3 우승(자동 결산 경로 판독) → 순간 톤-2 개막(3/22 크로스) → [요청] 연말 결산(1/1) → P1.5 시트 — 시트는 모먼트가 닫힌 뒤에
@@ -8416,6 +8408,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
               if (ntCallupEvent && hasNationalTeamPendingCallup(ctx)) {
                 openNationalTeamCallupModal(ctx, baseAfterMoment);
                 return;
+              }
+              if (seasonRetroEv && GM.UIRecords && typeof GM.UIRecords.openSeasonReviewModal === "function") {
+                const bdCheckSr = $("gmModalBackdrop");
+                if (!bdCheckSr || bdCheckSr.hidden) {
+                  GM.UIRecords.openSeasonReviewModal(ctx, seasonRetroEv.report);
+                  return;
+                }
               }
               if (baseAfterMoment) baseAfterMoment();
             };

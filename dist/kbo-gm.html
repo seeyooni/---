@@ -20396,6 +20396,18 @@
         nextBudget = round100(clamp((meta.baseBudget || 3625000) + carryover, 2625000, 5500000));
       }
 
+      // [단장 3개년 목표] 1년 차(예: 2027) 개막 예산 전환 시 윈나우/컨텐더 초기 보강 지원금이 이월 상한에 잘리지 않도록 1회 보존
+      if (
+        team.id === context.userTeamId &&
+        context.gmPlan &&
+        Number(context.gmPlan.budgetBonus) > 0 &&
+        Number(context.currentYear) === Number(context.gmPlan.startYear) &&
+        !context.gmPlan._bonusAppliedOnStartYear
+      ) {
+        nextBudget = clamp(nextBudget + Number(context.gmPlan.budgetBonus), 500000, 10000000);
+        context.gmPlan._bonusAppliedOnStartYear = true;
+      }
+
       team.budget = nextBudget;
 
       // 3) 새 시즌 구단주 신임도 초기화
@@ -42080,9 +42092,14 @@
     // 주장/간판 이름
     const captain = allP.find((p) => p && p.id === team.captainId) || bestBat || bestPit || null;
 
-    // 내일(11/5) FA 자격 임박 핵심 선수 3명
+    // 내일(11/5) FA 자격 임박 핵심 선수 3명 (11/5 정산 +1년 반영 기준: 고졸 faYears>=7 · 대졸 faYears>=6 & 계약 1년 이하)
     const upcomingFA = allP
-      .filter((p) => p && p.nationality === "KOR" && !p.isAsianQuarter && ((p.faYearsLeft != null && p.faYearsLeft <= 1) || (year === 2026 && p.fa2026Grade)))
+      .filter((p) => {
+        if (!p || p.nationality !== "KOR" || p.isAsianQuarter) return false;
+        if (year === 2026 && (p.fa2026Eligible || p.fa2026Grade)) return true;
+        const reqYears = p.origin === "UNIV" ? 7 : 8;
+        return (p.contractYears || 1) <= 1 && (p.faYears || 0) >= reqYears - 1;
+      })
       .sort((a, b) => warOf(b) - warOf(a) || b.getTrueOvr() - a.getTrueOvr())
       .slice(0, 3)
       .map((p) => ({ name: p.name, pos: p.pos, age: p.age, ovr: p.getTrueOvr(), war: r1(warOf(p)) }));
@@ -68244,13 +68261,11 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         retroEvent &&
         ((ctx.firstPlayedSeason && ctx.currentYear < ctx.firstPlayedSeason) ||
           (retroEvent.report &&
-            (retroEvent.report.wins || 0) === 0 &&
-            (retroEvent.report.losses || 0) === 0 &&
-            (retroEvent.report.draws || 0) === 0));
+            ((retroEvent.report.record && retroEvent.report.record.games) || 0) === 0));
       if (retroEvent && !isUnplayedRetro) {
         STATE.recordsSubTab = "retro";
         showToast(retroEvent.message, "good", { silent: true });
-        if (retroEvent.report) {
+        if (retroEvent.report && !(GM.UIRecords && typeof GM.UIRecords.openSeasonReviewModal === "function")) {
           Fx.reveal({
             kind: "POSTSEASON",
             badge: `${ctx.currentYear} 시즌 결산 리포트`,
@@ -68350,14 +68365,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           openTDLSummaryModal(ctx, tdlSummaryEv.report);
         }
       }
-      // [11/4 시즌 결산 특집호 모달 — 포스트시즌 종료 다음 날 자동 1회 오픈]
-      const seasonRetroEv = (res.dailyEvents || []).find((ev) => ev && ev.type === "SEASON_RETRO" && ev.report);
-      if (seasonRetroEv && GM.UIRecords && typeof GM.UIRecords.openSeasonReviewModal === "function") {
-        const bdCheckSr = $("gmModalBackdrop");
-        if (!bdCheckSr || bdCheckSr.hidden) {
-          GM.UIRecords.openSeasonReviewModal(ctx, seasonRetroEv.report);
-        }
-      }
+      // [11/4 시즌 결산 특집호 모달 대상 — 미진행 시즌(0경기) 제외, 모먼트 큐(우승 등) 뒤에 안전하게 체이닝]
+      const seasonRetroEv = (!isUnplayedRetro && retroEvent && retroEvent.report) ? retroEvent : null;
       const afterBrief = res.todaysBriefing;
       const newItems = afterBrief && Array.isArray(afterBrief.mustDo) ? afterBrief.mustDo.filter((t) => !beforeIds.has(t.id) && !STATE.quickDoneIds.has(t.id)) : [];
       // 순간 톤-3 우승(자동 결산 경로 판독) → 순간 톤-2 개막(3/22 크로스) → [요청] 연말 결산(1/1) → P1.5 시트 — 시트는 모먼트가 닫힌 뒤에
@@ -68426,6 +68435,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
               if (ntCallupEvent && hasNationalTeamPendingCallup(ctx)) {
                 openNationalTeamCallupModal(ctx, baseAfterMoment);
                 return;
+              }
+              if (seasonRetroEv && GM.UIRecords && typeof GM.UIRecords.openSeasonReviewModal === "function") {
+                const bdCheckSr = $("gmModalBackdrop");
+                if (!bdCheckSr || bdCheckSr.hidden) {
+                  GM.UIRecords.openSeasonReviewModal(ctx, seasonRetroEv.report);
+                  return;
+                }
               }
               if (baseAfterMoment) baseAfterMoment();
             };

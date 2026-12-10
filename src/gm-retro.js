@@ -517,9 +517,14 @@
     // 주장/간판 이름
     const captain = allP.find((p) => p && p.id === team.captainId) || bestBat || bestPit || null;
 
-    // 내일(11/5) FA 자격 임박 핵심 선수 3명
+    // 내일(11/5) FA 자격 임박 핵심 선수 3명 (11/5 정산 +1년 반영 기준: 고졸 faYears>=7 · 대졸 faYears>=6 & 계약 1년 이하)
     const upcomingFA = allP
-      .filter((p) => p && p.nationality === "KOR" && !p.isAsianQuarter && ((p.faYearsLeft != null && p.faYearsLeft <= 1) || (year === 2026 && p.fa2026Grade)))
+      .filter((p) => {
+        if (!p || p.nationality !== "KOR" || p.isAsianQuarter) return false;
+        if (year === 2026 && (p.fa2026Eligible || p.fa2026Grade)) return true;
+        const reqYears = p.origin === "UNIV" ? 7 : 8;
+        return (p.contractYears || 1) <= 1 && (p.faYears || 0) >= reqYears - 1;
+      })
       .sort((a, b) => warOf(b) - warOf(a) || b.getTrueOvr() - a.getTrueOvr())
       .slice(0, 3)
       .map((p) => ({ name: p.name, pos: p.pos, age: p.age, ovr: p.getTrueOvr(), war: r1(warOf(p)) }));

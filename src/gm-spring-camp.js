@@ -1374,6 +1374,18 @@
         nextBudget = round100(clamp((meta.baseBudget || 3625000) + carryover, 2625000, 5500000));
       }
 
+      // [단장 3개년 목표] 1년 차(예: 2027) 개막 예산 전환 시 윈나우/컨텐더 초기 보강 지원금이 이월 상한에 잘리지 않도록 1회 보존
+      if (
+        team.id === context.userTeamId &&
+        context.gmPlan &&
+        Number(context.gmPlan.budgetBonus) > 0 &&
+        Number(context.currentYear) === Number(context.gmPlan.startYear) &&
+        !context.gmPlan._bonusAppliedOnStartYear
+      ) {
+        nextBudget = clamp(nextBudget + Number(context.gmPlan.budgetBonus), 500000, 10000000);
+        context.gmPlan._bonusAppliedOnStartYear = true;
+      }
+
       team.budget = nextBudget;
 
       // 3) 새 시즌 구단주 신임도 초기화

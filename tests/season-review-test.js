@@ -76,16 +76,34 @@ test("2. buildSeasonReviewPayload branches tone for POSTSEASON, REBUILD, and BOT
   assert.equal(GM.Retro.buildSeasonReviewPayload(ctx, rBot).tone, "BOTTOM");
 });
 
-test("3. UI wiring: openSeasonReviewModal exported, reopen button in retro HTML, and auto-open in gm-ui.js", () => {
+test("3. UI wiring: openSeasonReviewModal exported, reopen button in retro HTML, and guarded auto-open in gm-ui.js", () => {
   const GM = loadGM();
   assert.equal(typeof GM.UIRecords.openSeasonReviewModal, "function");
   const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
   const recSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui-records.js"), "utf8");
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  assert.ok(uiSrc.includes('ev.type === "SEASON_RETRO"'), "gm-ui.js should auto-open on SEASON_RETRO");
+  assert.ok(uiSrc.includes("const seasonRetroEv = (!isUnplayedRetro && retroEvent && retroEvent.report)"), "gm-ui.js should guard against unplayed 2026 retro");
+  assert.ok(uiSrc.includes("(retroEvent.report.record && retroEvent.report.record.games)"), "gm-ui.js should check report.record.games");
   assert.ok(uiSrc.includes("data-open-season-review-year"), "gm-ui.js should delegate reopen click");
   assert.ok(recSrc.includes("data-open-season-review-year"), "gm-ui-records.js should render reopen button");
   assert.ok(html.includes(".sr-masthead.sr-tone-champion"), "index.html should include season review CSS");
+});
+
+test("4. upcomingFA detects 2027+ FA-eligible domestic players via faYears + contractYears", () => {
+  const GM = loadGM();
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  ctx.currentYear = 2027;
+  const team = ctx.getUserTeam();
+  GM.Retro.takeRosterSnapshot(ctx);
+  team.record = { w: 74, l: 68, d: 2, rs: 640, ra: 620 };
+  ctx.standings = [{ teamId: team.id, rank: 4, w: 74, l: 68, d: 2 }];
+  const korStar = team.roster1G.find((p) => p && p.nationality === "KOR" && !p.isAsianQuarter);
+  korStar.origin = "HS";
+  korStar.faYears = 7;
+  korStar.contractYears = 1;
+  const report = GM.Retro.buildSeasonRetrospective(ctx);
+  const payload = GM.Retro.buildSeasonReviewPayload(ctx, report);
+  assert.ok(payload.upcomingFA.some((f) => f.name === korStar.name), "2027 upcomingFA should include KOR player with faYears>=7 and contractYears<=1");
 });
 
 let passed = 0;

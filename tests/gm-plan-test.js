@@ -131,6 +131,21 @@ test("5. Owner maximizes trust in appointed GM for FA/big contracts and manager 
   assert.equal(mgr.nominated, false, "Appointed GM with trust >= 30 should not be overridden on manager hire");
 });
 
+test("6. WIN_NOW budgetBonus is preserved once on 2027 start-year budget reset", () => {
+  const GM = loadGM();
+  const baseCtx = GM.Setup.createGameContextSync({ userTeamId: "KIW", gmPlan: "REBUILD", autoSave: false });
+  const boldCtx = GM.Setup.createGameContextSync({ userTeamId: "KIW", gmPlan: "WIN_NOW", autoSave: false });
+  baseCtx.currentYear = 2027;
+  boldCtx.currentYear = 2027;
+  GM.SpringCamp.setupOwnerExpectations(baseCtx);
+  GM.SpringCamp.setupOwnerExpectations(boldCtx);
+  assert.ok(
+    boldCtx.getUserTeam().budget >= baseCtx.getUserTeam().budget + 200000,
+    "KIW WIN_NOW +20억 bonus should survive 2027-01-01 budget reset"
+  );
+  assert.equal(boldCtx.gmPlan._bonusAppliedOnStartYear, true);
+});
+
 let passed = 0;
 let failed = 0;
 for (const t of tests) {
