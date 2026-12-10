@@ -8136,6 +8136,82 @@
       };
     }
 
+    if (taskId === "ADV_SEASON_FOREIGN_REPLACE") {
+      const year = Number(context.currentYear) || 2027;
+      const allP = userTeam.getAllPlayers ? userTeam.getAllPlayers() : [];
+      const target = allP.find((p) => {
+        if (!p || p.nationality === "KOR" || p.isAsianQuarter) return false;
+        if (p.foreignStatus && p.foreignStatus.replaceSignal === "URGENT") return true;
+        if (p.injury && (p.injury.daysLeft || 0) >= 14) return true;
+        const rec = p.rec || {};
+        if (p.type === "pitcher" && (rec.ip || 0) >= 35 && ((rec.er || 0) * 9) / Math.max(1, rec.ip) >= 5.8) return true;
+        if (p.type === "batter" && (rec.pa || 0) >= 120 && (rec.h || 0) / Math.max(1, rec.ab || 1) <= 0.215) return true;
+        return false;
+      });
+      if (!target) return { ok: false, reason: "현재 긴급 교체가 필요한 외국인 선수가 없습니다." };
+
+      // 6주 이상 장기 부상은 부상 대체(6주 단기 계약) 우선 적용
+      if (target.injury && target.injury.active && (target.injury.daysLeft || 0) >= 42 && gm && gm.Setup && typeof gm.Setup.signSixWeekReplacementForeigner === "function") {
+        return gm.Setup.signSixWeekReplacementForeigner(context, userTeam.id, target.id);
+      }
+
+      if (!userTeam.seasonForeignRepl || Number(userTeam.seasonForeignRepl.year) !== year) {
+        userTeam.seasonForeignRepl = { year, foreign: 0, asianQuarter: 0 };
+      }
+      if ((userTeam.seasonForeignRepl.foreign || 0) >= 2) {
+        return { ok: false, reason: `${year} 시즌 외국인 교체 한도(연 2회)를 모두 소진했습니다.` };
+      }
+      const cands =
+        gm && gm.Offseason && typeof gm.Offseason.getRecommendedForeignCandidates === "function"
+          ? gm.Offseason.getRecommendedForeignCandidates(context, target.type, 1)
+          : [];
+      const topCand = cands[0];
+      const candPlayer = topCand && (context.npbPool || []).find((p) => p && p.id === topCand.playerId);
+      if (!candPlayer) {
+        return { ok: false, reason: "해외 스카우트 풀에서 즉시 영입 가능한 대체 후보를 찾지 못했습니다." };
+      }
+      if (!gm || !gm.Setup || typeof gm.Setup.releaseForeignPlayer !== "function") {
+        return { ok: false, reason: "외국인 방출 처리 모듈을 찾을 수 없습니다." };
+      }
+      const relRes = gm.Setup.releaseForeignPlayer(context, userTeam.id, target.id);
+      if (!relRes || !relRes.ok) return relRes || { ok: false, reason: "기존 외국인 방출에 실패했습니다." };
+
+      const buyout = Math.round((Number(candPlayer.salary) || 55000) * 0.25);
+      const salary = Math.min(100000, Math.max(35000, Number(candPlayer.salary) || 60000));
+      context.npbPool = (context.npbPool || []).filter((p) => p && p.id !== candPlayer.id);
+      userTeam.budget = clamp((userTeam.budget || 3000000) - buyout, -7500000, 10000000);
+      candPlayer.teamId = userTeam.id;
+      candPlayer.teamSinceYear = year;
+      candPlayer.salary = salary;
+      candPlayer.contractYears = 1;
+      candPlayer.faYears = 0;
+      candPlayer.acquiredVia = { type: "FOREIGN", date: context.currentDate || `${year}-06-01`, fromTeamId: candPlayer.formerTeamId || null };
+      if (typeof userTeam.enlistPlayer === "function") userTeam.enlistPlayer(candPlayer);
+      else userTeam.roster1G.push(candPlayer);
+      userTeam.seasonForeignRepl.foreign += 1;
+      userTeam.fanRatio = clamp((userTeam.fanRatio ?? 55) + 2, 0, 100);
+      if (typeof candPlayer.updateScoutingReport === "function") {
+        candPlayer.updateScoutingReport(context.scoutLevel || 1, true);
+      }
+      if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+      context.leagueNews.unshift({
+        date: context.currentDate || `${year}-06-01`,
+        type: "FOREIGN",
+        headline: `[외국인 긴급 교체] ${userTeam.name}, ${target.name} 방출 → ${candPlayer.name}(${candPlayer.pos}) 전격 영입!`,
+        text: `${userTeam.name} 단장실이 스카우트팀 긴급 추천을 결재해 대체 외국인 ${candPlayer.name}을(를) 영입했습니다. (교체권 ${userTeam.seasonForeignRepl.foreign}/2 사용)`
+      });
+      if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+      if (gm.Press && typeof gm.Press.notifyBigSigning === "function") {
+        gm.Press.notifyBigSigning(context, userTeam, candPlayer, "FOREIGN");
+      }
+      return {
+        ok: true,
+        released: target.name,
+        signed: candPlayer.name,
+        summary: `[외국인 긴급 교체 완료] ${target.name} 웨이버 공시 → ${candPlayer.name}(${candPlayer.pos}·연봉 ${(salary / 10000).toFixed(1)}억 · 이적료 ${(buyout / 10000).toFixed(1)}억) 영입 완료! (교체권 ${userTeam.seasonForeignRepl.foreign}/2 · 팬심 +2)`
+      };
+    }
+
     if (taskId === "ADV_PS_ENTRY_LOCK") {
       const year = Number(context.currentYear) || 2027;
       if (userTeam._psEntryApprovedYear === year) {

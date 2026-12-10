@@ -680,23 +680,49 @@
       const r1 = team.roster1G || [];
       const rgm = team.realisticGMState || {};
 
-      // 1) 시즌 중 외국인 선수 교체 결단 (4~9월: 부진 URGENT 또는 14일 이상 부상 시)
+      // 1) 시즌 중 외국인 선수 교체 결단 (4~9월: 부진 URGENT · 성적 부진 · 14일 이상 부상 시, 스카우트 대체 후보 3인 추천)
       if (m >= 4 && m <= 9) {
-        const fIssues = allP.filter(
-          (p) =>
-            p &&
-            p.nationality !== "KOR" &&
-            !p.isAsianQuarter &&
-            ((p.foreignStatus && p.foreignStatus.replaceSignal === "URGENT") || (p.injury && (p.injury.daysLeft || 0) >= 14))
-        );
+        const isStrugglingForeign = (p) => {
+          if (!p || p.nationality === "KOR" || p.isAsianQuarter) return false;
+          if (p.foreignStatus && p.foreignStatus.replaceSignal === "URGENT") return true;
+          if (p.injury && (p.injury.daysLeft || 0) >= 14) return true;
+          const rec = p.rec || {};
+          if (p.type === "pitcher" && (rec.ip || 0) >= 35) {
+            const era = ((rec.er || 0) * 9) / Math.max(1, rec.ip);
+            if (era >= 5.8) return true;
+          }
+          if (p.type === "batter" && (rec.pa || 0) >= 120) {
+            const avg = (rec.h || 0) / Math.max(1, rec.ab || 1);
+            if (avg <= 0.215) return true;
+          }
+          return false;
+        };
+        const fIssues = allP.filter(isStrugglingForeign);
         if (fIssues.length > 0) {
+          const targetF = fIssues[0];
+          const usedRepl =
+            team.seasonForeignRepl && Number(team.seasonForeignRepl.year) === year
+              ? Number(team.seasonForeignRepl.foreign) || 0
+              : 0;
+          const remainRepl = Math.max(0, 2 - usedRepl);
+          const is6Wk = Boolean(targetF.injury && targetF.injury.active && (targetF.injury.daysLeft || 0) >= 42);
+          const cands =
+            g.Offseason && typeof g.Offseason.getRecommendedForeignCandidates === "function"
+              ? g.Offseason.getRecommendedForeignCandidates(context, targetF.type, 3)
+              : [];
+          const candTxt = cands.length
+            ? `스카우트 추천 대체: ${cands.map((c, i) => `${i + 1}) ${c.name}(${c.pos}·추정 ${c.ovrRange})`).join(" / ")} · 잔여 교체권 ${remainRepl}/2`
+            : `부진 또는 장기 부상 외국인 선수에 대해 웨이버 공시 후 대체 외국인 영입을 결정하세요. (잔여 교체권 ${remainRepl}/2)`;
+          const beforeLen = out.length;
           add(
             "ADV_SEASON_FOREIGN_REPLACE",
-            `외국인 선수 교체 결단 필요 (${fIssues[0].name}${fIssues.length > 1 ? ` 외 ${fIssues.length - 1}명` : ""})`,
-            "부진 또는 장기 부상 외국인 선수에 대해 웨이버 공시 후 대체 외국인(또는 부상 대체 6주 계약) 영입을 결정하세요.",
+            `외국인 교체 긴급 결재 — ${targetF.name}(${targetF.pos})${fIssues.length > 1 ? ` 외 ${fIssues.length - 1}명` : ""}`,
+            candTxt,
             { tab: "scouting", sub: "foreign" },
-            "단장 직결"
+            "스카우트 긴급",
+            is6Wk ? "6주 부상 대체 영입" : remainRepl > 0 && cands.length > 0 ? "1순위 대체 외국인 교체" : ""
           );
+          if (out.length > beforeLen) out.unshift(out.pop());
         }
       }
 
