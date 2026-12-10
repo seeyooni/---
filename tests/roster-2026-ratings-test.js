@@ -65,9 +65,10 @@ const dooChoi = findPlayer("DOO", "최원준");
 assert(ktChoi && ktChoi.type === "batter" && ktChoi.age === 29 && ktChoi.getTrueOvr() >= 79, "KT 최원준(타자) 오류");
 assert(dooChoi && dooChoi.type === "pitcher" && dooChoi.age === 32 && dooChoi.getTrueOvr() >= 74, "DOO 최원준(투수) 오류");
 
-const ssgWhite = findPlayer("SSG", "화이트");
+const ssgAvila = findPlayer("SSG", "아빌라");
 const hanWhite = findPlayer("HAN", "화이트");
-assert(ssgWhite && ssgWhite.age === 31 && hanWhite && hanWhite.age === 27, "SSG/HAN 화이트 동명이인 구분 오류");
+assert(ssgAvila && ssgAvila.age === 29 && ssgAvila.getTrueOvr() >= 85, "SSG 교체 에이스 아빌라 스펙 오류");
+assert(hanWhite && hanWhite.age === 27, "HAN 화이트 스펙 오류");
 
 // 4. 주요 선수 투타 방향(throws/bats) 실명 검증
 const ryu = findPlayer("HAN", "류현진");
