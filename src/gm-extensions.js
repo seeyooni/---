@@ -8128,6 +8128,43 @@
       };
     }
 
+    if (taskId === "ADV_DRAFT2_LEAK_RISK") {
+      const year = context.currentYear || 2027;
+      if (Number(context.secondaryDraftProtectLockedYear) === year) {
+        return { ok: false, reason: `${year}년 2차 드래프트 35인 보호명단은 이미 마감·잠금되었습니다.` };
+      }
+      const prot = buildTeam35ManProtection(context, userTeam);
+      const seen = new Set();
+      const pool = [];
+      [...(userTeam.getAllPlayers ? userTeam.getAllPlayers() : []), ...(userTeam.militaryList || [])].forEach((p) => {
+        if (p && !seen.has(p.id) && !isDraft35AutoExempt(p, context)) {
+          seen.add(p.id);
+          pool.push(p);
+        }
+      });
+      const youthFirst35 = pool
+        .slice()
+        .sort((a, b) => {
+          const sA = (a.potential || 70) * 0.52 + a.getTrueOvr() * 0.48 - Math.max(0, (a.age || 25) - 28) * 2.2;
+          const sB = (b.potential || 70) * 0.52 + b.getTrueOvr() * 0.48 - Math.max(0, (b.age || 25) - 28) * 2.2;
+          return sB - sA;
+        })
+        .slice(0, 35);
+      if (!userTeam.customProtectedIds || typeof userTeam.customProtectedIds !== "object") {
+        userTeam.customProtectedIds = {};
+      }
+      userTeam.customProtectedIds.DRAFT_35 = youthFirst35.map((p) => p.id);
+      userTeam._draft2RiskReviewedYear = year;
+      const rescued = (prot.exposedPool || []).filter(
+        (p) => p && (p.age || 30) <= 26 && userTeam.customProtectedIds.DRAFT_35.includes(p.id)
+      );
+      return {
+        ok: true,
+        rescuedCount: rescued.length,
+        summary: `[2차 드래프트 35인 보호 완료] 유망주 우선 기준으로 35인 보호명단을 재편했습니다.${rescued.length ? ` (유출 위험 U26 ${rescued.length}명 보호 편입: ${rescued.slice(0, 3).map((p) => p.name).join(", ")})` : ""}`
+      };
+    }
+
     if (taskId === "ADV_OFFSEASON_RESERVE_RETIRE") {
       const year = context.currentYear || 2027;
       if (userTeam._reserveRetireReviewYear === year) return { ok: false, reason: "이미 올해 보류명단·은퇴 예우 점검을 완료했습니다." };

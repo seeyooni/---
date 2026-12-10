@@ -816,7 +816,72 @@
     if (m === 7 && (!team || team._deadlineStanceYear === (context.currentYear || 2027))) {
       add("ADV_TRADE_DEADLINE", "7월 말 트레이드 마감 전 보강을 검토하세요", "순위 경쟁 중이라면 부족한 포지션을, 처졌다면 유망주 확보를 노릴 때입니다.", { tab: "offseason", sub: "trade" });
     }
-    if (m === 8 || (m === 9 && day < 23)) add("ADV_DRAFT_PREP", "드래프트 방침과 스카우트 파견을 점검하세요", "청소년 대표 직관과 스카우트 조사도가 지명 정확도를 좌우합니다.", { tab: "offseason", sub: "draft" });
+    if (m === 8 || (m === 9 && day < 23)) {
+      const top3 =
+        team && g.Draft && typeof g.Draft.getRecommendedPicks === "function"
+          ? g.Draft.getRecommendedPicks(context, team.id, 3, 1)
+          : [];
+      if (top3.length > 0) {
+        const summary3 = top3
+          .map((c, idx) => `${idx + 1}순위 ${c.name}(${c.pos}·추정 ${c.ovrRange || c.perceivedOvr})`)
+          .join(" / ");
+        // 9월 드래프트 직전에는 1R 후보 브리핑을 최상단에 노출
+        const beforeLen = out.length;
+        add(
+          "ADV_DRAFT_PREP",
+          `신인 드래프트 1R 유력 후보 3인 브리핑 (${m === 9 ? `D-${23 - day}` : "사전 점검"})`,
+          `${summary3} — 워룸에서 최종 조사도와 지명 방침을 확정하세요.`,
+          { tab: "offseason", sub: "draft" },
+          m === 9 && day >= 10 ? "드래프트 직전" : "스카우트 브리핑"
+        );
+        if (m === 9 && out.length > beforeLen) out.unshift(out.pop());
+      } else {
+        add("ADV_DRAFT_PREP", "드래프트 방침과 스카우트 파견을 점검하세요", "청소년 대표 직관과 스카우트 조사도가 지명 정확도를 좌우합니다.", { tab: "offseason", sub: "draft" });
+      }
+    }
+    const curYear = Number(context.currentYear) || 2027;
+    if (
+      team &&
+      m === 11 &&
+      day <= 14 &&
+      g.Extensions &&
+      typeof g.Extensions.isBiennialDraftYear === "function" &&
+      g.Extensions.isBiennialDraftYear(curYear) &&
+      Number(context.secondaryDraftProtectLockedYear) !== curYear &&
+      team._draft2RiskReviewedYear !== curYear &&
+      typeof g.Extensions.buildTeam35ManProtection === "function"
+    ) {
+      const prot = g.Extensions.buildTeam35ManProtection(context, team);
+      const riskList = (prot.exposedPool || [])
+        .filter((p) => p && (Number(p.age) || 30) <= 26 && ((Number(p.potential) || 0) >= 70 || (typeof p.getTrueOvr === "function" ? p.getTrueOvr() : 0) >= 64))
+        .sort((a, b) => {
+          const sA = (Number(a.potential) || 70) * 0.55 + (typeof a.getTrueOvr === "function" ? a.getTrueOvr() : 60) * 0.45;
+          const sB = (Number(b.potential) || 70) * 0.55 + (typeof b.getTrueOvr === "function" ? b.getTrueOvr() : 60) * 0.45;
+          return sB - sA;
+        })
+        .slice(0, 3);
+      const beforeLen = out.length;
+      if (riskList.length > 0) {
+        const riskTxt = riskList.map((p) => `${p.name}(${p.pos}·${p.age}세·잠재${p.potential || "-"})`).join(", ");
+        add(
+          "ADV_DRAFT2_LEAK_RISK",
+          `2차 드래프트 35인 보호 경고 — 유출 위험 유망주 ${riskList.length}명`,
+          `현재 비보호 위험: ${riskTxt} — 마감 전 보호명단을 조정하거나 유망주 우선 보호를 적용하세요.`,
+          { tab: "offseason", sub: "draft2" },
+          "2차 드래프트 경고",
+          "유망주 우선 35인 보호"
+        );
+      } else {
+        add(
+          "ADV_DRAFT2_LEAK_RISK",
+          `2차 드래프트 35인 보호명단 최종 점검 (${day <= 10 ? `D-${Math.max(0, 10 - day)}` : "진행 중"})`,
+          "핵심 유망주 유출 위험은 낮습니다. 2차 드래프트 탭에서 35인 보호명단을 최종 확인하세요.",
+          { tab: "offseason", sub: "draft2" },
+          "2차 드래프트"
+        );
+      }
+      if (out.length > beforeLen) out.unshift(out.pop());
+    }
     if (m === 12) add("ADV_CAP", "12월 10일 예산 상한 심사 전에 상한을 확인하세요", "상한을 넘으면 제재금, 3회 연속 초과면 1라운드 지명권이 밀립니다.", { tab: "offseason", sub: "nonfa" });
     return out;
   }
