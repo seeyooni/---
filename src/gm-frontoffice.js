@@ -840,6 +840,50 @@
       }
     }
     const curYear = Number(context.currentYear) || 2027;
+    // 가을야구(포스트시즌) 단장실 집중 연출 — 1) 진출 시 엔트리 최종 결재 / 2) 종료 후 우승 보너스·결산 보고
+    if (team && (m === 10 || m === 11)) {
+      const psReport = (Array.isArray(context.postseasonHistory) ? context.postseasonHistory : []).find(
+        (h) => h && Number(h.year) === curYear
+      );
+      if (psReport && psReport.userTeamPayout && team._psResultSettledYear !== curYear) {
+        const isChamp = psReport.championTeamId === team.id;
+        const pay = psReport.userTeamPayout;
+        const beforeLen = out.length;
+        add(
+          "ADV_PS_RESULT_SETTLE",
+          isChamp
+            ? `한국시리즈 통합 우승 포상 · 단장실 결산${psReport.ksMvp ? ` (MVP ${psReport.ksMvp.name})` : ""}`
+            : `가을야구 결산 보고 — ${pay.finalStage} (배당 +${pay.dividendEok}억)`,
+          isChamp
+            ? `포스트시즌 배당금 +${pay.dividendEok}억 반영 완료! 구단주 우승 보너스(+15억)·명성(+6)·팬 축승회 효과를 최종 수령하세요.`
+            : `가을야구 여정을 마쳤습니다. 구단주에게 단기전 리뷰를 보고하고 차기 시즌 보강 지원금(+5억)과 팬 감사 인사를 마무리하세요.`,
+          { tab: "pennant", sub: "career" },
+          isChamp ? "우승 포상" : "가을야구 결산",
+          isChamp ? "우승 보너스 수령" : "가을야구 결산 보고"
+        );
+        if (out.length > beforeLen) out.unshift(out.pop());
+      } else if (m === 10 && !psReport && team._psEntryApprovedYear !== curYear) {
+        const stRow = (Array.isArray(context.standings) ? context.standings : []).find((s) => s && s.teamId === team.id);
+        const rankNow = stRow ? Number(stRow.rank) || 10 : 10;
+        const inLivePS = Boolean(
+          context.postseasonLive &&
+            Array.isArray(context.postseasonLive.seeds) &&
+            context.postseasonLive.seeds.some((s) => s && s.teamId === team.id)
+        );
+        if (inLivePS || rankNow <= 5 || team.postseasonClinched || team.postseasonQualified) {
+          const beforeLen = out.length;
+          add(
+            "ADV_PS_ENTRY_LOCK",
+            `가을야구 포스트시즌 엔트리 최종 결재 (${rankNow <= 5 ? `${rankNow}위 시드` : "진출 확정"})`,
+            "1군 출장 엔트리와 단기전 투수·대타 운용을 최종 승인하세요. (결재 시 1군 체력 +6 · 사기 +5 · 감독 신임 +3)",
+            { tab: "roster", sub: "1GUN" },
+            "가을야구 직결",
+            "PS 엔트리 최종 승인"
+          );
+          if (out.length > beforeLen) out.unshift(out.pop());
+        }
+      }
+    }
     if (
       team &&
       m === 11 &&

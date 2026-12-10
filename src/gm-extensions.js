@@ -335,6 +335,14 @@
     context.postseasonHistory = context.postseasonHistory.filter((h) => h.year !== year);
     context.postseasonHistory.push(report);
     context.postseasonLive = null;
+    if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+    context.leagueNews.unshift({
+      date: context.currentDate || `${year}-10-28`,
+      type: "POSTSEASON",
+      headline: report.headline,
+      text: `${ksChampion.name}이(가) ${ksRunnerUp.name}을(를) 꺾고 ${year} KBO 한국시리즈 정상에 올랐습니다.${ksMvpPlayer ? ` (시리즈 MVP: ${ksMvpPlayer.name})` : ""}`
+    });
+    if (context.leagueNews.length > 200) context.leagueNews.length = 200;
     if (KBO_GM.Events && typeof KBO_GM.Events.recordKoreanSeriesMatchup === "function") {
       KBO_GM.Events.recordKoreanSeriesMatchup(context, report.championTeamId, report.runnerUpTeamId);
     }
@@ -8125,6 +8133,80 @@
       return {
         ok: true,
         summary: `[사령탑 재신임 확정] ${mc.managerName} 감독 체제로 다음 시즌을 이어가기로 확정했습니다! (감독 신임 +6 → ${mc.managerTrust} · 1군 사기 +3)`
+      };
+    }
+
+    if (taskId === "ADV_PS_ENTRY_LOCK") {
+      const year = Number(context.currentYear) || 2027;
+      if (userTeam._psEntryApprovedYear === year) {
+        return { ok: false, reason: `${year} 시즌 포스트시즌 엔트리 결재가 이미 완료되었습니다.` };
+      }
+      const r1 = Array.isArray(userTeam.roster1G) ? userTeam.roster1G : [];
+      r1.forEach((p) => {
+        if (!p) return;
+        p.stamina = clamp((p.stamina ?? 80) + 6, 0, 100);
+        p.morale = clamp((p.morale ?? 75) + 5, 0, 100);
+      });
+      if (userTeam.manager && typeof userTeam.manager === "object") {
+        userTeam.manager.trust = clamp((userTeam.manager.trust ?? 70) + 3, 0, 100);
+      }
+      userTeam._psEntryApprovedYear = year;
+      if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+      context.leagueNews.unshift({
+        date: context.currentDate || `${year}-10-08`,
+        type: "POSTSEASON",
+        headline: `[가을야구 출사표] ${userTeam.name} 단장, 포스트시즌 1군 엔트리 최종 확정`,
+        text: `${userTeam.name} 프런트와 현장이 단기전 총력전 엔트리를 확정하고 결전에 돌입합니다.`
+      });
+      if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+      return {
+        ok: true,
+        summary: `[가을야구 엔트리 승인 완료] ${year} 포스트시즌 1군 엔트리(${r1.length}명)를 최종 결재했습니다! (1군 체력 +6 · 사기 +5 · 감독 신임 +3)`
+      };
+    }
+
+    if (taskId === "ADV_PS_RESULT_SETTLE") {
+      const year = Number(context.currentYear) || 2027;
+      if (userTeam._psResultSettledYear === year) {
+        return { ok: false, reason: `${year} 시즌 가을야구 결산 보고가 이미 완료되었습니다.` };
+      }
+      const psReport = (Array.isArray(context.postseasonHistory) ? context.postseasonHistory : []).find(
+        (h) => h && Number(h.year) === year
+      );
+      if (!psReport || !psReport.userTeamPayout) {
+        return { ok: false, reason: `${year} 시즌 포스트시즌 결산 기록을 찾을 수 없습니다.` };
+      }
+      const isChamp = psReport.championTeamId === userTeam.id;
+      const bonusManwon = isChamp ? 150000 : 50000;
+      const fanDelta = isChamp ? 5 : 2;
+      const trustDelta = isChamp ? 4 : 2;
+      const repDelta = isChamp ? 6 : 2;
+      userTeam.budget = clamp((userTeam.budget || 0) + bonusManwon, -7500000, 10000000);
+      userTeam.fanRatio = clamp((userTeam.fanRatio ?? 55) + fanDelta, 0, 100);
+      userTeam.ownerTrust = clamp((userTeam.ownerTrust ?? 65) + trustDelta, 0, 100);
+      if (context.gmCareer && typeof context.gmCareer === "object") {
+        context.gmCareer.reputation = clamp((Number(context.gmCareer.reputation) || 50) + repDelta, 0, 100);
+      }
+      userTeam._psResultSettledYear = year;
+      if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+      context.leagueNews.unshift({
+        date: context.currentDate || `${year}-10-30`,
+        type: "POSTSEASON",
+        headline: isChamp
+          ? `[우승 축승회] ${userTeam.name} 구단주, 통합 우승 보너스 +15억 특별 지원!`
+          : `[가을야구 결산] ${userTeam.name}, ${psReport.userTeamPayout.finalStage} 리뷰 및 차기 시즌 지원금 +5억 확보`,
+        text: isChamp
+          ? `${userTeam.name} 단장실이 우승 포상 정산과 팬 축승회를 성황리에 마쳤습니다.`
+          : `${userTeam.name} 단장실이 포스트시즌 결산을 마치고 스토브리그 전력 보강에 착수합니다.`
+      });
+      if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+      return {
+        ok: true,
+        isChampion: isChamp,
+        bonusManwon,
+        summary: isChamp
+          ? `[한국시리즈 우승 포상 완료] 구단주 특별 우승 보너스 +15.0억 · 팬심 +${fanDelta} · 신임 +${trustDelta} · 단장 명성 +${repDelta}이 반영되었습니다!`
+          : `[가을야구 결산 완료] ${psReport.userTeamPayout.finalStage} 리뷰 보고 완료! 차기 시즌 보강 지원금 +5.0억 · 팬심 +${fanDelta} · 신임 +${trustDelta} · 명성 +${repDelta} 확보!`
       };
     }
 
