@@ -529,6 +529,23 @@
       ? { label: team.seasonPledge.label, achieved: team.seasonPledge.achieved ?? (report.goal ? report.goal.achieved : null) }
       : null;
 
+    // 3개년 단장 목표 진행 현황 (해당 연도가 계획 기간 내일 때)
+    let planProgress = null;
+    if (context.gmPlan && KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.getThreeYearPlanTarget === "function") {
+      const pt = KBO_GM.Setup.getThreeYearPlanTarget(context.gmPlan, year);
+      if (pt) {
+        const rnk = Number(report.rank) || null;
+        planProgress = {
+          code: pt.planCode,
+          label: pt.planLabel,
+          yearIndex: pt.yearIndex,
+          totalYears: pt.totalYears,
+          targetRank: pt.targetRank,
+          achieved: rnk ? rnk <= pt.targetRank : null
+        };
+      }
+    }
+
     return {
       isChamp,
       psChampionName: psRec ? psRec.championTeamName : null,
@@ -546,6 +563,7 @@
         ? { grade: annualReview.grade, totalScore: annualReview.totalScore, comment: annualReview.comment, archetypeLabel: annualReview.archetypeLabel }
         : null,
       pledge,
+      planProgress,
       upcomingFA
     };
   }
@@ -689,6 +707,7 @@
       },
       review: snap.annualReview || null,
       pledge: snap.pledge || null,
+      planProgress: snap.planProgress || null,
       decisions: {
         netDecisionWins: report.netDecisionWins,
         acquiredWar: report.acquiredWar,

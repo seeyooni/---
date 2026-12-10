@@ -550,33 +550,39 @@
     return clamp(base + adj, 0, 0.06);
   }
 
-  /* ── 사장·구단주 승인 게이트 (3안) — 되돌릴 수 없고 규모가 큰 결정은 상위 계층 결재가 필요하다.
-        실제 KBO는 단장=실행, 사장·구단주=인선·대형 계약 승인(하향식). 승인 확률은 성향·신임으로 결정된다. ── */
-  const CONTRACT_APPROVAL_THRESHOLD = 300000; // 30억 원 이상 = 대형 계약(구단주 승인 대상)
+  /* ── 사장·구단주 승인 게이트 — 한 번 단장을 임명하면 FA 계약·인선 등 프런트 결정에 전권 신뢰를 부여한다.
+        정상 재임 중(신임도 20 이상)에는 구단주가 계약을 가로막지 않고 승인하며,
+        해임 직전(신임도 20 미만)의 초대형 계약(80억+)·감독 인선에서만 제한적으로 개입한다. ── */
+  const CONTRACT_APPROVAL_THRESHOLD = 300000; // 30억 원 이상 = 대형 계약(구단주 결재 기록 대상)
+  const MEGA_CONTRACT_VETO_THRESHOLD = 800000; // 80억 원 이상 = 신임도 바닥 시 보류 검토 대상
   function ownerApproval(context, kind, amountManwon) {
     const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
     if (!team) return { ok: true };
-    // 감독·코치 인선은 '구단주 지목' 영역 — 낮은 확률로 구단주가 개입해 지목한다(하향식 인선 시나리오).
+    const trust = Number.isFinite(Number(team.ownerTrust)) ? Number(team.ownerTrust) : 60;
+    const arch = ownerArchetype(team);
+
+    // 감독·코치 인선: 단장 신임이 유지되는 한(신임도 30 이상) 단장의 인선권을 전폭 신뢰한다.
     if (kind === "MANAGER_HIRE") {
-      const arch = ownerArchetype(team);
-      const trust = Number(team.ownerTrust) || 60;
-      const nomProb = clamp((arch === "PRESTIGE" ? 0.35 : arch === "MONEYBALL" ? 0.2 : 0.15) + (60 - trust) / 300, 0.05, 0.6);
+      if (trust >= 30) return { ok: true, nominated: false };
+      const nomProb = clamp(0.15 + (30 - trust) / 150, 0.05, 0.35);
       const roll = seededRoll(`${context.currentYear}:${context.currentDate}:${team.id}:nominateManager`);
-      if (roll < nomProb) return { ok: true, nominated: true, reason: `구단주 지목(성향 ${arch} · 신임 ${trust})` };
+      if (roll < nomProb) return { ok: true, nominated: true, reason: `구단주 지목(신임 저하 ${trust})` };
       return { ok: true, nominated: false };
     }
     if (kind !== "BIG_CONTRACT") return { ok: true };
     const amt = Number(amountManwon) || 0;
     if (amt < CONTRACT_APPROVAL_THRESHOLD) return { ok: true };
-    const trust = Number(team.ownerTrust) || 60;
-    const arch = ownerArchetype(team);
-    const base = arch === "PRESTIGE" ? 0.85 : arch === "MONEYBALL" ? 0.6 : 0.4; // 대형 영입 성향
-    const pr = clamp(base + (trust - 60) / 200 - (amt - CONTRACT_APPROVAL_THRESHOLD) / 2000000, 0.05, 0.95);
+    // 임명된 단장에 대한 최대한의 신뢰: 신임도 20 이상(정상 재임 중)이면 FA·다년계약을 전권 승인
+    if (trust >= 20 || amt < MEGA_CONTRACT_VETO_THRESHOLD) {
+      return { ok: true, line: `구단주 전권 신뢰 승인 — 신임 ${trust}` };
+    }
+    // 신임도 20 미만(해임 위기) + 80억 이상 초대형 계약일 때만 제한적 보류 가능
+    const pr = clamp(0.65 + trust / 100 - (amt - MEGA_CONTRACT_VETO_THRESHOLD) / 3000000, 0.25, 0.85);
     const roll = seededRoll(`${context.currentYear}:${context.currentDate}:${team.id}:approve:${Math.round(amt)}`);
     if (roll <= pr) return { ok: true, line: `구단주 승인 — 성향 ${arch} · 신임 ${trust}` };
     return {
       ok: false,
-      reason: `구단주가 이 대형 계약(${(amt / 10000).toFixed(1)}억) 승인을 보류했습니다 — 성향 ${arch} · 신임 ${trust}. 규모를 줄이거나 신임을 올린 뒤 다시 요청하세요.`
+      reason: `구단주 신임도가 크게 하락(${trust})한 상태여서 초대형 계약(${(amt / 10000).toFixed(1)}억) 승인이 보류되었습니다. 신임을 회복하거나 규모를 조정해 주세요.`
     };
   }
 

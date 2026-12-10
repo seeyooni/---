@@ -5408,6 +5408,15 @@
           </button>
         </div>
 
+      <div class="create-field-label">3개년 단장 목표 (2027~2029) <span class="create-hint">(2026년 팀 순위와 연동 · 연도별 목표·구단주 반응 결정)</span></div>
+      <div class="create-pill-row" id="createPlanGroup" role="group" aria-label="3개년 단장 목표 선택">
+        <button type="button" class="create-choice-pill active" aria-pressed="true" data-create-plan="WIN_NOW">윈나우 (즉시 우승 도전)</button>
+        <button type="button" class="create-choice-pill" aria-pressed="false" data-create-plan="CONTEND">컨텐더 (가을야구 안착)</button>
+        <button type="button" class="create-choice-pill" aria-pressed="false" data-create-plan="RETOOL">리툴링 (전력 재편·반등)</button>
+        <button type="button" class="create-choice-pill" aria-pressed="false" data-create-plan="REBUILD">리빌딩 (유망주 육성)</button>
+      </div>
+      <div id="createPlanDesc" class="tiny muted" style="margin:10px 2px 0"></div>
+
       <div id="createTeamDescBox" class="create-desc-box">
         <strong>[1위 대구 표범즈 (삼성) — 한국시리즈 디펜딩 챔피언 / 우승 목표]</strong><br>
         1군 평균 체급 <strong>78</strong> · 2군 체급 <strong>62</strong> · 초기 배정 예산 <strong>300억</strong> (난이도: 보통).<br>
@@ -20398,6 +20407,17 @@
         team.ownerTrust = clamp(Math.round(62 * 0.6 + (team.ownerTrust || 60) * 0.4), 30, 85);
       }
 
+      // [단장 3개년 목표] 유저 구단이 3개년 계획 기간(예: 2027~2029) 안이면 설정된 연도별 목표·평가 성향을 유지
+      if (team.id === context.userTeamId && context.gmPlan && KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.getThreeYearPlanTarget === "function") {
+        const planTarget = KBO_GM.Setup.getThreeYearPlanTarget(context.gmPlan, context.currentYear);
+        if (planTarget) {
+          archetype = planTarget.archetype;
+          targetRank = planTarget.targetRank;
+          goalTitle = planTarget.goalTitle;
+          goalCode = `GM_PLAN_${planTarget.planCode}`;
+        }
+      }
+
       team.ownerExpectation = {
         year: context.currentYear,
         archetype,
@@ -31743,6 +31763,189 @@
   }
 
   /**
+   * [단장 3개년 목표] 2026년 최종 순위(1~10위)와 연동되는 4가지 중기 운영 노선
+   * - WIN_NOW(윈나우) / CONTEND(컨텐더) / RETOOL(리툴링) / REBUILD(리빌딩)
+   * - 1~3위(TOP) / 4~7위(MID) / 8~10위(LOW) 구간별로 연도별 목표 순위와 구단주·팬 반응이 분기된다.
+   */
+  const GM_PLAN_CATALOG = {
+    WIN_NOW: {
+      code: "WIN_NOW",
+      label: "윈나우",
+      shortDesc: "즉시 우승 도전",
+      archetype: "PRESTIGE",
+      byTier: {
+        TOP: {
+          targets: [1, 1, 1],
+          trustDelta: 5,
+          fanDelta: 3,
+          budgetBonus: 0,
+          reaction: "상위권 전력에 걸맞은 정공법. 구단주·팬이 우승 도전을 전폭 지지합니다 (초기 신임도 +5 · 팬심 +3)."
+        },
+        MID: {
+          targets: [3, 2, 1],
+          trustDelta: 0,
+          fanDelta: 4,
+          budgetBonus: 150000,
+          reaction: "중위권에서의 과감한 우승 도전! 구단주가 보강 자금 +15억을 지원하지만 1년 차부터 3위 이내 압박이 붙습니다."
+        },
+        LOW: {
+          targets: [5, 3, 2],
+          trustDelta: -3,
+          fanDelta: 6,
+          budgetBonus: 200000,
+          reaction: "하위권의 파격 올인 선언! 구단주 파격 지원 +20억 · 팬심 +6, 단 1년 차 가을야구(5위) 미달 시 신임도 타격이 큽니다."
+        }
+      }
+    },
+    CONTEND: {
+      code: "CONTEND",
+      label: "컨텐더",
+      shortDesc: "안정적 가을야구 · 우승권 도약",
+      archetype: "MONEYBALL",
+      byTier: {
+        TOP: {
+          targets: [3, 2, 2],
+          trustDelta: 0,
+          fanDelta: 0,
+          budgetBonus: 0,
+          reaction: "꾸준한 상위권 유지 노선. 과도한 출혈 없이 안정적으로 가을야구와 우승권을 노립니다."
+        },
+        MID: {
+          targets: [5, 4, 3],
+          trustDelta: 3,
+          fanDelta: 2,
+          budgetBonus: 0,
+          reaction: "중위권 팀의 가장 현실적인 도약 시나리오. 구단주가 합리적 목표에 공감합니다 (초기 신임도 +3 · 팬심 +2)."
+        },
+        LOW: {
+          targets: [6, 5, 4],
+          trustDelta: 0,
+          fanDelta: 3,
+          budgetBonus: 100000,
+          reaction: "조기 반등 선언. 구단주가 +10억을 지원하며 2년 차부터 가을야구 진입을 기대합니다."
+        }
+      }
+    },
+    RETOOL: {
+      code: "RETOOL",
+      label: "리툴링",
+      shortDesc: "전력 재편 · 2~3년 차 반등",
+      archetype: "MONEYBALL",
+      byTier: {
+        TOP: {
+          targets: [5, 3, 2],
+          trustDelta: -3,
+          fanDelta: -4,
+          budgetBonus: 0,
+          reaction: "강팀의 선제적 세대교체. 1년 차 팬심(-4)·신임도(-3)가 소폭 흔들리지만 목표 순위가 완화됩니다."
+        },
+        MID: {
+          targets: [6, 5, 4],
+          trustDelta: 2,
+          fanDelta: 0,
+          budgetBonus: 0,
+          reaction: "전력 체질 개선 후 가을야구 복귀. 1년 차 부담을 낮추고 2~3년 차 반등을 노립니다 (신임도 +2)."
+        },
+        LOW: {
+          targets: [8, 6, 5],
+          trustDelta: 3,
+          fanDelta: 0,
+          budgetBonus: 0,
+          reaction: "단계적 반등 로드맵. 구단주가 차분한 재정비에 동의합니다 (초기 신임도 +3)."
+        }
+      }
+    },
+    REBUILD: {
+      code: "REBUILD",
+      label: "리빌딩",
+      shortDesc: "유망주 육성 · 장기 토대 구축",
+      archetype: "REBUILDING",
+      byTier: {
+        TOP: {
+          targets: [7, 5, 4],
+          trustDelta: -10,
+          fanDelta: -8,
+          budgetBonus: 0,
+          reaction: "우승 전력에서의 전면 리빌딩 선언! 구단주(-10)·팬(-8) 반발이 크지만 1~2년 차 성적 면책과 육성 중심 평가를 얻습니다."
+        },
+        MID: {
+          targets: [8, 6, 5],
+          trustDelta: -2,
+          fanDelta: -4,
+          budgetBonus: 0,
+          reaction: "중위권에서 미래를 선택한 결단. 단기 팬심(-4) 하락 대신 1~2년 차 순위 압박이 크게 완화됩니다."
+        },
+        LOW: {
+          targets: [9, 7, 6],
+          trustDelta: 5,
+          fanDelta: 0,
+          budgetBonus: 0,
+          reaction: "하위권 체질 개선의 정석. 구단주가 인내심을 약속하고 육성·재정 중심으로 평가합니다 (초기 신임도 +5)."
+        }
+      }
+    }
+  };
+
+  function rankTierFor2026(rank2026) {
+    const r = Number(rank2026) || 5;
+    if (r <= 3) return "TOP";
+    if (r <= 7) return "MID";
+    return "LOW";
+  }
+
+  function recommendedPlanForRank(rank2026) {
+    const tier = rankTierFor2026(rank2026);
+    if (tier === "TOP") return "WIN_NOW";
+    if (tier === "MID") return "CONTEND";
+    return "REBUILD";
+  }
+
+  function buildThreeYearPlanSpec(planCode, rank2026, firstSeasonYear = 2027) {
+    const code = GM_PLAN_CATALOG[planCode] ? planCode : recommendedPlanForRank(rank2026);
+    const base = GM_PLAN_CATALOG[code];
+    const rank = clamp(Number(rank2026) || 5, 1, 10);
+    const tier = rankTierFor2026(rank);
+    const cfg = base.byTier[tier];
+    const startYear = Number(firstSeasonYear) || 2027;
+    return {
+      code: base.code,
+      label: base.label,
+      shortDesc: base.shortDesc,
+      archetype: base.archetype,
+      baseRank2026: rank,
+      rankTier: tier,
+      isRecommended: base.code === recommendedPlanForRank(rank),
+      startYear,
+      endYear: startYear + 2,
+      yearlyTargetRanks: [...cfg.targets],
+      trustDelta: cfg.trustDelta,
+      fanDelta: cfg.fanDelta,
+      budgetBonus: cfg.budgetBonus,
+      reaction: cfg.reaction
+    };
+  }
+
+  function getThreeYearPlanTarget(plan, seasonYear) {
+    if (!plan || !Array.isArray(plan.yearlyTargetRanks)) return null;
+    const yr = Number(seasonYear);
+    const idx = yr - Number(plan.startYear);
+    if (idx < 0 || idx >= plan.yearlyTargetRanks.length) return null;
+    const targetRank = Number(plan.yearlyTargetRanks[idx]) || 5;
+    const yearIndex = idx + 1;
+    const totalYears = plan.yearlyTargetRanks.length;
+    const rankDesc = targetRank === 1 ? "우승 도전 (1위)" : `${targetRank}위 이내`;
+    return {
+      planCode: plan.code,
+      planLabel: plan.label,
+      yearIndex,
+      totalYears,
+      targetRank,
+      archetype: plan.archetype || "MONEYBALL",
+      goalTitle: `[${plan.label} ${yearIndex}/${totalYears}년 차] ${rankDesc}`
+    };
+  }
+
+  /**
    * 단장 초기 고정 계약 객체 생성
    * - 3년 계약 / 총액 8억 원 (계약금 2억 원[20,000만 원] + 연봉 2억 원[20,000만 원])
    */
@@ -38205,6 +38408,44 @@
       gm.Economy.initDifficulty(context, opts.difficulty || "NORMAL");
     }
 
+    // [단장 3개년 목표] 2026년 팀 순위와 연동된 3년 로드맵 설정 및 초기 구단주·팬 반응 반영
+    const userTeamForPlan = context.getUserTeam();
+    const firstSeasonYear = String(startDate).endsWith("-11-01") ? startYear + 1 : startYear;
+    const baseRank2026 = (userTeamForPlan && Number(userTeamForPlan.rank2024)) || 5;
+    const planSpec = buildThreeYearPlanSpec(opts.gmPlan, baseRank2026, firstSeasonYear);
+    context.gmPlan = planSpec;
+    if (userTeamForPlan) {
+      const y1Target = getThreeYearPlanTarget(planSpec, firstSeasonYear);
+      if (y1Target) {
+        userTeamForPlan.ownerExpectation = {
+          ...(userTeamForPlan.ownerExpectation || {}),
+          year: firstSeasonYear,
+          archetype: y1Target.archetype,
+          philosophy: y1Target.archetype,
+          targetRank: y1Target.targetRank,
+          goalTitle: y1Target.goalTitle,
+          planCode: y1Target.planCode,
+          planLabel: y1Target.planLabel,
+          planYearIndex: y1Target.yearIndex
+        };
+      }
+      // 명시적으로 3개년 목표를 선택한 신규 부임(로비/테스트)에만 초기 신임도·팬심·지원금 보정 적용
+      if (opts.gmPlan) {
+        if (planSpec.trustDelta) {
+          userTeamForPlan.ownerTrust = clamp((userTeamForPlan.ownerTrust ?? 60) + planSpec.trustDelta, 10, 100);
+        }
+        if (planSpec.fanDelta) {
+          userTeamForPlan.fanRatio = clamp((userTeamForPlan.fanRatio ?? 55) + planSpec.fanDelta, 10, 100);
+        }
+        if (planSpec.budgetBonus) {
+          userTeamForPlan.budget = clamp((userTeamForPlan.budget || 3000000) + planSpec.budgetBonus, 500000, 10000000);
+          if (userTeamForPlan.ownerExpectation) {
+            userTeamForPlan.ownerExpectation.allocatedBudget = userTeamForPlan.budget;
+          }
+        }
+      }
+    }
+
     // 유망주 초기 스카우팅 정밀도 계산
     applyDailyScoutProgress(context, 2);
 
@@ -38221,7 +38462,7 @@
     return context;
   }
 
-  async function initNewGameSession(optionsOrSlotId = {}, gmNameArg, gmTraitArg, userTeamIdArg, difficultyArg) {
+  async function initNewGameSession(optionsOrSlotId = {}, gmNameArg, gmTraitArg, userTeamIdArg, difficultyArg, gmPlanArg) {
     let opts = {};
     if (typeof optionsOrSlotId === "string") {
       opts = {
@@ -38229,7 +38470,8 @@
         gmName: gmNameArg,
         gmTrait: gmTraitArg,
         userTeamId: userTeamIdArg,
-        difficulty: difficultyArg
+        difficulty: difficultyArg,
+        gmPlan: gmPlanArg
       };
     } else if (optionsOrSlotId && typeof optionsOrSlotId === "object") {
       opts = { ...optionsOrSlotId };
@@ -39116,6 +39358,10 @@
     createGameContextSync,
     createNewGameContext: createGameContextSync,
     initNewGameSession,
+    GM_PLAN_CATALOG,
+    recommendedPlanForRank,
+    buildThreeYearPlanSpec,
+    getThreeYearPlanTarget,
     getSlotMetadataList,
     STANDARD_SLOTS,
     auditLeagueInvariants,
@@ -41846,6 +42092,23 @@
       ? { label: team.seasonPledge.label, achieved: team.seasonPledge.achieved ?? (report.goal ? report.goal.achieved : null) }
       : null;
 
+    // 3개년 단장 목표 진행 현황 (해당 연도가 계획 기간 내일 때)
+    let planProgress = null;
+    if (context.gmPlan && KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.getThreeYearPlanTarget === "function") {
+      const pt = KBO_GM.Setup.getThreeYearPlanTarget(context.gmPlan, year);
+      if (pt) {
+        const rnk = Number(report.rank) || null;
+        planProgress = {
+          code: pt.planCode,
+          label: pt.planLabel,
+          yearIndex: pt.yearIndex,
+          totalYears: pt.totalYears,
+          targetRank: pt.targetRank,
+          achieved: rnk ? rnk <= pt.targetRank : null
+        };
+      }
+    }
+
     return {
       isChamp,
       psChampionName: psRec ? psRec.championTeamName : null,
@@ -41863,6 +42126,7 @@
         ? { grade: annualReview.grade, totalScore: annualReview.totalScore, comment: annualReview.comment, archetypeLabel: annualReview.archetypeLabel }
         : null,
       pledge,
+      planProgress,
       upcomingFA
     };
   }
@@ -42006,6 +42270,7 @@
       },
       review: snap.annualReview || null,
       pledge: snap.pledge || null,
+      planProgress: snap.planProgress || null,
       decisions: {
         netDecisionWins: report.netDecisionWins,
         acquiredWar: report.acquiredWar,
@@ -48252,33 +48517,39 @@
     return clamp(base + adj, 0, 0.06);
   }
 
-  /* ── 사장·구단주 승인 게이트 (3안) — 되돌릴 수 없고 규모가 큰 결정은 상위 계층 결재가 필요하다.
-        실제 KBO는 단장=실행, 사장·구단주=인선·대형 계약 승인(하향식). 승인 확률은 성향·신임으로 결정된다. ── */
-  const CONTRACT_APPROVAL_THRESHOLD = 300000; // 30억 원 이상 = 대형 계약(구단주 승인 대상)
+  /* ── 사장·구단주 승인 게이트 — 한 번 단장을 임명하면 FA 계약·인선 등 프런트 결정에 전권 신뢰를 부여한다.
+        정상 재임 중(신임도 20 이상)에는 구단주가 계약을 가로막지 않고 승인하며,
+        해임 직전(신임도 20 미만)의 초대형 계약(80억+)·감독 인선에서만 제한적으로 개입한다. ── */
+  const CONTRACT_APPROVAL_THRESHOLD = 300000; // 30억 원 이상 = 대형 계약(구단주 결재 기록 대상)
+  const MEGA_CONTRACT_VETO_THRESHOLD = 800000; // 80억 원 이상 = 신임도 바닥 시 보류 검토 대상
   function ownerApproval(context, kind, amountManwon) {
     const team = context && typeof context.getUserTeam === "function" ? context.getUserTeam() : null;
     if (!team) return { ok: true };
-    // 감독·코치 인선은 '구단주 지목' 영역 — 낮은 확률로 구단주가 개입해 지목한다(하향식 인선 시나리오).
+    const trust = Number.isFinite(Number(team.ownerTrust)) ? Number(team.ownerTrust) : 60;
+    const arch = ownerArchetype(team);
+
+    // 감독·코치 인선: 단장 신임이 유지되는 한(신임도 30 이상) 단장의 인선권을 전폭 신뢰한다.
     if (kind === "MANAGER_HIRE") {
-      const arch = ownerArchetype(team);
-      const trust = Number(team.ownerTrust) || 60;
-      const nomProb = clamp((arch === "PRESTIGE" ? 0.35 : arch === "MONEYBALL" ? 0.2 : 0.15) + (60 - trust) / 300, 0.05, 0.6);
+      if (trust >= 30) return { ok: true, nominated: false };
+      const nomProb = clamp(0.15 + (30 - trust) / 150, 0.05, 0.35);
       const roll = seededRoll(`${context.currentYear}:${context.currentDate}:${team.id}:nominateManager`);
-      if (roll < nomProb) return { ok: true, nominated: true, reason: `구단주 지목(성향 ${arch} · 신임 ${trust})` };
+      if (roll < nomProb) return { ok: true, nominated: true, reason: `구단주 지목(신임 저하 ${trust})` };
       return { ok: true, nominated: false };
     }
     if (kind !== "BIG_CONTRACT") return { ok: true };
     const amt = Number(amountManwon) || 0;
     if (amt < CONTRACT_APPROVAL_THRESHOLD) return { ok: true };
-    const trust = Number(team.ownerTrust) || 60;
-    const arch = ownerArchetype(team);
-    const base = arch === "PRESTIGE" ? 0.85 : arch === "MONEYBALL" ? 0.6 : 0.4; // 대형 영입 성향
-    const pr = clamp(base + (trust - 60) / 200 - (amt - CONTRACT_APPROVAL_THRESHOLD) / 2000000, 0.05, 0.95);
+    // 임명된 단장에 대한 최대한의 신뢰: 신임도 20 이상(정상 재임 중)이면 FA·다년계약을 전권 승인
+    if (trust >= 20 || amt < MEGA_CONTRACT_VETO_THRESHOLD) {
+      return { ok: true, line: `구단주 전권 신뢰 승인 — 신임 ${trust}` };
+    }
+    // 신임도 20 미만(해임 위기) + 80억 이상 초대형 계약일 때만 제한적 보류 가능
+    const pr = clamp(0.65 + trust / 100 - (amt - MEGA_CONTRACT_VETO_THRESHOLD) / 3000000, 0.25, 0.85);
     const roll = seededRoll(`${context.currentYear}:${context.currentDate}:${team.id}:approve:${Math.round(amt)}`);
     if (roll <= pr) return { ok: true, line: `구단주 승인 — 성향 ${arch} · 신임 ${trust}` };
     return {
       ok: false,
-      reason: `구단주가 이 대형 계약(${(amt / 10000).toFixed(1)}억) 승인을 보류했습니다 — 성향 ${arch} · 신임 ${trust}. 규모를 줄이거나 신임을 올린 뒤 다시 요청하세요.`
+      reason: `구단주 신임도가 크게 하락(${trust})한 상태여서 초대형 계약(${(amt / 10000).toFixed(1)}억) 승인이 보류되었습니다. 신임을 회복하거나 규모를 조정해 주세요.`
     };
   }
 
@@ -53929,7 +54200,7 @@
             <div class="tiny muted tnum">득점 ${p.record.rs} · 실점 ${p.record.ra} · 기대 승수 ${p.expectedWins}승 (운 ${sign(p.luckWins)}승)</div>
             <div class="sr-chips">
               ${p.postseason.isChamp ? `<span class="sr-chip gold">한국시리즈 우승</span>` : p.rank <= 5 ? `<span class="sr-chip">가을야구 진출</span>` : `<span class="sr-chip muted">정규시즌 마감</span>`}
-              ${p.goal ? `<span class="sr-chip ${p.goal.achieved ? "good" : "bad"}">구단주 목표(${p.goal.targetRank}위) ${p.goal.achieved ? "달성" : "미달"}</span>` : ""}
+              ${p.planProgress ? `<span class="sr-chip ${p.planProgress.achieved === true ? "good" : p.planProgress.achieved === false ? "bad" : ""}">3개년 목표: ${esc(p.planProgress.label)} ${p.planProgress.yearIndex}/${p.planProgress.totalYears}년 차 (목표 ${p.planProgress.targetRank}위${p.planProgress.achieved === true ? " 달성" : p.planProgress.achieved === false ? " 미달" : ""})</span>` : (p.goal ? `<span class="sr-chip ${p.goal.achieved ? "good" : "bad"}">구단주 목표(${p.goal.targetRank}위) ${p.goal.achieved ? "달성" : "미달"}</span>` : "")}
               ${p.postseason.championName && !p.postseason.isChamp ? `<span class="sr-chip muted">${p.year} KS 우승: ${esc(p.postseason.championName)}${p.postseason.ksMvpName ? ` (MVP ${esc(p.postseason.ksMvpName)})` : ""}</span>` : ""}
             </div>
           </div>
@@ -61445,6 +61716,7 @@ if (logEl) {
   let createSelectedTrait = "DATA_ANALYST";
   let createSelectedDifficulty = "NORMAL";
   let createSelectedTeamId = "SAM";
+  let createSelectedPlan = "WIN_NOW";
 
   async function renderLobbySlots() {
     const container = $("lobbySlotCards");
@@ -61528,6 +61800,34 @@ if (logEl) {
     container.innerHTML = ordered.map(renderSlotCard).join("");
   }
 
+  function renderCreatePlanPicker(selMeta) {
+    const group = $("createPlanGroup");
+    const descEl = $("createPlanDesc");
+    if (!group || !GM.Setup || typeof GM.Setup.buildThreeYearPlanSpec !== "function") return;
+    const rank2026 = (selMeta && Number(selMeta.rank2024)) || 5;
+    const recCode = GM.Setup.recommendedPlanForRank(rank2026);
+    const catalog = GM.Setup.GM_PLAN_CATALOG || {};
+
+    group.querySelectorAll("[data-create-plan]").forEach((btn) => {
+      const code = btn.dataset.createPlan;
+      const spec = catalog[code];
+      const isAct = code === createSelectedPlan;
+      const isRec = code === recCode;
+      btn.classList.toggle("active", isAct);
+      btn.setAttribute("aria-pressed", String(isAct));
+      if (spec) {
+        btn.textContent = `${spec.label}${isRec ? " ★추천" : ""} (${spec.shortDesc})`;
+      }
+    });
+
+    if (descEl) {
+      const plan = GM.Setup.buildThreeYearPlanSpec(createSelectedPlan, rank2026, 2027);
+      const t = plan.yearlyTargetRanks;
+      const roadmap = `${plan.startYear}년 ${t[0]}위 → ${plan.startYear + 1}년 ${t[1]}위 → ${plan.endYear}년 ${t[2]}위`;
+      descEl.innerHTML = `<strong>[2026 ${rank2026}위 기준 · ${esc(plan.label)} 로드맵: ${roadmap}]</strong> ${esc(plan.reaction)}`;
+    }
+  }
+
   function renderCreateTeamGrid() {
     const grid = $("createTeamGrid");
     const descBox = $("createTeamDescBox");
@@ -61550,17 +61850,27 @@ if (logEl) {
     const selMeta = metaList.find((m) => m.id === createSelectedTeamId) || metaList[0];
     // 새 단장 폼에서 고른 구단색을 미리 보여준다
     if (!$("lobbyCreateView").hidden) document.documentElement.dataset.team = createSelectedTeamId;
+    renderCreatePlanPicker(selMeta);
     if (descBox && selMeta) {
+      const plan = GM.Setup.buildThreeYearPlanSpec ? GM.Setup.buildThreeYearPlanSpec(createSelectedPlan, selMeta.rank2024, 2027) : null;
+      const planLine = plan
+        ? `선택한 3개년 목표: <strong>${esc(plan.label)}</strong> (${plan.startYear} ${plan.yearlyTargetRanks[0]}위 → ${plan.startYear + 1} ${plan.yearlyTargetRanks[1]}위 → ${plan.endYear} ${plan.yearlyTargetRanks[2]}위).<br/>`
+        : "";
       descBox.innerHTML = `
         <strong>[${selMeta.rank2024}위 ${esc(selMeta.name)} (${esc(selMeta.kboName)}) — ${esc(selMeta.goalTitle)}]</strong><br/>
         1군 평균 체급 <strong>${selMeta.tier1G}</strong> · 2군 체급 <strong>${selMeta.tier2G}</strong> · 초기 배정 예산 <strong>${fmtMoney(selMeta.budget)}</strong> (구단 난이도: ${esc(selMeta.difficulty)}).<br/>
-        첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2026년 11월 1일</strong> 스토브리그부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
+        ${planLine}첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2026년 11월 1일</strong> 스토브리그부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
       `;
     }
   }
 
   function openCreateGmForm(slotId) {
     createTargetSlotId = slotId || "slot_1";
+    const metaList = (GM.Setup && GM.Setup.KBO_TEAM_2024_META) || [];
+    const selMeta = metaList.find((m) => m.id === createSelectedTeamId) || metaList[0];
+    if (selMeta && GM.Setup && typeof GM.Setup.recommendedPlanForRank === "function") {
+      createSelectedPlan = GM.Setup.recommendedPlanForRank(selMeta.rank2024);
+    }
     $("lobbySlotView").hidden = true;
     $("lobbyCreateView").hidden = false;
     renderCreateTeamGrid();
@@ -61667,8 +61977,12 @@ if (logEl) {
     STATE._lastHdrLosses = rec.l;
     const metaEl = $("hdrTeamMeta");
     // [복잡도 2차-10·승인] 난이도는 게임 시작 고정값 — 상시 텍스트에서 제거하고 툴팁으로(로비 슬롯 카드·재정 장부에 표기 잔존).
-    metaEl.textContent = `${gmProf.name} 단장 · 계약 잔여 ${gmCon.yearsLeft}년`;
-    metaEl.title = `난이도 ${diffLabel} · ${gmProf.name} 단장 (${gmProf.traitLabel}) · 계약 ${gmCon.yearsTotal}년 총액 ${fmtMoney(gmCon.totalAmount)} (계약금 ${fmtMoney(gmCon.signingBonus)} · 연봉 ${fmtMoney(gmCon.annualSalary)})`;
+    const planLabelShort = ctx.gmPlan && ctx.gmPlan.label ? ` · ${ctx.gmPlan.label}` : "";
+    metaEl.textContent = `${gmProf.name} 단장 · 계약 잔여 ${gmCon.yearsLeft}년${planLabelShort}`;
+    const planTip = ctx.gmPlan && Array.isArray(ctx.gmPlan.yearlyTargetRanks)
+      ? ` · 3개년 목표: ${ctx.gmPlan.label} (${ctx.gmPlan.startYear} ${ctx.gmPlan.yearlyTargetRanks[0]}위 → ${ctx.gmPlan.startYear + 1} ${ctx.gmPlan.yearlyTargetRanks[1]}위 → ${ctx.gmPlan.endYear} ${ctx.gmPlan.yearlyTargetRanks[2]}위)`
+      : "";
+    metaEl.title = `난이도 ${diffLabel} · ${gmProf.name} 단장 (${gmProf.traitLabel}) · 계약 ${gmCon.yearsTotal}년 총액 ${fmtMoney(gmCon.totalAmount)} (계약금 ${fmtMoney(gmCon.signingBonus)} · 연봉 ${fmtMoney(gmCon.annualSalary)})${planTip}`;
 
     // 돈: 예산(봉투) → 연봉 → 여유
     $("hdrBudget").textContent = fmtMoney(userTeam.budget);
@@ -68613,17 +68927,22 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           gmName,
           createSelectedTrait,
           createSelectedTeamId,
-          createSelectedDifficulty
+          createSelectedDifficulty,
+          createSelectedPlan
         );
         // initNewGameSession already saves to createTargetSlotId; avoid overwriting auto_save.
         enterDashboardWithContext(newCtx);
+        const gp = newCtx.gmPlan;
+        const planSummary = gp && Array.isArray(gp.yearlyTargetRanks)
+          ? ` · 3개년 목표 [${gp.label}: ${gp.startYear} ${gp.yearlyTargetRanks[0]}위 → ${gp.startYear + 1} ${gp.yearlyTargetRanks[1]}위 → ${gp.endYear} ${gp.yearlyTargetRanks[2]}위]`
+          : "";
         // 순간 톤-1 입사: 토스트 대신 정점 조판 — 닫으면(어떤 경로든) 기존 튜토리얼이 이어진다
         showMoment({
           label: "부임",
           kicker: `${GM.Setup ? GM.Setup.formatKoreanDate(newCtx.currentDate) : newCtx.currentDate} · 신임 단장 부임`,
           title: `${gmName} 단장`,
           sub: newCtx.getUserTeam().name,
-          line: "3년 8억 계약 · 오늘부터 비시즌이 시작됩니다. 계약과 스카우팅으로 첫 시즌을 준비하세요.",
+          line: `3년 8억 계약${planSummary} · 오늘부터 비시즌이 시작됩니다. 계약과 스카우팅으로 첫 시즌을 준비하세요.`,
           cta: "첫 화면 안내 받기",
           onClose: maybeStartTutorial
         });
@@ -71936,10 +72255,23 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         return;
       }
 
-      // [새 단장 만들기 화면] 담당 구단 카드 선택
+      // [새 단장 만들기 화면] 담당 구단 카드 선택 (2026 순위 기준 추천 3개년 목표로 자동 연동)
       const teamBox = e.target.closest("[data-select-create-team]");
       if (teamBox) {
         createSelectedTeamId = teamBox.dataset.selectCreateTeam;
+        const metaList = (GM.Setup && GM.Setup.KBO_TEAM_2024_META) || [];
+        const selMeta = metaList.find((m) => m.id === createSelectedTeamId);
+        if (selMeta && GM.Setup && typeof GM.Setup.recommendedPlanForRank === "function") {
+          createSelectedPlan = GM.Setup.recommendedPlanForRank(selMeta.rank2024);
+        }
+        renderCreateTeamGrid();
+        return;
+      }
+
+      // [새 단장 만들기 화면] 3개년 단장 목표 선택
+      const planBtn = e.target.closest("[data-create-plan]");
+      if (planBtn) {
+        createSelectedPlan = planBtn.dataset.createPlan;
         renderCreateTeamGrid();
         return;
       }

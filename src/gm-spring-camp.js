@@ -1385,6 +1385,17 @@
         team.ownerTrust = clamp(Math.round(62 * 0.6 + (team.ownerTrust || 60) * 0.4), 30, 85);
       }
 
+      // [단장 3개년 목표] 유저 구단이 3개년 계획 기간(예: 2027~2029) 안이면 설정된 연도별 목표·평가 성향을 유지
+      if (team.id === context.userTeamId && context.gmPlan && KBO_GM && KBO_GM.Setup && typeof KBO_GM.Setup.getThreeYearPlanTarget === "function") {
+        const planTarget = KBO_GM.Setup.getThreeYearPlanTarget(context.gmPlan, context.currentYear);
+        if (planTarget) {
+          archetype = planTarget.archetype;
+          targetRank = planTarget.targetRank;
+          goalTitle = planTarget.goalTitle;
+          goalCode = `GM_PLAN_${planTarget.planCode}`;
+        }
+      }
+
       team.ownerExpectation = {
         year: context.currentYear,
         archetype,

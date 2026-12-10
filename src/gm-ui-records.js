@@ -1095,7 +1095,7 @@
             <div class="tiny muted tnum">득점 ${p.record.rs} · 실점 ${p.record.ra} · 기대 승수 ${p.expectedWins}승 (운 ${sign(p.luckWins)}승)</div>
             <div class="sr-chips">
               ${p.postseason.isChamp ? `<span class="sr-chip gold">한국시리즈 우승</span>` : p.rank <= 5 ? `<span class="sr-chip">가을야구 진출</span>` : `<span class="sr-chip muted">정규시즌 마감</span>`}
-              ${p.goal ? `<span class="sr-chip ${p.goal.achieved ? "good" : "bad"}">구단주 목표(${p.goal.targetRank}위) ${p.goal.achieved ? "달성" : "미달"}</span>` : ""}
+              ${p.planProgress ? `<span class="sr-chip ${p.planProgress.achieved === true ? "good" : p.planProgress.achieved === false ? "bad" : ""}">3개년 목표: ${esc(p.planProgress.label)} ${p.planProgress.yearIndex}/${p.planProgress.totalYears}년 차 (목표 ${p.planProgress.targetRank}위${p.planProgress.achieved === true ? " 달성" : p.planProgress.achieved === false ? " 미달" : ""})</span>` : (p.goal ? `<span class="sr-chip ${p.goal.achieved ? "good" : "bad"}">구단주 목표(${p.goal.targetRank}위) ${p.goal.achieved ? "달성" : "미달"}</span>` : "")}
               ${p.postseason.championName && !p.postseason.isChamp ? `<span class="sr-chip muted">${p.year} KS 우승: ${esc(p.postseason.championName)}${p.postseason.ksMvpName ? ` (MVP ${esc(p.postseason.ksMvpName)})` : ""}</span>` : ""}
             </div>
           </div>

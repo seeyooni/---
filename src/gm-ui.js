@@ -1706,6 +1706,7 @@
   let createSelectedTrait = "DATA_ANALYST";
   let createSelectedDifficulty = "NORMAL";
   let createSelectedTeamId = "SAM";
+  let createSelectedPlan = "WIN_NOW";
 
   async function renderLobbySlots() {
     const container = $("lobbySlotCards");
@@ -1789,6 +1790,34 @@
     container.innerHTML = ordered.map(renderSlotCard).join("");
   }
 
+  function renderCreatePlanPicker(selMeta) {
+    const group = $("createPlanGroup");
+    const descEl = $("createPlanDesc");
+    if (!group || !GM.Setup || typeof GM.Setup.buildThreeYearPlanSpec !== "function") return;
+    const rank2026 = (selMeta && Number(selMeta.rank2024)) || 5;
+    const recCode = GM.Setup.recommendedPlanForRank(rank2026);
+    const catalog = GM.Setup.GM_PLAN_CATALOG || {};
+
+    group.querySelectorAll("[data-create-plan]").forEach((btn) => {
+      const code = btn.dataset.createPlan;
+      const spec = catalog[code];
+      const isAct = code === createSelectedPlan;
+      const isRec = code === recCode;
+      btn.classList.toggle("active", isAct);
+      btn.setAttribute("aria-pressed", String(isAct));
+      if (spec) {
+        btn.textContent = `${spec.label}${isRec ? " ★추천" : ""} (${spec.shortDesc})`;
+      }
+    });
+
+    if (descEl) {
+      const plan = GM.Setup.buildThreeYearPlanSpec(createSelectedPlan, rank2026, 2027);
+      const t = plan.yearlyTargetRanks;
+      const roadmap = `${plan.startYear}년 ${t[0]}위 → ${plan.startYear + 1}년 ${t[1]}위 → ${plan.endYear}년 ${t[2]}위`;
+      descEl.innerHTML = `<strong>[2026 ${rank2026}위 기준 · ${esc(plan.label)} 로드맵: ${roadmap}]</strong> ${esc(plan.reaction)}`;
+    }
+  }
+
   function renderCreateTeamGrid() {
     const grid = $("createTeamGrid");
     const descBox = $("createTeamDescBox");
@@ -1811,17 +1840,27 @@
     const selMeta = metaList.find((m) => m.id === createSelectedTeamId) || metaList[0];
     // 새 단장 폼에서 고른 구단색을 미리 보여준다
     if (!$("lobbyCreateView").hidden) document.documentElement.dataset.team = createSelectedTeamId;
+    renderCreatePlanPicker(selMeta);
     if (descBox && selMeta) {
+      const plan = GM.Setup.buildThreeYearPlanSpec ? GM.Setup.buildThreeYearPlanSpec(createSelectedPlan, selMeta.rank2024, 2027) : null;
+      const planLine = plan
+        ? `선택한 3개년 목표: <strong>${esc(plan.label)}</strong> (${plan.startYear} ${plan.yearlyTargetRanks[0]}위 → ${plan.startYear + 1} ${plan.yearlyTargetRanks[1]}위 → ${plan.endYear} ${plan.yearlyTargetRanks[2]}위).<br/>`
+        : "";
       descBox.innerHTML = `
         <strong>[${selMeta.rank2024}위 ${esc(selMeta.name)} (${esc(selMeta.kboName)}) — ${esc(selMeta.goalTitle)}]</strong><br/>
         1군 평균 체급 <strong>${selMeta.tier1G}</strong> · 2군 체급 <strong>${selMeta.tier2G}</strong> · 초기 배정 예산 <strong>${fmtMoney(selMeta.budget)}</strong> (구단 난이도: ${esc(selMeta.difficulty)}).<br/>
-        첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2026년 11월 1일</strong> 스토브리그부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
+        ${planLine}첫 계약은 <strong>[3년 계약 / 총액 8억 원 (계약금 2억 + 연봉 2억)]</strong>으로 고정되며, <strong>2026년 11월 1일</strong> 스토브리그부터 즉시 업무를 시작합니다. <strong>한 번 선택한 담당 구단은 중도 변경이 불가능합니다.</strong>
       `;
     }
   }
 
   function openCreateGmForm(slotId) {
     createTargetSlotId = slotId || "slot_1";
+    const metaList = (GM.Setup && GM.Setup.KBO_TEAM_2024_META) || [];
+    const selMeta = metaList.find((m) => m.id === createSelectedTeamId) || metaList[0];
+    if (selMeta && GM.Setup && typeof GM.Setup.recommendedPlanForRank === "function") {
+      createSelectedPlan = GM.Setup.recommendedPlanForRank(selMeta.rank2024);
+    }
     $("lobbySlotView").hidden = true;
     $("lobbyCreateView").hidden = false;
     renderCreateTeamGrid();
@@ -1928,8 +1967,12 @@
     STATE._lastHdrLosses = rec.l;
     const metaEl = $("hdrTeamMeta");
     // [복잡도 2차-10·승인] 난이도는 게임 시작 고정값 — 상시 텍스트에서 제거하고 툴팁으로(로비 슬롯 카드·재정 장부에 표기 잔존).
-    metaEl.textContent = `${gmProf.name} 단장 · 계약 잔여 ${gmCon.yearsLeft}년`;
-    metaEl.title = `난이도 ${diffLabel} · ${gmProf.name} 단장 (${gmProf.traitLabel}) · 계약 ${gmCon.yearsTotal}년 총액 ${fmtMoney(gmCon.totalAmount)} (계약금 ${fmtMoney(gmCon.signingBonus)} · 연봉 ${fmtMoney(gmCon.annualSalary)})`;
+    const planLabelShort = ctx.gmPlan && ctx.gmPlan.label ? ` · ${ctx.gmPlan.label}` : "";
+    metaEl.textContent = `${gmProf.name} 단장 · 계약 잔여 ${gmCon.yearsLeft}년${planLabelShort}`;
+    const planTip = ctx.gmPlan && Array.isArray(ctx.gmPlan.yearlyTargetRanks)
+      ? ` · 3개년 목표: ${ctx.gmPlan.label} (${ctx.gmPlan.startYear} ${ctx.gmPlan.yearlyTargetRanks[0]}위 → ${ctx.gmPlan.startYear + 1} ${ctx.gmPlan.yearlyTargetRanks[1]}위 → ${ctx.gmPlan.endYear} ${ctx.gmPlan.yearlyTargetRanks[2]}위)`
+      : "";
+    metaEl.title = `난이도 ${diffLabel} · ${gmProf.name} 단장 (${gmProf.traitLabel}) · 계약 ${gmCon.yearsTotal}년 총액 ${fmtMoney(gmCon.totalAmount)} (계약금 ${fmtMoney(gmCon.signingBonus)} · 연봉 ${fmtMoney(gmCon.annualSalary)})${planTip}`;
 
     // 돈: 예산(봉투) → 연봉 → 여유
     $("hdrBudget").textContent = fmtMoney(userTeam.budget);
@@ -8874,17 +8917,22 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           gmName,
           createSelectedTrait,
           createSelectedTeamId,
-          createSelectedDifficulty
+          createSelectedDifficulty,
+          createSelectedPlan
         );
         // initNewGameSession already saves to createTargetSlotId; avoid overwriting auto_save.
         enterDashboardWithContext(newCtx);
+        const gp = newCtx.gmPlan;
+        const planSummary = gp && Array.isArray(gp.yearlyTargetRanks)
+          ? ` · 3개년 목표 [${gp.label}: ${gp.startYear} ${gp.yearlyTargetRanks[0]}위 → ${gp.startYear + 1} ${gp.yearlyTargetRanks[1]}위 → ${gp.endYear} ${gp.yearlyTargetRanks[2]}위]`
+          : "";
         // 순간 톤-1 입사: 토스트 대신 정점 조판 — 닫으면(어떤 경로든) 기존 튜토리얼이 이어진다
         showMoment({
           label: "부임",
           kicker: `${GM.Setup ? GM.Setup.formatKoreanDate(newCtx.currentDate) : newCtx.currentDate} · 신임 단장 부임`,
           title: `${gmName} 단장`,
           sub: newCtx.getUserTeam().name,
-          line: "3년 8억 계약 · 오늘부터 비시즌이 시작됩니다. 계약과 스카우팅으로 첫 시즌을 준비하세요.",
+          line: `3년 8억 계약${planSummary} · 오늘부터 비시즌이 시작됩니다. 계약과 스카우팅으로 첫 시즌을 준비하세요.`,
           cta: "첫 화면 안내 받기",
           onClose: maybeStartTutorial
         });
@@ -12197,10 +12245,23 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         return;
       }
 
-      // [새 단장 만들기 화면] 담당 구단 카드 선택
+      // [새 단장 만들기 화면] 담당 구단 카드 선택 (2026 순위 기준 추천 3개년 목표로 자동 연동)
       const teamBox = e.target.closest("[data-select-create-team]");
       if (teamBox) {
         createSelectedTeamId = teamBox.dataset.selectCreateTeam;
+        const metaList = (GM.Setup && GM.Setup.KBO_TEAM_2024_META) || [];
+        const selMeta = metaList.find((m) => m.id === createSelectedTeamId);
+        if (selMeta && GM.Setup && typeof GM.Setup.recommendedPlanForRank === "function") {
+          createSelectedPlan = GM.Setup.recommendedPlanForRank(selMeta.rank2024);
+        }
+        renderCreateTeamGrid();
+        return;
+      }
+
+      // [새 단장 만들기 화면] 3개년 단장 목표 선택
+      const planBtn = e.target.closest("[data-create-plan]");
+      if (planBtn) {
+        createSelectedPlan = planBtn.dataset.createPlan;
         renderCreateTeamGrid();
         return;
       }
