@@ -4737,25 +4737,25 @@
            asia: { name: "왕옌청", pos: "SP", usd: 150000, nat: "TWN" } },
     SSG: { star: { name: "김광현", pos: "SP", age: 38, salary: 180000 },
            foreign: [ { name: "페드로 아빌라", pos: "SP", usd: 1100000 }, { name: "토마스 해치", pos: "SP", usd: 900000 }, { name: "기예르모 에레디아", pos: "LF", usd: 1300000 } ],
-           asia: { name: "타케다", pos: "SP", usd: 200000, nat: "JPN" } },
+           asia: { name: "타케다 쇼타", pos: "SP", usd: 200000, nat: "JPN" } },
     SAM: { star: { name: "구자욱", pos: "RF", age: 33, salary: 200000 },
            foreign: [ { name: "아리엘 후라도", pos: "SP", usd: 1700000 }, { name: "에릭 페덱", pos: "SP", usd: 1000000 }, { name: "르윈 디아즈", pos: "1B", usd: 1600000 } ],
-           asia: { name: "사토시", pos: "SP", usd: 180000, nat: "JPN" } },
+           asia: { name: "미야모리 사토시", pos: "RP", usd: 73000, nat: "JPN" } },
     NC:  { star: { name: "박건우", pos: "RF", age: 36, salary: 120000 },
            foreign: [ { name: "라일리", pos: "SP", usd: 1250000 }, { name: "커티스 테일러", pos: "SP", usd: 900000 }, { name: "블레인", pos: "1B", usd: 1100000 } ],
-           asia: { name: "토다", pos: "SP", usd: 130000, nat: "JPN" } },
+           asia: { name: "토다 나츠키", pos: "SP", usd: 130000, nat: "JPN" } },
     KT:  { star: { name: "고영표", pos: "SP", age: 35, salary: 200000 },
            foreign: [ { name: "대니엘", pos: "SP", usd: 1000000 }, { name: "로건", pos: "SP", usd: 950000 }, { name: "샘 힐리어드", pos: "CF", usd: 1000000 } ],
-           asia: { name: "스기모토 고우키", pos: "SP", usd: 120000, nat: "JPN" } },
+           asia: { name: "스기모토 고우키", pos: "RP", usd: 120000, nat: "JPN" } },
     LOT: { star: { name: "박세웅", pos: "SP", age: 31, salary: 150000 },
            foreign: [ { name: "엘빈 로드리게스", pos: "SP", usd: 1000000 }, { name: "제러미 비슬리", pos: "SP", usd: 1000000 }, { name: "빅터 레이예스", pos: "RF", usd: 1400000 } ],
-           asia: { name: "이이무라", pos: "RP", usd: 150000, nat: "JPN" } },
+           asia: { name: "이이무라 쇼타", pos: "RP", usd: 150000, nat: "JPN" } },
     KIA: { star: { name: "나성범", pos: "LF", age: 37, salary: 100000 },
            foreign: [ { name: "제임스 네일", pos: "SP", usd: 2000000 }, { name: "애덤 올러", pos: "SP", usd: 1200000 }, { name: "해럴드 카스트로", pos: "2B", usd: 1000000 } ],
            asia: { name: "시라카와 케이쇼", pos: "SP", usd: 180000, nat: "JPN" } },
     DOO: { star: { name: "양의지", pos: "C", age: 39, salary: 130000 },
            foreign: [ { name: "잭 로그", pos: "SP", usd: 1100000 }, { name: "웨스 벤자민", pos: "SP", usd: 1000000 }, { name: "세베리노", pos: "1B", usd: 900000 } ],
-           asia: { name: "타카다", pos: "RP", usd: 180000, nat: "JPN" } },
+           asia: { name: "타카다 타쿠토", pos: "RP", usd: 180000, nat: "JPN" } },
     KIW: { star: { name: "안우진", pos: "SP", age: 27, salary: 48000 },
            foreign: [ { name: "라울 알칸타라", pos: "SP", usd: 950000 }, { name: "케니 로젠버그", pos: "SP", usd: 900000 }, { name: "맷 데이비슨", pos: "1B", usd: 1100000 } ],
            asia: { name: "가나쿠보 유토", pos: "RP", usd: 130000, nat: "JPN" } }
@@ -5086,7 +5086,7 @@
     "이승민": [26, 80, 82, 79, 62, 82, 84],     // 74G 6-2 23HLD 68IP ERA 2.65
     "이재희": [25, 73, 82, 85, 58, 79, 86],     // 21G 3HLD 16IP ERA 2.25 강속구 불펜
     "김재윤": [36, 85, 86, 83, 62, 85, 85],     // 64G 7-5 35SV ERA 3.22 WHIP 1.07
-    "사토시": [28, 73, 76, 80, 70, 74, 79],     // 18G 19.2IP 아시아쿼터
+    "사토시": [28, 73, 76, 80, 60, 74, 79],     // 18G 19.2IP 아시아쿼터 불펜 (미야지 대체)
     // 타자: [age, contact, power, speed, defense, eye, pot]
     "강민호": [41, 79, 81, 48, 83, 79, 80],     // 111G .267 13HR 58RBI OPS .798
     "박세혁": [36, 66, 64, 56, 78, 69, 71],     // 39G 수비형 베테랑 포수
@@ -5333,7 +5333,7 @@
     "오원석": "LL", "전용주": "LL",
     "힐리어드": "LL", "KT:최원준": "RL", "김현수": "RL", "권동진": "RL", "김민혁": "LL",
     // LG
-    "손주영": "LL", "함덕주": "LL", "이우찬": "LL", "라클란 웰스": "LL",
+    "손주영": "LL", "함덕주": "LL", "이우찬": "LL", "케네디": "LL",
     "신민재": "RL", "문보경": "RL", "오지환": "RL", "문성주": "LL", "박해민": "RL", "홍창기": "RL", "천성호": "RL",
     // LOT
     "김진욱": "LL", "이준서": "LL", "정현수": "LL", "홍민기": "LL", "송재영": "LL", "박세진": "LL",
