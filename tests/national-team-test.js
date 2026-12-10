@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
 
-function loadSandbox(files = ["src/gm-frontoffice.js", "src/gm-extensions.js"]) {
+function loadSandbox(files = ["src/gm-frontoffice.js", "src/gm-extensions.js", "src/gm-national-team.js"]) {
   const sandbox = { console, Math, Date, JSON, Array, Object, Number, String, Boolean, Set, Map };
   sandbox.globalThis = sandbox;
   sandbox.self = sandbox;
@@ -296,7 +296,7 @@ test("7. headless auto-accept on startDate and legacy save compatibility", () =>
 });
 
 test("8. buildMatchLineup excludes players with active nationalTeamDuty", () => {
-  const { KBO_GM } = loadSandbox(["src/gm-frontoffice.js", "src/gm-extensions.js", "src/gm-match-sim.js"]);
+  const { KBO_GM } = loadSandbox(["src/gm-frontoffice.js", "src/gm-extensions.js", "src/gm-national-team.js", "src/gm-match-sim.js"]);
   const batters = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH", "1B"].map((pos, idx) =>
     makePlayer({
       id: `b_${idx}`,

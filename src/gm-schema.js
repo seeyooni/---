@@ -62,27 +62,27 @@
   const GROWTH_BY_DIFFICULTY = {
     EASY: {
       rateByAge: [[21, 0.10], [24, 0.07], [25, 0.02]], // [검증 반영] 기본 성장 하향(드리프트 억제)
-      breakoutMul: 1.6,
-      eliteSlowdownAt: 84, // 이 OVR 이상은 성장 둔화 [조사 반영: OVR 85+ 억제]
-      eliteSlowdownMul: 0.20,
-      primePotential: 88, // 이 잠재력 이상은 슈퍼스타 재목 [검증 반영 C]
-      primeRateMul: 2.4
+      breakoutMul: 1.55,
+      eliteSlowdownAt: 82, // 이 OVR 이상은 성장 둔화 [조사 반영: OVR 85+ 억제]
+      eliteSlowdownMul: 0.16,
+      primePotential: 92, // 이 잠재력 이상은 슈퍼스타 재목 (2026 실명 로스터 잠재력 분포 보정)
+      primeRateMul: 1.7
     },
     NORMAL: {
       rateByAge: [[21, 0.10], [24, 0.07], [25, 0.02]], // [검증 반영] 기본 성장 하향(드리프트 억제)
-      breakoutMul: 1.6,
-      eliteSlowdownAt: 84, // [조사 반영: OVR 85+ 억제]
-      eliteSlowdownMul: 0.20,
-      primePotential: 88, // 이 잠재력 이상은 슈퍼스타 재목 [검증 반영 C]
-      primeRateMul: 2.1
+      breakoutMul: 1.55,
+      eliteSlowdownAt: 82, // [조사 반영: OVR 85+ 억제]
+      eliteSlowdownMul: 0.16,
+      primePotential: 92, // 2026 실명 로스터 잠재력 분포 보정
+      primeRateMul: 1.5
     },
     HARD: {
       rateByAge: [[21, 0.10], [24, 0.07], [25, 0.02]], // [검증 반영] 기본 성장 하향(드리프트 억제)
-      breakoutMul: 1.6,
-      eliteSlowdownAt: 84, // [조사 반영: OVR 85+ 억제]
-      eliteSlowdownMul: 0.20,
-      primePotential: 88, // 이 잠재력 이상은 슈퍼스타 재목 [검증 반영 C]
-      primeRateMul: 1.9
+      breakoutMul: 1.55,
+      eliteSlowdownAt: 82, // [조사 반영: OVR 85+ 억제]
+      eliteSlowdownMul: 0.16,
+      primePotential: 92, // 2026 실명 로스터 잠재력 분포 보정
+      primeRateMul: 1.35
     }
   };
   const GROWTH = GROWTH_BY_DIFFICULTY.NORMAL;
@@ -743,7 +743,7 @@
       // 잠재력 최상위(슈퍼스타 재목)는 둔화 없이 더 빠르게 성장
       const isPrime = (this.potential || 0) >= (G.primePotential || 999);
       let gainTarget = headroom * rate * playMul * (0.5 + rng()) * (breakout ? G.breakoutMul : 1) * (isPrime ? G.primeRateMul || 1 : 1);
-      if (startOvr >= G.eliteSlowdownAt && !isPrime) gainTarget *= G.eliteSlowdownMul;
+      if (startOvr >= G.eliteSlowdownAt + (isPrime ? 2 : 0)) gainTarget *= G.eliteSlowdownMul;
       const targetOvr = Math.min(this.potential, startOvr + Math.max(0, Math.round(gainTarget)));
       if (targetOvr <= startOvr) return { gain: 0, breakout, bust: false };
 

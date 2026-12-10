@@ -264,8 +264,8 @@
         const trueOvr = p.getTrueOvr();
         const potHeadroom = Math.max(0, (p.potential || 75) - trueOvr);
         const ageFactor = p.age <= 24 ? 1.35 * mgrProfile.youthGrowthBonus : p.age <= 28 ? 1.0 : p.age <= 32 ? 0.55 : 0.25;
-        // [밸런스 보정] 최상위권(OVR 80+/82+/84+) 선수의 캠프 TP 무한 누적 둔화 (부상 현실화 이후 26~30세 85+ 과잉 팽창 억제)
-        const eliteCampMul = trueOvr >= 84 ? 0.15 : trueOvr >= 82 ? 0.38 : trueOvr >= 80 ? 0.68 : 1.0;
+        // [밸런스 보정] 최상위권(OVR 79+/81+/83+) 선수의 캠프 TP 무한 누적 둔화 (2026 실명 로스터 85+ 과잉 팽창 억제)
+        const eliteCampMul = trueOvr >= 83 ? 0.12 : trueOvr >= 81 ? 0.30 : trueOvr >= 79 ? 0.58 : 1.0;
         const coachMul = p.type === "pitcher" ? pitCoachBonus : hitCoachBonus;
 
         const keys = p.type === "pitcher"
@@ -293,7 +293,7 @@
 
           // TP 45점당 능력치 +1 상승 (단, 잠재력 한계치 이내)
           let gained = 0;
-          while (p.tp[k] >= 45 && p.st[k] < Math.min(108, (p.potential || 80) + 4)) {
+          while (p.tp[k] >= 45 && p.st[k] < Math.min(105, (p.potential || 80) + 1)) {
             p.tp[k] -= 45;
             p.st[k] = clamp(p.st[k] + 1, 20, 110);
             gained += 1;

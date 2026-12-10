@@ -11,9 +11,9 @@ function loadGM() {
   createContext(ctx);
   const loadErrors = [];
   [
-    "gm-schema.js", "gm-match-sim.js", "gm-weekly-sim.js", "gm-setup.js", "gm-draft.js", "gm-dept-heads.js",
+    "gm-schema.js", "gm-match-sim.js", "gm-weekly-sim.js", "gm-setup.js", "gm-test-runner.js", "gm-draft.js", "gm-dept-heads.js",
     "gm-economy.js", "gm-frontoffice.js", "gm-spring-camp.js", "gm-retro.js", "gm-offseason.js", "gm-nonfa.js",
-    "gm-storage.js", "gm-extensions.js", "gm-legacy.js", "gm-ai-gm.js"
+    "gm-storage.js", "gm-extensions.js", "gm-national-team.js", "gm-legacy.js", "gm-ai-gm.js"
   ].forEach((f) => {
     try { runInContext(readFileSync(join(ROOT, "src", f), "utf8"), ctx, { filename: f }); }
     catch (e) { loadErrors.push(f); console.log("[load-skip] " + f + ": " + String(e).slice(0, 140)); }

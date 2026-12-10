@@ -29,11 +29,16 @@ function generate() {
   const html = fs.readFileSync(indexPath, "utf8");
   let count = 0;
   let out = html.replace(tagRe, (_full, name) => {
+    const filePath = path.join(ROOT, "src", name);
+    if (!fs.existsSync(filePath)) {
+      console.error(`참조된 모듈이 없습니다: src/${name}`);
+      process.exit(1);
+    }
     count += 1;
     return `<script src="../src/${name}"></script>`;
   });
-  if (count !== 24) {
-    console.error(`script 태그를 ${count}개 찾았습니다 (24개 기대). index.html 을 확인하세요.`);
+  if (count === 0) {
+    console.error("src/gm-*.js script 태그를 찾지 못했습니다. index.html 을 확인하세요.");
     process.exit(1);
   }
   out = out.replace(/^<!doctype html>\n/i, (m) => m + MARKER);

@@ -6610,27 +6610,27 @@
   const GROWTH_BY_DIFFICULTY = {
     EASY: {
       rateByAge: [[21, 0.10], [24, 0.07], [25, 0.02]], // [검증 반영] 기본 성장 하향(드리프트 억제)
-      breakoutMul: 1.6,
-      eliteSlowdownAt: 84, // 이 OVR 이상은 성장 둔화 [조사 반영: OVR 85+ 억제]
-      eliteSlowdownMul: 0.20,
-      primePotential: 88, // 이 잠재력 이상은 슈퍼스타 재목 [검증 반영 C]
-      primeRateMul: 2.4
+      breakoutMul: 1.55,
+      eliteSlowdownAt: 82, // 이 OVR 이상은 성장 둔화 [조사 반영: OVR 85+ 억제]
+      eliteSlowdownMul: 0.16,
+      primePotential: 92, // 이 잠재력 이상은 슈퍼스타 재목 (2026 실명 로스터 잠재력 분포 보정)
+      primeRateMul: 1.7
     },
     NORMAL: {
       rateByAge: [[21, 0.10], [24, 0.07], [25, 0.02]], // [검증 반영] 기본 성장 하향(드리프트 억제)
-      breakoutMul: 1.6,
-      eliteSlowdownAt: 84, // [조사 반영: OVR 85+ 억제]
-      eliteSlowdownMul: 0.20,
-      primePotential: 88, // 이 잠재력 이상은 슈퍼스타 재목 [검증 반영 C]
-      primeRateMul: 2.1
+      breakoutMul: 1.55,
+      eliteSlowdownAt: 82, // [조사 반영: OVR 85+ 억제]
+      eliteSlowdownMul: 0.16,
+      primePotential: 92, // 2026 실명 로스터 잠재력 분포 보정
+      primeRateMul: 1.5
     },
     HARD: {
       rateByAge: [[21, 0.10], [24, 0.07], [25, 0.02]], // [검증 반영] 기본 성장 하향(드리프트 억제)
-      breakoutMul: 1.6,
-      eliteSlowdownAt: 84, // [조사 반영: OVR 85+ 억제]
-      eliteSlowdownMul: 0.20,
-      primePotential: 88, // 이 잠재력 이상은 슈퍼스타 재목 [검증 반영 C]
-      primeRateMul: 1.9
+      breakoutMul: 1.55,
+      eliteSlowdownAt: 82, // [조사 반영: OVR 85+ 억제]
+      eliteSlowdownMul: 0.16,
+      primePotential: 92, // 2026 실명 로스터 잠재력 분포 보정
+      primeRateMul: 1.35
     }
   };
   const GROWTH = GROWTH_BY_DIFFICULTY.NORMAL;
@@ -7291,7 +7291,7 @@
       // 잠재력 최상위(슈퍼스타 재목)는 둔화 없이 더 빠르게 성장
       const isPrime = (this.potential || 0) >= (G.primePotential || 999);
       let gainTarget = headroom * rate * playMul * (0.5 + rng()) * (breakout ? G.breakoutMul : 1) * (isPrime ? G.primeRateMul || 1 : 1);
-      if (startOvr >= G.eliteSlowdownAt && !isPrime) gainTarget *= G.eliteSlowdownMul;
+      if (startOvr >= G.eliteSlowdownAt + (isPrime ? 2 : 0)) gainTarget *= G.eliteSlowdownMul;
       const targetOvr = Math.min(this.potential, startOvr + Math.max(0, Math.round(gainTarget)));
       if (targetOvr <= startOvr) return { gain: 0, breakout, bust: false };
 
@@ -19228,8 +19228,8 @@
         const trueOvr = p.getTrueOvr();
         const potHeadroom = Math.max(0, (p.potential || 75) - trueOvr);
         const ageFactor = p.age <= 24 ? 1.35 * mgrProfile.youthGrowthBonus : p.age <= 28 ? 1.0 : p.age <= 32 ? 0.55 : 0.25;
-        // [밸런스 보정] 최상위권(OVR 80+/82+/84+) 선수의 캠프 TP 무한 누적 둔화 (부상 현실화 이후 26~30세 85+ 과잉 팽창 억제)
-        const eliteCampMul = trueOvr >= 84 ? 0.15 : trueOvr >= 82 ? 0.38 : trueOvr >= 80 ? 0.68 : 1.0;
+        // [밸런스 보정] 최상위권(OVR 79+/81+/83+) 선수의 캠프 TP 무한 누적 둔화 (2026 실명 로스터 85+ 과잉 팽창 억제)
+        const eliteCampMul = trueOvr >= 83 ? 0.12 : trueOvr >= 81 ? 0.30 : trueOvr >= 79 ? 0.58 : 1.0;
         const coachMul = p.type === "pitcher" ? pitCoachBonus : hitCoachBonus;
 
         const keys = p.type === "pitcher"
@@ -19257,7 +19257,7 @@
 
           // TP 45점당 능력치 +1 상승 (단, 잠재력 한계치 이내)
           let gained = 0;
-          while (p.tp[k] >= 45 && p.st[k] < Math.min(108, (p.potential || 80) + 4)) {
+          while (p.tp[k] >= 45 && p.st[k] < Math.min(105, (p.potential || 80) + 1)) {
             p.tp[k] -= 45;
             p.st[k] = clamp(p.st[k] + 1, 20, 110);
             gained += 1;
@@ -30507,6 +30507,164 @@
     autoFillProtectedPlayers
   };
 
+  return {
+    POSTSEASON_REWARDS,
+    SECONDARY_DRAFT_FEES,
+    SANGMU_SERVICE_DAYS,
+    SANGMU_MAX_PER_TEAM,
+    assignInitialMilitaryStatus,
+    FACILITY_SPECS,
+    KBO_SALARY_CAP_LIMIT,
+    POSTING_MIN_OVR,
+    POSTING_ELITE_STAT,
+    POSTING_MIN_SEASONS,
+    POSTING_WINDOW,
+    isPostingWindowOpen,
+    runAIPostingDecisions,
+    SALARY_CAP_RATIO,
+    SALARY_CAP_FLOOR_LIMIT,
+    getSalaryCapFloor,
+    LUXURY_TAX_TIERS,
+    getSalaryCapLimit,
+    PARK_REMODEL_PRESETS,
+    FUTURES_TRAINING_PROGRAMS,
+    PROTECTION_MODE_LIMITS,
+    REPLACEMENT_MANAGER_CANDIDATES,
+    ensureAuditMetrics,
+    preparePostseasonRotation,
+    simulatePostseasonSeries,
+    runPostseasonTournament,
+    startPostseasonLive,
+    playPostseasonNextGame,
+    finishPostseasonLive,
+    isBiennialDraftYear,
+    buildTeam35ManProtection,
+    getSecondaryDraftExposedCandidates,
+    runBiennialSecondaryDraft,
+    lockSecondaryDraftProtection,
+    getSecondaryDraftCoachRecommendations,
+    getCoachingStaffProposals,
+    respondCoachingStaffProposal,
+    startSecondaryDraftLive,
+    getSecondaryDraftLiveStatus,
+    stepSecondaryDraftPick,
+    finishSecondaryDraftAuto,
+    processSecondaryDraftObligations,
+    accumulateFAServiceDays,
+    ensurePlayerMilitaryStatus,
+    getEligibleSangmuCandidates,
+    enlistPlayerToSangmu,
+    processDailyMilitaryService,
+    autoManageDecemberSangmuEnlistment,
+    ensureTeamFacilities,
+    getTeamFacilityEffects,
+    upgradeTeamFacility,
+    STADIUM_PROJECTS,
+    ensureStadiumProjects,
+    startStadiumProject,
+    advanceStadiumProjects,
+    getScoutDispatchCap, // [수정·감사] 파견 정원 정본(시설 Lv 기준 3~7명) — 표기·엔진·초기 배정 공용
+    getNonFAExtensionCandidates,
+    offerNonFAMultiYearExtension,
+    getTop40DomesticPayroll,
+    evaluateLuxuryTaxAndPenalties,
+    getMLBPostingCandidates,
+    executeMLBPosting,
+    ensurePostingState,
+    startMLBPosting,
+    advanceActivePostings,
+    settleMLBPosting,
+    updateMLBAlumniSeasons,
+    remodelHomePark,
+    STAFF_AUTONOMY_MODES,
+    getStaffAutonomy,
+    adjustStaffTrust,
+    setStaffAutonomyMode,
+    stepWeeklyStaffAutonomy,
+    setPlayerFuturesTraining,
+    autoAssignFuturesTraining,
+    getAllowedConversionTargets,
+    startPositionConversion,
+    cancelPositionConversion,
+    stepWeeklyPositionConversions,
+    MENTORSHIP_MAX_PAIRS,
+    getMentorshipPairs,
+    assignMentorship,
+    removeMentorship,
+    stepWeeklyMentorship,
+    getStaffRecommendations,
+    applyStaffRecommendation,
+    getCallupReadinessList,
+    getCoachingSynergyReport,
+    ensurePlayerMorale,
+    updateWeeklyTeamMorale,
+    getMoraleIssuePlayers,
+    resolvePlayerMoraleIssue,
+    getTeamProtectionState,
+    toggleProtectedPlayer,
+    autoFillProtectedPlayers,
+    isFAProtectionExcluded,
+    isDraft35AutoExempt,
+    getFAAutoProtectReason,
+    ensureManagerConflictState,
+    evaluateConflictCrisis,
+    triggerProtectionMandate,
+    resolveProtectionMandate,
+    checkManagerTradeVeto,
+    resolveTradeVeto,
+    expireStaleTradeDirectives,
+    generateMidseasonTradeDirective,
+    fulfillTradeDirective,
+    resolveTradeDirectiveAction,
+    resolveBoardHearing,
+    fireManagerWithSeverance,
+    MANAGER_ARCHETYPES,
+    SALARY_AGENDA_OPTIONS,
+    ensureRealisticGMState,
+    setManagerArchetype,
+    checkPlayerUsageRefusal,
+    resolveUsageRefusalDilemma,
+    negotiateMultiIssueSalary,
+    runSalaryArbitrationHearing,
+    getPreemptiveFABumpCandidates,
+    applyPreemptiveFASalaryBump,
+    evaluateDeadlineMarketStances,
+    getCurrentDeadlineProposals,
+    generateDeadlineTradeProposals,
+    executeDeadlineStanceDeal,
+    evaluateSquadRebellion,
+    handleRebellionMediaResponse,
+    ManagerConflict,
+    RealisticGM,
+    Assistant,
+    Auditor,
+    Advanced
+  };
+});
+
+</script>
+  <script>/* gm-national-team.js */
+/**
+ * KBO 단장 모드 — 국가대표 포상 포인트제 · 차출 라이프사이클 · 병역 특례 (KBO_GM.NationalTeam & KBO_GM.Extensions.*)
+ * (src/gm-extensions.js 에서 분리 — 기존 KBO_GM.Extensions.* API 100% 호환 유지)
+ */
+(function (root, factory) {
+  const gm = root.KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || {};
+  const ntApi = factory(gm);
+  if (gm.Extensions && typeof gm.Extensions === "object") Object.assign(gm.Extensions, ntApi);
+  if (typeof globalThis !== "undefined") {
+    globalThis.KBO_GM = Object.assign(globalThis.KBO_GM || {}, { NationalTeam: ntApi });
+    if (globalThis.KBO_GM.Extensions) Object.assign(globalThis.KBO_GM.Extensions, ntApi);
+  }
+  if (typeof window !== "undefined") {
+    window.KBO_GM = Object.assign(window.KBO_GM || {}, { NationalTeam: ntApi });
+    if (window.KBO_GM.Extensions) Object.assign(window.KBO_GM.Extensions, ntApi);
+  }
+  if (typeof module === "object" && module.exports) module.exports = ntApi;
+})(typeof globalThis !== "undefined" ? globalThis : this, function (KBO_GM) {
+  "use strict";
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
   /* ═══════════════════════════════════════════════════════════════════════
    * [규약] 국가대표 포상 포인트제 (대표팀 운영규정 제12조)
    *  - 1포인트 = FA 등록일수 1일(부족분만 소진, gm-offseason › computeFAServiceCredit)
@@ -31186,36 +31344,6 @@
   }
 
   return {
-    POSTSEASON_REWARDS,
-    SECONDARY_DRAFT_FEES,
-    SANGMU_SERVICE_DAYS,
-    SANGMU_MAX_PER_TEAM,
-    assignInitialMilitaryStatus,
-    FACILITY_SPECS,
-    KBO_SALARY_CAP_LIMIT,
-    POSTING_MIN_OVR,
-    POSTING_ELITE_STAT,
-    POSTING_MIN_SEASONS,
-    POSTING_WINDOW,
-    isPostingWindowOpen,
-    runAIPostingDecisions,
-    SALARY_CAP_RATIO,
-    SALARY_CAP_FLOOR_LIMIT,
-    getSalaryCapFloor,
-    LUXURY_TAX_TIERS,
-    getSalaryCapLimit,
-    PARK_REMODEL_PRESETS,
-    FUTURES_TRAINING_PROGRAMS,
-    PROTECTION_MODE_LIMITS,
-    REPLACEMENT_MANAGER_CANDIDATES,
-    ensureAuditMetrics,
-    preparePostseasonRotation,
-    simulatePostseasonSeries,
-    runPostseasonTournament,
-    startPostseasonLive,
-    playPostseasonNextGame,
-    finishPostseasonLive,
-    // [규약 제12조] 국가대표 포상 포인트제 · 차출 라이프사이클 · 병역 특례
     NT_SQUAD_SIZE,
     NATIONAL_TOURNAMENTS,
     ensureNationalTeamState,
@@ -31229,112 +31357,9 @@
     startNationalTeamTournament,
     finishNationalTeamTournament,
     processNationalTeamDay,
-    runNationalTeamTournament,
-    isBiennialDraftYear,
-    buildTeam35ManProtection,
-    getSecondaryDraftExposedCandidates,
-    runBiennialSecondaryDraft,
-    lockSecondaryDraftProtection,
-    getSecondaryDraftCoachRecommendations,
-    getCoachingStaffProposals,
-    respondCoachingStaffProposal,
-    startSecondaryDraftLive,
-    getSecondaryDraftLiveStatus,
-    stepSecondaryDraftPick,
-    finishSecondaryDraftAuto,
-    processSecondaryDraftObligations,
-    accumulateFAServiceDays,
-    ensurePlayerMilitaryStatus,
-    getEligibleSangmuCandidates,
-    enlistPlayerToSangmu,
-    processDailyMilitaryService,
-    autoManageDecemberSangmuEnlistment,
-    ensureTeamFacilities,
-    getTeamFacilityEffects,
-    upgradeTeamFacility,
-    STADIUM_PROJECTS,
-    ensureStadiumProjects,
-    startStadiumProject,
-    advanceStadiumProjects,
-    getScoutDispatchCap, // [수정·감사] 파견 정원 정본(시설 Lv 기준 3~7명) — 표기·엔진·초기 배정 공용
-    getNonFAExtensionCandidates,
-    offerNonFAMultiYearExtension,
-    getTop40DomesticPayroll,
-    evaluateLuxuryTaxAndPenalties,
-    getMLBPostingCandidates,
-    executeMLBPosting,
-    ensurePostingState,
-    startMLBPosting,
-    advanceActivePostings,
-    settleMLBPosting,
-    updateMLBAlumniSeasons,
-    remodelHomePark,
-    STAFF_AUTONOMY_MODES,
-    getStaffAutonomy,
-    adjustStaffTrust,
-    setStaffAutonomyMode,
-    stepWeeklyStaffAutonomy,
-    setPlayerFuturesTraining,
-    autoAssignFuturesTraining,
-    getAllowedConversionTargets,
-    startPositionConversion,
-    cancelPositionConversion,
-    stepWeeklyPositionConversions,
-    MENTORSHIP_MAX_PAIRS,
-    getMentorshipPairs,
-    assignMentorship,
-    removeMentorship,
-    stepWeeklyMentorship,
-    getStaffRecommendations,
-    applyStaffRecommendation,
-    getCallupReadinessList,
-    getCoachingSynergyReport,
-    ensurePlayerMorale,
-    updateWeeklyTeamMorale,
-    getMoraleIssuePlayers,
-    resolvePlayerMoraleIssue,
-    getTeamProtectionState,
-    toggleProtectedPlayer,
-    autoFillProtectedPlayers,
-    isFAProtectionExcluded,
-    isDraft35AutoExempt,
-    getFAAutoProtectReason,
-    ensureManagerConflictState,
-    evaluateConflictCrisis,
-    triggerProtectionMandate,
-    resolveProtectionMandate,
-    checkManagerTradeVeto,
-    resolveTradeVeto,
-    expireStaleTradeDirectives,
-    generateMidseasonTradeDirective,
-    fulfillTradeDirective,
-    resolveTradeDirectiveAction,
-    resolveBoardHearing,
-    fireManagerWithSeverance,
-    MANAGER_ARCHETYPES,
-    SALARY_AGENDA_OPTIONS,
-    ensureRealisticGMState,
-    setManagerArchetype,
-    checkPlayerUsageRefusal,
-    resolveUsageRefusalDilemma,
-    negotiateMultiIssueSalary,
-    runSalaryArbitrationHearing,
-    getPreemptiveFABumpCandidates,
-    applyPreemptiveFASalaryBump,
-    evaluateDeadlineMarketStances,
-    getCurrentDeadlineProposals,
-    generateDeadlineTradeProposals,
-    executeDeadlineStanceDeal,
-    evaluateSquadRebellion,
-    handleRebellionMediaResponse,
-    ManagerConflict,
-    RealisticGM,
-    Assistant,
-    Auditor,
-    Advanced
+    runNationalTeamTournament
   };
 });
-
 </script>
   <script>/* gm-setup.js */
 /**
@@ -31357,7 +31382,6 @@
       KBO_TEAM_2024_META: setupModule.KBO_TEAM_2024_META,
       Setup: setupModule,
       Rules: setupModule,
-      TestRunner: setupModule.TestRunner,
       runSelfDiagnosticTest: setupModule.runSelfDiagnosticTest
     });
   }
@@ -31366,7 +31390,6 @@
       KBO_TEAM_2024_META: setupModule.KBO_TEAM_2024_META,
       Setup: setupModule,
       Rules: setupModule,
-      TestRunner: setupModule.TestRunner,
       runSelfDiagnosticTest: setupModule.runSelfDiagnosticTest
     });
   }
@@ -38941,6 +38964,148 @@
     };
   }
 
+  function initGame(userTeamId = "KIA") {
+    const ctx = createGameContextSync({
+      userTeamId: resolveTeamId(userTeamId),
+      gmName: "김단장",
+      gmTrait: "DATA_ANALYST",
+      autoSave: false
+    });
+    const gm = KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || null;
+    if (gm) gm.context = ctx;
+    // [감사] 생성 즉시 FA 공시를 하지 않는다 — initNewGameSession과 동일하게 11/5 자동 트리거가
+    //  공시(첫 스토브 2명/구단)·11/6 협상 개시·11/13 우선협상 종료를 맡는다.
+    //  (구 경로 잔존 시 11/1 생성 직후 3명/구단 공시 + 11/2 개시로 신 타임라인이 무력화됐다.)
+    return ctx;
+  }
+
+
+  return {
+    KBO_TEAM_2024_META,
+    FAN_BASE_BY_TEAM,
+    getFanRatioTarget,
+    initGame,
+    KOREAN_INDEPENDENT_CLUBS,
+    GM_TRAITS,
+    STANDARD_SLOTS,
+    DRAFT_SCHEDULE_CONFIG,
+    POSTSEASON_SCHEDULE_CONFIG,
+    SECONDARY_DRAFT_SCHEDULE_CONFIG,
+    BUDGET_REQUEST_TIERS,
+    resolveTeamId,
+    getShortTeamMascot,
+    formatHandedness,
+    getTeam2024SetupMeta,
+    createGMProfile,
+    createInitialGMContract,
+    evaluateGMContractRenewal,
+    parseDateISO,
+    formatDateISO,
+    formatKoreanDate,
+    isSeptemberThirdWeekDraft,
+    canPickRookieDraftNow,
+    canPlayPostseasonNow,
+    canPickSecondaryDraftNow,
+    getSeasonPhaseByDate,
+    dispatchAmateurScouts,
+    applyDailyScoutProgress,
+    getPerceivedPotential,
+    inspectProspectReport,
+    movePlayerEntryWithForeignRule,
+    convertPlayerRole,
+    reassignUtilitySet,
+    selfCheckConvertPlayerRole,
+    PITCHER_ROLE_LABELS,
+    registerInjuredList,
+    extendInjuredList,
+    setRehabList,
+    IL_RULES,
+    ilRemainingDays,
+    releaseForeignPlayer,
+    registerKboVeteranToPool,
+    getEligibleRehabForeignPlayers,
+    signSixWeekReplacementForeigner,
+    getEntryLimits,
+    resolveReturnedForeignPlayer,
+    archiveReleasedPoolExit,
+    executePlayerTrade,
+    previewBudgetRequestOdds,
+    requestBudgetIncrease,
+    getRosterReleaseStatus,
+    releaseDomesticPlayer,
+    // [규약] 웨이버·이사비
+    WAIVER_TRANSFER_FEE,
+    WAIVER_RELOCATION_FEE,
+    TRADE_RELOCATION_FEE,
+    isWaiverWindowDate,
+    runWaiverClaims,
+    autoTrimRosterForDraftees,
+    // [요청] 선수 역할 지정 3종 — 집중 육성(5명)·스타팅/백업·불펜 역할
+    FOCUS_TRAIN_MAX,
+    LINEUP_ROLE_LABELS,
+    BULLPEN_ROLE_LABELS,
+    getFocusTrainPlayers,
+    setFocusTraining,
+    setLineupRole,
+    setBullpenRole,
+    checkKBOTradeDeadline,
+    startSpringCampSchedule,
+    evaluateTradePackage,
+    autoBalanceTradePackage,
+    buildTradeCounterOffers,
+    hasNoTradeClause,
+    isExternalFATradeLocked,
+    isSecondaryDraftTradeLocked,
+    claimWaiverPlayer,
+    expireWaiverPool,
+    executePackageTrade,
+    getAsianQuarterCandidates,
+    signAsianQuarterPlayer,
+    advanceDays,
+    advanceOneDay,
+    advanceSevenDays,
+    createGameContextSync,
+    createNewGameContext: createGameContextSync,
+    initNewGameSession,
+    getSlotMetadataList,
+    STANDARD_SLOTS,
+    auditLeagueInvariants,
+    runSelfDiagnosticTest
+  };
+});
+
+</script>
+  <script>/* gm-test-runner.js */
+/**
+ * KBO 단장 모드 — 5개년 초고속 무인 시뮬레이션 검증 모듈 (KBO_GM.TestRunner)
+ * (src/gm-setup.js 에서 분리 — 기존 KBO_GM.TestRunner & KBO_GM.Setup.TestRunner API 100% 호환 유지)
+ */
+(function (root, factory) {
+  const gm = root.KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || {};
+  const trApi = factory(gm);
+  if (gm.Setup && typeof gm.Setup === "object") {
+    gm.Setup.run5YearSimulation = trApi.run5YearSimulation;
+    gm.Setup.TestRunner = trApi;
+  }
+  if (typeof globalThis !== "undefined") {
+    globalThis.KBO_GM = Object.assign(globalThis.KBO_GM || {}, { TestRunner: trApi });
+  }
+  if (typeof window !== "undefined") {
+    window.KBO_GM = Object.assign(window.KBO_GM || {}, { TestRunner: trApi });
+  }
+  if (typeof module === "object" && module.exports) module.exports = trApi;
+})(typeof globalThis !== "undefined" ? globalThis : this, function (KBO_GM) {
+  "use strict";
+  const S = (KBO_GM && KBO_GM.Setup) || {};
+  const resolveTeamId = (...a) => S.resolveTeamId(...a);
+  const initNewGameSession = (...a) => S.initNewGameSession(...a);
+  const runSelfDiagnosticTest = (...a) => S.runSelfDiagnosticTest(...a);
+  const auditLeagueInvariants = (...a) => S.auditLeagueInvariants(...a);
+  const signSixWeekReplacementForeigner = (...a) => S.signSixWeekReplacementForeigner(...a);
+  const resolveReturnedForeignPlayer = (...a) => S.resolveReturnedForeignPlayer(...a);
+  const parseDateISO = (...a) => S.parseDateISO(...a);
+  const createGameContextSync = (...a) => S.createGameContextSync(...a);
+
   /* ═══════════════════════════════════════════════════════════════════════
    * [5개년 초고속 무인 시뮬레이션 검증 모듈] KBO_GM.TestRunner
    *   - async KBO_GM.TestRunner.run5YearSimulation(userTeamId = "KIA", options = {})
@@ -39403,122 +39568,11 @@
     }
   }
 
-  function initGame(userTeamId = "KIA") {
-    const ctx = createGameContextSync({
-      userTeamId: resolveTeamId(userTeamId),
-      gmName: "김단장",
-      gmTrait: "DATA_ANALYST",
-      autoSave: false
-    });
-    const gm = KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM) || null;
-    if (gm) gm.context = ctx;
-    // [감사] 생성 즉시 FA 공시를 하지 않는다 — initNewGameSession과 동일하게 11/5 자동 트리거가
-    //  공시(첫 스토브 2명/구단)·11/6 협상 개시·11/13 우선협상 종료를 맡는다.
-    //  (구 경로 잔존 시 11/1 생성 직후 3명/구단 공시 + 11/2 개시로 신 타임라인이 무력화됐다.)
-    return ctx;
-  }
-
-  const TestRunner = {
+  return {
     run5YearSimulation,
     runSelfDiagnosticTest
   };
-
-  return {
-    KBO_TEAM_2024_META,
-    FAN_BASE_BY_TEAM,
-    getFanRatioTarget,
-    initGame,
-    KOREAN_INDEPENDENT_CLUBS,
-    GM_TRAITS,
-    STANDARD_SLOTS,
-    DRAFT_SCHEDULE_CONFIG,
-    POSTSEASON_SCHEDULE_CONFIG,
-    SECONDARY_DRAFT_SCHEDULE_CONFIG,
-    BUDGET_REQUEST_TIERS,
-    resolveTeamId,
-    getShortTeamMascot,
-    formatHandedness,
-    getTeam2024SetupMeta,
-    createGMProfile,
-    createInitialGMContract,
-    evaluateGMContractRenewal,
-    parseDateISO,
-    formatDateISO,
-    formatKoreanDate,
-    isSeptemberThirdWeekDraft,
-    canPickRookieDraftNow,
-    canPlayPostseasonNow,
-    canPickSecondaryDraftNow,
-    getSeasonPhaseByDate,
-    dispatchAmateurScouts,
-    applyDailyScoutProgress,
-    getPerceivedPotential,
-    inspectProspectReport,
-    movePlayerEntryWithForeignRule,
-    convertPlayerRole,
-    reassignUtilitySet,
-    selfCheckConvertPlayerRole,
-    PITCHER_ROLE_LABELS,
-    registerInjuredList,
-    extendInjuredList,
-    setRehabList,
-    IL_RULES,
-    ilRemainingDays,
-    releaseForeignPlayer,
-    registerKboVeteranToPool,
-    getEligibleRehabForeignPlayers,
-    signSixWeekReplacementForeigner,
-    getEntryLimits,
-    resolveReturnedForeignPlayer,
-    archiveReleasedPoolExit,
-    executePlayerTrade,
-    previewBudgetRequestOdds,
-    requestBudgetIncrease,
-    getRosterReleaseStatus,
-    releaseDomesticPlayer,
-    // [규약] 웨이버·이사비
-    WAIVER_TRANSFER_FEE,
-    WAIVER_RELOCATION_FEE,
-    TRADE_RELOCATION_FEE,
-    isWaiverWindowDate,
-    runWaiverClaims,
-    autoTrimRosterForDraftees,
-    // [요청] 선수 역할 지정 3종 — 집중 육성(5명)·스타팅/백업·불펜 역할
-    FOCUS_TRAIN_MAX,
-    LINEUP_ROLE_LABELS,
-    BULLPEN_ROLE_LABELS,
-    getFocusTrainPlayers,
-    setFocusTraining,
-    setLineupRole,
-    setBullpenRole,
-    checkKBOTradeDeadline,
-    startSpringCampSchedule,
-    evaluateTradePackage,
-    autoBalanceTradePackage,
-    buildTradeCounterOffers,
-    hasNoTradeClause,
-    isExternalFATradeLocked,
-    isSecondaryDraftTradeLocked,
-    claimWaiverPlayer,
-    expireWaiverPool,
-    executePackageTrade,
-    getAsianQuarterCandidates,
-    signAsianQuarterPlayer,
-    advanceDays,
-    advanceOneDay,
-    advanceSevenDays,
-    createGameContextSync,
-    createNewGameContext: createGameContextSync,
-    initNewGameSession,
-    getSlotMetadataList,
-    STANDARD_SLOTS,
-    auditLeagueInvariants,
-    runSelfDiagnosticTest,
-    run5YearSimulation,
-    TestRunner
-  };
 });
-
 </script>
   <script>/* gm-economy.js */
 /**
@@ -39599,10 +39653,8 @@
   };
 
   // 모기업 지원금 = 리그 평균 연봉총액 × 순위별 배율 (직전 정규시즌 역순 지급)
-  //   1위 ×1.67 → 10위 ×2.29 (순위당 +0.0694, 연봉·예산 스케일 보정). 리그 연봉 수준이 오르면 지원금도 함께 오른다.
-  // [권고안2 경제 스케일업] 지원금은 '리그 평균 연봉총액'의 파생값이라 연봉 스케일(×1.8)만큼 이미 함께
-  //   오르므로, 예산 스케일과의 비(2.5/1.8≈1.389)만큼 배율만 추가 보정해 예산 ×2.5를 맞춘다.
-  const SUBSIDY_MULT_TOP = 1.2 * ((KBO_GM.BUDGET_SCALE || 2.5) / (KBO_GM.SALARY_SCALE || 1.8));
+  //   1위 ×1.46 → 10위 ×2.08 (순위당 +0.0694, 연봉·예산 스케일 보정 + 장기 흑자 누적 carryCap 수렴 완화)
+  const SUBSIDY_MULT_TOP = 1.05 * ((KBO_GM.BUDGET_SCALE || 2.5) / (KBO_GM.SALARY_SCALE || 1.8));
   const SUBSIDY_MULT_STEP = 0.05 * ((KBO_GM.BUDGET_SCALE || 2.5) / (KBO_GM.SALARY_SCALE || 1.8));
   const SUBSIDY_FLOOR = 1500000; // 리그 평균 산출이 불가할 때의 하한 (150억 = 60억 × 2.5)
   // 적자 이월 하한: -75억 (= -30억 × 2.5; 그 이상의 결손은 모기업이 보전)
@@ -39729,7 +39781,7 @@
     premium: { key: "premium", label: "프리미엄", price: 17500, occAdj: -0.05, fanAdj: -0.35 }
   };
   const HOME_GAMES_PER_WEEK = 3;     // 주 6경기 중 홈 3경기
-  const OPERATING_SEASON = 2860000;  // 2군·육성 30 + 코칭 25 + 구장 22 + 선수단 활동비 등 ≈ 286억
+  const OPERATING_SEASON = 3060000;  // 2군·육성·코칭·구장·R&D·원정·선수단 활동비 등 ≈ 306억 (장기 흑자 편향 완화)
   // [수정·3b] 정규시즌 실주수 24주(144경기÷6) — 기존 26으로 나누면 연 운영비 286억 중 본전산 264억만 청구되고
   //  MD 45억 중 41.5억만 들어와 구단 전원에 시즌당 ≈+18.5억이 일방적으로 남았다(감사8 실측: 정산 24회 고정).
   const WEEKS_REGULAR = 24;          // 정규시즌 주수 = 정산 주수(isRegularSeasonEnd 24주차와 일치)
@@ -44819,6 +44871,26 @@
           "스프링캠프 의무"
         );
       }
+
+      // [UX·온보딩] 1~3월 스프링캠프 의무 항목이 한꺼번에 최대 12종 쏟아지는 인지 부하 완화:
+      // 시기별 핵심 순서를 유지하면서 동시에 노출되는 '스프링캠프 의무' 카드는 상위 4건으로 압축한다.
+      // (1건을 처리하면 다음 항목이 자동으로 올라오며, '규약 마감' 카드는 상한에서 제외)
+      const SPRING_MAX_VISIBLE = 4;
+      let springShown = 0;
+      const compacted = [];
+      for (let i = 0; i < out.length; i++) {
+        const item = out[i];
+        if (item && item.priority === "스프링캠프 의무") {
+          if (springShown < SPRING_MAX_VISIBLE) {
+            springShown += 1;
+            compacted.push(item);
+          }
+        } else {
+          compacted.push(item);
+        }
+      }
+      out.length = 0;
+      compacted.forEach((item) => out.push(item));
     } else if (m === 1 || m === 2) {
       add("ADV_CAMP", "스프링캠프 전 코치진과 캠프 장소를 정하세요", "캠프 장소·훈련 방향에 따라 시즌 초 컨디션과 성장이 달라집니다.", { tab: "offseason", sub: "camp" });
     } else if (m === 3 && day < 22) {

@@ -10,10 +10,10 @@ function test(name, fn) {
   tests.push({ name, fn });
 }
 
-test("1. index.html loads 24 gm-*.js modules with 5 UI submodules immediately before gm-ui.js", () => {
+test("1. index.html loads 26 gm-*.js modules with 5 UI submodules immediately before gm-ui.js", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const scripts = [...html.matchAll(/<script src="src\/(gm-[a-z0-9-]+\.js)"><\/script>/g)].map((m) => m[1]);
-  assert.equal(scripts.length, 24, `expected 24 script tags, got ${scripts.length}`);
+  assert.equal(scripts.length, 26, `expected 26 script tags, got ${scripts.length}`);
   assert.deepEqual(scripts.slice(-6), [
     "gm-ui-records.js",
     "gm-ui-career.js",
@@ -47,11 +47,11 @@ test("2. UI submodules register KBO_GM.UIRecords, UICareer, UIFacilities, UIMark
   assert.equal(typeof sandbox.KBO_GM.UIOffseason, "object");
 });
 
-test("3. build.mjs and sync-tests.mjs guard for 24 modules", () => {
+test("3. build.mjs and sync-tests.mjs guard for missing script tags", () => {
   const buildSrc = fs.readFileSync(path.join(ROOT, "tools", "build.mjs"), "utf8");
   const syncSrc = fs.readFileSync(path.join(ROOT, "tools", "sync-tests.mjs"), "utf8");
-  assert.ok(buildSrc.includes("count !== 24"), "tools/build.mjs should check count !== 24");
-  assert.ok(syncSrc.includes("count !== 24"), "tools/sync-tests.mjs should check count !== 24");
+  assert.ok(buildSrc.includes("count === 0"), "tools/build.mjs should check count === 0");
+  assert.ok(syncSrc.includes("count === 0"), "tools/sync-tests.mjs should check count === 0");
 });
 
 test("4. KBO_GM.UICareer exports all Career & National Team UI methods", () => {

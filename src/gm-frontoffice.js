@@ -682,6 +682,26 @@
           "스프링캠프 의무"
         );
       }
+
+      // [UX·온보딩] 1~3월 스프링캠프 의무 항목이 한꺼번에 최대 12종 쏟아지는 인지 부하 완화:
+      // 시기별 핵심 순서를 유지하면서 동시에 노출되는 '스프링캠프 의무' 카드는 상위 4건으로 압축한다.
+      // (1건을 처리하면 다음 항목이 자동으로 올라오며, '규약 마감' 카드는 상한에서 제외)
+      const SPRING_MAX_VISIBLE = 4;
+      let springShown = 0;
+      const compacted = [];
+      for (let i = 0; i < out.length; i++) {
+        const item = out[i];
+        if (item && item.priority === "스프링캠프 의무") {
+          if (springShown < SPRING_MAX_VISIBLE) {
+            springShown += 1;
+            compacted.push(item);
+          }
+        } else {
+          compacted.push(item);
+        }
+      }
+      out.length = 0;
+      compacted.forEach((item) => out.push(item));
     } else if (m === 1 || m === 2) {
       add("ADV_CAMP", "스프링캠프 전 코치진과 캠프 장소를 정하세요", "캠프 장소·훈련 방향에 따라 시즌 초 컨디션과 성장이 달라집니다.", { tab: "offseason", sub: "camp" });
     } else if (m === 3 && day < 22) {

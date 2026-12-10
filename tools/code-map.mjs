@@ -39,10 +39,10 @@ function detectNamespace(code) {
   // UMD 방식: Object.assign(globalThis.KBO_GM || {}, { AIGM: mod })
   for (const m of code.matchAll(/Object\.assign\([^\n]*KBO_GM[^\n]*,[ \t]*\{[ \t]*([A-Za-z_$][\w$]*)[ \t]*:[ \t]*\w+[ \t]*\}\)/g)) parts.push("KBO_GM." + m[1]);
   for (const m of code.matchAll(/KBO_GM\.([A-Za-z_$][\w$]*)[ \t]*=[ \t]*(?:Object\.assign|\{)/g)) parts.push("KBO_GM." + m[1]);
-  // 별칭 방식: const GM = window.KBO_GM; ... GM.UI = { ... }
-  const alias = code.match(/(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)[ \t]*=[ \t]*window\.KBO_GM\b/);
+  // 별칭 방식: const GM = window.KBO_GM; / const GM = (root.KBO_GM = ...); ... GM.UI = { ... }
+  const alias = code.match(/(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)[ \t]*=[ \t]*\(?(?:window|global|globalThis|root)\.KBO_GM\b/);
   if (alias) {
-    const re = new RegExp("\\b" + alias[1] + "\\.([A-Za-z_$][\\w$]*)[ \\t]*=[ \\t]*\\{", "g");
+    const re = new RegExp("\\b" + alias[1] + "\\.([A-Za-z_$][\\w$]*)[ \\t]*=[ \\t]*(?:Object\\.assign|\\{)", "g");
     for (const m of code.matchAll(re)) parts.push("KBO_GM." + m[1]);
   }
   return parts.length ? [...new Set(parts)].join(" + ") : "— (전역 노출 없음)";
