@@ -40,6 +40,8 @@
     return "DH";
   }
   const isForeign = (p) => Boolean(p && p.nationality && p.nationality !== "KOR");
+  const isAsianQuota = (p) => Boolean(p && p.isAsianQuarter);
+  const isStdForeign = (p) => isForeign(p) && !isAsianQuota(p);
   const healthy = (p) => !p.injury || !p.injury.active;
 
   /* ── 밸류: [보강 1안] 트레이드·FA와 같은 순잉여가치 단일 통화(만원) ──
@@ -183,7 +185,10 @@
     if (tradesThisYearByTeam(context, seller.id) >= AI_TRADE_CAP || tradesThisYearByTeam(context, buyer.id) >= AI_TRADE_CAP) {
       return { ok: false, reason: "연간 트레이드 상한(12건) 도달." };
     }
-    if (isForeign(sellerPlayer) !== (buyerPlayer ? isForeign(buyerPlayer) : false)) {
+    if (isAsianQuota(sellerPlayer) !== (buyerPlayer ? isAsianQuota(buyerPlayer) : false)) {
+      return { ok: false, reason: "[KBO 규정] 아시아쿼터 선수는 아시아쿼터끼리만 트레이드할 수 있습니다." };
+    }
+    if (isStdForeign(sellerPlayer) !== (buyerPlayer ? isStdForeign(buyerPlayer) : false)) {
       return { ok: false, reason: "[KBO 규정] 외국인 트레이드는 외국인끼리만 가능합니다." };
     }
     const cash = Math.max(0, Number(cashManwon) || 0);
@@ -738,7 +743,8 @@
       let cash = 0;
       const avail = typeof buyer.getAvailableBudget === "function" ? buyer.getAvailableBudget() : (buyer.budget || 0);
       if (isForeign(star)) {
-        const fPool = (buyer.roster1G || []).filter((p) => isForeign(p) && healthy(p) && !hasNtc(p) && p.id !== star.id);
+        const starIsAQ = isAsianQuota(star);
+        const fPool = (buyer.roster1G || []).filter((p) => isForeign(p) && isAsianQuota(p) === starIsAQ && healthy(p) && !hasNtc(p) && p.id !== star.id);
         if (!fPool.length) continue;
         returnPlayer = fPool.sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
         cash = Math.round(clamp(Math.max(0, avail - 25000), 0, 30000));
@@ -762,6 +768,11 @@
           if (!returnPlayer && cash < 10000) continue;
         }
       }
+
+      // 최소 교환가치 하한선: OVR 82+ 스타가 무가치 패키지에 덤핑되지 않도록 검증
+      const starSurplus = Math.max(0, playerVal(context, star));
+      const retSurplus = (returnPlayer ? Math.max(0, playerVal(context, returnPlayer)) * prospectPremium(context, returnPlayer) : 0) + cash;
+      if (starSurplus > 0 && retSurplus < starSurplus * 0.45) continue;
 
       const res = executeTeamTrade(context, seller, buyer, star, returnPlayer, cash);
       if (res && res.ok) {
@@ -919,7 +930,7 @@
 
     if (stance === "BUYER") {
       // 리빌딩/중하위 구단이 즉전력 베테랑을 내놓고 유저 유망주를 요구
-      const sellers = others.filter((t) => t.aiGmObjective === "REBUILD" || t.aiGmObjective === "BALANCED");
+      const sellers = others.filter((t) => t.aiGmObjective === "REBUILD" || t.aiGmObjective === "STEADY");
       const pool = sellers.length ? sellers : others;
       partner = pool[Math.floor(r() * pool.length)];
       const vetPool = (partner.roster1G || [])

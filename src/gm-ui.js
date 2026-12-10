@@ -1350,7 +1350,7 @@
       // [수정·감사6] 중복 접기로 알림이 생성되지 않았을 수 있어 인덱스 0 가정 제거 — 우리 오류 문구가 최상단일 때만 스택 부착
       const n = STATE.notifLog[0];
       if (n && String(n.msg).indexOf(entry.message) >= 0) n.msg += ` [위치: ${stackLine || "알 수 없음"}]`;
-    } catch (e) {}
+    } catch (e) { console.warn("[KBO_GM] error toast/log fallback failed:", e); }
   }
   if (typeof window !== "undefined") {
     window.addEventListener("error", (ev) => recordUnexpectedError(ev.error || ev.message, "error"));
@@ -1680,7 +1680,7 @@
       root.setAttribute("data-theme", theme);
       try {
         localStorage.setItem("kbo_gm_theme", theme);
-      } catch (e) {}
+      } catch (e) { console.warn("[KBO_GM] theme save skipped:", e); }
     }
     const cur = root.getAttribute("data-theme") || "light";
     const btn = $("btnThemeToggle");
@@ -8425,11 +8425,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
   }
 
   /* 모달 접근성: 열릴 때 포커스 이동 · Tab 순환 · Esc 닫기 · 닫힐 때 원래 위치로 포커스 복귀
-     (모달을 여는 곳이 많아서 backdrop 의 hidden 속성 변화를 감시해 한곳에서 처리) */
-  let modalReturnFocus = null;
-  function bindModalA11y() {
-    const backdrop = $("gmModalBackdrop");
+     (공용 모달·전략회의실·기자회견장 모두 hidden 속성 변화를 감시해 한곳에서 일관 처리) */
+  function attachDialogA11y(backdrop, opts = {}) {
     if (!backdrop || typeof MutationObserver === "undefined") return;
+    let returnFocus = null;
     const focusables = () =>
       Array.from(backdrop.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea, [tabindex]:not([tabindex="-1"])')).filter(
         (el) => el.offsetParent !== null
@@ -8437,32 +8436,39 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     new MutationObserver(() => {
       if (!backdrop.hidden) {
         if (!backdrop.contains(document.activeElement)) {
-          modalReturnFocus = document.activeElement;
-          const closeBtn = $("gmModalClose");
-          if (closeBtn) closeBtn.focus({ preventScroll: true });
+          returnFocus = document.activeElement;
+          const initial = (opts.initialFocusId && $(opts.initialFocusId)) || focusables()[0];
+          if (initial && typeof initial.focus === "function") initial.focus({ preventScroll: true });
         }
-        stripTitleDecor(backdrop);
-        alignNumericColumns(backdrop);
-      } else if (modalReturnFocus) {
-        const target = modalReturnFocus;
-        modalReturnFocus = null;
+        if (opts.decorate) {
+          stripTitleDecor(backdrop);
+          alignNumericColumns(backdrop);
+        }
+      } else if (returnFocus) {
+        const target = returnFocus;
+        returnFocus = null;
         if (document.contains(target) && typeof target.focus === "function") target.focus({ preventScroll: true });
       }
     }).observe(backdrop, { attributes: true, attributeFilter: ["hidden"] });
     backdrop.addEventListener("keydown", (e) => {
-      if (e.key !== "Tab") return;
+      if (e.key !== "Tab" || backdrop.hidden) return;
       const list = focusables();
       if (!list.length) return;
       const first = list[0];
       const last = list[list.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      if (e.shiftKey && (document.activeElement === first || !backdrop.contains(document.activeElement))) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (!e.shiftKey && (document.activeElement === last || !backdrop.contains(document.activeElement))) {
         e.preventDefault();
         first.focus();
       }
     });
+  }
+  function bindModalA11y() {
+    attachDialogA11y($("gmModalBackdrop"), { initialFocusId: "gmModalClose", decorate: true });
+    attachDialogA11y($("deptMeetingRoom"));
+    attachDialogA11y($("pressConfModal"));
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -8617,7 +8623,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     if (STATE.ctx) STATE.ctx.tutorialDone = true;
     try {
       localStorage.setItem("kbo_gm_tutorial_done", "1");
-    } catch (e) {}
+    } catch (e) { console.warn("[KBO_GM] tutorial flag save skipped:", e); }
     if (completed) showToast("튜토리얼을 마쳤습니다. ⚙ 메뉴에서 언제든 다시 볼 수 있습니다.", "good");
     if (tutorialReturnFocus && typeof tutorialReturnFocus.focus === "function") tutorialReturnFocus.focus();
   }
@@ -8628,7 +8634,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     let seen = false;
     try {
       seen = localStorage.getItem("kbo_gm_tutorial_done") === "1";
-    } catch (e) {}
+    } catch (e) { console.warn("[KBO_GM] tutorial flag read skipped:", e); }
     // 이 브라우저에서 이미 끝까지 봤거나, 자동 점검(?notutorial)일 때는 생략 — ⚙ 메뉴에서 다시 볼 수 있다
     if (seen || /[?&]notutorial\b/.test(String(location.search))) return;
     setTimeout(startTutorial, 400);
@@ -8722,24 +8728,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       if (bd) bd.hidden = false;
     });
 
-    // Esc: 설정 메뉴 → 모달 순서로 닫기
+    // Esc: 설정 메뉴 → 모달 순서로 닫기 (Tab 포커스 트랩은 bindModalA11y 단일 처리)
     // 숫자 단축키: 1=+1일, 7=+1주, 4=+4주, S=저장
     document.addEventListener("keydown", (e) => {
       const modalBd = $("gmModalBackdrop");
-      // 모달 내부 Tab 순환 (포커스 트랩): 모달 내에서만 Tab/Shift+Tab 순환
-      if (modalBd && !modalBd.hidden && e.key === "Tab") {
-        e.preventDefault();
-        const focusable = modalBd.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
-        const focusableArr = Array.from(focusable).filter((el) => el.offsetParent !== null);
-        if (!focusableArr.length) return;
-        const current = document.activeElement;
-        const idx = focusableArr.indexOf(current);
-        let nextIdx;
-        if (e.shiftKey) nextIdx = idx <= 0 ? focusableArr.length - 1 : idx - 1;
-        else nextIdx = idx >= focusableArr.length - 1 ? 0 : idx + 1;
-        focusableArr[nextIdx].focus();
-        return;
-      }
       if (e.key === "Escape") {
         const menuEl = $("systemMenu");
         if (menuEl && !menuEl.hidden) {
@@ -9031,33 +9023,21 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const btnExportHtml = $("btnExportStandaloneHtml");
     if (btnExportHtml) {
       btnExportHtml.addEventListener("click", async () => {
+        const scriptEls = Array.from(document.querySelectorAll('script[src^="src/gm-"], script[src^="gm-"]'));
         // 이미 모듈이 모두 인라인된 단일 파일로 실행 중이면 병합할 것이 없다
-        if (!document.querySelector('script[src^="gm-"]')) {
+        if (!scriptEls.length) {
           showToast("지금 실행 중인 파일이 이미 단일 HTML 파일입니다. 이 파일을 그대로 보관·공유하면 됩니다.", "info");
           return;
         }
         try {
           btnExportHtml.disabled = true;
           btnExportHtml.textContent = "단일 index.html 병합 중...";
-          const scriptFiles = [
-            "gm-schema.js",
-            "gm-match-sim.js",
-            "gm-weekly-sim.js",
-            "gm-storage.js",
-            "gm-draft.js",
-            "gm-offseason.js",
-            "gm-spring-camp.js",
-            "gm-extensions.js",
-            "gm-setup.js",
-            "gm-economy.js",
-            "gm-nonfa.js",
-            "gm-retro.js",
-            "gm-balance.js",
-            "gm-frontoffice.js",
-            "gm-ui.js"
-          ];
+          const scriptFiles = scriptEls.map((el) => el.getAttribute("src")).filter(Boolean);
           const codes = await Promise.all(
-            scriptFiles.map((url) => fetch(url).then((r) => r.text()))
+            scriptFiles.map((url) => fetch(url).then((r) => {
+              if (!r.ok) throw new Error(`HTTP ${r.status}: ${url}`);
+              return r.text();
+            }))
           );
           const docClone = document.documentElement.cloneNode(true);
           docClone.querySelectorAll("script").forEach((s) => s.remove());
@@ -11108,7 +11088,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                 }
               }
             }
-          } catch (e) {}
+          } catch (e) { console.warn("[KBO_GM] FA agent reaction eval failed:", e); }
           showToast(`${years}년 총액 ${fmtMoney(totalAmount)} 입찰서가 등록되었습니다.${reactLine}`, reactTone);
         }
         renderFASubPanel();
@@ -13454,7 +13434,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       const savedTheme = localStorage.getItem("kbo_gm_theme");
       if (savedTheme) applyTheme(savedTheme);
       else applyTheme("light");
-    } catch (e) {}
+    } catch (e) { console.warn("[KBO_GM] theme boot restore skipped:", e); }
 
     await GM.Storage.initDB();
 

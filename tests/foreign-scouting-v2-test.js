@@ -154,7 +154,7 @@ test("2. submitForeignNegotiationOffer medical branches & resolveForeignMedicalD
         team.roster2G = team.roster2G.filter((p) => p.id !== fp.id);
         team.rosterDev = team.rosterDev.filter((p) => p.id !== fp.id);
       });
-    team.budget = 2000000;
+    team.budget = 3000000;
     return { ctx, team };
   }
 

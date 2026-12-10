@@ -243,14 +243,14 @@
                       <span class="tiny muted">${esc(def.unit)}+</span>
                       <input type="number" class="num-input tnum" data-inc-amt="${idx}" aria-label="연간 지급액(만원) ${idx + 1}" min="500" step="500" value="${c.amountManwon}" style="width:88px;padding:2px 6px;font-size:12px">
                       <span class="tiny muted">만원/년</span>
-                      <span class="tiny tnum ${achCls}" style="margin-left:auto">체감 ${achPct}%</span>
+                      <span class="tiny tnum ${achCls}" data-inc-ach="${idx}" style="margin-left:auto">체감 ${achPct}%</span>
                       <button type="button" class="btn-xs ghost" data-inc-del="${idx}" aria-label="조항 삭제">×</button>
                     </div>`;
                   })
                   .join("")}
                 ${
                   ev
-                    ? `<div class="tiny muted tnum" style="margin-top:2px" title="선수가 실제로 달성 가능성을 반영해 체감하는 연간 옵션 가치입니다">연간 옵션 합계 <strong>${fmtMoney(ev.annualTotalManwon)}</strong> · 선수 체감 가치 <strong>${fmtMoney(ev.effectiveAnnualManwon)}</strong> (체감 반영률 ${Math.round((Number(ev.effectiveAlpha) || 0) * 100)}%)</div>`
+                    ? `<div class="tiny muted tnum" data-inc-summary="1" style="margin-top:2px" title="선수가 실제로 달성 가능성을 반영해 체감하는 연간 옵션 가치입니다">연간 옵션 합계 <strong>${fmtMoney(ev.annualTotalManwon)}</strong> · 선수 체감 가치 <strong>${fmtMoney(ev.effectiveAnnualManwon)}</strong> (체감 반영률 ${Math.round((Number(ev.effectiveAlpha) || 0) * 100)}%)</div>`
                     : ""
                 }
               </div>`
@@ -298,6 +298,23 @@
           syncAndNotify();
         });
       });
+      const refreshSummaryOnly = () => {
+        const evNow = clauses.length && typeof GM.FA.evaluateIncentiveClauses === "function"
+          ? GM.FA.evaluateIncentiveClauses(player, clauses, 0.6)
+          : null;
+        clauses.forEach((_, idx) => {
+          const el = containerEl.querySelector(`[data-inc-ach="${idx}"]`);
+          const det = evNow && evNow.details && evNow.details[idx];
+          if (!el) return;
+          const pct = det ? Math.round((det.achievability || 0) * 100) : 60;
+          el.className = `tiny tnum ${pct >= 60 ? "text-good" : pct <= 35 ? "text-bad" : "muted"}`;
+          el.textContent = `체감 ${pct}%`;
+        });
+        const sumEl = containerEl.querySelector("[data-inc-summary]");
+        if (sumEl && evNow) {
+          sumEl.innerHTML = `연간 옵션 합계 <strong>${fmtMoney(evNow.annualTotalManwon)}</strong> · 선수 체감 가치 <strong>${fmtMoney(evNow.effectiveAnnualManwon)}</strong> (체감 반영률 ${Math.round((Number(evNow.effectiveAlpha) || 0) * 100)}%)`;
+        }
+      };
       containerEl.querySelectorAll("[data-inc-th]").forEach((inp) => {
         inp.addEventListener("change", () => {
           const i = Number(inp.dataset.incTh);
@@ -306,8 +323,9 @@
           const v = Number(inp.value);
           if (def && Number.isFinite(v)) {
             clauses[i].threshold = clamp(def.key === "WAR" ? +v.toFixed(1) : Math.round(v), def.min, def.max);
+            inp.value = String(clauses[i].threshold);
           }
-          draw();
+          refreshSummaryOnly();
           syncAndNotify();
         });
       });
@@ -317,7 +335,8 @@
           if (!clauses[i]) return;
           const v = Math.max(500, Math.round((Number(inp.value) || 500) / 100) * 100);
           clauses[i].amountManwon = v;
-          draw();
+          inp.value = String(v);
+          refreshSummaryOnly();
           syncAndNotify();
         });
       });

@@ -1652,8 +1652,8 @@
       ["rosterDev", "roster2G", "roster1G"].forEach((key) => {
         team[key] = team[key].filter((p) => {
           if (retiredCount >= 11) return true; // 구단당 상한(로스터 순환 안전장치)
-          // [수정·I-01] 외국인도 40세 이상이면 은퇴 로직 적용 — 40~50대 외국인 장기 잔류 방지
-          if ((p.nationality && p.nationality !== "KOR") && !p.isAsianQuarter) {
+          // [수정·I-01] 외국인·아시아쿼터 모두 40세 이상이면 은퇴 로직 적용 — 40~50대 장기 잔류 방지
+          if ((p.nationality && p.nationality !== "KOR") || p.isAsianQuarter) {
             if ((p.age || 25) >= 40) {
               p.teamId = null;
               p.status = "RELEASED";
@@ -1664,7 +1664,6 @@
             }
             return true;
           }
-          if (p.isAsianQuarter) return true;
           if (rng() < retireProb(Number(p.age) || 25)) {
             p.teamId = null;
             p.status = "RELEASED";

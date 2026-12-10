@@ -34,6 +34,9 @@ jobs:
       - name: 테스트 페이지가 최신인가 (sync-tests)
         run: node tools/sync-tests.mjs --check
 
+      - name: 단위 테스트 일괄 실행 (tests/*-test.js)
+        run: npm test
+
       - name: 검증 (필수 3스위트 + 검증 스위트 1회 · FA 잔류율)
         run: node tools/verify.mjs --fast
 

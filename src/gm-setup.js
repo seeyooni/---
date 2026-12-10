@@ -1642,7 +1642,7 @@
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
 
     const injuredPlayer = [...team.roster1G, ...team.roster2G].find(
-      (p) => p.id === injuredForeignId && p.nationality !== "KOR"
+      (p) => p.id === injuredForeignId && p.nationality !== "KOR" && !p.isAsianQuarter
     );
     if (!injuredPlayer) {
       return { ok: false, reason: "대상 외국인 선수를 로스터에서 찾을 수 없습니다." };
@@ -4299,23 +4299,24 @@
         if (month === 1 && dayOfMonth === 15) {
           const openFAs = (context.faPool || []).filter((p) => !p.teamId || p.status === "FA");
           // [수정·감사] 이미 마감(수동·위임 포함)된 겨울은 재실행하지 않는다 — 잔여 FA 재경매·중복 계약 방지
-          if (
-            openFAs.length > 0 &&
-            typeof off.runFAMarketSession === "function" &&
-            (!off.isStoveStepDone || !off.isStoveStepDone(context, "faMarket"))
-          ) {
-            // [감사3] 단장이 화면에서 등록해 둔 입찰서(ctx.userFABids, UI와 같은 객체)를 마감 정리에 그대로 반영 —
-            //  기존엔 빈 입찰({})로 돌아 등록서가 조용히 폐기됐다(감사2 P14·감사4 실측).
-            const userBids = context.userFABids && typeof context.userFABids === "object" ? context.userFABids : {};
-            const userBidCount = Object.keys(userBids).length;
-            const faRes = off.runFAMarketSession(context, userBids, { autoDeclareFromRosters: false, allowAutoUserRetention: true });
-            Object.keys(userBids).forEach((k) => delete userBids[k]); // 소비 완료 — 참조 유지한 채 비운다
-            const signedCount = faRes && Number.isFinite(faRes.totalSigned) ? faRes.totalSigned : null;
-            // [수정] 감봉 잔류를 거부한 잔류 미계약자를 피드백 — 일괄 잔류 제거(등급 기반 수용)의 결과가 보이게
-            const leftoverCnt = faRes && Array.isArray(faRes.unsignedFAs) ? faRes.unsignedFAs.length : 0;
-            stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${userBidCount ? ` · 단장 등록 입찰 ${userBidCount}건 반영` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부해 시장에 남은 ${leftoverCnt}명은 다음 겨울에 재도전합니다` : ""}.`, {
-              report: { openCount: openFAs.length, signedCount, leftoverCount: leftoverCnt }
-            });
+          if (!off.isStoveStepDone || !off.isStoveStepDone(context, "faMarket")) {
+            if (openFAs.length > 0 && typeof off.runFAMarketSession === "function") {
+              // [감사3] 단장이 화면에서 등록해 둔 입찰서(ctx.userFABids, UI와 같은 객체)를 마감 정리에 그대로 반영 —
+              //  기존엔 빈 입찰({})로 돌아 등록서가 조용히 폐기됐다(감사2 P14·감사4 실측).
+              const userBids = context.userFABids && typeof context.userFABids === "object" ? context.userFABids : {};
+              const userBidCount = Object.keys(userBids).length;
+              const faRes = off.runFAMarketSession(context, userBids, { autoDeclareFromRosters: false, allowAutoUserRetention: true });
+              Object.keys(userBids).forEach((k) => delete userBids[k]); // 소비 완료 — 참조 유지한 채 비운다
+              const signedCount = faRes && Number.isFinite(faRes.totalSigned) ? faRes.totalSigned : null;
+              // [수정] 감봉 잔류를 거부한 잔류 미계약자를 피드백 — 일괄 잔류 제거(등급 기반 수용)의 결과가 보이게
+              const leftoverCnt = faRes && Array.isArray(faRes.unsignedFAs) ? faRes.unsignedFAs.length : 0;
+              stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${userBidCount ? ` · 단장 등록 입찰 ${userBidCount}건 반영` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부해 시장에 남은 ${leftoverCnt}명은 다음 겨울에 재도전합니다` : ""}.`, {
+                report: { openCount: openFAs.length, signedCount, leftoverCount: leftoverCnt }
+              });
+            } else if (typeof off.markStoveStep === "function") {
+              // 일간 AI FA 계약으로 1/15 이전 전원 타결된 경우에도 마감 단계 플래그를 완료로 기록
+              off.markStoveStep(context, "faMarket");
+            }
           }
         }
         // 정규시즌 웨이버 공시 7일 만료 처리 → 미클레임 선수는 자유계약(방출) 시장으로 이관
@@ -7068,7 +7069,7 @@
         startYear: 2025
       });
 
-      const kiaTeam = ctx.getTeam("KIA");
+      const topTeam = ctx.getTeam(KBO_TEAM_2024_META[0].id);
       const kiwTeam = ctx.getTeam("KIW");
       const con = ctx.gmContract || {};
       const initOk =
@@ -7077,13 +7078,13 @@
         con.totalAmount === 80000 &&
         con.signingBonus === 20000 &&
         con.annualSalary === 20000 &&
-        kiaTeam.budget === 3000000 &&
+        topTeam.budget === 3000000 &&
         kiwTeam.budget === 4375000;
 
       recordCheck(
         "02. 2025-01-01 세션 & 역순 예산 & 3년 8억 계약",
         initOk,
-        `시작일=${ctx.currentDate}, 계약=${con.yearsTotal}년/${con.totalAmount}만원, KIA예산=${kiaTeam.budget}만, 키움예산=${kiwTeam.budget}만`
+        `시작일=${ctx.currentDate}, 계약=${con.yearsTotal}년/${con.totalAmount}만원, 1위(${topTeam.id})예산=${topTeam.budget}만, 키움예산=${kiwTeam.budget}만`
       );
 
       // [Step 3] 아마추어/독립리그 스카우트 파견 및 유망주 5대 스탯 팝업 리포트 검증
@@ -7099,7 +7100,7 @@
 
       // [Step 4] 외국인 선수 육성군 등록 차단 & 6주 대체 외국인 규정 검증
       const userTeam = ctx.getUserTeam();
-      const sampleForeigner = userTeam.roster1G.find((p) => p.nationality !== "KOR");
+      const sampleForeigner = userTeam.roster1G.find((p) => p.nationality !== "KOR" && !p.isAsianQuarter);
       const moveDevBlock = movePlayerEntryWithForeignRule(ctx, userTeam.id, sampleForeigner.id, "YUKSEONG");
       sampleForeigner.injury = { active: true, name: "팔꿈치 염좌", label: "6주 장기부상", weeksLeft: 6, daysLeft: 42, totalWeeks: 6 };
       const rep6wk = signSixWeekReplacementForeigner(ctx, userTeam.id, sampleForeigner.id);

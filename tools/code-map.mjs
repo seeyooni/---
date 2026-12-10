@@ -36,6 +36,8 @@ function detectNamespace(code) {
   // { X: xModule } 형태 (gm-setup 처럼 여러 키가 섞여도 '모듈값' 키만 잡는다)
   for (const m of code.matchAll(/([A-Za-z_$][\w$]*)[ \t]*:[ \t]*\w+Module[ \t]*[,}]/g)) parts.push("KBO_GM." + m[1]);
   for (const m of code.matchAll(/\{[ \t]*([A-Za-z_$][\w$]*)[ \t]*:[ \t]*\w+Api[ \t]*\}/g)) parts.push("KBO_GM." + m[1]);
+  // UMD 방식: Object.assign(globalThis.KBO_GM || {}, { AIGM: mod })
+  for (const m of code.matchAll(/Object\.assign\([^\n]*KBO_GM[^\n]*,[ \t]*\{[ \t]*([A-Za-z_$][\w$]*)[ \t]*:[ \t]*\w+[ \t]*\}\)/g)) parts.push("KBO_GM." + m[1]);
   for (const m of code.matchAll(/KBO_GM\.([A-Za-z_$][\w$]*)[ \t]*=[ \t]*(?:Object\.assign|\{)/g)) parts.push("KBO_GM." + m[1]);
   // 별칭 방식: const GM = window.KBO_GM; ... GM.UI = { ... }
   const alias = code.match(/(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)[ \t]*=[ \t]*window\.KBO_GM\b/);

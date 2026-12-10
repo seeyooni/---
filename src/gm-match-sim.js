@@ -38,7 +38,7 @@
   /**
    * 1군 로스터에서 선발 라인업(1~9번 타순)과 투수진(SP 1명 + RP/CP 불펜)을 자동 구성
    */
-  function buildMatchLineup(team, todayISO = "") {
+  function buildMatchLineup(team, todayISO = "", rosterControl = null) {
     // [수정·감사] 합류 예정(joinDate) 게이트 — 해외 영입 후 입국·검진 대기(+10일) 중인 선수가 라인업에 즉시 출전하던 문제.
     const available = (p) =>
       !(p.injury && p.injury.active) &&
@@ -80,8 +80,10 @@
       //  주전 지정자는 같은 포지션에서 OVR이 조금 낮아도 우선 배정되고, 백업 지정자는 뒤로 밀린다.
       // [요청·권한] 라인업 선발을 '감독·코치진 위임'으로 설정하면 프런트의 주전/백업 지정을 무시하고 전원 자동 배치.
       // [요청] 포지션 숙련 우선 — 폴백 배정(어느 누구도 그 포지션 보유 없음)에서도 숙련 선수를 먼저 쓴다.
-      const coachAutoLineup =
-        KBO_GM && KBO_GM.context && KBO_GM.context.rosterControl && KBO_GM.context.rosterControl.lineup === "COACH";
+      const rc = rosterControl !== null && rosterControl !== undefined
+        ? rosterControl
+        : (KBO_GM && KBO_GM.context && KBO_GM.context.rosterControl);
+      const coachAutoLineup = Boolean(rc && rc.lineup === "COACH");
       const lineupRank = (p) => (coachAutoLineup ? 1 : p.lineupRole === "STARTER" ? 2 : p.lineupRole === "BACKUP" ? 0 : 1);
       const restPenalty = (p) => ((p.restGamesLeft || 0) > 0 ? 1 : 0);
       candidates.sort(
@@ -530,8 +532,11 @@
     const todayISO = String(
       options.currentDate || (KBO_GM && KBO_GM.context && KBO_GM.context.currentDate) || ""
     );
-    const homePlan = buildMatchLineup(homeTeam, todayISO);
-    const awayPlan = buildMatchLineup(awayTeam, todayISO);
+    const rcOpt = options.rosterControl !== undefined
+      ? options.rosterControl
+      : (options.context && options.context.rosterControl !== undefined ? options.context.rosterControl : null);
+    const homePlan = buildMatchLineup(homeTeam, todayISO, rcOpt);
+    const awayPlan = buildMatchLineup(awayTeam, todayISO, rcOpt);
 
     const createTeamMatchState = (team, plan) => {
       const batterBoxes = plan.lineup.map((item, idx) => createBatterBox(item.player, item.fieldPos, idx + 1));

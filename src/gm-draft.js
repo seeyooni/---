@@ -428,13 +428,14 @@
     };
 
     // 4. 2군(roster2G) 또는 육성군(rosterDev) 자동 배정
-    // 상위 라운드(1~3R) 지명자는 정식 2군('2GUN') 등록 (2군 30명 정원 초과 시 2군 최하위 선수를 육성군으로 전환)
+    // 상위 라운드(1~3R) 지명자는 정식 2군('2GUN') 등록 (활성 2군 30명 정원 초과 시 2군 최하위 선수를 육성군으로 전환)
+    const active2GCount = () => team.roster2G.filter((x) => !x.ilActive).length;
     if (roundNumber <= 3) {
-      if (team.roster2G.length >= 30) {
+      if (active2GCount() >= 30) {
         const demoteTarget = team.roster2G
           // [수정·감사] 육성군은 국내 전용 — 국적 필터가 없어 2군 최저 전력이 외국인이면(6주 대체·복귀 외인)
           //  그를 육성군으로 강등하던 위반 경로 차단(다른 강등 캐스케이드는 모두 KOR 필터 보유).
-          .filter((p) => p.nationality === "KOR" && (!p.draftInfo || p.draftInfo.year !== (context.currentYear || 2026)))
+          .filter((p) => p.nationality === "KOR" && !p.ilActive && (!p.draftInfo || p.draftInfo.year !== (context.currentYear || 2026)))
           .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
         if (demoteTarget) {
           team.roster2G = team.roster2G.filter((p) => p.id !== demoteTarget.id);
@@ -442,7 +443,7 @@
           team.rosterDev.push(demoteTarget);
         }
       }
-      if (team.roster2G.length < 30) {
+      if (active2GCount() < 30) {
         prospect.status = "2GUN";
         team.roster2G.push(prospect);
       } else {
@@ -492,8 +493,20 @@
    * 드래프트 세션 상태 초기화
    */
   function initDraftSession(context, options = {}) {
-    const draftOrder = options.draftOrder || getDraftOrder(context, options);
-    const round1Order = options.draftOrder || getDraftOrder(context, { ...options, round: 1 });
+    const draftOrder = options.draftOrder ? options.draftOrder.slice() : getDraftOrder(context, options);
+    // 로터리 1회 추첨 결과를 1~10R 공통 기준으로 삼고, 1라운드에만 경쟁균형세 지명권 하락을 덧씌운다
+    let round1Order = draftOrder.slice();
+    if (!options.draftOrder) {
+      const pickDrops = (context && context.luxuryTaxPenalties && context.luxuryTaxPenalties.pickDropByTeam) || {};
+      Object.keys(pickDrops).forEach((penTeamId) => {
+        const curIdx = round1Order.indexOf(penTeamId);
+        if (curIdx !== -1 && curIdx < round1Order.length - 1) {
+          round1Order.splice(curIdx, 1);
+          const targetIdx = Math.min(round1Order.length, curIdx + (Number(pickDrops[penTeamId]) || 0));
+          round1Order.splice(targetIdx, 0, penTeamId);
+        }
+      });
+    }
     context.draftState = {
       year: context.currentYear || 2026,
       draftOrder,

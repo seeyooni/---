@@ -455,13 +455,13 @@
         if (p.injury && p.injury.active) {
           const extraHeal = rehabLv >= 2 && rng() < recoverySpeedBonus ? 1 : 0;
           const rehabFocusHeal = p.inRehab ? 1 : 0; // [요청 18] 재활군 전념 시 회복 가속
-          // [C-3] 재활군코치 있으면 주간 10% 확률로 추가 1일 회복
+          // [C-3] 재활군코치 있으면 주간 10% 확률로 추가 회복 (일일 경로 +1일, 주간 단독 경로 +1주)
           const coachHeal = team.getCoachEffect && team.getCoachEffect("rehabSpeed") > 0 && rng() < team.getCoachEffect("rehabSpeed") ? 1 : 0;
           const baseWeeks = options.dailyTicked ? 0 : 1; // 일일 루프가 7일을 이미 차감한 경로에서는 기본 -1주 생략
           if (options.dailyTicked && p.injury.daysLeft != null) {
             // [수정·감사] 일일 차감이 단독 시계인 경로에선 주 단위 재계산(weeksLeft*7)이 일일 차감분을 되돌렸다(18→21).
-            //  보너스 회복(주 단위)만 일 단위로 환산해 차감하고, weeksLeft 는 일일 루프와 같은 ceil 규칙으로 동기화한다.
-            const bonusDays = (extraHeal + rehabFocusHeal + coachHeal) * 7;
+            //  보너스 회복(주 단위)만 일 단위로 환산하고, 재활군코치 보너스는 일일 경로 그대로 +1일만 차감한다.
+            const bonusDays = (extraHeal + rehabFocusHeal) * 7 + coachHeal;
             p.injury.daysLeft = Math.max(0, p.injury.daysLeft - bonusDays);
             p.injury.weeksLeft = Math.ceil(p.injury.daysLeft / 7);
           } else {
@@ -494,8 +494,9 @@
         if (p.iron) injProb *= 0.45;
         if (p.age >= 34) injProb *= 1.20;
 
+        const pc = team.coachingStaff && team.coachingStaff.pitchingCoach;
         const trainerBonus =
-          (team.coachingStaff && team.coachingStaff.pitchingCoach && team.coachingStaff.pitchingCoach.injuryPrevBonus) || 1.0;
+          (pc && (pc.injuryPrevBonus || (pc.injuryPrevention > 0 ? 1 / pc.injuryPrevention : 0))) || 1.0;
         // [PART 1-4] 재활센터 레벨 수치가 부상 판정 확률 공식에 변수로 직접 곱해짐
         injProb = (injProb / trainerBonus) * rehabMul;
 
@@ -894,7 +895,7 @@
 
         const res = options.fastSimMode
           ? simulateQuickMatchForAudit(homeTeam, awayTeam, rng)
-          : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true, currentDate: context.currentDate }); // [수정·감사] joinDate 합류 게이트용 날짜
+          : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true, currentDate: context.currentDate, rosterControl: context.rosterControl }); // [수정·감사] joinDate 합류 게이트·라인업 권한 격리
 
         // [논문 반영 2-B] 최근 폼(연승·연패) — 최대 10경기 W/L 윈도우. 관중 수요의 폼 항(허태성·오민석 2025, 중요도 8.60%)
         const pushForm = (t, won) => {
@@ -903,8 +904,10 @@
           t._recentResults.push(won ? 1 : 0);
           if (t._recentResults.length > 10) t._recentResults.shift();
         };
-        pushForm(homeTeam, res.homeScore > res.awayScore);
-        pushForm(awayTeam, res.awayScore > res.homeScore);
+        if (res.homeScore !== res.awayScore) {
+          pushForm(homeTeam, res.homeScore > res.awayScore);
+          pushForm(awayTeam, res.awayScore > res.homeScore);
+        }
 
         // [규약 §151] 경기당 출장정지 1경기 차감 — 양 구단 모두
         const fo = gmRoot && gmRoot.FrontOffice;
@@ -1112,7 +1115,8 @@
       const res = simulateMatchFn(homeTeam, awayTeam, {
         rng,
         updateSeasonRecord: true,
-        currentDate: context.currentDate
+        currentDate: context.currentDate,
+        rosterControl: context.rosterControl
       });
 
       const pushForm = (t, won) => {
@@ -1121,8 +1125,10 @@
         t._recentResults.push(won ? 1 : 0);
         if (t._recentResults.length > 10) t._recentResults.shift();
       };
-      pushForm(homeTeam, res.homeScore > res.awayScore);
-      pushForm(awayTeam, res.awayScore > res.homeScore);
+      if (res.homeScore !== res.awayScore) {
+        pushForm(homeTeam, res.homeScore > res.awayScore);
+        pushForm(awayTeam, res.awayScore > res.homeScore);
+      }
 
       const fo = gmRoot && gmRoot.FrontOffice;
       if (fo && typeof fo.consumeDisciplineGame === "function") {

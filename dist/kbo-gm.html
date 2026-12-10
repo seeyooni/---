@@ -8039,7 +8039,7 @@
   /**
    * 1군 로스터에서 선발 라인업(1~9번 타순)과 투수진(SP 1명 + RP/CP 불펜)을 자동 구성
    */
-  function buildMatchLineup(team, todayISO = "") {
+  function buildMatchLineup(team, todayISO = "", rosterControl = null) {
     // [수정·감사] 합류 예정(joinDate) 게이트 — 해외 영입 후 입국·검진 대기(+10일) 중인 선수가 라인업에 즉시 출전하던 문제.
     const available = (p) =>
       !(p.injury && p.injury.active) &&
@@ -8081,8 +8081,10 @@
       //  주전 지정자는 같은 포지션에서 OVR이 조금 낮아도 우선 배정되고, 백업 지정자는 뒤로 밀린다.
       // [요청·권한] 라인업 선발을 '감독·코치진 위임'으로 설정하면 프런트의 주전/백업 지정을 무시하고 전원 자동 배치.
       // [요청] 포지션 숙련 우선 — 폴백 배정(어느 누구도 그 포지션 보유 없음)에서도 숙련 선수를 먼저 쓴다.
-      const coachAutoLineup =
-        KBO_GM && KBO_GM.context && KBO_GM.context.rosterControl && KBO_GM.context.rosterControl.lineup === "COACH";
+      const rc = rosterControl !== null && rosterControl !== undefined
+        ? rosterControl
+        : (KBO_GM && KBO_GM.context && KBO_GM.context.rosterControl);
+      const coachAutoLineup = Boolean(rc && rc.lineup === "COACH");
       const lineupRank = (p) => (coachAutoLineup ? 1 : p.lineupRole === "STARTER" ? 2 : p.lineupRole === "BACKUP" ? 0 : 1);
       const restPenalty = (p) => ((p.restGamesLeft || 0) > 0 ? 1 : 0);
       candidates.sort(
@@ -8531,8 +8533,11 @@
     const todayISO = String(
       options.currentDate || (KBO_GM && KBO_GM.context && KBO_GM.context.currentDate) || ""
     );
-    const homePlan = buildMatchLineup(homeTeam, todayISO);
-    const awayPlan = buildMatchLineup(awayTeam, todayISO);
+    const rcOpt = options.rosterControl !== undefined
+      ? options.rosterControl
+      : (options.context && options.context.rosterControl !== undefined ? options.context.rosterControl : null);
+    const homePlan = buildMatchLineup(homeTeam, todayISO, rcOpt);
+    const awayPlan = buildMatchLineup(awayTeam, todayISO, rcOpt);
 
     const createTeamMatchState = (team, plan) => {
       const batterBoxes = plan.lineup.map((item, idx) => createBatterBox(item.player, item.fieldPos, idx + 1));
@@ -9505,13 +9510,13 @@
         if (p.injury && p.injury.active) {
           const extraHeal = rehabLv >= 2 && rng() < recoverySpeedBonus ? 1 : 0;
           const rehabFocusHeal = p.inRehab ? 1 : 0; // [요청 18] 재활군 전념 시 회복 가속
-          // [C-3] 재활군코치 있으면 주간 10% 확률로 추가 1일 회복
+          // [C-3] 재활군코치 있으면 주간 10% 확률로 추가 회복 (일일 경로 +1일, 주간 단독 경로 +1주)
           const coachHeal = team.getCoachEffect && team.getCoachEffect("rehabSpeed") > 0 && rng() < team.getCoachEffect("rehabSpeed") ? 1 : 0;
           const baseWeeks = options.dailyTicked ? 0 : 1; // 일일 루프가 7일을 이미 차감한 경로에서는 기본 -1주 생략
           if (options.dailyTicked && p.injury.daysLeft != null) {
             // [수정·감사] 일일 차감이 단독 시계인 경로에선 주 단위 재계산(weeksLeft*7)이 일일 차감분을 되돌렸다(18→21).
-            //  보너스 회복(주 단위)만 일 단위로 환산해 차감하고, weeksLeft 는 일일 루프와 같은 ceil 규칙으로 동기화한다.
-            const bonusDays = (extraHeal + rehabFocusHeal + coachHeal) * 7;
+            //  보너스 회복(주 단위)만 일 단위로 환산하고, 재활군코치 보너스는 일일 경로 그대로 +1일만 차감한다.
+            const bonusDays = (extraHeal + rehabFocusHeal) * 7 + coachHeal;
             p.injury.daysLeft = Math.max(0, p.injury.daysLeft - bonusDays);
             p.injury.weeksLeft = Math.ceil(p.injury.daysLeft / 7);
           } else {
@@ -9544,8 +9549,9 @@
         if (p.iron) injProb *= 0.45;
         if (p.age >= 34) injProb *= 1.20;
 
+        const pc = team.coachingStaff && team.coachingStaff.pitchingCoach;
         const trainerBonus =
-          (team.coachingStaff && team.coachingStaff.pitchingCoach && team.coachingStaff.pitchingCoach.injuryPrevBonus) || 1.0;
+          (pc && (pc.injuryPrevBonus || (pc.injuryPrevention > 0 ? 1 / pc.injuryPrevention : 0))) || 1.0;
         // [PART 1-4] 재활센터 레벨 수치가 부상 판정 확률 공식에 변수로 직접 곱해짐
         injProb = (injProb / trainerBonus) * rehabMul;
 
@@ -9944,7 +9950,7 @@
 
         const res = options.fastSimMode
           ? simulateQuickMatchForAudit(homeTeam, awayTeam, rng)
-          : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true, currentDate: context.currentDate }); // [수정·감사] joinDate 합류 게이트용 날짜
+          : simulateMatchFn(homeTeam, awayTeam, { rng, updateSeasonRecord: true, currentDate: context.currentDate, rosterControl: context.rosterControl }); // [수정·감사] joinDate 합류 게이트·라인업 권한 격리
 
         // [논문 반영 2-B] 최근 폼(연승·연패) — 최대 10경기 W/L 윈도우. 관중 수요의 폼 항(허태성·오민석 2025, 중요도 8.60%)
         const pushForm = (t, won) => {
@@ -9953,8 +9959,10 @@
           t._recentResults.push(won ? 1 : 0);
           if (t._recentResults.length > 10) t._recentResults.shift();
         };
-        pushForm(homeTeam, res.homeScore > res.awayScore);
-        pushForm(awayTeam, res.awayScore > res.homeScore);
+        if (res.homeScore !== res.awayScore) {
+          pushForm(homeTeam, res.homeScore > res.awayScore);
+          pushForm(awayTeam, res.awayScore > res.homeScore);
+        }
 
         // [규약 §151] 경기당 출장정지 1경기 차감 — 양 구단 모두
         const fo = gmRoot && gmRoot.FrontOffice;
@@ -10162,7 +10170,8 @@
       const res = simulateMatchFn(homeTeam, awayTeam, {
         rng,
         updateSeasonRecord: true,
-        currentDate: context.currentDate
+        currentDate: context.currentDate,
+        rosterControl: context.rosterControl
       });
 
       const pushForm = (t, won) => {
@@ -10171,8 +10180,10 @@
         t._recentResults.push(won ? 1 : 0);
         if (t._recentResults.length > 10) t._recentResults.shift();
       };
-      pushForm(homeTeam, res.homeScore > res.awayScore);
-      pushForm(awayTeam, res.awayScore > res.homeScore);
+      if (res.homeScore !== res.awayScore) {
+        pushForm(homeTeam, res.homeScore > res.awayScore);
+        pushForm(awayTeam, res.awayScore > res.homeScore);
+      }
 
       const fo = gmRoot && gmRoot.FrontOffice;
       if (fo && typeof fo.consumeDisciplineGame === "function") {
@@ -12409,13 +12420,14 @@
     };
 
     // 4. 2군(roster2G) 또는 육성군(rosterDev) 자동 배정
-    // 상위 라운드(1~3R) 지명자는 정식 2군('2GUN') 등록 (2군 30명 정원 초과 시 2군 최하위 선수를 육성군으로 전환)
+    // 상위 라운드(1~3R) 지명자는 정식 2군('2GUN') 등록 (활성 2군 30명 정원 초과 시 2군 최하위 선수를 육성군으로 전환)
+    const active2GCount = () => team.roster2G.filter((x) => !x.ilActive).length;
     if (roundNumber <= 3) {
-      if (team.roster2G.length >= 30) {
+      if (active2GCount() >= 30) {
         const demoteTarget = team.roster2G
           // [수정·감사] 육성군은 국내 전용 — 국적 필터가 없어 2군 최저 전력이 외국인이면(6주 대체·복귀 외인)
           //  그를 육성군으로 강등하던 위반 경로 차단(다른 강등 캐스케이드는 모두 KOR 필터 보유).
-          .filter((p) => p.nationality === "KOR" && (!p.draftInfo || p.draftInfo.year !== (context.currentYear || 2026)))
+          .filter((p) => p.nationality === "KOR" && !p.ilActive && (!p.draftInfo || p.draftInfo.year !== (context.currentYear || 2026)))
           .sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
         if (demoteTarget) {
           team.roster2G = team.roster2G.filter((p) => p.id !== demoteTarget.id);
@@ -12423,7 +12435,7 @@
           team.rosterDev.push(demoteTarget);
         }
       }
-      if (team.roster2G.length < 30) {
+      if (active2GCount() < 30) {
         prospect.status = "2GUN";
         team.roster2G.push(prospect);
       } else {
@@ -12473,8 +12485,20 @@
    * 드래프트 세션 상태 초기화
    */
   function initDraftSession(context, options = {}) {
-    const draftOrder = options.draftOrder || getDraftOrder(context, options);
-    const round1Order = options.draftOrder || getDraftOrder(context, { ...options, round: 1 });
+    const draftOrder = options.draftOrder ? options.draftOrder.slice() : getDraftOrder(context, options);
+    // 로터리 1회 추첨 결과를 1~10R 공통 기준으로 삼고, 1라운드에만 경쟁균형세 지명권 하락을 덧씌운다
+    let round1Order = draftOrder.slice();
+    if (!options.draftOrder) {
+      const pickDrops = (context && context.luxuryTaxPenalties && context.luxuryTaxPenalties.pickDropByTeam) || {};
+      Object.keys(pickDrops).forEach((penTeamId) => {
+        const curIdx = round1Order.indexOf(penTeamId);
+        if (curIdx !== -1 && curIdx < round1Order.length - 1) {
+          round1Order.splice(curIdx, 1);
+          const targetIdx = Math.min(round1Order.length, curIdx + (Number(pickDrops[penTeamId]) || 0));
+          round1Order.splice(targetIdx, 0, penTeamId);
+        }
+      });
+    }
     context.draftState = {
       year: context.currentYear || 2026,
       draftOrder,
@@ -20592,8 +20616,8 @@
       ["rosterDev", "roster2G", "roster1G"].forEach((key) => {
         team[key] = team[key].filter((p) => {
           if (retiredCount >= 11) return true; // 구단당 상한(로스터 순환 안전장치)
-          // [수정·I-01] 외국인도 40세 이상이면 은퇴 로직 적용 — 40~50대 외국인 장기 잔류 방지
-          if ((p.nationality && p.nationality !== "KOR") && !p.isAsianQuarter) {
+          // [수정·I-01] 외국인·아시아쿼터 모두 40세 이상이면 은퇴 로직 적용 — 40~50대 장기 잔류 방지
+          if ((p.nationality && p.nationality !== "KOR") || p.isAsianQuarter) {
             if ((p.age || 25) >= 40) {
               p.teamId = null;
               p.status = "RELEASED";
@@ -20604,7 +20628,6 @@
             }
             return true;
           }
-          if (p.isAsianQuarter) return true;
           if (rng() < retireProb(Number(p.age) || 25)) {
             p.teamId = null;
             p.status = "RELEASED";
@@ -32958,7 +32981,7 @@
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
 
     const injuredPlayer = [...team.roster1G, ...team.roster2G].find(
-      (p) => p.id === injuredForeignId && p.nationality !== "KOR"
+      (p) => p.id === injuredForeignId && p.nationality !== "KOR" && !p.isAsianQuarter
     );
     if (!injuredPlayer) {
       return { ok: false, reason: "대상 외국인 선수를 로스터에서 찾을 수 없습니다." };
@@ -35615,23 +35638,24 @@
         if (month === 1 && dayOfMonth === 15) {
           const openFAs = (context.faPool || []).filter((p) => !p.teamId || p.status === "FA");
           // [수정·감사] 이미 마감(수동·위임 포함)된 겨울은 재실행하지 않는다 — 잔여 FA 재경매·중복 계약 방지
-          if (
-            openFAs.length > 0 &&
-            typeof off.runFAMarketSession === "function" &&
-            (!off.isStoveStepDone || !off.isStoveStepDone(context, "faMarket"))
-          ) {
-            // [감사3] 단장이 화면에서 등록해 둔 입찰서(ctx.userFABids, UI와 같은 객체)를 마감 정리에 그대로 반영 —
-            //  기존엔 빈 입찰({})로 돌아 등록서가 조용히 폐기됐다(감사2 P14·감사4 실측).
-            const userBids = context.userFABids && typeof context.userFABids === "object" ? context.userFABids : {};
-            const userBidCount = Object.keys(userBids).length;
-            const faRes = off.runFAMarketSession(context, userBids, { autoDeclareFromRosters: false, allowAutoUserRetention: true });
-            Object.keys(userBids).forEach((k) => delete userBids[k]); // 소비 완료 — 참조 유지한 채 비운다
-            const signedCount = faRes && Number.isFinite(faRes.totalSigned) ? faRes.totalSigned : null;
-            // [수정] 감봉 잔류를 거부한 잔류 미계약자를 피드백 — 일괄 잔류 제거(등급 기반 수용)의 결과가 보이게
-            const leftoverCnt = faRes && Array.isArray(faRes.unsignedFAs) ? faRes.unsignedFAs.length : 0;
-            stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${userBidCount ? ` · 단장 등록 입찰 ${userBidCount}건 반영` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부해 시장에 남은 ${leftoverCnt}명은 다음 겨울에 재도전합니다` : ""}.`, {
-              report: { openCount: openFAs.length, signedCount, leftoverCount: leftoverCnt }
-            });
+          if (!off.isStoveStepDone || !off.isStoveStepDone(context, "faMarket")) {
+            if (openFAs.length > 0 && typeof off.runFAMarketSession === "function") {
+              // [감사3] 단장이 화면에서 등록해 둔 입찰서(ctx.userFABids, UI와 같은 객체)를 마감 정리에 그대로 반영 —
+              //  기존엔 빈 입찰({})로 돌아 등록서가 조용히 폐기됐다(감사2 P14·감사4 실측).
+              const userBids = context.userFABids && typeof context.userFABids === "object" ? context.userFABids : {};
+              const userBidCount = Object.keys(userBids).length;
+              const faRes = off.runFAMarketSession(context, userBids, { autoDeclareFromRosters: false, allowAutoUserRetention: true });
+              Object.keys(userBids).forEach((k) => delete userBids[k]); // 소비 완료 — 참조 유지한 채 비운다
+              const signedCount = faRes && Number.isFinite(faRes.totalSigned) ? faRes.totalSigned : null;
+              // [수정] 감봉 잔류를 거부한 잔류 미계약자를 피드백 — 일괄 잔류 제거(등급 기반 수용)의 결과가 보이게
+              const leftoverCnt = faRes && Array.isArray(faRes.unsignedFAs) ? faRes.unsignedFAs.length : 0;
+              stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${userBidCount ? ` · 단장 등록 입찰 ${userBidCount}건 반영` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부해 시장에 남은 ${leftoverCnt}명은 다음 겨울에 재도전합니다` : ""}.`, {
+                report: { openCount: openFAs.length, signedCount, leftoverCount: leftoverCnt }
+              });
+            } else if (typeof off.markStoveStep === "function") {
+              // 일간 AI FA 계약으로 1/15 이전 전원 타결된 경우에도 마감 단계 플래그를 완료로 기록
+              off.markStoveStep(context, "faMarket");
+            }
           }
         }
         // 정규시즌 웨이버 공시 7일 만료 처리 → 미클레임 선수는 자유계약(방출) 시장으로 이관
@@ -38384,7 +38408,7 @@
         startYear: 2025
       });
 
-      const kiaTeam = ctx.getTeam("KIA");
+      const topTeam = ctx.getTeam(KBO_TEAM_2024_META[0].id);
       const kiwTeam = ctx.getTeam("KIW");
       const con = ctx.gmContract || {};
       const initOk =
@@ -38393,13 +38417,13 @@
         con.totalAmount === 80000 &&
         con.signingBonus === 20000 &&
         con.annualSalary === 20000 &&
-        kiaTeam.budget === 3000000 &&
+        topTeam.budget === 3000000 &&
         kiwTeam.budget === 4375000;
 
       recordCheck(
         "02. 2025-01-01 세션 & 역순 예산 & 3년 8억 계약",
         initOk,
-        `시작일=${ctx.currentDate}, 계약=${con.yearsTotal}년/${con.totalAmount}만원, KIA예산=${kiaTeam.budget}만, 키움예산=${kiwTeam.budget}만`
+        `시작일=${ctx.currentDate}, 계약=${con.yearsTotal}년/${con.totalAmount}만원, 1위(${topTeam.id})예산=${topTeam.budget}만, 키움예산=${kiwTeam.budget}만`
       );
 
       // [Step 3] 아마추어/독립리그 스카우트 파견 및 유망주 5대 스탯 팝업 리포트 검증
@@ -38415,7 +38439,7 @@
 
       // [Step 4] 외국인 선수 육성군 등록 차단 & 6주 대체 외국인 규정 검증
       const userTeam = ctx.getUserTeam();
-      const sampleForeigner = userTeam.roster1G.find((p) => p.nationality !== "KOR");
+      const sampleForeigner = userTeam.roster1G.find((p) => p.nationality !== "KOR" && !p.isAsianQuarter);
       const moveDevBlock = movePlayerEntryWithForeignRule(ctx, userTeam.id, sampleForeigner.id, "YUKSEONG");
       sampleForeigner.injury = { active: true, name: "팔꿈치 염좌", label: "6주 장기부상", weeksLeft: 6, daysLeft: 42, totalWeeks: 6 };
       const rep6wk = signSixWeekReplacementForeigner(ctx, userTeam.id, sampleForeigner.id);
@@ -51433,6 +51457,8 @@
     return "DH";
   }
   const isForeign = (p) => Boolean(p && p.nationality && p.nationality !== "KOR");
+  const isAsianQuota = (p) => Boolean(p && p.isAsianQuarter);
+  const isStdForeign = (p) => isForeign(p) && !isAsianQuota(p);
   const healthy = (p) => !p.injury || !p.injury.active;
 
   /* ── 밸류: [보강 1안] 트레이드·FA와 같은 순잉여가치 단일 통화(만원) ──
@@ -51576,7 +51602,10 @@
     if (tradesThisYearByTeam(context, seller.id) >= AI_TRADE_CAP || tradesThisYearByTeam(context, buyer.id) >= AI_TRADE_CAP) {
       return { ok: false, reason: "연간 트레이드 상한(12건) 도달." };
     }
-    if (isForeign(sellerPlayer) !== (buyerPlayer ? isForeign(buyerPlayer) : false)) {
+    if (isAsianQuota(sellerPlayer) !== (buyerPlayer ? isAsianQuota(buyerPlayer) : false)) {
+      return { ok: false, reason: "[KBO 규정] 아시아쿼터 선수는 아시아쿼터끼리만 트레이드할 수 있습니다." };
+    }
+    if (isStdForeign(sellerPlayer) !== (buyerPlayer ? isStdForeign(buyerPlayer) : false)) {
       return { ok: false, reason: "[KBO 규정] 외국인 트레이드는 외국인끼리만 가능합니다." };
     }
     const cash = Math.max(0, Number(cashManwon) || 0);
@@ -52131,7 +52160,8 @@
       let cash = 0;
       const avail = typeof buyer.getAvailableBudget === "function" ? buyer.getAvailableBudget() : (buyer.budget || 0);
       if (isForeign(star)) {
-        const fPool = (buyer.roster1G || []).filter((p) => isForeign(p) && healthy(p) && !hasNtc(p) && p.id !== star.id);
+        const starIsAQ = isAsianQuota(star);
+        const fPool = (buyer.roster1G || []).filter((p) => isForeign(p) && isAsianQuota(p) === starIsAQ && healthy(p) && !hasNtc(p) && p.id !== star.id);
         if (!fPool.length) continue;
         returnPlayer = fPool.sort((a, b) => a.getTrueOvr() - b.getTrueOvr())[0];
         cash = Math.round(clamp(Math.max(0, avail - 25000), 0, 30000));
@@ -52155,6 +52185,11 @@
           if (!returnPlayer && cash < 10000) continue;
         }
       }
+
+      // 최소 교환가치 하한선: OVR 82+ 스타가 무가치 패키지에 덤핑되지 않도록 검증
+      const starSurplus = Math.max(0, playerVal(context, star));
+      const retSurplus = (returnPlayer ? Math.max(0, playerVal(context, returnPlayer)) * prospectPremium(context, returnPlayer) : 0) + cash;
+      if (starSurplus > 0 && retSurplus < starSurplus * 0.45) continue;
 
       const res = executeTeamTrade(context, seller, buyer, star, returnPlayer, cash);
       if (res && res.ok) {
@@ -52312,7 +52347,7 @@
 
     if (stance === "BUYER") {
       // 리빌딩/중하위 구단이 즉전력 베테랑을 내놓고 유저 유망주를 요구
-      const sellers = others.filter((t) => t.aiGmObjective === "REBUILD" || t.aiGmObjective === "BALANCED");
+      const sellers = others.filter((t) => t.aiGmObjective === "REBUILD" || t.aiGmObjective === "STEADY");
       const pool = sellers.length ? sellers : others;
       partner = pool[Math.floor(r() * pool.length)];
       const vetPool = (partner.roster1G || [])
@@ -56052,14 +56087,14 @@
                       <span class="tiny muted">${esc(def.unit)}+</span>
                       <input type="number" class="num-input tnum" data-inc-amt="${idx}" aria-label="연간 지급액(만원) ${idx + 1}" min="500" step="500" value="${c.amountManwon}" style="width:88px;padding:2px 6px;font-size:12px">
                       <span class="tiny muted">만원/년</span>
-                      <span class="tiny tnum ${achCls}" style="margin-left:auto">체감 ${achPct}%</span>
+                      <span class="tiny tnum ${achCls}" data-inc-ach="${idx}" style="margin-left:auto">체감 ${achPct}%</span>
                       <button type="button" class="btn-xs ghost" data-inc-del="${idx}" aria-label="조항 삭제">×</button>
                     </div>`;
                   })
                   .join("")}
                 ${
                   ev
-                    ? `<div class="tiny muted tnum" style="margin-top:2px" title="선수가 실제로 달성 가능성을 반영해 체감하는 연간 옵션 가치입니다">연간 옵션 합계 <strong>${fmtMoney(ev.annualTotalManwon)}</strong> · 선수 체감 가치 <strong>${fmtMoney(ev.effectiveAnnualManwon)}</strong> (체감 반영률 ${Math.round((Number(ev.effectiveAlpha) || 0) * 100)}%)</div>`
+                    ? `<div class="tiny muted tnum" data-inc-summary="1" style="margin-top:2px" title="선수가 실제로 달성 가능성을 반영해 체감하는 연간 옵션 가치입니다">연간 옵션 합계 <strong>${fmtMoney(ev.annualTotalManwon)}</strong> · 선수 체감 가치 <strong>${fmtMoney(ev.effectiveAnnualManwon)}</strong> (체감 반영률 ${Math.round((Number(ev.effectiveAlpha) || 0) * 100)}%)</div>`
                     : ""
                 }
               </div>`
@@ -56107,6 +56142,23 @@
           syncAndNotify();
         });
       });
+      const refreshSummaryOnly = () => {
+        const evNow = clauses.length && typeof GM.FA.evaluateIncentiveClauses === "function"
+          ? GM.FA.evaluateIncentiveClauses(player, clauses, 0.6)
+          : null;
+        clauses.forEach((_, idx) => {
+          const el = containerEl.querySelector(`[data-inc-ach="${idx}"]`);
+          const det = evNow && evNow.details && evNow.details[idx];
+          if (!el) return;
+          const pct = det ? Math.round((det.achievability || 0) * 100) : 60;
+          el.className = `tiny tnum ${pct >= 60 ? "text-good" : pct <= 35 ? "text-bad" : "muted"}`;
+          el.textContent = `체감 ${pct}%`;
+        });
+        const sumEl = containerEl.querySelector("[data-inc-summary]");
+        if (sumEl && evNow) {
+          sumEl.innerHTML = `연간 옵션 합계 <strong>${fmtMoney(evNow.annualTotalManwon)}</strong> · 선수 체감 가치 <strong>${fmtMoney(evNow.effectiveAnnualManwon)}</strong> (체감 반영률 ${Math.round((Number(evNow.effectiveAlpha) || 0) * 100)}%)`;
+        }
+      };
       containerEl.querySelectorAll("[data-inc-th]").forEach((inp) => {
         inp.addEventListener("change", () => {
           const i = Number(inp.dataset.incTh);
@@ -56115,8 +56167,9 @@
           const v = Number(inp.value);
           if (def && Number.isFinite(v)) {
             clauses[i].threshold = clamp(def.key === "WAR" ? +v.toFixed(1) : Math.round(v), def.min, def.max);
+            inp.value = String(clauses[i].threshold);
           }
-          draw();
+          refreshSummaryOnly();
           syncAndNotify();
         });
       });
@@ -56126,7 +56179,8 @@
           if (!clauses[i]) return;
           const v = Math.max(500, Math.round((Number(inp.value) || 500) / 100) * 100);
           clauses[i].amountManwon = v;
-          draw();
+          inp.value = String(v);
+          refreshSummaryOnly();
           syncAndNotify();
         });
       });
@@ -60447,7 +60501,7 @@ if (logEl) {
       // [수정·감사6] 중복 접기로 알림이 생성되지 않았을 수 있어 인덱스 0 가정 제거 — 우리 오류 문구가 최상단일 때만 스택 부착
       const n = STATE.notifLog[0];
       if (n && String(n.msg).indexOf(entry.message) >= 0) n.msg += ` [위치: ${stackLine || "알 수 없음"}]`;
-    } catch (e) {}
+    } catch (e) { console.warn("[KBO_GM] error toast/log fallback failed:", e); }
   }
   if (typeof window !== "undefined") {
     window.addEventListener("error", (ev) => recordUnexpectedError(ev.error || ev.message, "error"));
@@ -60777,7 +60831,7 @@ if (logEl) {
       root.setAttribute("data-theme", theme);
       try {
         localStorage.setItem("kbo_gm_theme", theme);
-      } catch (e) {}
+      } catch (e) { console.warn("[KBO_GM] theme save skipped:", e); }
     }
     const cur = root.getAttribute("data-theme") || "light";
     const btn = $("btnThemeToggle");
@@ -67522,11 +67576,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
   }
 
   /* 모달 접근성: 열릴 때 포커스 이동 · Tab 순환 · Esc 닫기 · 닫힐 때 원래 위치로 포커스 복귀
-     (모달을 여는 곳이 많아서 backdrop 의 hidden 속성 변화를 감시해 한곳에서 처리) */
-  let modalReturnFocus = null;
-  function bindModalA11y() {
-    const backdrop = $("gmModalBackdrop");
+     (공용 모달·전략회의실·기자회견장 모두 hidden 속성 변화를 감시해 한곳에서 일관 처리) */
+  function attachDialogA11y(backdrop, opts = {}) {
     if (!backdrop || typeof MutationObserver === "undefined") return;
+    let returnFocus = null;
     const focusables = () =>
       Array.from(backdrop.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea, [tabindex]:not([tabindex="-1"])')).filter(
         (el) => el.offsetParent !== null
@@ -67534,32 +67587,39 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     new MutationObserver(() => {
       if (!backdrop.hidden) {
         if (!backdrop.contains(document.activeElement)) {
-          modalReturnFocus = document.activeElement;
-          const closeBtn = $("gmModalClose");
-          if (closeBtn) closeBtn.focus({ preventScroll: true });
+          returnFocus = document.activeElement;
+          const initial = (opts.initialFocusId && $(opts.initialFocusId)) || focusables()[0];
+          if (initial && typeof initial.focus === "function") initial.focus({ preventScroll: true });
         }
-        stripTitleDecor(backdrop);
-        alignNumericColumns(backdrop);
-      } else if (modalReturnFocus) {
-        const target = modalReturnFocus;
-        modalReturnFocus = null;
+        if (opts.decorate) {
+          stripTitleDecor(backdrop);
+          alignNumericColumns(backdrop);
+        }
+      } else if (returnFocus) {
+        const target = returnFocus;
+        returnFocus = null;
         if (document.contains(target) && typeof target.focus === "function") target.focus({ preventScroll: true });
       }
     }).observe(backdrop, { attributes: true, attributeFilter: ["hidden"] });
     backdrop.addEventListener("keydown", (e) => {
-      if (e.key !== "Tab") return;
+      if (e.key !== "Tab" || backdrop.hidden) return;
       const list = focusables();
       if (!list.length) return;
       const first = list[0];
       const last = list[list.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      if (e.shiftKey && (document.activeElement === first || !backdrop.contains(document.activeElement))) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (!e.shiftKey && (document.activeElement === last || !backdrop.contains(document.activeElement))) {
         e.preventDefault();
         first.focus();
       }
     });
+  }
+  function bindModalA11y() {
+    attachDialogA11y($("gmModalBackdrop"), { initialFocusId: "gmModalClose", decorate: true });
+    attachDialogA11y($("deptMeetingRoom"));
+    attachDialogA11y($("pressConfModal"));
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -67714,7 +67774,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     if (STATE.ctx) STATE.ctx.tutorialDone = true;
     try {
       localStorage.setItem("kbo_gm_tutorial_done", "1");
-    } catch (e) {}
+    } catch (e) { console.warn("[KBO_GM] tutorial flag save skipped:", e); }
     if (completed) showToast("튜토리얼을 마쳤습니다. ⚙ 메뉴에서 언제든 다시 볼 수 있습니다.", "good");
     if (tutorialReturnFocus && typeof tutorialReturnFocus.focus === "function") tutorialReturnFocus.focus();
   }
@@ -67725,7 +67785,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     let seen = false;
     try {
       seen = localStorage.getItem("kbo_gm_tutorial_done") === "1";
-    } catch (e) {}
+    } catch (e) { console.warn("[KBO_GM] tutorial flag read skipped:", e); }
     // 이 브라우저에서 이미 끝까지 봤거나, 자동 점검(?notutorial)일 때는 생략 — ⚙ 메뉴에서 다시 볼 수 있다
     if (seen || /[?&]notutorial\b/.test(String(location.search))) return;
     setTimeout(startTutorial, 400);
@@ -67819,24 +67879,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       if (bd) bd.hidden = false;
     });
 
-    // Esc: 설정 메뉴 → 모달 순서로 닫기
+    // Esc: 설정 메뉴 → 모달 순서로 닫기 (Tab 포커스 트랩은 bindModalA11y 단일 처리)
     // 숫자 단축키: 1=+1일, 7=+1주, 4=+4주, S=저장
     document.addEventListener("keydown", (e) => {
       const modalBd = $("gmModalBackdrop");
-      // 모달 내부 Tab 순환 (포커스 트랩): 모달 내에서만 Tab/Shift+Tab 순환
-      if (modalBd && !modalBd.hidden && e.key === "Tab") {
-        e.preventDefault();
-        const focusable = modalBd.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
-        const focusableArr = Array.from(focusable).filter((el) => el.offsetParent !== null);
-        if (!focusableArr.length) return;
-        const current = document.activeElement;
-        const idx = focusableArr.indexOf(current);
-        let nextIdx;
-        if (e.shiftKey) nextIdx = idx <= 0 ? focusableArr.length - 1 : idx - 1;
-        else nextIdx = idx >= focusableArr.length - 1 ? 0 : idx + 1;
-        focusableArr[nextIdx].focus();
-        return;
-      }
       if (e.key === "Escape") {
         const menuEl = $("systemMenu");
         if (menuEl && !menuEl.hidden) {
@@ -68128,33 +68174,21 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const btnExportHtml = $("btnExportStandaloneHtml");
     if (btnExportHtml) {
       btnExportHtml.addEventListener("click", async () => {
+        const scriptEls = Array.from(document.querySelectorAll('script[src^="src/gm-"], script[src^="gm-"]'));
         // 이미 모듈이 모두 인라인된 단일 파일로 실행 중이면 병합할 것이 없다
-        if (!document.querySelector('script[src^="gm-"]')) {
+        if (!scriptEls.length) {
           showToast("지금 실행 중인 파일이 이미 단일 HTML 파일입니다. 이 파일을 그대로 보관·공유하면 됩니다.", "info");
           return;
         }
         try {
           btnExportHtml.disabled = true;
           btnExportHtml.textContent = "단일 index.html 병합 중...";
-          const scriptFiles = [
-            "gm-schema.js",
-            "gm-match-sim.js",
-            "gm-weekly-sim.js",
-            "gm-storage.js",
-            "gm-draft.js",
-            "gm-offseason.js",
-            "gm-spring-camp.js",
-            "gm-extensions.js",
-            "gm-setup.js",
-            "gm-economy.js",
-            "gm-nonfa.js",
-            "gm-retro.js",
-            "gm-balance.js",
-            "gm-frontoffice.js",
-            "gm-ui.js"
-          ];
+          const scriptFiles = scriptEls.map((el) => el.getAttribute("src")).filter(Boolean);
           const codes = await Promise.all(
-            scriptFiles.map((url) => fetch(url).then((r) => r.text()))
+            scriptFiles.map((url) => fetch(url).then((r) => {
+              if (!r.ok) throw new Error(`HTTP ${r.status}: ${url}`);
+              return r.text();
+            }))
           );
           const docClone = document.documentElement.cloneNode(true);
           docClone.querySelectorAll("script").forEach((s) => s.remove());
@@ -70205,7 +70239,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                 }
               }
             }
-          } catch (e) {}
+          } catch (e) { console.warn("[KBO_GM] FA agent reaction eval failed:", e); }
           showToast(`${years}년 총액 ${fmtMoney(totalAmount)} 입찰서가 등록되었습니다.${reactLine}`, reactTone);
         }
         renderFASubPanel();
@@ -72551,7 +72585,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       const savedTheme = localStorage.getItem("kbo_gm_theme");
       if (savedTheme) applyTheme(savedTheme);
       else applyTheme("light");
-    } catch (e) {}
+    } catch (e) { console.warn("[KBO_GM] theme boot restore skipped:", e); }
 
     await GM.Storage.initDB();
 
