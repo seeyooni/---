@@ -4222,23 +4222,23 @@
       }
 
       // 4-C2) 스토브리그 마감일 자동 처리 (유저가 버튼으로 먼저 처리한 단계는 건너뜀)
-      //   - 11월 5일: 시즌 정산(연봉 재계약·FA 연차) → FA 자격 선수 공시 [요청·규정 — 11/5 공시·11/6 협상 개시]
-      //   - 12월 1일: (하위 호환 폴백) 11/5 트리거를 놓친 구세이브의 잔여 재계약·공시 처리
+      //   - 11월 5일: 시즌 정산(FA 연차·다년계약 연수 반영) → FA 자격 선수 공시 (11/6 협상 개시)
+      //   - 11월 18일: 보류선수 명단 제출 마감 (2027 개정 KBO 규약 제56조: 11/25→11/18)
       //   - 1월 15일: FA 시장 마감 — 미계약 FA는 AI 구단 입찰로 정리 (유저 구단은 자기 FA 잔류 입찰만 자동 진행)
-      //   - 1월 31일: 외국인 선수 재계약/신규 계약 마감 (첫해처럼 연봉 재계약이 남아 있으면 함께 처리)
+      //   - 1월 23일: 연봉중재위원회 최종 판정 마감 (2027 개정 KBO 규약: 1/30→1/23)
+      //   - 1월 24일: 연봉 협상 최종 확정(선수계약 승인 신청) · 외국인 계약 마감 (2027 개정 KBO 규약 제44조: 1/31→1/24 · 1/25 활동개시)
       if (gm && gm.Offseason && typeof gm.Offseason.isStoveStepDone === "function") {
         const off = gm.Offseason;
         // extra: 모먼트 연출 등 UI 소비용 부가 데이터(선택) — 세이브에는 남지 않는다(진행 1회성 이벤트)
         const stoveEvent = (type, message, extra) => dailyEvents.push({ date: context.currentDate, type, message, ...(extra || {}) });
-        // [요청·규정] 11월 5일 — 시즌 정산(연봉 재계약·FA 연차 반영) 후 FA 공시, 11/6부터 협상 개시
+        // [2027 개정 규약] 11월 5일 — 시즌 정산(FA 연차·다년계약 연수 반영) 후 FA 공시, 연봉 협상은 1월 24일까지 자유롭게 진행
         if (month === 11 && dayOfMonth === 5) {
           if (gm.NonFA && typeof gm.NonFA.runAIExtensions === "function" && context._aiExtensionYear !== context.currentYear) {
             context._aiExtensionYear = context.currentYear;
             gm.NonFA.runAIExtensions(context).forEach((summary) => stoveEvent("AI_NONFA_EXTENSION", summary));
           }
-          if (!off.isStoveStepDone(context, "salary")) {
-            off.processSalaryRenewals(context, { userPolicy: "FAIR" });
-            stoveEvent("STOVE_SALARY_AUTO", "[11월 5일 시즌 정산] 미처리 연봉 계약을 '적정 협상' 기준으로 일괄 체결했습니다. (FA 자격 연차 반영)");
+          if (typeof off.settleSeasonServiceTime === "function" && !off.isStoveStepDone(context, "serviceTime")) {
+            off.settleSeasonServiceTime(context);
           }
           if (!off.isStoveStepDone(context, "declared")) {
             // [균형] 첫 스토브 공시 상한은 기존 생성 경로와 동일(구단당 2명) — 이후 스토브는 기본 3명
@@ -4255,14 +4255,13 @@
           }
         }
         if (month === 12 && dayOfMonth === 1) {
-          // AI 구단 비FA 다년계약 (FA 공시 직전 핵심 예비 FA 선점)
+          // AI 구단 비FA 다년계약 (구세이브 폴백 포함 — 연봉 협상은 1월 24일 마감까지 유지)
           if (gm.NonFA && typeof gm.NonFA.runAIExtensions === "function" && context._aiExtensionYear !== context.currentYear) {
             context._aiExtensionYear = context.currentYear;
             gm.NonFA.runAIExtensions(context).forEach((summary) => stoveEvent("AI_NONFA_EXTENSION", summary));
           }
-          if (!off.isStoveStepDone(context, "salary")) {
-            off.processSalaryRenewals(context, { userPolicy: "FAIR" });
-            stoveEvent("STOVE_SALARY_AUTO", "[12월 1일 연봉 재계약 마감] 미처리 연봉 계약을 '적정 협상' 기준으로 일괄 체결했습니다.");
+          if (typeof off.settleSeasonServiceTime === "function" && !off.isStoveStepDone(context, "serviceTime")) {
+            off.settleSeasonServiceTime(context);
           }
           if (!off.isStoveStepDone(context, "declared")) {
             // [감사] 폴백 경로도 첫 스토브 상한(2명/구단)을 지킨다 — 11/5를 놓친 구세이브에서 3명 공시 방지
@@ -4346,28 +4345,27 @@
             context.releasedPool = keepReleased;
           }
         }
-        // [규약] 1월 30일: 12월에 접수된 연봉조정 케이스를 일괄 판정 (신청 마감 1/10 · 종결 1/30)
-        // [수정·감사7] 3월 1일 추가 판정 — 2월 접수분이 1/30 단일 트리거로 영구 stale되던 것(S21-4 B-3)
+        // [2027 개정 KBO 규약] 1월 23일: 연봉중재위원회 최종 판정 마감 (기존 1/30 → 2026.10.7 제3차 이사회 개정)
+        // [수정·감사7] 3월 1일 추가 판정 — 2월 접수분이 단일 트리거로 영구 stale되지 않도록 유지
         if (
-          ((month === 1 && dayOfMonth === 30) || (month === 3 && dayOfMonth === 1)) &&
+          ((month === 1 && dayOfMonth === 23) || (month === 3 && dayOfMonth === 1)) &&
           typeof off.processArbitrationHearings === "function"
         ) {
           const arb = off.processArbitrationHearings(context);
           if (arb.decidedCount > 0) {
-            // [복잡도·감사7] 요약 조립·무효 집계는 공용 헬퍼로 — 스토브 이벤트가 무효 판정을 구단 승으로 흡수하지 않는다
-            stoveEvent("STOVE_ARBITRATION_DECIDED", off.summarizeArbitrationCases(arb, `[${month}월 ${dayOfMonth}일 연봉조정위원회]`));
+            stoveEvent("STOVE_ARBITRATION_DECIDED", off.summarizeArbitrationCases(arb, `[${month}월 ${dayOfMonth}일 연봉중재위원회]`));
           }
         }
-        if (month === 1 && dayOfMonth === 31) {
+        // [2027 개정 KBO 규약 제44조] 1월 24일: 선수계약 승인 신청(연봉 협상 확정) · 외국인 계약 최종 마감 (1/25 참가활동기간 개시)
+        if (month === 1 && dayOfMonth === 24) {
           if (!off.isStoveStepDone(context, "salary")) {
             off.processSalaryRenewals(context, { userPolicy: "FAIR" });
-            stoveEvent("STOVE_SALARY_AUTO", "[1월 31일 연봉 재계약 마감] 미처리 연봉 계약을 '적정 협상' 기준으로 일괄 체결했습니다.");
-            // 신청 마감(1/10) 이후에 접수된 케이스는 같은 날 판정해 잔류하지 않게 한다.
+            stoveEvent("STOVE_SALARY_AUTO", "[1월 24일 연봉 협상·선수계약 승인 마감] 미처리 연봉 계약을 '적정 협상' 기준으로 최종 체결했습니다. (1/25 참가활동기간 개시)");
             if (typeof off.processArbitrationHearings === "function") off.processArbitrationHearings(context);
           }
           if (!off.isStoveStepDone(context, "foreign") && typeof off.processForeignPlayerContracts === "function") {
             off.processForeignPlayerContracts(context, null);
-            stoveEvent("STOVE_FOREIGN_AUTO", "[1월 31일 외국인 계약 마감] 10개 구단 외국인 선수 재계약·신규 계약을 마무리했습니다.");
+            stoveEvent("STOVE_FOREIGN_AUTO", "[1월 24일 외국인 계약 마감] 10개 구단 외국인 선수 재계약·신규 계약을 마무리했습니다.");
           }
         }
       }

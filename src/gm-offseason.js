@@ -170,7 +170,7 @@
    */
   function nextDecrementingRenewalKey(context) {
     const key = getStoveSeasonKey(context);
-    const pending = isStoveStepDone(context, "salary", key) ? key + 1 : key;
+    const pending = isStoveStepDone(context, "serviceTime", key) || isStoveStepDone(context, "salary", key) ? key + 1 : key;
     // [요청] 첫 시즌(firstPlayedSeason — 2024-11-01 시작이면 2025) + 1부터 감차 재계약.
     //  구세이브(firstPlayedSeason 없음)는 기존 startYear 폴백 유지.
     const firstSeason = Number((context && (context.firstPlayedSeason || context.startYear)) || 2025) || 2025;
@@ -321,6 +321,39 @@
     return null;
   }
 
+  /**
+   * [2027 KBO 규약 분리] 11월 5일 시즌 정산(FA 자격 연차 누적 · 다년계약 연수 차감 · 옵트아웃/팀옵션 판정)
+   *  - 연봉 재계약 최종 확정(1월 24일, 규약 제44조)과 분리해 11~1월 연봉 협상 기간을 온전히 보장한다.
+   */
+  function settleSeasonServiceTime(context, options = {}) {
+    if (!context || !Array.isArray(context.kboTeams)) return { ok: false, alreadyDone: false };
+    if (isStoveStepDone(context, "serviceTime")) return { ok: true, alreadyDone: true };
+    markStoveStep(context, "serviceTime");
+    const advanceServiceTime = options.advanceServiceTime !== false;
+    const stoveKey = getStoveSeasonKey(context);
+    const firstSeason = Number((context && (context.firstPlayedSeason || context.startYear)) || 2025) || 2025;
+    const closesPlayedSeason = stoveKey - 1 >= firstSeason;
+
+    context.kboTeams.forEach((team) => {
+      const allPlayers = team.getAllPlayers();
+      allPlayers.forEach((p) => {
+        if (p.nationality && p.nationality !== "KOR") return;
+        if (advanceServiceTime) accrueFAYearCredit(p);
+        const clauseResult = processContractClauses(context, team, p, stoveKey);
+        if (clauseResult && clauseResult.type === "TEAM_OPTION_EXERCISED") return;
+        if ((p.contractYears || 1) > 1) {
+          if (advanceServiceTime && closesPlayedSeason) {
+            p.contractYears -= 1;
+          }
+          p.underContractFor = stoveKey;
+          return;
+        }
+        p.faContract = null;
+      });
+    });
+    return { ok: true, alreadyDone: false, stoveKey };
+  }
+
   function processSalaryRenewals(context, options = {}) {
     if (!context || !Array.isArray(context.kboTeams)) {
       throw new Error("유효한 GMGameContext 인스턴스가 필요합니다.");
@@ -353,10 +386,10 @@
     const userPolicy = options.userPolicy || "FAIR";
     const advanceServiceTime = options.advanceServiceTime !== false;
     const stoveKey = getStoveSeasonKey(context);
-    // 첫 스토브(firstPlayedSeason 키) 재계약은 게임 시작 전 시즌을 닫는 것 → 다년계약 연수는 그대로
-    // (생성 로스터의 contractYears는 이미 '2024 시즌 소화 후' 값 — 감차하면 계약 사다리가 1년 당겨진다)
-    const firstSeason = Number((context && (context.firstPlayedSeason || context.startYear)) || 2025) || 2025;
-    const closesPlayedSeason = stoveKey - 1 >= firstSeason;
+    // 11월 5일 시즌 정산(serviceTime)이 아직 돌지 않은 경로(조기 일괄 실행·단위 테스트)는 여기서 1회만 정산한다.
+    if (!isStoveStepDone(context, "serviceTime")) {
+      settleSeasonServiceTime(context, { advanceServiceTime });
+    }
 
     const arbitrationCases = [];
     const holdoutEvents = [];
@@ -381,31 +414,12 @@
           return;
         }
 
-        // 1) FA 연차(faYears) 누적 — [규약] 1시즌 인정 = 1군 등록일수 145일 이상(IL 등재 최대 30일 소급 합산)
-        // [수정·감사6] NT 포인트는 145일 부족분만 소진, 잔여 이월 — 적립 규칙은 accrueFAYearCredit 한 곳에.
-        if (advanceServiceTime) accrueFAYearCredit(p);
-
-        // [협상 v2] FA 옵트아웃·2+1 팀옵션 판정 — 조항이 없으면 즉시 null 반환
-        const clauseResult = processContractClauses(context, team, p, stoveKey);
-        if (clauseResult && clauseResult.type === "TEAM_OPTION_EXERCISED") {
-          newTotalPayroll += p.salary || MIN_SALARY;
-          return;
-        }
-
-        // 2) 다년 계약(FA 잔여 계약 등) 중인 선수는 계약 연수만 1년 차감하고 연봉 동결
-        //    (차감 후 1 이상 = 다음 시즌도 계약 중 → 이번 겨울 FA 공시 대상이 아님)
-        if ((p.contractYears || 1) > 1) {
-          if (advanceServiceTime && closesPlayedSeason) {
-            p.contractYears -= 1;
-          }
-          p.underContractFor = stoveKey;
+        // 1~2) 다년 계약(FA 잔여 계약·비FA 다년·팀옵션 행사 포함) 중인 선수는 연봉 동결
+        if (p.underContractFor === stoveKey || (p.contractYears || 1) > 1) {
           multiYearLockedCount += 1;
           newTotalPayroll += p.salary || MIN_SALARY;
           return;
         }
-
-        // FA 다년계약 만료 → 계약금 안분(gm-nonfa.js › capSalaryOf)도 이번 겨울부터 종료
-        p.faContract = null;
 
         // 3) FA 자격 취득 대상자는 연봉 재계약 대신 FA 시장 단계에서 처리
         const reqFaYears = p.origin === "UNIV" ? 7 : 8;
@@ -450,10 +464,10 @@
           const playerDemand = round100(fairSalary * 1.05);
           p.discontent = clamp((p.discontent || 0) + Math.round((1 - offerRatio) * 100), 0, 100);
 
-          // [규약] 연봉조정 절차 — 12월 신청 마감(1/10) 후 1/30 위원회 판정. 신청 시점에는 잠정 연봉(구단 제시액)만 적용한다.
+          // [2027 개정 규약] 연봉중재 절차 — 1/10 18:00 신청 마감 후 1/23 위원회 최종 판정 마감. 신청 시점에는 잠정 연봉(구단 제시액)만 적용한다.
           if (p.faYears >= 3 && rng() < 0.65) {
             finalSalary = clubOffer;
-            statusNote = "연봉조정 신청(1월 30일 판정)";
+            statusNote = "연봉중재 신청(1월 23일 판정 마감)";
             p.arbitrationPending = true;
             if (!Array.isArray(context.pendingArbitrationCases)) context.pendingArbitrationCases = [];
             const pendingCase = makeArbitrationCase({
@@ -5254,6 +5268,7 @@
     summarizeArbitrationCases,
     makeArbitrationCase,
     processContractClauses,
+    settleSeasonServiceTime,
     processSalaryRenewals,
     calculateHoldoutAllowance,
     processMonthlyAllowances,

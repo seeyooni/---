@@ -870,11 +870,11 @@ if (logEl) {
         repEl.innerHTML = `
           <div class="report-box">
             <div><strong>연봉 재계약 완료:</strong> 총 ${uSum.renewedCount || 0}명 계약 갱신 · 페이롤 변동 <span class="tnum">${fmtMoney(uSum.payrollDelta || 0)}</span></div>
-            <div><strong>연봉 조정 신청:</strong> ${rep.arbitrationCases.length}건 (신청 마감 1/10 · 1월 30일 판정) · <strong>스프링캠프 불참:</strong> ${rep.holdoutEvents.length}건${rep.holdoutEvents.length ? ` · 보류수당 총 ${fmtMoney(rep.holdoutEvents.reduce((s, h) => s + (h.allowanceManwon || 0), 0))} (62일 · 약정 연봉 공제)` : ""}</div>
+            <div><strong>연봉 중재 신청:</strong> ${rep.arbitrationCases.length}건 (신청 마감 1/10 · 1월 23일 판정 마감 · 1/24 연봉 확정 마감) · <strong>스프링캠프 불참:</strong> ${rep.holdoutEvents.length}건${rep.holdoutEvents.length ? ` · 보류수당 총 ${fmtMoney(rep.holdoutEvents.reduce((s, h) => s + (h.allowanceManwon || 0), 0))} (62일 · 약정 연봉 공제)` : ""}</div>
             ${
               // [복잡도·감사6] 조정 대기·판정 목록 최대 8줄 → details 접힘(요약 상시 2줄 유지, 행 텍스트 그대로)
               rep.arbitrationCases.length || arbResults.length
-                ? `<details class="front-deep"><summary><span class="tiny">조정 대기 ${rep.arbitrationCases.length}건 · 1/30 판정 ${arbResults.length}건</span></summary><div style="margin-top:6px">
+                ? `<details class="front-deep"><summary><span class="tiny">중재 대기 ${rep.arbitrationCases.length}건 · 1/23 판정 ${arbResults.length}건</span></summary><div style="margin-top:6px">
             ${rep.arbitrationCases
               .slice(0, 4)
               .map(

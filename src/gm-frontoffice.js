@@ -62,19 +62,23 @@
       }
       // [요청·규정] FA 시즌 캘린더 — 11/1 스토브리그 개시(한국시리즈 종료) · 11/5 공시 · 11/6 협상 개시
       add(`${yr}-11-01`, "스토브리그 개시 · FA 시즌 오픈", "한국시리즈 종료 — FA 시장 준비 기간", "EVENT", "offseason", "fa");
-      add(`${yr}-11-05`, "FA 공시", "자격 취득 선수 전원 명단 공표 · 시즌 정산(연봉 재계약·FA 연차)", "DEADLINE", "offseason", "fa");
+      add(`${yr}-11-05`, "FA 공시", "자격 취득 선수 전원 명단 공표 · 시즌 정산(FA 연차·계약연수 반영)", "DEADLINE", "offseason", "fa");
       add(`${yr}-11-06`, "FA 협상 개시", "원소속구단 우선협상(공시 후 7일) — 이후 전 구단 자유협상", "WINDOW", "offseason", "fa");
       add(`${yr}-11-01`, "MLB 포스팅 기간 시작", "12/5까지 · OVR 90+ 또는 능력치 95+ · 7시즌+", "WINDOW", "offseason", "posting");
-      if (!(off && off.isStoveStepDone && off.isStoveStepDone(context, "salary", yr + 1))) {
-        add(`${yr}-12-01`, "연봉 재계약 마감 (폴백 자동 처리)", "직접 처리하지 않으면 '적정 협상'으로 자동 체결", "DEADLINE", "offseason", "salary");
-      }
+      add(`${yr}-11-18`, "보류선수 명단 제출 마감", "2027 개정 KBO 규약 제56조 (11/25→11/18) · 11/24 비활동기간 개시", "DEADLINE", "offseason", "salary");
       add(`${yr}-12-10`, "예산 상한 심사 · 상무 정기 입대", "상한 초과 시 제재금 · 3회 연속 초과 시 1R 지명권 하락", "DEADLINE", "offseason", "nonfa"); // [복잡도 1차] 구용어 통일
-      add(`${yr}-01-15`, "FA 시장 마감", "미계약 FA는 AI 구단 입찰로 정리", "DEADLINE", "offseason", "fa");
       if (!(off && off.isStoveStepDone && off.isStoveStepDone(context, "salary", yr))) {
-        add(`${yr}-01-31`, "연봉 재계약 마감", "직접 처리하지 않으면 '적정 협상'으로 자동 체결", "DEADLINE", "offseason", "salary");
+        add(`${yr}-01-10`, "연봉 중재 신청 마감 (18:00)", "KBO 규약 제75조 · 3년차 이상 미합의 보류선수 중재 신청 기한", "DEADLINE", "offseason", "salary");
+      }
+      add(`${yr}-01-15`, "FA 시장 마감", "미계약 FA는 AI 구단 입찰로 정리", "DEADLINE", "offseason", "fa");
+      if (Array.isArray(context.pendingArbitrationCases) && context.pendingArbitrationCases.length > 0) {
+        add(`${yr}-01-23`, "연봉 중재위원회 판정 마감", "2027 개정 KBO 규약 (1/30→1/23) · 중재 접수 건 최종 판정", "DEADLINE", "offseason", "salary");
+      }
+      if (!(off && off.isStoveStepDone && off.isStoveStepDone(context, "salary", yr))) {
+        add(`${yr}-01-24`, "연봉 협상 최종 확정 마감 (선수계약 승인)", "2027 개정 KBO 규약 제44조 (1/31→1/24) · 미계약 시 1/25부터 보류수당 · 미처리 시 자동 체결", "DEADLINE", "offseason", "salary");
       }
       if (!(off && off.isStoveStepDone && off.isStoveStepDone(context, "foreign", yr))) {
-        add(`${yr}-01-31`, "외국인 계약 마감", "재계약·신규 영입을 하지 않으면 자동 처리", "DEADLINE", "offseason", "foreign");
+        add(`${yr}-01-24`, "외국인 계약 마감", "2027 개정 규약 (1/31→1/24) · 1/25 참가활동기간 개시 전 마무리", "DEADLINE", "offseason", "foreign");
       }
     });
 
@@ -117,13 +121,13 @@
     const priorityEnd = declaredThisCycle && context.faPriorityEndsDate ? context.faPriorityEndsDate : `${prevY}-11-13`;
     const faOpenNow = declaredThisCycle && context.faMarketPhase && context.faMarketPhase !== "PRIORITY";
     const phases = [
-      // [요청·규정] FA 시즌 캘린더: 11/5 시즌 정산·공시 → 11/6 우선협상 개시(7일) → 이후 자유협상(1/15 마감)
-      { key: "salary", label: "시즌 정산 · 연봉 재계약", start: `${prevY}-11-05`, end: firstYear ? `${K}-01-31` : `${prevY}-12-01`, isDone: done("salary"), target: { tab: "offseason", sub: "salary" } },
+      // [2027 개정 KBO 규약] 11/5 FA 공시 → 11/18 보류명단 마감 → 1/10 중재 신청 → 1/23 중재 판정 → 1/24 연봉·외국인 최종 확정 → 1/25 활동 개시
+      { key: "salary", label: "연봉 재계약 · 선수계약 승인 (1/24 마감)", start: `${prevY}-11-05`, end: `${K}-01-24`, isDone: done("salary"), target: { tab: "offseason", sub: "salary" } },
       { key: "faPriority", label: "FA 원소속 우선협상", start: `${prevY}-11-06`, end: priorityEnd, isDone: faOpenNow, target: { tab: "offseason", sub: "fa" } },
       { key: "faOpen", label: "FA 자유협상", start: priorityEnd, end: `${K}-01-15`, isDone: false, target: { tab: "offseason", sub: "fa" } },
-      { key: "foreign", label: "외국인 · 아시아쿼터 계약", start: `${prevY}-11-05`, end: `${K}-01-31`, isDone: done("foreign"), target: { tab: "offseason", sub: "foreign" } },
-      { key: "foreignIntent", label: "외국인 재계약 의사 통보(11/25 마감)", start: `${prevY}-11-20`, end: `${prevY}-11-25`, isDone: done("foreign"), target: { tab: "offseason", sub: "foreign" } },
-      { key: "camp", label: "코치진 · 스프링캠프", start: `${K}-02-01`, end: `${K}-03-21`, isDone: false, target: { tab: "offseason", sub: "camp" } }
+      { key: "foreign", label: "외국인 · 아시아쿼터 계약 (1/24 마감)", start: `${prevY}-11-05`, end: `${K}-01-24`, isDone: done("foreign"), target: { tab: "offseason", sub: "foreign" } },
+      { key: "foreignIntent", label: "외국인 재계약 의사 · 보류명단 (11/18 마감)", start: `${prevY}-11-12`, end: `${prevY}-11-18`, isDone: done("foreign"), target: { tab: "offseason", sub: "foreign" } },
+      { key: "camp", label: "참가활동기간 · 스프링캠프 (1/25 개시)", start: `${K}-01-25`, end: `${K}-03-21`, isDone: false, target: { tab: "offseason", sub: "camp" } }
     ];
     return phases.map((ph) => {
       let status;
@@ -503,16 +507,27 @@
       const allP = team.getAllPlayers ? team.getAllPlayers() : [...(team.roster1G || []), ...(team.roster2G || [])];
       const mkt = g.Economy && typeof g.Economy.getMarketingSummary === "function" ? g.Economy.getMarketingSummary(context, team) : null;
 
-      // 1) 1월 연봉조정위원회 & 미계약(캠프 불참) 선수 정리
+      // 1) 1월 연봉중재위원회 & 미계약 선수 · 연봉 협상 최종 확정 마감(1/24)
       const arbPlayers = allP.filter((p) => p && p.arbitrationPending);
       if (m === 1 && arbPlayers.length > 0) {
         add(
           "ADV_SPRING_ARBITRATION",
-          `1월 연봉조정위원회 · 미계약 선수 ${arbPlayers.length}명 정리 (${arbPlayers[0].name} 등)`,
-          "1월 10일 신청 마감·1월 30일 연봉조정위 판정 전까지 미계약 선수를 정리해 스프링캠프 불참(Holdout)을 막으세요.",
+          `1월 연봉중재위원회 · 미계약 선수 ${arbPlayers.length}명 정리 (${arbPlayers[0].name} 등)`,
+          "1월 10일 중재 신청 마감 · 1월 23일 연봉중재위 판정 · 1월 24일 선수계약 승인 마감 전까지 정리해 보류수당(1/25 기준)·캠프 불참을 막으세요.",
           { tab: "manager", managerFace: "archetype" },
           "스프링캠프 의무"
         );
+      }
+      if (m === 1 && day <= 24 && !(g.Offseason && g.Offseason.isStoveStepDone && g.Offseason.isStoveStepDone(context, "salary", context.currentYear))) {
+        const beforeLen = out.length;
+        add(
+          "ADV_SALARY_DEADLINE",
+          `연봉 협상 최종 확정 마감 D-${Math.max(0, 24 - day)} (1월 24일 · 선수계약 승인)`,
+          "2027 개정 KBO 규약 제44조에 따라 1월 24일까지 연봉 계약을 확정해야 합니다. 미처리 시 1/24 자동 체결, 미계약 보류선수는 1/25부터 보류수당이 발생합니다.",
+          { tab: "offseason", sub: "salary" },
+          "규약 마감"
+        );
+        if (out.length > beforeLen) out.unshift(out.pop());
       }
 
       // 1-b) 시즌 개막 공약 선언 (2~3월 개막 전, 당해 미선언 시)
@@ -824,13 +839,13 @@
         );
       }
 
-      // 7) 보류선수 명단(11월 25일) · 2차 드래프트 35인 보호 · 은퇴 선수 예우 확정 (11월)
+      // 7) 보류선수 명단(11월 18일 · 2027 개정) · 2차 드래프트 35인 보호 · 은퇴 선수 예우 확정 (11월)
       if (m === 11 && team._reserveRetireReviewYear !== year) {
         const vets = allP.filter((p) => p && p.nationality === "KOR" && (p.age || 0) >= 36);
         add(
           "ADV_OFFSEASON_RESERVE_RETIRE",
-          `보류선수 명단(11/25) · 35인 보호 · 은퇴 예우 확정${vets.length ? ` (베테랑 ${vets.length}명)` : ""}`,
-          "보류선수 명단 정리와 2차 드래프트 35인 보호명단, 베테랑 은퇴식·코치 연수 예우를 최종 확정하세요.",
+          `보류선수 명단(11/18 마감) · 35인 보호 · 은퇴 예우 확정${vets.length ? ` (베테랑 ${vets.length}명)` : ""}`,
+          "2027 개정 규약(11/25→11/18)에 맞춰 보류선수 명단, 2차 드래프트 35인 보호명단, 베테랑 은퇴식·코치 연수 예우를 최종 확정하세요.",
           { tab: "offseason", sub: "nonfa" },
           "스토브리그 직결",
           "은퇴 예우 · 명단 확정"
