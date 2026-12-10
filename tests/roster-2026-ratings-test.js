@@ -59,11 +59,11 @@ assert(moonDongJu && moonDongJu.age === 23 && moonDongJu.getTrueOvr() >= 75 && m
 const anWooJin = findPlayer("KIW", "안우진");
 assert(anWooJin && anWooJin.age === 27 && anWooJin.getTrueOvr() >= 85, "KIW 안우진 스펙 오류");
 
-// 3. 동명이인 구분 검증 (KT 최원준 외야수 vs DOO 최원준 선발투수, SSG 화이트 vs HAN 화이트)
+// 3. 동명이인 구분 검증 (KT 최원준 외야수 vs DOO 최원준(B) 선발투수, SSG 아빌라 vs HAN 화이트)
 const ktChoi = findPlayer("KT", "최원준");
-const dooChoi = findPlayer("DOO", "최원준");
+const dooChoi = findPlayer("DOO", "최원준(B)");
 assert(ktChoi && ktChoi.type === "batter" && ktChoi.age === 29 && ktChoi.getTrueOvr() >= 79, "KT 최원준(타자) 오류");
-assert(dooChoi && dooChoi.type === "pitcher" && dooChoi.age === 32 && dooChoi.getTrueOvr() >= 74, "DOO 최원준(투수) 오류");
+assert(dooChoi && dooChoi.type === "pitcher" && dooChoi.age === 32 && dooChoi.getTrueOvr() >= 74, "DOO 최원준(B)(투수) 오류");
 
 const ssgAvila = findPlayer("SSG", "아빌라");
 const hanWhite = findPlayer("HAN", "화이트");
