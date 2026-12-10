@@ -8297,6 +8297,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           openTDLSummaryModal(ctx, tdlSummaryEv.report);
         }
       }
+      // [11/4 시즌 결산 특집호 모달 — 포스트시즌 종료 다음 날 자동 1회 오픈]
+      const seasonRetroEv = (res.dailyEvents || []).find((ev) => ev && ev.type === "SEASON_RETRO" && ev.report);
+      if (seasonRetroEv && GM.UIRecords && typeof GM.UIRecords.openSeasonReviewModal === "function") {
+        const bdCheckSr = $("gmModalBackdrop");
+        if (!bdCheckSr || bdCheckSr.hidden) {
+          GM.UIRecords.openSeasonReviewModal(ctx, seasonRetroEv.report);
+        }
+      }
       const afterBrief = res.todaysBriefing;
       const newItems = afterBrief && Array.isArray(afterBrief.mustDo) ? afterBrief.mustDo.filter((t) => !beforeIds.has(t.id) && !STATE.quickDoneIds.has(t.id)) : [];
       // 순간 톤-3 우승(자동 결산 경로 판독) → 순간 톤-2 개막(3/22 크로스) → [요청] 연말 결산(1/1) → P1.5 시트 — 시트는 모먼트가 닫힌 뒤에
@@ -9787,6 +9795,12 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           if (rep && GM.UIRecords && typeof GM.UIRecords.openAllStarModal === "function") {
             GM.UIRecords.openAllStarModal(STATE.ctx, rep);
           }
+          return;
+        }
+        const srBtn = e.target.closest("[data-open-season-review-year]");
+        if (srBtn && STATE.ctx && GM.UIRecords && typeof GM.UIRecords.openSeasonReviewModal === "function") {
+          e.preventDefault();
+          GM.UIRecords.openSeasonReviewModal(STATE.ctx, Number(srBtn.dataset.openSeasonReviewYear));
           return;
         }
       });

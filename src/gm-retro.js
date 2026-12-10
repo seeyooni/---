@@ -454,6 +454,9 @@
       ownerSupport: buildOwnerSupportSummary(context, team)
     };
 
+    // [시즌 결산 특집호] 과거 연도 재열람 시에도 당시 주역·수상·평결 스냅샷을 그대로 복원할 수 있도록 경량 저장
+    report.reviewSnapshot = buildSeasonReviewSnapshot(context, team, report);
+
     if (!Array.isArray(context.seasonRetros)) context.seasonRetros = [];
     context.seasonRetros = context.seasonRetros.filter((r) => r.year !== year);
     context.seasonRetros.unshift(report);
@@ -461,6 +464,243 @@
 
     takeRosterSnapshot(context);
     return report;
+  }
+
+  function formatPlayerLine(p) {
+    if (!p) return "";
+    const r = p.rec || {};
+    if (p.type === "pitcher") {
+      const ip = Number(r.ip || 0);
+      const era = ip > 0 ? ((Number(r.er || 0) * 9) / ip).toFixed(2) : "-";
+      return `${r.w || 0}승 ${r.l || 0}패${r.sv ? ` ${r.sv}세이브` : ""}${r.hld ? ` ${r.hld}홀드` : ""} · ERA ${era} · ${ip.toFixed(1)}이닝`;
+    }
+    const ab = Number(r.ab || 0);
+    const h = Number(r.h || 0);
+    const avg = ab > 0 ? (h / ab).toFixed(3).replace(/^0/, "") : ".000";
+    return `타율 ${avg} · ${r.hr || 0}홈런 · ${r.rbi || 0}타점`;
+  }
+
+  function buildSeasonReviewSnapshot(context, team, report) {
+    const year = report.year;
+    const allP = team ? teamPlayers(team) : [];
+    const bestBat = allP
+      .filter((p) => p && p.type === "batter")
+      .sort((a, b) => warOf(b) - warOf(a))[0] || null;
+    const bestPit = allP
+      .filter((p) => p && p.type === "pitcher")
+      .sort((a, b) => warOf(b) - warOf(a))[0] || null;
+
+    const psRec = (context.postseasonHistory || []).find((h) => h && Number(h.year) === Number(year)) || null;
+    const isChamp = Boolean(psRec && psRec.championTeamId === team.id);
+    const psPayout = psRec && Number.isFinite(Number(psRec.userTeamPayout)) ? Number(psRec.userTeamPayout) : 0;
+
+    // 구단주 평결 (읽기 전용 SSOT: KBO_GM.Career.computeAnnualReview)
+    let annualReview = null;
+    if (KBO_GM && KBO_GM.Career && typeof KBO_GM.Career.computeAnnualReview === "function") {
+      try {
+        annualReview = KBO_GM.Career.computeAnnualReview(context, year);
+      } catch (_e) {
+        annualReview = null;
+      }
+    }
+
+    // 올해 은퇴/작별 베테랑 1명 (퇴단·은퇴 아카이브 또는 이탈자 중 최고 WAR/연차)
+    const retiredThisYear = (context.retiredArchive || [])
+      .filter((r) => r && Number(r.retiredYear || r.year) === Number(year) && (!r.teamId || r.teamId === team.id))
+      .sort((a, b) => (b.careerWar || b.ovr || 0) - (a.careerWar || a.ovr || 0))[0] || null;
+    const farewell = retiredThisYear
+      ? { name: retiredThisYear.name, pos: retiredThisYear.pos || "", age: retiredThisYear.age || null, kind: "RETIRED", note: `현역 은퇴 · 통산 ${retiredThisYear.seasons || ""}시즌의 헌신에 감사드립니다.` }
+      : (report.departed && report.departed[0]
+          ? { name: report.departed[0].name, pos: report.departed[0].pos || "", age: null, kind: "DEPARTED", note: `${report.departed[0].destination}으로 떠난 주축 (WAR ${report.departed[0].war})` }
+          : null);
+
+    // 주장/간판 이름
+    const captain = allP.find((p) => p && p.id === team.captainId) || bestBat || bestPit || null;
+
+    // 내일(11/5) FA 자격 임박 핵심 선수 3명
+    const upcomingFA = allP
+      .filter((p) => p && p.nationality === "KOR" && !p.isAsianQuarter && ((p.faYearsLeft != null && p.faYearsLeft <= 1) || (year === 2026 && p.fa2026Grade)))
+      .sort((a, b) => warOf(b) - warOf(a) || b.getTrueOvr() - a.getTrueOvr())
+      .slice(0, 3)
+      .map((p) => ({ name: p.name, pos: p.pos, age: p.age, ovr: p.getTrueOvr(), war: r1(warOf(p)) }));
+
+    // 당해 개막 공약
+    const pledge = team && team.seasonPledge && Number(team.seasonPledge.year) === Number(year)
+      ? { label: team.seasonPledge.label, achieved: team.seasonPledge.achieved ?? (report.goal ? report.goal.achieved : null) }
+      : null;
+
+    return {
+      isChamp,
+      psChampionName: psRec ? psRec.championTeamName : null,
+      psMvpName: psRec ? psRec.ksMvpName || (psRec.ksMvp && psRec.ksMvp.name) || null : null,
+      psPayout,
+      teamMvps: {
+        batter: bestBat ? { name: bestBat.name, pos: bestBat.pos, war: r1(warOf(bestBat)), ovr: bestBat.getTrueOvr(), line: formatPlayerLine(bestBat) } : null,
+        pitcher: bestPit ? { name: bestPit.name, pos: bestPit.pos, war: r1(warOf(bestPit)), ovr: bestPit.getTrueOvr(), line: formatPlayerLine(bestPit) } : null
+      },
+      farewell,
+      captainName: captain ? captain.name : "선수단 대표",
+      fanRatio: Number.isFinite(Number(team.fanRatio)) ? Math.round(Number(team.fanRatio)) : 55,
+      ownerTrust: Number.isFinite(Number(team.ownerTrust)) ? Math.round(Number(team.ownerTrust)) : 60,
+      annualReview: annualReview
+        ? { grade: annualReview.grade, totalScore: annualReview.totalScore, comment: annualReview.comment, archetypeLabel: annualReview.archetypeLabel }
+        : null,
+      pledge,
+      upcomingFA
+    };
+  }
+
+  /**
+   * [시즌 결산 특집호] 4장 모달 렌더링용 단일 페이로드 조합 (라이브 11/4 및 기록실 과거 연도 재열람 공용)
+   */
+  function buildSeasonReviewPayload(context, yearOrReport) {
+    if (!context) return null;
+    const reports = Array.isArray(context.seasonRetros) ? context.seasonRetros : [];
+    const report =
+      yearOrReport && typeof yearOrReport === "object"
+        ? yearOrReport
+        : reports.find((r) => r && Number(r.year) === Number(yearOrReport)) || reports[0] || null;
+    if (!report) return null;
+
+    const team = (context.kboTeams || []).find((t) => t.id === report.teamId) || (typeof context.getUserTeam === "function" ? context.getUserTeam() : null);
+    const snap = report.reviewSnapshot || (team ? buildSeasonReviewSnapshot(context, team, report) : {});
+    const year = report.year;
+    const rank = Number(report.rank) || 5;
+    const rec = report.record || { w: 0, l: 0, d: 0, rs: 0, ra: 0 };
+    const isChamp = Boolean(snap.isChamp);
+
+    // 1) 시즌 결과별 4종 톤 분기 (Creative Director 설계)
+    let tone = "REBUILD";
+    let bannerTag = `${year} SEASON REVIEW · 구단 납회 브리핑`;
+    let frontHeadline = `순위표 너머의 수확 — ${report.teamName}, 내일을 확인한 ${rec.w}승의 계절`;
+    if (isChamp) {
+      tone = "CHAMPION";
+      bannerTag = `${year} SPECIAL EXTRA · 한국시리즈 우승 호외`;
+      frontHeadline = `마침내 정점에 서다 — ${report.teamName}, ${year} 한국시리즈 대관식`;
+    } else if (rank <= 5) {
+      tone = "POSTSEASON";
+      bannerTag = `${year} SEASON REVIEW · 가을야구 결산`;
+      frontHeadline = `가을은 여기까지였으나 — ${report.teamName}, 마지막까지 싸운 ${year}년`;
+    } else if (rank >= 9) {
+      tone = "BOTTOM";
+      bannerTag = `${year} SEASON REVIEW · 시즌 결산 사설`;
+      frontHeadline = `뼈아픈 겨울의 문턱 — ${report.teamName}, ${rec.l}패가 남긴 숙제`;
+    }
+
+    // 2) 우리 팀 리그 수상 뱃지 (awardsHistory에 해당 연도 기록이 있으면 연결)
+    const awardEntry = (context.awardsHistory || []).find((a) => a && Number(a.year) === Number(year)) || null;
+    const teamAwards = [];
+    if (awardEntry) {
+      if (awardEntry.mvp && awardEntry.mvp.teamId === report.teamId) teamAwards.push(`정규시즌 MVP · ${awardEntry.mvp.name}`);
+      if (awardEntry.rookie && awardEntry.rookie.teamId === report.teamId) teamAwards.push(`신인왕 · ${awardEntry.rookie.name}`);
+      (awardEntry.goldenGlove || []).forEach((g) => {
+        if (g && g.teamId === report.teamId && teamAwards.length < 4) teamAwards.push(`골든글러브(${g.pos}) · ${g.name}`);
+      });
+    }
+
+    // 3) 납회식 3인의 한마디 (구단주 · 주장/간판 · 팬 여론)
+    const youngStar = (report.topGrowth && report.topGrowth[0]) || null;
+    const bestAcq = (report.acquired && report.acquired[0]) || null;
+    const ownerLine =
+      (snap.annualReview && snap.annualReview.comment) ||
+      (isChamp
+        ? "최고의 한 해였습니다. 우승의 영광을 내년에도 이어갈 수 있도록 전폭 지원하겠습니다."
+        : rank <= 5
+          ? "가을야구 무대에서 경쟁력을 증명했습니다. 다음 시즌에는 한 계단 더 올라서야 합니다."
+          : rank >= 9
+            ? "성적은 냉정합니다. 이번 겨울 프런트의 결단력을 증명해 주십시오."
+            : "과정의 의미는 있었으나 팬들의 눈높이는 더 높습니다. 알찬 스토브리그를 기대합니다.");
+
+    const captainLine = isChamp
+      ? "마지막 아웃카운트 순간을 평생 잊지 못할 겁니다. 이 동료들과 함께여서 해냈습니다."
+      : rank <= 5
+        ? "가을 무대의 아쉬움이 큽니다. 겨우내 부족했던 한 끗을 채워 반드시 돌아오겠습니다."
+        : youngStar
+          ? `결과는 아쉽지만 ${youngStar.name} 같은 후배들이 부쩍 성장했습니다. 내년엔 분명 달라질 겁니다.`
+          : "팬들께 죄송한 마음이 큽니다. 스프링캠프 첫날부터 다시 독하게 준비하겠습니다.";
+
+    const fanLine = isChamp
+      ? `${year}년 가을은 평생 안주감입니다. 우승 단장님, 올해 진짜 행복했습니다!`
+      : bestAcq && bestAcq.war >= 2.0
+        ? `${bestAcq.name}(${bestAcq.routeLabel}) 데려온 건 정말 신의 한 수였다. 이번 겨울도 믿어본다.`
+        : youngStar
+          ? `순위표는 아쉬웠어도 ${youngStar.name} 커가는 거 보는 맛에 야구장 갔다.`
+          : snap.fanRatio >= 60
+            ? "아쉬운 순간도 있었지만 끝까지 포기하지 않는 야구였다. 내년 개막전이 벌써 기다려진다."
+            : "이번 겨울 스토브리그가 진짜 시험대다. 팬들이 납득할 보강을 보여달라.";
+
+    // 4) 불운 시 유능감 보호 코멘트 (Game Designer 설계)
+    const luckNote =
+      report.luckWins <= -3 && report.netDecisionWins > 0
+        ? `득실점 기대 대비 불운(${report.luckWins}승)이 겹쳤으나, 프런트 영입 결정은 +${report.netDecisionWins}승을 만들어냈습니다.`
+        : report.luckWins >= 3
+          ? `기대 승수 대비 +${report.luckWins}승을 더 거둔 접전 강세 시즌이었습니다.`
+          : "";
+
+    // 5) 내년 최우선 과제 1~2개 자동 요약
+    const priorities = [];
+    if (report.departedWar > report.acquiredWar + 1.0) {
+      priorities.push(`전력 이탈(-${r1(report.departedWar - report.acquiredWar)} WAR) 보강: FA·외국인 시장 적극 공략`);
+    }
+    if (report.finance && (report.finance.deficitWeeks > 0 || (report.finance.available || 0) < 100000)) {
+      priorities.push("재정 건전성 회복: 연봉 총액 관리 및 가성비 리툴링");
+    }
+    if ((report.topDecline || []).length >= 2) {
+      priorities.push(`주축 노쇠화 대응: ${report.topDecline[0].name} 등 세대교체·육성 가속`);
+    }
+    if (!priorities.length) {
+      priorities.push(isChamp ? "왕조 수성: 핵심 내부 FA 단속 및 불펜 뎁스 유지" : "우승권 도약: 약점 포지션 정밀 보강과 내부 FA 정리");
+    }
+    if (priorities.length < 2 && (snap.upcomingFA || []).length > 0) {
+      priorities.push(`11/5 FA 개장 대비: ${snap.upcomingFA[0].name} 등 핵심 잔류 협상 전략 수립`);
+    }
+
+    return {
+      year,
+      teamId: report.teamId,
+      teamName: report.teamName,
+      tone,
+      bannerTag,
+      frontHeadline,
+      subHeadline: report.headline,
+      rank,
+      record: rec,
+      goal: report.goal,
+      expectedWins: report.expectedWins,
+      luckWins: report.luckWins,
+      luckNote,
+      postseason: {
+        isChamp,
+        championName: snap.psChampionName,
+        ksMvpName: snap.psMvpName,
+        payout: snap.psPayout || 0
+      },
+      teamMvps: snap.teamMvps || { batter: null, pitcher: null },
+      teamAwards,
+      topGrowth: (report.topGrowth || []).slice(0, 2),
+      topDecline: (report.topDecline || []).slice(0, 2),
+      farewell: snap.farewell || null,
+      voices: {
+        owner: ownerLine,
+        captainName: snap.captainName || "주장",
+        captain: captainLine,
+        fanRatio: snap.fanRatio,
+        fans: fanLine
+      },
+      review: snap.annualReview || null,
+      pledge: snap.pledge || null,
+      decisions: {
+        netDecisionWins: report.netDecisionWins,
+        acquiredWar: report.acquiredWar,
+        departedWar: report.departedWar,
+        bestAcquisition: (report.acquired && report.acquired[0]) || null,
+        biggestDeparture: (report.departed && report.departed[0]) || null
+      },
+      finance: report.finance || null,
+      upcomingFA: (snap.upcomingFA || []).slice(0, 3),
+      priorities: priorities.slice(0, 2),
+      ctaLabel: `${year} 시즌 마감 · 스토브리그로`
+    };
   }
 
   return {
@@ -473,6 +713,7 @@
     buildTradeLedgerSummary, // [수정·감사] 프로브·점검용 공개(내부 계산은 buildSeasonRetrospective 와 동일)
     takeRosterSnapshot,
     buildSeasonRetrospective,
+    buildSeasonReviewPayload,
     buildYearSettlement
   };
 });

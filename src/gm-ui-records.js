@@ -75,7 +75,10 @@
     const sign = (v) => `${v >= 0 ? "+" : ""}${v}`;
     const card = (r, open) => `
       <details class="report-box" style="margin-bottom:12px" ${open ? "open" : ""}>
-        <summary style="cursor:pointer;font-weight:700">${esc(r.headline)}</summary>
+        <summary style="cursor:pointer;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span>${esc(r.headline)}</span>
+          <button type="button" class="btn-xs ghost" data-open-season-review-year="${r.year}">결산 특집호 보기</button>
+        </summary>
         ${seasonMomentsHtml(ctx, r)}
         <div class="grid-3col" style="margin-top:10px">
           <div class="scout-card">
@@ -1060,12 +1063,235 @@
     bd.hidden = false;
   }
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [시즌 결산 특집호 · 구단 납회 브리핑 모달]
+   *   - 4장 스텝 슬라이드 + 1클릭 '한눈에 보기' 하이브리드
+   *   - 기존 #gmModalBackdrop 재사용 (포커스 트랩 · Esc · --ui-zoom · 다크/라이트 테마 상속)
+   * ═══════════════════════════════════════════════════════════════════════ */
+  let _srKeyHandler = null;
+  function openSeasonReviewModal(ctx, yearOrReport) {
+    const bd = $("gmModalBackdrop");
+    const titleEl = $("gmModalTitle");
+    const bodyEl = $("gmModalBody");
+    if (!bd || !titleEl || !bodyEl || !ctx || !GM.Retro || typeof GM.Retro.buildSeasonReviewPayload !== "function") return;
+
+    const p = GM.Retro.buildSeasonReviewPayload(ctx, yearOrReport);
+    if (!p) return;
+
+    const sign = (v) => `${Number(v) >= 0 ? "+" : ""}${v}`;
+    const toneClass = `sr-tone-${String(p.tone || "REBUILD").toLowerCase()}`;
+    const slideTitles = ["1면 호외 · 시즌 총평", "올해의 주역 & 납회식", "단장 성적표 & 재정", "스토브리그 예고"];
+    let step = 0;
+    let overviewMode = false;
+
+    const renderSlide0 = () => `
+      <div class="sr-masthead ${toneClass}">
+        <div class="sr-kicker">${esc(p.bannerTag)}</div>
+        <h3 class="sr-headline">${esc(p.frontHeadline)}</h3>
+        <div class="sr-hero-row">
+          <div class="sr-hero-rank tnum">${p.rank}<span>위</span></div>
+          <div class="sr-hero-meta">
+            <div class="sr-hero-rec tnum">${p.record.w}승 ${p.record.l}패${p.record.d ? ` ${p.record.d}무` : ""}</div>
+            <div class="tiny muted tnum">득점 ${p.record.rs} · 실점 ${p.record.ra} · 기대 승수 ${p.expectedWins}승 (운 ${sign(p.luckWins)}승)</div>
+            <div class="sr-chips">
+              ${p.postseason.isChamp ? `<span class="sr-chip gold">한국시리즈 우승</span>` : p.rank <= 5 ? `<span class="sr-chip">가을야구 진출</span>` : `<span class="sr-chip muted">정규시즌 마감</span>`}
+              ${p.goal ? `<span class="sr-chip ${p.goal.achieved ? "good" : "bad"}">구단주 목표(${p.goal.targetRank}위) ${p.goal.achieved ? "달성" : "미달"}</span>` : ""}
+              ${p.postseason.championName && !p.postseason.isChamp ? `<span class="sr-chip muted">${p.year} KS 우승: ${esc(p.postseason.championName)}${p.postseason.ksMvpName ? ` (MVP ${esc(p.postseason.ksMvpName)})` : ""}</span>` : ""}
+            </div>
+          </div>
+        </div>
+        ${p.luckNote ? `<div class="sr-note">${esc(p.luckNote)}</div>` : ""}
+      </div>`;
+
+    const renderSlide1 = () => {
+      const mBat = p.teamMvps && p.teamMvps.batter;
+      const mPit = p.teamMvps && p.teamMvps.pitcher;
+      return `
+        <div class="sr-section">
+          <div class="grid-2col">
+            <div class="scout-card">
+              <div class="tiny muted">올해의 팀 타자 MVP</div>
+              ${mBat ? `<strong>${esc(mBat.name)} <span class="muted">${esc(mBat.pos)}</span></strong><div class="tiny tnum">WAR <strong>${mBat.war}</strong> · OVR ${mBat.ovr}</div><div class="tiny muted">${esc(mBat.line)}</div>` : `<div class="tiny muted">-</div>`}
+            </div>
+            <div class="scout-card">
+              <div class="tiny muted">올해의 팀 투수 MVP</div>
+              ${mPit ? `<strong>${esc(mPit.name)} <span class="muted">${esc(mPit.pos)}</span></strong><div class="tiny tnum">WAR <strong>${mPit.war}</strong> · OVR ${mPit.ovr}</div><div class="tiny muted">${esc(mPit.line)}</div>` : `<div class="tiny muted">-</div>`}
+            </div>
+          </div>
+          ${p.teamAwards && p.teamAwards.length ? `<div class="sr-chips" style="margin-top:8px">${p.teamAwards.map((a) => `<span class="sr-chip gold">🏆 ${esc(a)}</span>`).join("")}</div>` : ""}
+          <div class="sr-growth-row tiny">
+            <span><strong>성장 TOP</strong>: ${(p.topGrowth || []).map((x) => `${esc(x.name)} ${x.ovrBefore}→<strong class="text-good">${x.ovrNow}</strong>`).join(" · ") || "해당 없음"}</span>
+            ${(p.topDecline || []).length ? `<span><strong>하락</strong>: ${p.topDecline.map((x) => `${esc(x.name)} ${x.ovrBefore}→<strong class="text-bad">${x.ovrNow}</strong>`).join(" · ")}</span>` : ""}
+          </div>
+          ${p.farewell ? `<div class="sr-farewell tiny"><strong>작별 인사 · ${esc(p.farewell.name)}</strong>${p.farewell.pos ? ` (${esc(p.farewell.pos)})` : ""} — ${esc(p.farewell.note)}</div>` : ""}
+          <div class="sr-voices">
+            <div class="sr-voice"><span class="sr-voice-who">구단주</span><p>"${esc(p.voices.owner)}"</p></div>
+            <div class="sr-voice"><span class="sr-voice-who">주장 · ${esc(p.voices.captainName)}</span><p>"${esc(p.voices.captain)}"</p></div>
+            <div class="sr-voice"><span class="sr-voice-who">팬 여론 (팬심 ${p.voices.fanRatio})</span><p>"${esc(p.voices.fans)}"</p></div>
+          </div>
+        </div>`;
+    };
+
+    const renderSlide2 = () => {
+      const rv = p.review;
+      const fin = p.finance;
+      const best = p.decisions.bestAcquisition;
+      const dep = p.decisions.biggestDeparture;
+      return `
+        <div class="sr-section">
+          <div class="sr-grade-banner">
+            <div class="sr-stamp ${rv && (rv.grade === "S" || rv.grade === "A") ? "good" : rv && (rv.grade === "D" || rv.grade === "F") ? "bad" : ""}">${esc(rv ? rv.grade : "-")}</div>
+            <div>
+              <div class="tiny muted">${esc((rv && rv.archetypeLabel) || "구단주")} 연말 공식 평결${rv ? ` · 종합 ${rv.totalScore}점` : ""}</div>
+              <strong>${esc((rv && rv.comment) || p.voices.owner)}</strong>
+              ${p.pledge ? `<div class="tiny" style="margin-top:4px">개막 공약 '${esc(p.pledge.label)}' — <strong class="${p.pledge.achieved ? "text-good" : "text-bad"}">${p.pledge.achieved ? "달성" : "미달"}</strong></div>` : ""}
+            </div>
+          </div>
+          <div class="grid-3col" style="margin-top:10px">
+            <div class="scout-card">
+              <div class="tiny muted">프런트 결정 순효과</div>
+              <div class="metric-block-val tnum ${p.decisions.netDecisionWins >= 0 ? "text-good" : "text-bad"}">${sign(p.decisions.netDecisionWins)}승</div>
+              <div class="tiny muted tnum">영입 +${p.decisions.acquiredWar} / 이탈 -${p.decisions.departedWar}</div>
+            </div>
+            <div class="scout-card">
+              <div class="tiny muted">최고의 영입</div>
+              ${best ? `<strong>${esc(best.name)}</strong><div class="tiny muted">${esc(best.routeLabel)} · WAR <strong class="text-good">${sign(best.war)}</strong></div>` : `<div class="tiny muted">해당 없음</div>`}
+            </div>
+            <div class="scout-card">
+              <div class="tiny muted">가장 아쉬운 이탈</div>
+              ${dep ? `<strong>${esc(dep.name)}</strong><div class="tiny muted">${esc(dep.destination)} · WAR ${dep.war}${dep.estimated ? "*" : ""}</div>` : `<div class="tiny muted">이탈 없음</div>`}
+            </div>
+          </div>
+          ${fin ? `
+            <div class="sr-fin-strip tiny tnum">
+              <span>시즌 수익 <strong>${fmtMoney(fin.revenue)}</strong></span>
+              <span>연봉 총액 <strong>${fmtMoney(fin.payroll)}</strong></span>
+              <span>이월금 <strong>${fmtMoney(fin.carryover)}</strong></span>
+              ${p.postseason.payout > 0 ? `<span>PS 배당 <strong class="text-good">+${fmtMoney(p.postseason.payout)}</strong></span>` : ""}
+              ${fin.deficitWeeks > 0 ? `<span class="text-bad">적자 ${fin.deficitWeeks}주</span>` : `<span class="text-good">건전 흑자 마감</span>`}
+            </div>` : ""}
+        </div>`;
+    };
+
+    const renderSlide3 = () => `
+      <div class="sr-section">
+        <div class="scout-card" style="margin-bottom:10px">
+          <strong class="tiny" style="display:block;margin-bottom:6px">내년 스토브리그 최우선 과제</strong>
+          <ul class="sr-priority-list">
+            ${(p.priorities || []).map((pr) => `<li>${esc(pr)}</li>`).join("")}
+          </ul>
+        </div>
+        <div class="scout-card">
+          <strong class="tiny" style="display:block;margin-bottom:6px">11월 5일 FA 공시 예정 · 우리 구단 핵심 선수</strong>
+          ${(p.upcomingFA || []).length
+            ? `<div class="sr-fa-list">${p.upcomingFA.map((f) => `<div class="sr-fa-item"><strong>${esc(f.name)}</strong> <span class="tiny muted">${esc(f.pos)} · ${f.age}세 · OVR ${f.ovr}</span> <span class="tiny tnum">올해 WAR <strong>${f.war}</strong></span></div>`).join("")}</div>`
+            : `<div class="tiny muted">주요 내부 FA 이탈 대상이 없습니다. 외부 영입·육성에 집중할 수 있습니다.</div>`}
+        </div>
+        <div class="sr-closing-note tiny muted">
+          ${p.year}년 시즌의 모든 기록이 구단 연감에 봉인되었습니다. 이제 스토브리그에서 새 시즌을 설계할 차례입니다.
+        </div>
+      </div>`;
+
+    const slides = [renderSlide0, renderSlide1, renderSlide2, renderSlide3];
+
+    const cleanup = () => {
+      if (_srKeyHandler) {
+        document.removeEventListener("keydown", _srKeyHandler);
+        _srKeyHandler = null;
+      }
+    };
+
+    const closeModal = (goRecords = false) => {
+      cleanup();
+      bd.hidden = true;
+      if (goRecords && B().STATE && B().renderAll) {
+        B().STATE.activeTab = "records";
+        B().STATE.recordsSubTab = "retro";
+        B().renderAll();
+      } else if (!goRecords && B().showToast) {
+        B().showToast("기록실 > 시즌 회고에서 언제든 결산 특집호를 다시 볼 수 있습니다.", "info");
+      }
+    };
+
+    const paint = () => {
+      titleEl.textContent = `${p.year} ${p.teamName} 시즌 결산 특집호`;
+      bodyEl.innerHTML = `
+        <div class="sr-wrap">
+          <div class="sr-topbar">
+            <span class="tiny muted">${overviewMode ? "전체 요약 보기" : `${step + 1} / ${slides.length}장 · ${slideTitles[step]}`}</span>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn-xs ghost" id="srToggleOverview">${overviewMode ? "슬라이드 보기" : "한눈에 보기"}</button>
+              <button type="button" class="btn-xs ghost" id="srSkipBtn">건너뛰기</button>
+            </div>
+          </div>
+          <div class="sr-stage" aria-live="polite">
+            ${overviewMode ? slides.map((fn, idx) => `<div class="sr-overview-block"><div class="sr-overview-label">${idx + 1}. ${slideTitles[idx]}</div>${fn()}</div>`).join("") : slides[step]()}
+          </div>
+          <div class="sr-nav">
+            ${overviewMode
+              ? `<button type="button" class="btn ghost" id="srGoRecordsBtn">기록실 상세 보기</button>
+                 <button type="button" class="btn primary" id="srFinishBtn">${esc(p.ctaLabel)}</button>`
+              : `<button type="button" class="btn ghost" id="srPrevBtn" ${step === 0 ? "disabled" : ""}>← 이전</button>
+                 <div class="sr-dots" role="tablist" aria-label="시즌 결산 페이지">
+                   ${slideTitles.map((t, i) => `<button type="button" class="sr-dot ${i === step ? "active" : ""}" data-sr-step="${i}" aria-label="${i + 1}/4장: ${esc(t)}" ${i === step ? 'aria-current="step"' : ""}></button>`).join("")}
+                 </div>
+                 ${step < slides.length - 1
+                   ? `<button type="button" class="btn primary" id="srNextBtn">다음 →</button>`
+                   : `<div style="display:flex;gap:6px"><button type="button" class="btn ghost" id="srGoRecordsBtn">기록실 상세</button><button type="button" class="btn primary" id="srFinishBtn">${esc(p.ctaLabel)}</button></div>`}`}
+          </div>
+        </div>`;
+
+      const tog = $("srToggleOverview");
+      if (tog) tog.addEventListener("click", () => { overviewMode = !overviewMode; paint(); });
+      const skip = $("srSkipBtn");
+      if (skip) skip.addEventListener("click", () => closeModal(false));
+      const prev = $("srPrevBtn");
+      if (prev) prev.addEventListener("click", () => { if (step > 0) { step -= 1; paint(); } });
+      const next = $("srNextBtn");
+      if (next) next.addEventListener("click", () => { if (step < slides.length - 1) { step += 1; paint(); } });
+      const fin = $("srFinishBtn");
+      if (fin) fin.addEventListener("click", () => closeModal(false));
+      const recBtn = $("srGoRecordsBtn");
+      if (recBtn) recBtn.addEventListener("click", () => closeModal(true));
+      bodyEl.querySelectorAll("[data-sr-step]").forEach((dot) => {
+        dot.addEventListener("click", () => {
+          step = Number(dot.dataset.srStep) || 0;
+          paint();
+        });
+      });
+    };
+
+    cleanup();
+    _srKeyHandler = (ev) => {
+      if (bd.hidden) { cleanup(); return; }
+      if (ev.key === "Escape") { cleanup(); return; }
+      if (overviewMode) return;
+      if (ev.key === "ArrowRight") {
+        ev.preventDefault();
+        if (step < slides.length - 1) { step += 1; paint(); }
+      } else if (ev.key === "ArrowLeft") {
+        ev.preventDefault();
+        if (step > 0) { step -= 1; paint(); }
+      } else if (ev.key >= "1" && ev.key <= "4") {
+        step = Number(ev.key) - 1;
+        paint();
+      } else if (ev.key === "Enter" && document.activeElement && !document.activeElement.closest("button")) {
+        ev.preventDefault();
+        if (step < slides.length - 1) { step += 1; paint(); } else { closeModal(false); }
+      }
+    };
+    document.addEventListener("keydown", _srKeyHandler);
+    paint();
+    bd.hidden = false;
+  }
+
   GM.UIRecords = {
     renderHonorNoticeBanner,
     renderSeasonRetroHtml,
     renderRecordsTab,
     renderHallOfFameSubtab,
     renderRivalryAllStarSubtab,
-    openAllStarModal
+    openAllStarModal,
+    openSeasonReviewModal
   };
 })(typeof window !== "undefined" ? window : globalThis);
