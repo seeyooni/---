@@ -457,3 +457,64 @@ assert(NC.rosterDev.length <= 8, `NC 육성 정원 초과: ${NC.rosterDev.length
 assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "NC"), "NC 정리 하위 전력이 방출 시장에 등재돼야 함");
 
 console.log("PASS 2027 실제 신인드래프트(NC) 12명 반영");
+
+// ─────────────────────────── 한화 이글스 11명 ───────────────────────────
+// 한화는 매 라운드 9번째 지명권을 행사 · 2026-10-03 전원 계약 완료 · 계약금 총 9억 원
+const HAN_EXPECTED = [
+  [1, 9, "민주홍", "SP", 19, 25000],
+  [2, 19, "이준우", "RP", 18, 15000],
+  [3, 29, "박찬희", "SP", 18, 10000],
+  [4, 39, "최수홍", "RP", 18, 8000],
+  [5, 49, "성재우", "SP", 18, 7000],
+  [6, 59, "김우성", "C", 20, 6000],
+  [7, 69, "양진후", "SP", 18, 5000],
+  [8, 79, "이준호", "SP", 18, 4000],
+  [9, 89, "이우재", "RP", 18, 4000],
+  [10, 99, "전현동", "SS", 18, 3000],
+  [11, 109, "서승운", "2B", 18, 3000]
+];
+const HAN = ctx.getTeam("HAN");
+assert(HAN, "한화 구단이 없습니다");
+const hanAll = HAN.getAllPlayers();
+const hanDrafted = hanAll.filter((p) => p.draftInfo && Number(p.draftInfo.year) === 2027);
+assert.strictEqual(hanDrafted.length, 11, `한화 2027 지명자 11명이어야 함 (현재 ${hanDrafted.length}명)`);
+assert.strictEqual(hanDrafted.reduce((s, p) => s + (p.signingBonus || 0), 0), 90000, "한화 계약금 총액 9억 원");
+assert.strictEqual(HAN.roster1G.some((p) => p.draftInfo && Number(p.draftInfo.year) === 2027), false, "한화 신인도 1군이 아닌 2군/육성군 배정");
+
+for (const [round, overall, name, pos, age, bonus] of HAN_EXPECTED) {
+  const p = hanAll.find((x) => x.name === name && x.draftInfo && x.draftInfo.year === 2027);
+  assert(p, `한화 ${round}R ${name} 선수가 로스터에 없습니다`);
+  assert.strictEqual(p.draftInfo.round, round, `한화 ${name} 라운드`);
+  assert.strictEqual(p.draftInfo.overallPick, overall, `한화 ${name} 전체순번`);
+  assert.strictEqual(p.pos, pos, `한화 ${name} 포지션`);
+  assert.strictEqual(p.age, age, `한화 ${name} 나이`);
+  assert.strictEqual(p.signingBonus, bonus, `한화 ${name} 계약금`);
+  assert.strictEqual(p.status, round <= 3 ? "2GUN" : "YUKSEONG", `한화 ${name} 배정`);
+}
+
+// 구단 계약 발표·정민혁 스카우트팀장 평가·아마추어 기록에서 확인된 강점과 보완점
+const hanByName = (n) => hanAll.find((p) => p.name === n && p.draftInfo && p.draftInfo.year === 2027);
+assert(hanByName("민주홍").st.stuff >= 66 && hanByName("민주홍").st.velo >= 70, "민주홍은 최고 150km·44이닝 75K의 즉시전력 평가");
+assert(hanByName("민주홍").st.control >= 58 && hanByName("민주홍").pitches.some((x) => x.k === "CB"), "민주홍은 14볼넷과 수준급 커브를 보유");
+assert(hanByName("이준우").st.stuff >= 58 && hanByName("이준우").pitches.some((x) => x.k === "SP" && x.m >= 62), "이준우는 21⅓이닝 25K와 경쟁력 있는 스플리터 보유");
+assert(hanByName("박찬희").st.stamina >= 60 && hanByName("박찬희").st.control <= 52, "박찬희는 53이닝 51K지만 21볼넷·7사구");
+assert(hanByName("박찬희").pitches.some((x) => x.k === "CB") && hanByName("박찬희").pitches.some((x) => x.k === "FC"), "박찬희 커브·커터 보유");
+assert.strictEqual(hanByName("박찬희").throws, "L", "박찬희 좌완");
+assert.strictEqual(hanByName("박찬희").bats, "R", "박찬희 우타");
+assert(hanByName("최수홍").potential >= 80 && hanByName("최수홍").st.stamina <= 40, "최수홍은 드래프트 전 고평가와 극소 이닝을 함께 반영");
+assert(hanByName("성재우").st.stamina >= 62 && hanByName("성재우").st.control >= 54, "성재우는 64⅓이닝 54K·21볼넷");
+assert(hanByName("김우성").st.power >= 60 && hanByName("김우성").st.contact >= 54, "김우성은 대학 105타수 7홈런·장타율 .610의 공격형 포수");
+assert(hanByName("양진후").st.control <= 46 && hanByName("양진후").st.stuff >= 54, "양진후는 38⅔이닝 36K지만 26볼넷·13사구");
+assert(hanByName("이준호").st.control <= 50 && hanByName("이준호").st.stuff >= 52, "이준호는 통산 71K지만 3학년 27⅓이닝 19볼넷");
+assert.strictEqual(hanByName("이준호").throws, "L", "이준호 좌완");
+assert(hanByName("이우재").st.control <= 40 && hanByName("이우재").st.stuff >= 54, "이우재는 16⅔이닝 21K지만 ERA 11.34·WHIP 2.10");
+assert(hanByName("전현동").st.speed >= 60 && hanByName("전현동").st.contact >= 54, "전현동은 3학년 .345·15도루의 좌타 유격수");
+assert.strictEqual(hanByName("전현동").bats, "L", "전현동 좌타");
+assert(hanByName("서승운").st.contact >= 62 && hanByName("서승운").st.speed >= 66 && hanByName("서승운").st.eye >= 60, "서승운은 통산 .360·30도루, 3학년 .420·23도루");
+assert(hanDrafted.every((p) => p.potential >= p.getTrueOvr()), "한화 잠재력은 현재 전력 이상");
+
+assert(HAN.roster2G.length <= 30, `한화 2군 정원 초과: ${HAN.roster2G.length}명`);
+assert(HAN.rosterDev.length <= 8, `한화 육성 정원 초과: ${HAN.rosterDev.length}명`);
+assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "HAN"), "한화 정리 하위 전력이 방출 시장에 등재돼야 함");
+
+console.log("PASS 2027 실제 신인드래프트(한화) 11명 반영");
