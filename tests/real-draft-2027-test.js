@@ -11,7 +11,7 @@ const EXPECTED = [
   [1, 7, "김민훈", "SP", 18, 25000],
   [2, 17, "임영주", "SP", 22, 15000],
   [4, 37, "김용휘", "2B", 18, 8000],
-  [5, 47, "차유주", "RP", 18, 7000],
+  [5, 47, "차유주", "RP", 19, 7000],
   [6, 57, "김우경", "SS", 18, 6000],
   [7, 67, "황우영", "RP", 22, 5000],
   [8, 77, "원상윤", "SS", 21, 4000],
@@ -54,6 +54,14 @@ assert.strictEqual(byName("김민훈").potential, 90, "1R 김민훈 잠재력");
 assert.strictEqual(byName("김용휘").potential, 84, "4R 김용휘 잠재력");
 assert(drafted.every((p) => p.potential >= p.getTrueOvr()), "잠재력은 현재 전력 이상이어야 함");
 assert(byName("차유주").pitches.some((x) => x.k === "CH"), "차유주 체인지업 보유");
+
+// 뉴스 재조사(구단 계약 발표·총평·프로필)로 확정된 수치
+assert(byName("황우영").st.velo >= 62, "황우영 최고 146km 구속이 반영돼야 함");
+assert(byName("김다운").st.stuff >= 60 && byName("김다운").st.control <= 52, "김다운 11K/9 구위 vs WHIP 1.38 제구");
+assert(byName("원상윤").st.eye >= 56 && byName("원상윤").st.contact <= 52, "원상윤 .279·8볼넷(출루형, 컨택 아님)");
+assert(byName("조승우").st.defense <= 50, "조승우 포수 수비 평가는 공개되지 않아 낮게 둔다");
+assert(byName("서승환").st.eye <= 42, "서승환 24% 삼진율 — 선구안은 낮다");
+assert(byName("김민훈").st.movement >= 62, "김민훈 수직 무브먼트 평균 이상 평가");
 assert(byName("임영주").pitches.some((x) => x.k === "SP"), "임영주 스플리터 보유");
 
 // 정원 유지 (2군 30명 · 육성 8명) 및 유입 인원은 방출 시장으로
@@ -117,6 +125,7 @@ assert(ktByName("최민영").pos === "C" && ktByName("최민영").st.defense >= 
 assert(ktByName("조영우").throws === "L", "조영우 좌완");
 assert(ktByName("안우석").st.speed >= 64, "안우석은 주력·수비형(17도루·U-18 대표)");
 assert(ktByName("김단").st.stamina <= 45, "김단은 야수 전향 불펜(체력 낮음)");
+assert(ktByName("김지민").st.velo >= 62, "김지민 최고 149km 파이어볼러");
 assert(ktByName("이승원").potential >= 86, "1R 이승원 잠재력");
 assert(ktByName("김지율").potential >= 84, "3R 김지율은 2라운드급 잠재력");
 assert(ktDrafted.every((p) => p.potential >= p.getTrueOvr()), "kt 잠재력은 현재 전력 이상");
@@ -177,12 +186,21 @@ assert.strictEqual(kiaByName("이호민").bats, "R", "이호민 우타");
 assert(kiaByName("곽병진").st.velo >= 70, "곽병진 140km 후반대 직구가 반영돼야 함");
 assert(kiaByName("곽병진").st.control >= 60, "곽병진은 제구·경기운영까지 갖춘 즉시전력 평가");
 assert(kiaByName("곽병진").pitches.some((x) => x.k === "SL" && x.m >= 64), "곽병진 주무기 예리한 슬라이더");
-assert(kiaByName("노민혁").st.speed >= 70, "노민혁은 39도루·청룡기 5관왕 주력");
+assert(kiaByName("노민혁").st.speed >= 64 && kiaByName("노민혁").st.contact >= 58, "노민혁은 39도루·청룡기 5관왕(주력은 최상위가 아닌 도루센스형)");
 assert(kiaByName("노민혁").bats === "L", "노민혁 좌타");
 assert(kiaByName("김영준").pos === "RP" && kiaByName("김영준").st.stuff >= 54, "김영준은 구위형 불펜");
 assert(kiaByName("지민혁").st.stamina >= 56, "지민혁은 67이닝을 던진 선발 자원");
 assert(kiaByName("이진관").st.control <= 45, "이진관은 ERA 5.26 — 제구가 미완(팔 스피드형)");
 assert(kiaByName("유제민").pos === "C" && kiaByName("유제민").st.defense >= 56, "유제민은 수비·송구형 포수");
+
+// KIA 스카우트 리포트(오준형 그룹장)에서 확인된 구속·구종 — 미확인 밴드값을 실제 값으로 대체
+assert(kiaByName("김영준").st.velo >= 62, "김영준 최고 147~148km·평균 143~144km");
+assert(kiaByName("이세민").st.velo >= 64 && kiaByName("이세민").st.control <= 46, "이세민 최고 150km 구위형 + 제구 보강 필요");
+assert(kiaByName("지민혁").st.velo <= 58, "지민혁은 140km대 초반(구위보다 제구·변화구)");
+assert(kiaByName("이진관").pitches.some((x) => x.k === "SP"), "이진관 주무기 스플리터");
+assert(kiaByName("지민혁").pitches.map((x) => x.k).includes("CB"), "지민혁 커브 보유");
+assert(kiaByName("소재휘").st.speed >= 62, "소재휘는 대주자·유틸리티(18도루)");
+assert(kiaByName("이호민").st.defense <= 54, "이호민 3루 수비는 프로 빌드업 전제(스카우트 평가)");
 assert(kiaDrafted.every((p) => p.potential >= p.getTrueOvr()), "KIA 잠재력은 현재 전력 이상");
 
 assert(KIA.roster2G.length <= 30, `KIA 2군 정원 초과: ${KIA.roster2G.length}명`);
