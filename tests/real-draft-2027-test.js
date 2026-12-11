@@ -14,7 +14,7 @@ const EXPECTED = [
   [5, 47, "차유주", "RP", 18, 7000],
   [6, 57, "김우경", "SS", 18, 6000],
   [7, 67, "황우영", "RP", 22, 5000],
-  [8, 77, "원상윤", "3B", 21, 4000],
+  [8, 77, "원상윤", "SS", 21, 4000],
   [9, 87, "김다운", "RP", 23, 4000],
   [10, 97, "조승우", "C", 18, 3000],
   [11, 107, "서승환", "RF", 19, 3000]
@@ -41,6 +41,20 @@ for (const [round, overall, name, pos, age, bonus] of EXPECTED) {
 
 // 3라운드 지명권은 NC 이관 — 삼성 3R 지명자는 없어야 한다
 assert(!drafted.some((p) => p.draftInfo.round === 3), "삼성 3라운드 지명자가 있으면 안 됨");
+
+// 스카우팅 평가 반영 — 2026 시즌 성적·구단 지명 코멘트에서 드러난 강점이 능력치에 남아야 한다
+const byName = (n) => all.find((p) => p.name === n);
+assert(byName("김민훈").st.control >= 65, "김민훈 제구(고교 86K/9BB·최상위 커맨드 평가)가 반영돼야 함");
+assert(byName("김민훈").st.velo <= 60, "김민훈은 강속구형이 아님(평균 140km대)");
+assert(byName("임영주").st.velo >= 70, "임영주 최고 150km 구속이 반영돼야 함");
+assert(byName("김용휘").st.contact >= 60 && byName("김용휘").st.power <= 45, "김용휘는 컨택형(88타수 삼진 1개)·비파워");
+assert(byName("김우경").st.contact >= 60 && byName("김우경").st.defense >= 58, "김우경은 콘택트+안정 수비 유격수");
+assert(byName("조승우").st.power >= 55, "조승우는 파워형 포수");
+assert.strictEqual(byName("김민훈").potential, 90, "1R 김민훈 잠재력");
+assert.strictEqual(byName("김용휘").potential, 84, "4R 김용휘 잠재력");
+assert(drafted.every((p) => p.potential >= p.getTrueOvr()), "잠재력은 현재 전력 이상이어야 함");
+assert(byName("차유주").pitches.some((x) => x.k === "CH"), "차유주 체인지업 보유");
+assert(byName("임영주").pitches.some((x) => x.k === "SP"), "임영주 스플리터 보유");
 
 // 정원 유지 (2군 30명 · 육성 8명) 및 유입 인원은 방출 시장으로
 assert(SAM.roster2G.length <= 30, `2군 정원 초과: ${SAM.roster2G.length}명`);
