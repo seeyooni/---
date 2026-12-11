@@ -6874,6 +6874,37 @@
     ["KIW", "원성준", "CF", 2000, "2026-12-07", "2028-06-06"]
   ];
 
+  // 실제 최근 1·2군 기록과 나이를 반영한 상무 복무자 개별 평가 (생성 밴드 보정)
+  const REAL_MILITARY_SCOUT = {
+    "KIW:고영우": { pot: 76, st: { contact: 54, power: 32, speed: 58, defense: 58, eye: 54 } },
+    "HAN:김기중": { pot: 80, st: { control: 46, stuff: 56, velo: 54, stamina: 58, movement: 56 } },
+    "NC:김민규": { pot: 76, st: { control: 50, stuff: 50, velo: 52, stamina: 52, movement: 56 } },
+    "KT:김병준": { pot: 78, st: { contact: 58, power: 38, speed: 58, defense: 56, eye: 54 } },
+    "LG:김성우": { pot: 80, st: { contact: 58, power: 48, speed: 40, defense: 62, eye: 54 } },
+    "NC:김세훈": { pot: 80, st: { contact: 56, power: 40, speed: 58, defense: 58, eye: 52 } },
+    "SSG:박성빈": { pot: 78, st: { control: 52, stuff: 56, velo: 56, stamina: 46, movement: 56 } },
+    "DOO:박지호": { pot: 80, st: { control: 54, stuff: 56, velo: 56, stamina: 54, movement: 56 } },
+    "SAM:양도근": { pot: 78, st: { contact: 52, power: 38, speed: 62, defense: 60, eye: 50 } },
+    "DOO:여동건": { pot: 78, st: { contact: 54, power: 34, speed: 58, defense: 58, eye: 52 } },
+    "DOO:이상혁": { pot: 74, st: { contact: 52, power: 34, speed: 66, defense: 60, eye: 58 } },
+    "SSG:최현석": { pot: 78, st: { control: 52, stuff: 56, velo: 56, stamina: 46, movement: 54 } },
+    "SAM:황동재": { pot: 74, st: { control: 44, stuff: 54, velo: 58, stamina: 54, movement: 52 } },
+    "SSG:김규민": { pot: 80, st: { contact: 54, power: 44, speed: 40, defense: 58, eye: 52 } },
+    "SAM:김대호": { pot: 78, st: { control: 56, stuff: 58, velo: 56, stamina: 58, movement: 56 } },
+    "LG:박관우": { pot: 84, st: { contact: 60, power: 38, speed: 64, defense: 58, eye: 56 } },
+    "LG:박명근": { pot: 84, st: { control: 64, stuff: 62, velo: 62, stamina: 44, movement: 60 } },
+    "SSG:박지환": { pot: 82, st: { contact: 58, power: 44, speed: 60, defense: 60, eye: 52 } },
+    "SSG:송영진": { pot: 78, st: { control: 50, stuff: 56, velo: 58, stamina: 56, movement: 54 } },
+    "HAN:이민재": { pot: 82, st: { contact: 60, power: 44, speed: 62, defense: 58, eye: 56 } },
+    "SSG:이율예": { pot: 84, st: { contact: 50, power: 62, speed: 36, defense: 54, eye: 40 } },
+    "LOT:이태경": { pot: 78, st: { contact: 60, power: 42, speed: 58, defense: 58, eye: 54 } },
+    "KIA:이호민(B)": { pot: 82, st: { control: 42, stuff: 52, velo: 48, stamina: 44, movement: 56 } },
+    "LG:김종운": { pot: 82, st: { control: 54, stuff: 58, velo: 60, stamina: 46, movement: 56 } },
+    "HAN:이승현": { pot: 78, st: { contact: 54, power: 38, speed: 58, defense: 58, eye: 52 } },
+    "KT:김재원": { pot: 82, st: { control: 42, stuff: 60, velo: 56, stamina: 40, movement: 64 } },
+    "KIW:원성준": { pot: 78, st: { contact: 66, power: 50, speed: 60, defense: 58, eye: 64 } }
+  };
+
   function applyRealMilitaryService2026(team, opts = {}) {
     if (!team || !team.id) return 0;
     if (!Array.isArray(team.militaryList)) team.militaryList = [];
@@ -6915,6 +6946,11 @@
       const elapsedMonths = Math.max(0, (startYear - enlistYear) * 12 + (startMonth - enlistMonth));
       p.militaryAllowanceMonthsLeft = Math.max(0, Math.min(10, 10 - elapsedMonths));
       p._milSeeded2026 = true;
+      const scout = REAL_MILITARY_SCOUT[`${teamId}:${name}`];
+      if (scout) {
+        Object.assign(p.st, scout.st);
+        p.potential = Math.max(scout.pot, p.getTrueOvr());
+      }
       if (!team.militaryList.some((x) => x.id === p.id)) team.militaryList.push(p);
     });
     return records.length;

@@ -1,4 +1,5 @@
 import assert from "node:assert";
+import fs from "node:fs";
 import { loadGM, mulberry32 } from "./_lib.js";
 
 // 2026-12-11 현재 상무 복무 중인 KBO 선수 — 입대 취소(윤석원·육선엽·최준용)는 제외
@@ -72,5 +73,56 @@ assert(extra, "추가 입대 후보가 필요합니다");
 const result = GM.Extensions.enlistPlayerToSangmu(ctx, "SSG", extra.id);
 assert(result.ok, `7번째 선수도 입대 가능해야 함: ${result.reason}`);
 assert.strictEqual(ssg.militaryList.length, 7, "상한 없이 7번째 입대도 허용");
+
+// 생성 밴드 대신 실제 기록·나이·최근 성장을 반영한 개별 능력치/잠재력
+const SCOUT_EXPECTED = {
+  "KIW:고영우": [{ contact: 54, power: 32, speed: 58, defense: 58, eye: 54 }, 76],
+  "HAN:김기중": [{ control: 46, stuff: 56, velo: 54, stamina: 58, movement: 56 }, 80],
+  "NC:김민규": [{ control: 50, stuff: 50, velo: 52, stamina: 52, movement: 56 }, 76],
+  "KT:김병준": [{ contact: 58, power: 38, speed: 58, defense: 56, eye: 54 }, 78],
+  "LG:김성우": [{ contact: 58, power: 48, speed: 40, defense: 62, eye: 54 }, 80],
+  "NC:김세훈": [{ contact: 56, power: 40, speed: 58, defense: 58, eye: 52 }, 80],
+  "SSG:박성빈": [{ control: 52, stuff: 56, velo: 56, stamina: 46, movement: 56 }, 78],
+  "DOO:박지호": [{ control: 54, stuff: 56, velo: 56, stamina: 54, movement: 56 }, 80],
+  "SAM:양도근": [{ contact: 52, power: 38, speed: 62, defense: 60, eye: 50 }, 78],
+  "DOO:여동건": [{ contact: 54, power: 34, speed: 58, defense: 58, eye: 52 }, 78],
+  "DOO:이상혁": [{ contact: 52, power: 34, speed: 66, defense: 60, eye: 58 }, 74],
+  "SSG:최현석": [{ control: 52, stuff: 56, velo: 56, stamina: 46, movement: 54 }, 78],
+  "SAM:황동재": [{ control: 44, stuff: 54, velo: 58, stamina: 54, movement: 52 }, 74],
+  "SSG:김규민": [{ contact: 54, power: 44, speed: 40, defense: 58, eye: 52 }, 80],
+  "SAM:김대호": [{ control: 56, stuff: 58, velo: 56, stamina: 58, movement: 56 }, 78],
+  "LG:박관우": [{ contact: 60, power: 38, speed: 64, defense: 58, eye: 56 }, 84],
+  "LG:박명근": [{ control: 64, stuff: 62, velo: 62, stamina: 44, movement: 60 }, 84],
+  "SSG:박지환": [{ contact: 58, power: 44, speed: 60, defense: 60, eye: 52 }, 82],
+  "SSG:송영진": [{ control: 50, stuff: 56, velo: 58, stamina: 56, movement: 54 }, 78],
+  "HAN:이민재": [{ contact: 60, power: 44, speed: 62, defense: 58, eye: 56 }, 82],
+  "SSG:이율예": [{ contact: 50, power: 62, speed: 36, defense: 54, eye: 40 }, 84],
+  "LOT:이태경": [{ contact: 60, power: 42, speed: 58, defense: 58, eye: 54 }, 78],
+  "KIA:이호민(B)": [{ control: 42, stuff: 52, velo: 48, stamina: 44, movement: 56 }, 82],
+  "LG:김종운": [{ control: 54, stuff: 58, velo: 60, stamina: 46, movement: 56 }, 82],
+  "HAN:이승현": [{ contact: 54, power: 38, speed: 58, defense: 58, eye: 52 }, 78],
+  "KT:김재원": [{ control: 42, stuff: 60, velo: 56, stamina: 40, movement: 64 }, 82],
+  "KIW:원성준": [{ contact: 66, power: 50, speed: 60, defense: 58, eye: 64 }, 78]
+};
+for (const [key, [stats, pot]] of Object.entries(SCOUT_EXPECTED)) {
+  const [teamId, name] = key.split(":");
+  const p = ctx.getTeam(teamId).militaryList.find((x) => x.name === name);
+  for (const [stat, expected] of Object.entries(stats)) assert.strictEqual(p.st[stat], expected, `${key} ${stat}`);
+  assert.strictEqual(p.potential, pot, `${key} potential`);
+}
+
+// 전역 예정일이 지나면 COMPLETED 처리와 로스터 복귀가 정상 동작해야 한다
+ctx.currentDate = "2028-06-07";
+GM.Extensions.processDailyMilitaryService(ctx, 1);
+const discharged = ctx.getTeam("DOO");
+const choiAfter = discharged.getAllPlayers().find((p) => p.name === "최지강");
+assert(choiAfter, "최지강은 전역 후 일반 로스터로 복귀해야 함");
+assert.strictEqual(choiAfter.militaryStatus, "COMPLETED", "최지강은 전역 처리되어야 함");
+assert(["2GUN", "YUKSEONG"].includes(choiAfter.status), "최지강은 전역 후 2군 또는 육성군 복귀");
+assert(!discharged.militaryList.some((p) => p.name === "최지강"), "전역자는 상무 명단에서 제거");
+
+// UI에도 제거된 상한이 그대로 남지 않아야 한다
+const uiSource = fs.readFileSync(new URL("../src/gm-ui.js", import.meta.url), "utf8");
+assert(uiSource.includes("cntMil.textContent = `${(viewTeam.militaryList || []).length}명`;"), "상무 인원 표기에 /4명 상한이 없어야 함");
 
 console.log("PASS 2026 현재 상무 복무자 36명 반영 및 상한 해제");

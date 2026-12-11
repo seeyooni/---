@@ -4159,7 +4159,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     }
     const cntMil = $r("cntRosterMil");
     if (cntMil) {
-      cntMil.textContent = `${(viewTeam.militaryList || []).length} / 4명`;
+      cntMil.textContent = `${(viewTeam.militaryList || []).length}명`;
     }
 
     // [T3 조각 4] 병역·2군 육성 카드 — 해당 서브탭에서만 표시(밀도 관리), 내 구단 전용. front5 섹션 3·8 이관(이동만)
