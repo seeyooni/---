@@ -518,3 +518,63 @@ assert(HAN.rosterDev.length <= 8, `한화 육성 정원 초과: ${HAN.rosterDev.
 assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "HAN"), "한화 정리 하위 전력이 방출 시장에 등재돼야 함");
 
 console.log("PASS 2027 실제 신인드래프트(한화) 11명 반영");
+
+// ─────────────────────────── 키움 히어로즈 11명 ───────────────────────────
+// 키움은 매 라운드 1번째 지명권을 행사 · 2026-10-07 전원 계약 완료 · 계약금 총 23억 6천만 원
+const KIW_EXPECTED = [
+  [1, 1, "하현승", "SP", 18, 160000],
+  [2, 11, "최우준", "SS", 18, 17000],
+  [3, 21, "김민준", "SP", 19, 12000],
+  [4, 31, "김정현", "SP", 18, 9000],
+  [5, 41, "박세준", "RP", 21, 8000],
+  [6, 51, "배정호", "SS", 18, 6000],
+  [7, 61, "김대승", "SP", 18, 6000],
+  [8, 71, "조희성", "CF", 18, 6000],
+  [9, 81, "김경록", "RP", 18, 5000],
+  [10, 91, "이원영", "SP", 18, 4000],
+  [11, 101, "김민서", "SP", 18, 3000]
+];
+const KIW = ctx.getTeam("KIW");
+assert(KIW, "키움 구단이 없습니다");
+const kiwAll = KIW.getAllPlayers();
+const kiwDrafted = kiwAll.filter((p) => p.draftInfo && Number(p.draftInfo.year) === 2027);
+assert.strictEqual(kiwDrafted.length, 11, `키움 2027 지명자 11명이어야 함 (현재 ${kiwDrafted.length}명)`);
+assert.strictEqual(kiwDrafted.reduce((s, p) => s + (p.signingBonus || 0), 0), 236000, "키움 계약금 총액 23억 6천만 원");
+assert.strictEqual(KIW.roster1G.some((p) => p.draftInfo && Number(p.draftInfo.year) === 2027), false, "키움 신인도 1군이 아닌 2군/육성군 배정");
+
+for (const [round, overall, name, pos, age, bonus] of KIW_EXPECTED) {
+  const p = kiwAll.find((x) => x.name === name && x.draftInfo && x.draftInfo.year === 2027);
+  assert(p, `키움 ${round}R ${name} 선수가 로스터에 없습니다`);
+  assert.strictEqual(p.draftInfo.round, round, `키움 ${name} 라운드`);
+  assert.strictEqual(p.draftInfo.overallPick, overall, `키움 ${name} 전체순번`);
+  assert.strictEqual(p.pos, pos, `키움 ${name} 포지션`);
+  assert.strictEqual(p.age, age, `키움 ${name} 나이`);
+  assert.strictEqual(p.signingBonus, bonus, `키움 ${name} 계약금`);
+  assert.strictEqual(p.status, round <= 3 ? "2GUN" : "YUKSEONG", `키움 ${name} 배정`);
+}
+
+// 구단 계약 발표·지명 코멘트·아마추어 기록에서 확인된 강점과 보완점
+const kiwByName = (n) => kiwAll.find((p) => p.name === n && p.draftInfo && p.draftInfo.year === 2027);
+assert(kiwByName("하현승").st.stuff >= 68 && kiwByName("하현승").st.velo >= 72 && kiwByName("하현승").st.control >= 64, "하현승은 최고 153km·45⅔이닝 77K·11볼넷의 전체 1순위");
+assert.strictEqual(kiwByName("하현승").signingBonus, 160000, "하현승은 KBO 신인 역대 최고 계약금 16억 원");
+assert.strictEqual(kiwByName("하현승").throws, "L", "하현승 좌완");
+assert(kiwByName("하현승").pitches.some((x) => x.k === "SL" && x.m >= 66), "하현승 완성도 높은 슬라이더 보유");
+assert(kiwByName("최우준").st.contact >= 64 && kiwByName("최우준").st.defense >= 62 && kiwByName("최우준").st.power >= 54, "최우준은 3학년 .409·3홈런, 볼 핸들링과 강한 송구의 유격수");
+assert(kiwByName("김민준").st.stuff >= 62 && kiwByName("김민준").st.stamina >= 60, "김민준은 49⅓이닝 62K·WHIP 0.87의 선발형 우완");
+assert(kiwByName("김정현").st.stuff >= 62 && kiwByName("김정현").st.control >= 60, "김정현은 54이닝 87K·13볼넷, 높은 타점과 변화구");
+assert(kiwByName("박세준").st.stuff >= 58 && kiwByName("박세준").st.control >= 58, "박세준은 대학 18⅓이닝 23K·5볼넷");
+assert(kiwByName("배정호").st.speed >= 64 && kiwByName("배정호").st.eye >= 60 && kiwByName("배정호").st.defense >= 58, "배정호는 통산 28도루·29볼넷의 유틸리티 유격수");
+assert(kiwByName("김대승").st.velo >= 68 && kiwByName("김대승").st.stamina <= 50, "김대승은 최고 151km지만 부상·컨디션 난조로 실전 이닝이 적다");
+assert(kiwByName("김대승").pitches.some((x) => x.k === "SP"), "김대승 스플리터 보유");
+assert(kiwByName("조희성").st.contact >= 60 && kiwByName("조희성").st.defense >= 62 && kiwByName("조희성").st.speed >= 62, "조희성은 통산 .359·14도루의 전문 중견수");
+assert.strictEqual(kiwByName("조희성").bats, "L", "조희성 좌타");
+assert(kiwByName("김경록").st.control >= 60 && kiwByName("김경록").st.stamina <= 40, "김경록은 11⅔이닝 14K·1볼넷이지만 부상 복귀 전");
+assert(kiwByName("이원영").st.control <= 42 && kiwByName("이원영").st.stuff >= 54, "이원영은 42⅔이닝 40K지만 32볼넷·9사구");
+assert(kiwByName("김민서").st.stuff >= 58 && kiwByName("김민서").st.control >= 58, "김민서는 3학년 29⅔이닝 34K·8볼넷 ERA 1.52");
+assert(kiwDrafted.every((p) => p.potential >= p.getTrueOvr()), "키움 잠재력은 현재 전력 이상");
+
+assert(KIW.roster2G.length <= 30, `키움 2군 정원 초과: ${KIW.roster2G.length}명`);
+assert(KIW.rosterDev.length <= 8, `키움 육성 정원 초과: ${KIW.rosterDev.length}명`);
+assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "KIW"), "키움 정리 하위 전력이 방출 시장에 등재돼야 함");
+
+console.log("PASS 2027 실제 신인드래프트(키움) 11명 반영");
