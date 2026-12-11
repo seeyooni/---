@@ -2262,7 +2262,8 @@
       };
     });
 
-    scored.sort((a, b) => b.score - a.score);
+    // 집중육성 지정은 가산점이 아니라 최우선 정렬 키로 강제한다(로스터 변동에도 1순위 유지)
+    scored.sort((a, b) => (b.focusTrain - a.focusTrain) || (b.score - a.score));
     const maxCnt = Math.max(1, Number(limit) || (mode === "MIDSEASON" ? OVERSEAS_MIDSEASON_MAX : OVERSEAS_OFFSEASON_MAX));
     return scored.slice(0, maxCnt);
   }

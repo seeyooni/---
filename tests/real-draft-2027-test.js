@@ -128,3 +128,65 @@ assert(KT.rosterDev.length <= 8, `kt 육성 정원 초과: ${KT.rosterDev.length
 assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "KT"), "kt 정리 하위 전력이 방출 시장에 등재돼야 함");
 
 console.log("PASS 2027 실제 신인드래프트(kt) 11명 반영");
+
+// ─────────────────────────── KIA 타이거즈 11명 ───────────────────────────
+// KIA는 2026-10-07 전원 계약 완료(계약금 총 10억) · 투수 6·내야수 3·포수 2
+const KIA_EXPECTED = [
+  [1, 3, "이호민", "3B", 18, 35000],
+  [2, 13, "곽병진", "SP", 20, 16000],
+  [3, 23, "노민혁", "SS", 18, 12000],
+  [4, 33, "이종걸", "SP", 20, 9000],
+  [5, 43, "김선빈(B)", "C", 19, 7000],
+  [6, 53, "김영준", "RP", 18, 6000],
+  [7, 63, "이세민", "RP", 19, 5000],
+  [8, 73, "소재휘", "2B", 18, 4000],
+  [9, 83, "지민혁", "SP", 18, 4000],
+  [10, 93, "이진관", "SP", 18, 3000],
+  [11, 103, "유제민", "C", 18, 3000]
+];
+const KIA = ctx.getTeam("KIA");
+assert(KIA, "KIA 구단이 없습니다");
+const kiaAll = KIA.getAllPlayers();
+const kiaDrafted = kiaAll.filter((p) => p.draftInfo && Number(p.draftInfo.year) === 2027);
+assert.strictEqual(kiaDrafted.length, 11, `KIA 2027 지명자 11명이어야 함 (현재 ${kiaDrafted.length}명)`);
+assert.strictEqual(kiaDrafted.reduce((s, p) => s + (p.signingBonus || 0), 0), 104000, "KIA 계약금 총액 10억 4천만 원");
+assert.strictEqual(KIA.roster1G.some((p) => p.draftInfo && Number(p.draftInfo.year) === 2027), false, "KIA 신인도 1군이 아닌 2군/육성군 배정");
+
+for (const [round, overall, name, pos, age, bonus] of KIA_EXPECTED) {
+  const p = kiaAll.find((x) => x.name === name);
+  assert(p, `KIA ${round}R ${name} 선수가 로스터에 없습니다`);
+  assert.strictEqual(p.draftInfo.round, round, `KIA ${name} 라운드`);
+  assert.strictEqual(p.draftInfo.overallPick, overall, `KIA ${name} 전체순번`);
+  assert.strictEqual(p.pos, pos, `KIA ${name} 포지션`);
+  assert.strictEqual(p.age, age, `KIA ${name} 나이`);
+  assert.strictEqual(p.signingBonus, bonus, `KIA ${name} 계약금`);
+  assert.strictEqual(p.status, round <= 3 ? "2GUN" : "YUKSEONG", `KIA ${name} 배정`);
+}
+
+// 동명이인 — 5R 포수 김선빈은 1군 주전 내야수(37세)와 별개 선수로 공존해야 한다
+const catchers = kiaAll.filter((p) => p.name === "김선빈(B)");
+assert.strictEqual(catchers.length, 1, "포수 김선빈(B)은 1명");
+assert.strictEqual(catchers[0].draftInfo.year, 2027, "김선빈(B)은 2027 지명자");
+assert(kiaAll.some((p) => p.name === "김선빈" && p.pos === "2B"), "기존 주전 2루수 김선빈이 그대로 남아야 함");
+
+// 스카우팅 평가 — 구단 지명 코멘트의 강점이 능력치에 남아야 한다
+const kiaByName = (n) => kiaAll.find((p) => p.name === n);
+assert(kiaByName("이호민").st.power >= 64 && kiaByName("이호민").st.contact >= 64, "이호민은 파워+콘택트를 겸비한 우타 거포 평가");
+assert.strictEqual(kiaByName("이호민").potential, 90, "1R 이호민 잠재력은 구단 최상위");
+assert.strictEqual(kiaByName("이호민").bats, "R", "이호민 우타");
+assert(kiaByName("곽병진").st.velo >= 70, "곽병진 140km 후반대 직구가 반영돼야 함");
+assert(kiaByName("곽병진").st.control >= 60, "곽병진은 제구·경기운영까지 갖춘 즉시전력 평가");
+assert(kiaByName("곽병진").pitches.some((x) => x.k === "SL" && x.m >= 64), "곽병진 주무기 예리한 슬라이더");
+assert(kiaByName("노민혁").st.speed >= 70, "노민혁은 39도루·청룡기 5관왕 주력");
+assert(kiaByName("노민혁").bats === "L", "노민혁 좌타");
+assert(kiaByName("김영준").pos === "RP" && kiaByName("김영준").st.stuff >= 54, "김영준은 구위형 불펜");
+assert(kiaByName("지민혁").st.stamina >= 56, "지민혁은 67이닝을 던진 선발 자원");
+assert(kiaByName("이진관").st.control <= 45, "이진관은 ERA 5.26 — 제구가 미완(팔 스피드형)");
+assert(kiaByName("유제민").pos === "C" && kiaByName("유제민").st.defense >= 56, "유제민은 수비·송구형 포수");
+assert(kiaDrafted.every((p) => p.potential >= p.getTrueOvr()), "KIA 잠재력은 현재 전력 이상");
+
+assert(KIA.roster2G.length <= 30, `KIA 2군 정원 초과: ${KIA.roster2G.length}명`);
+assert(KIA.rosterDev.length <= 8, `KIA 육성 정원 초과: ${KIA.rosterDev.length}명`);
+assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "KIA"), "KIA 정리 하위 전력이 방출 시장에 등재돼야 함");
+
+console.log("PASS 2027 실제 신인드래프트(KIA) 11명 반영");
