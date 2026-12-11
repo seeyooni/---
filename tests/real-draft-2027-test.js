@@ -272,3 +272,63 @@ assert(DOO.rosterDev.length <= 8, `두산 육성 정원 초과: ${DOO.rosterDev.
 assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "DOO"), "두산 정리 하위 전력이 방출 시장에 등재돼야 함");
 
 console.log("PASS 2027 실제 신인드래프트(두산) 11명 반영");
+
+// ─────────────────────────── SSG 랜더스 11명 ───────────────────────────
+// SSG는 매 라운드 8번째 지명권을 행사 · 2026-10-06 전원 계약 완료 · 계약금 총 9억 원
+const SSG_EXPECTED = [
+  [1, 8, "이윤성", "SP", 18, 25000],
+  [2, 18, "곽도현", "SP", 18, 15000],
+  [3, 28, "용석민", "SP", 18, 10000],
+  [4, 38, "신형승", "SP", 18, 8000],
+  [5, 48, "장민제", "CF", 18, 7000],
+  [6, 58, "유은종", "SS", 20, 6000],
+  [7, 68, "조용준", "SP", 19, 5000],
+  [8, 78, "신동현", "RP", 19, 4000],
+  [9, 88, "이시언", "CF", 20, 4000],
+  [10, 98, "왕지훈", "C", 20, 3000],
+  [11, 108, "방재상", "SP", 18, 3000]
+];
+const SSG = ctx.getTeam("SSG");
+assert(SSG, "SSG 구단이 없습니다");
+const ssgAll = SSG.getAllPlayers();
+const ssgDrafted = ssgAll.filter((p) => p.draftInfo && Number(p.draftInfo.year) === 2027);
+assert.strictEqual(ssgDrafted.length, 11, `SSG 2027 지명자 11명이어야 함 (현재 ${ssgDrafted.length}명)`);
+assert.strictEqual(ssgDrafted.reduce((s, p) => s + (p.signingBonus || 0), 0), 90000, "SSG 계약금 총액 9억 원");
+assert.strictEqual(SSG.roster1G.some((p) => p.draftInfo && Number(p.draftInfo.year) === 2027), false, "SSG 신인도 1군이 아닌 2군/육성군 배정");
+
+for (const [round, overall, name, pos, age, bonus] of SSG_EXPECTED) {
+  const p = ssgAll.find((x) => x.name === name && x.draftInfo && x.draftInfo.year === 2027);
+  assert(p, `SSG ${round}R ${name} 선수가 로스터에 없습니다`);
+  assert.strictEqual(p.draftInfo.round, round, `SSG ${name} 라운드`);
+  assert.strictEqual(p.draftInfo.overallPick, overall, `SSG ${name} 전체순번`);
+  assert.strictEqual(p.pos, pos, `SSG ${name} 포지션`);
+  assert.strictEqual(p.age, age, `SSG ${name} 나이`);
+  assert.strictEqual(p.signingBonus, bonus, `SSG ${name} 계약금`);
+  assert.strictEqual(p.status, round <= 3 ? "2GUN" : "YUKSEONG", `SSG ${name} 배정`);
+}
+
+// 구단 계약 발표·스카우트 총평·아마추어 기록에서 확인된 강점과 보완점
+const ssgByName = (n) => ssgAll.find((p) => p.name === n && p.draftInfo && p.draftInfo.year === 2027);
+assert(ssgByName("이윤성").st.velo >= 70 && ssgByName("이윤성").st.stamina >= 62, "이윤성은 최고 150km 좌완");
+assert.strictEqual(ssgByName("이윤성").throws, "L", "이윤성 좌완");
+assert(ssgByName("이윤성").pitches.some((x) => x.k === "SP"), "이윤성 스플리터 보유");
+assert(ssgByName("곽도현").st.velo >= 68 && ssgByName("곽도현").st.control >= 56, "곽도현은 195cm·최고 148km에 제구도 갖춘 투수");
+assert(ssgByName("곽도현").pitches.some((x) => x.k === "SL" && x.m >= 64) && ssgByName("곽도현").pitches.some((x) => x.k === "FK"), "곽도현 슬라이더·포크볼 보유");
+assert(ssgByName("용석민").st.control >= 66 && ssgByName("용석민").st.velo >= 60, "용석민은 41⅓이닝 7볼넷·최고 145km의 고교 최상위 제구 좌완");
+assert(ssgByName("용석민").pitches.some((x) => x.k === "CH"), "용석민 체인지업 보유");
+assert(ssgByName("신형승").st.stuff >= 62 && ssgByName("신형승").st.stamina >= 66, "신형승은 62⅔이닝 90K·100구 이후에도 구속 유지");
+assert(ssgByName("신형승").st.control <= 56, "신형승은 62⅔이닝 29볼넷·9사구라 제구를 후하게 보지 않음");
+assert(ssgByName("장민제").st.contact >= 60 && ssgByName("장민제").st.speed >= 60 && ssgByName("장민제").st.defense >= 58, "장민제는 통산 .332·14도루의 중장거리 중견수");
+assert(ssgByName("유은종").st.defense >= 64 && ssgByName("유은종").st.contact <= 50, "유은종은 최상위 유격수 수비지만 대학 .242·39삼진");
+assert(ssgByName("조용준").st.control >= 56 && ssgByName("조용준").st.stamina >= 58, "조용준은 제구·경기 운영이 검증된 53⅔이닝 선발");
+assert(ssgByName("신동현").st.velo >= 66 && ssgByName("신동현").st.stuff >= 58 && ssgByName("신동현").st.control <= 46, "신동현은 140km 후반대 묵직한 구위지만 경험·제구 미완");
+assert(ssgByName("이시언").st.contact >= 62 && ssgByName("이시언").st.speed >= 62 && ssgByName("이시언").st.power >= 52, "이시언은 대학 .429·4홈런·13도루, 펀치력과 빠른 발");
+assert(ssgByName("왕지훈").st.power >= 50 && ssgByName("왕지훈").st.defense >= 56, "왕지훈은 장타력과 안정적 블로킹을 갖춘 공격형 포수");
+assert(ssgByName("방재상").st.stuff >= 62 && ssgByName("방재상").st.control <= 50, "방재상은 52⅓이닝 80K지만 31볼넷·11사구");
+assert(ssgDrafted.every((p) => p.potential >= p.getTrueOvr()), "SSG 잠재력은 현재 전력 이상");
+
+assert(SSG.roster2G.length <= 30, `SSG 2군 정원 초과: ${SSG.roster2G.length}명`);
+assert(SSG.rosterDev.length <= 8, `SSG 육성 정원 초과: ${SSG.rosterDev.length}명`);
+assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "SSG"), "SSG 정리 하위 전력이 방출 시장에 등재돼야 함");
+
+console.log("PASS 2027 실제 신인드래프트(SSG) 11명 반영");
