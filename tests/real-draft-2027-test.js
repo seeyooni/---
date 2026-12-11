@@ -45,7 +45,7 @@ assert(!drafted.some((p) => p.draftInfo.round === 3), "삼성 3라운드 지명�
 // 스카우팅 평가 반영 — 2026 시즌 성적·구단 지명 코멘트에서 드러난 강점이 능력치에 남아야 한다
 const byName = (n) => all.find((p) => p.name === n);
 assert(byName("김민훈").st.control >= 65, "김민훈 제구(고교 86K/9BB·최상위 커맨드 평가)가 반영돼야 함");
-assert(byName("김민훈").st.velo <= 60, "김민훈은 강속구형이 아님(평균 140km대)");
+assert(byName("김민훈").st.velo <= 66, "김민훈은 최고 148km지만 150km대 파워암은 아님");
 assert(byName("임영주").st.velo >= 70, "임영주 최고 150km 구속이 반영돼야 함");
 assert(byName("김용휘").st.contact >= 60 && byName("김용휘").st.power <= 45, "김용휘는 컨택형(88타수 삼진 1개)·비파워");
 assert(byName("김우경").st.contact >= 60 && byName("김우경").st.defense >= 58, "김우경은 콘택트+안정 수비 유격수");
