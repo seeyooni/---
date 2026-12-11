@@ -395,3 +395,65 @@ assert(LOT.rosterDev.length <= 8, `롯데 육성 정원 초과: ${LOT.rosterDev.
 assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "LOT"), "롯데 정리 하위 전력이 방출 시장에 등재돼야 함");
 
 console.log("PASS 2027 실제 신인드래프트(롯데) 11명 반영");
+
+// ─────────────────────────── NC 다이노스 12명 ───────────────────────────
+// NC는 매 라운드 6번째 지명권 + 삼성 이관 3R(전체 27번)을 행사 · 기본 계약금 총 10억 원
+const NC_EXPECTED = [
+  [1, 6, "박보승", "CF", 18, 25000],
+  [2, 16, "우주로", "SS", 18, 15000],
+  [3, 26, "임준원", "SP", 19, 10000],
+  [3, 27, "황성현", "CF", 18, 10000],
+  [4, 36, "강인규", "SS", 18, 8000],
+  [5, 46, "이정찬", "SP", 19, 7000],
+  [6, 56, "김민찬", "SP", 18, 6000],
+  [7, 66, "서찬혁", "SP", 19, 5000],
+  [8, 76, "마진혁", "SP", 18, 4000],
+  [9, 86, "권희재", "C", 20, 4000],
+  [10, 96, "박시후", "SP", 18, 3000],
+  [11, 106, "김호승", "2B", 18, 3000]
+];
+const NC = ctx.getTeam("NC");
+assert(NC, "NC 구단이 없습니다");
+const ncAll = NC.getAllPlayers();
+const ncDrafted = ncAll.filter((p) => p.draftInfo && Number(p.draftInfo.year) === 2027);
+assert.strictEqual(ncDrafted.length, 12, `NC 2027 지명자 12명이어야 함 (현재 ${ncDrafted.length}명)`);
+assert.strictEqual(ncDrafted.reduce((s, p) => s + (p.signingBonus || 0), 0), 100000, "NC 기본 계약금 총액 10억 원(박보승 옵션 5천만 원 제외)");
+assert.strictEqual(ncDrafted.filter((p) => p.draftInfo.round === 3).length, 2, "NC는 3R 임준원·황성현 두 명을 지명");
+assert.strictEqual(NC.roster1G.some((p) => p.draftInfo && Number(p.draftInfo.year) === 2027), false, "NC 신인도 1군이 아닌 2군/육성군 배정");
+
+for (const [round, overall, name, pos, age, bonus] of NC_EXPECTED) {
+  const p = ncAll.find((x) => x.name === name && x.draftInfo && x.draftInfo.year === 2027);
+  assert(p, `NC ${overall}순위 ${name} 선수가 로스터에 없습니다`);
+  assert.strictEqual(p.draftInfo.round, round, `NC ${name} 라운드`);
+  assert.strictEqual(p.draftInfo.overallPick, overall, `NC ${name} 전체순번`);
+  assert.strictEqual(p.pos, pos, `NC ${name} 포지션`);
+  assert.strictEqual(p.age, age, `NC ${name} 나이`);
+  assert.strictEqual(p.signingBonus, bonus, `NC ${name} 계약금`);
+  assert.strictEqual(p.status, round <= 3 ? "2GUN" : "YUKSEONG", `NC ${name} 배정`);
+}
+
+// 임선남 단장 총평·구단 지명 코멘트·아마추어 기록에서 확인된 강점과 보완점
+const ncByName = (n) => ncAll.find((p) => p.name === n && p.draftInfo && p.draftInfo.year === 2027);
+assert(ncByName("박보승").st.contact >= 62 && ncByName("박보승").st.speed >= 62 && ncByName("박보승").st.defense >= 62, "박보승은 통산 .377·23도루의 5툴 중견수 후보");
+assert.strictEqual(ncByName("박보승").bats, "L", "박보승 좌타");
+assert(ncByName("우주로").st.contact >= 62 && ncByName("우주로").st.defense >= 60 && ncByName("우주로").st.eye >= 60, "우주로는 3학년 .380·내야 전 포지션·35BB/26K");
+assert(ncByName("임준원").st.stuff >= 60 && ncByName("임준원").st.control >= 54, "임준원은 43⅔이닝 61K·18볼넷");
+assert(ncByName("임준원").pitches.some((x) => x.k === "SL") && ncByName("임준원").pitches.some((x) => x.k === "CH"), "임준원 슬라이더·체인지업 보유");
+assert.strictEqual(ncByName("임준원").throws, "L", "임준원 좌완");
+assert(ncByName("황성현").st.contact >= 62 && ncByName("황성현").st.power >= 60 && ncByName("황성현").st.eye >= 60, "황성현은 3학년 .438·장타율 .697·출루율 .550의 OPS형 거포");
+assert(ncByName("강인규").st.contact >= 62 && ncByName("강인규").st.speed >= 58, "강인규는 3학년 .462·통산 17도루 유격수");
+assert.strictEqual(ncByName("강인규").bats, "L", "강인규 좌타");
+assert(ncByName("이정찬").st.control >= 60 && ncByName("이정찬").st.stamina >= 64 && ncByName("이정찬").st.stuff >= 60, "이정찬은 78⅓이닝 92K·17볼넷 ERA 1.03");
+assert(ncByName("김민찬").st.control >= 64 && ncByName("김민찬").st.stuff >= 56, "김민찬은 55이닝 52K·6볼넷");
+assert(ncByName("서찬혁").st.control >= 58 && ncByName("서찬혁").st.stamina <= 50, "서찬혁은 수술·유급 후 3학년 3⅔이닝 복귀");
+assert(ncByName("마진혁").st.stuff >= 60 && ncByName("마진혁").st.control >= 60, "마진혁은 40⅓이닝 52K·10볼넷 WHIP 0.94");
+assert(ncByName("권희재").st.contact >= 50 && ncByName("권희재").st.eye >= 54 && ncByName("권희재").st.defense >= 54, "권희재는 대학 .293·출루율 .410의 포수");
+assert(ncByName("박시후").st.stuff >= 60 && ncByName("박시후").st.stamina >= 58, "박시후는 57⅓이닝 70K의 선발 자원");
+assert(ncByName("김호승").st.speed >= 62 && ncByName("김호승").st.power >= 48, "김호승은 3학년 4홈런·16도루");
+assert(ncDrafted.every((p) => p.potential >= p.getTrueOvr()), "NC 잠재력은 현재 전력 이상");
+
+assert(NC.roster2G.length <= 30, `NC 2군 정원 초과: ${NC.roster2G.length}명`);
+assert(NC.rosterDev.length <= 8, `NC 육성 정원 초과: ${NC.rosterDev.length}명`);
+assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "NC"), "NC 정리 하위 전력이 방출 시장에 등재돼야 함");
+
+console.log("PASS 2027 실제 신인드래프트(NC) 12명 반영");
