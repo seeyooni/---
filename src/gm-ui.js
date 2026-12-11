@@ -5408,12 +5408,43 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         </div>`;
   }
 
+  function monthlyCashflowHtml(forecast) {
+    if (!forecast || !forecast.months || !forecast.months.length) return "";
+    const f = forecast;
+    return `
+      <div class="report-box" style="margin-bottom:12px">
+        <strong>향후 12개월 자금 수지 전망</strong>
+        <div class="tiny muted" style="margin:5px 0 8px;line-height:1.6">
+          예상 최대 지출 <strong>${f.peak.year}년 ${f.peak.month}월 ${fmtMoney(f.peak.expense)}</strong>
+          · 가장 빠듯한 시점 <strong class="${f.crunch.available < 0 ? "text-bad" : ""}">${f.crunch.year}년 ${f.crunch.month}월 ${fmtMoney(f.crunch.available)}</strong><br>
+          연봉총액 ${fmtMoney(f.payroll)}은 별도로 확보 · 아래 잔액은 연봉을 뺀 재량 예산 기준입니다.
+        </div>
+        <div style="overflow-x:auto">
+          <table class="data-table" style="min-width:680px;font-size:11px">
+            <thead><tr><th>월</th><th>주요 지출</th><th style="text-align:right">지출</th><th style="text-align:right">예상 수입</th><th style="text-align:right">월말 재량 예산</th></tr></thead>
+            <tbody>${f.months.map((m) => `
+              <tr${m.available < 0 ? ' class="text-bad"' : ""}>
+                <td class="tnum"><strong>${m.year}.${String(m.month).padStart(2, "0")}</strong>${m.budgetReset ? '<br><span class="tiny muted">새 예산 편성</span>' : ""}</td>
+                <td>${m.items.length ? m.items.map((x) => `${esc(x.label)} <span class="tnum">${fmtMoney(x.amount)}</span>`).join("<br>") : '<span class="muted">고정 지출 없음</span>'}</td>
+                <td class="tnum" style="text-align:right"><strong class="text-bad">-${fmtMoney(m.expense)}</strong></td>
+                <td class="tnum" style="text-align:right"><strong class="text-good">+${fmtMoney(m.income)}</strong>${m.subsidy ? '<br><span class="tiny muted">모기업 지원 포함</span>' : ""}</td>
+                <td class="tnum" style="text-align:right"><strong>${fmtMoney(m.available)}</strong></td>
+              </tr>`).join("")}</tbody>
+          </table>
+        </div>
+        <div class="tiny muted" style="margin-top:7px;line-height:1.6">${f.assumptions.map((x) => `· ${esc(x)}`).join("<br>")}</div>
+      </div>`;
+  }
+
   function openBudgetRequestModal() {
     const ctx = STATE.ctx;
     if (!ctx || !GM.Setup) return;
     const userTeam = ctx.getUserTeam();
     const tiers = ["SMALL", "STANDARD", "LARGE"].map((tid) => GM.Setup.previewBudgetRequestOdds(ctx, tid));
     const fin = GM.Economy ? GM.Economy.getFinanceSummary(ctx, userTeam) : null;
+    const cashflow = GM.Economy && GM.Economy.buildMonthlyCashflowForecast
+      ? GM.Economy.buildMonthlyCashflowForecast(ctx, userTeam)
+      : null;
     const financeHtml = fin
       ? `
       <div class="report-box" style="margin-bottom:12px">
@@ -5455,6 +5486,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         </div>
       </div>
       ${financeHtml}
+      ${monthlyCashflowHtml(cashflow)}
       <div class="scout-grid">
         ${tiers
           .map(

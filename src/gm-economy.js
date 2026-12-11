@@ -208,6 +208,8 @@
   // [수정·3b] 정규시즌 실주수 24주(144경기÷6) — 기존 26으로 나누면 연 운영비 286억 중 본전산 264억만 청구되고
   //  MD 45억 중 41.5억만 들어와 구단 전원에 시즌당 ≈+18.5억이 일방적으로 남았다(감사8 실측: 정산 24회 고정).
   const WEEKS_REGULAR = 24;          // 정규시즌 주수 = 정산 주수(isRegularSeasonEnd 24주차와 일치)
+  const FORECAST_CAMP_STANDARD = 22000;   // 스프링캠프 표준(오키나와 2.2억 · 국내 0.5억~미국 3.5억)
+  const FORECAST_DRAFT_MIDPOINT = 105000; // 신인 드래프트 1~10R 계약금 합계 중위 추정(약 10.5억)
   // 예산 수치 안전 범위 (적자 허용) [×2.5]
   const BUDGET_MIN = -7500000;
   const BUDGET_MAX = 10000000;
@@ -905,6 +907,93 @@
     };
   }
 
+  /** 향후 12개월 자금 수지 전망 — 표시 전용, 게임 상태를 바꾸지 않는다. */
+  function buildMonthlyCashflowForecast(context, team) {
+    if (!context || !team) return { months: [], payroll: 0, assumptions: [] };
+    const api = (typeof globalThis !== "undefined" && globalThis.KBO_GM) || {};
+    const currentDate = String(context.currentDate || `${context.currentYear || 2026}-01-01`);
+    const startYear = Number(currentDate.slice(0, 4)) || context.currentYear || 2026;
+    const startMonth = Number(currentDate.slice(5, 7)) || 1;
+    const payroll = typeof team.getTotalPayroll === "function" ? team.getTotalPayroll() : 0;
+    const weeklyCost = Math.round(OPERATING_SEASON / WEEKS_REGULAR);
+    const lastWeek = team.finance && team.finance.lastWeek;
+    // 최근 실정산이 있으면 그 수입을, 없으면 기존 기준 수입식을 사용한다.
+    const weeklyRevenue = lastWeek && Number.isFinite(lastWeek.net)
+      ? Math.max(0, Math.round(lastWeek.net + weeklyCost))
+      : Math.round((WEEKLY_REVENUE_BASE + (team.fanRatio || 55) * WEEKLY_REVENUE_PER_FAN + 3 * WEEKLY_REVENUE_PER_WIN) * presetForTeam(context, team).revenueMul);
+    const militaryAllowanceFor = (monthOffset) => (team.militaryList || []).reduce((sum, p) => {
+      return (p.militaryAllowanceMonthsLeft || 0) > monthOffset ? sum + Math.min(Math.round((p.salary || 0) * 0.25), 1200) : sum;
+    }, 0);
+    const campTable = api.SpringCamp && api.SpringCamp.CAMP_LOCATIONS;
+    const campCost = (campTable && campTable.OKINAWA && campTable.OKINAWA.cost) || FORECAST_CAMP_STANDARD;
+    const bonusTable = api.Draft && api.Draft.ROUND_BONUS_TABLE;
+    const draftCost = bonusTable
+      ? Object.keys(bonusTable).reduce((sum, round) => {
+          const tier = bonusTable[round];
+          return sum + Math.round(((tier.min + tier.max) / 2) / 500) * 500;
+        }, 0)
+      : FORECAST_DRAFT_MIDPOINT;
+    let decemberPenalty = 0;
+    if (api.Extensions && typeof api.Extensions.evaluateLuxuryTaxAndPenalties === "function") {
+      const preview = api.Extensions.evaluateLuxuryTaxAndPenalties(context, { manual: true });
+      const report = preview && preview.userTeamReport;
+      decemberPenalty = report ? (report.luxuryTaxFine || 0) + (report.floorFine || 0) : 0;
+    }
+
+    // 개막 3/22 후 6경기를 치른 첫 이동일(3/28)부터 24회, 7일 간격 정산.
+    function regularWeeks(year, month) {
+      let count = 0;
+      for (let t = Date.UTC(year, 2, 28), n = 0; n < WEEKS_REGULAR; t += 7 * 86400000, n += 1) {
+        const d = new Date(t);
+        const iso = d.toISOString().slice(0, 10);
+        if (d.getUTCMonth() + 1 === month && iso > currentDate) count += 1;
+      }
+      return count;
+    }
+
+    let running = availableBudget(team);
+    const months = [];
+    for (let i = 0; i < 12; i += 1) {
+      const serial = startYear * 12 + startMonth - 1 + i;
+      const year = Math.floor(serial / 12);
+      const month = (serial % 12) + 1;
+      const weeks = regularWeeks(year, month);
+      const items = [];
+      if (weeks) items.push({ label: `선수단 운영비 (${weeks}주)`, amount: weeks * weeklyCost });
+      const military = militaryAllowanceFor(i);
+      if (military) items.push({ label: "군보류수당", amount: military });
+      if (month === 2 && `${year}-02-01` >= currentDate) items.push({ label: "스프링캠프 (표준)", amount: campCost });
+      if (month === 9 && `${year}-09-23` >= currentDate) items.push({ label: "신인 계약금 (추정)", amount: draftCost });
+      if (month === 12 && `${year}-12-10` >= currentDate && decemberPenalty) items.push({ label: "연봉 상·하한 제재금 (현재 기준)", amount: decemberPenalty });
+      const expense = items.reduce((sum, item) => sum + item.amount, 0);
+      const operatingRevenue = weeks * weeklyRevenue;
+      const mediaKey = `${year}-${String(month).padStart(2, "0")}-25`;
+      const mediaRevenue = MEDIA_INSTALLMENT_DATES.indexOf(mediaKey.slice(5)) >= 0 && mediaKey >= currentDate
+        ? Math.round(getMediaRightsPerTeam(year) / MEDIA_INSTALLMENT_DATES.length * presetForTeam(context, team).revenueMul)
+        : 0;
+      const budgetReset = month === 1 && `${year}-01-01` > currentDate;
+      const subsidy = budgetReset ? computeSeasonSubsidy(context, team, 5) : 0;
+      const income = operatingRevenue + mediaRevenue + subsidy;
+      running += income - expense;
+      let carryover = null;
+      if (budgetReset) {
+        carryover = round100(clamp(running - subsidy, MAX_DEFICIT_CARRY, presetForTeam(context, team).carryCap));
+        running = subsidy + carryover - payroll;
+      }
+      months.push({ year, month, key: `${year}-${String(month).padStart(2, "0")}`, weeks, items, expense, operatingRevenue, mediaRevenue, subsidy, income, net: income - expense, available: running, budgetReset, carryover });
+    }
+    const peak = months.reduce((a, b) => !a || b.expense > a.expense ? b : a, null);
+    const crunch = months.reduce((a, b) => !a || b.available < a.available ? b : a, null);
+    return {
+      months, peak, crunch, payroll, weeklyRevenue, weeklyCost,
+      assumptions: [
+        "주간 입장·광고·상품 수입은 최근 정산(없으면 기준식)을 유지한다고 가정",
+        "FA·외국인·트레이드·시설 투자 등 단장 재량 지출은 미포함",
+        "연봉총액은 월별 현금 지출이 아니라 연간 예산에서 미리 확보하는 금액"
+      ]
+    };
+  }
+
   /* ═══════════════════════════════════════════════════════════════════════
    * §구 트랙 A — 트레이드 밸류 시장 (2026-10-27 리서치 반영, 경량 축소판)
    *   기존 밸류 공식은 유지하고 '거시 지수'를 승수로만 얹는다.
@@ -1113,6 +1202,7 @@
     closeSeasonBooks,
     computeNewSeasonBudget,
     getFinanceSummary,
+    buildMonthlyCashflowForecast,
     // §구 트랙 A — 트레이드 밸류 시장 (2026-10-27)
     ensureMarketCaches,
     deadlineHeat,

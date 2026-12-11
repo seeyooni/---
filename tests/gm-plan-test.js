@@ -133,8 +133,18 @@ test("5. Owner maximizes trust in appointed GM for FA/big contracts and manager 
 
 test("6. WIN_NOW budgetBonus is preserved once on 2027 start-year budget reset", () => {
   const GM = loadGM();
-  const baseCtx = GM.Setup.createGameContextSync({ userTeamId: "KIW", gmPlan: "REBUILD", autoSave: false });
-  const boldCtx = GM.Setup.createGameContextSync({ userTeamId: "KIW", gmPlan: "WIN_NOW", autoSave: false });
+  // 두 컨텍스트의 로스터·연봉 난수를 동일하게 고정해야 예산 차이를 플랜 효과로만 비교할 수 있다.
+  const seededRng = (seed) => {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), a | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  const baseCtx = GM.Setup.createGameContextSync({ userTeamId: "KIW", gmPlan: "REBUILD", autoSave: false, rng: seededRng(2027) });
+  const boldCtx = GM.Setup.createGameContextSync({ userTeamId: "KIW", gmPlan: "WIN_NOW", autoSave: false, rng: seededRng(2027) });
   baseCtx.currentYear = 2027;
   boldCtx.currentYear = 2027;
   GM.SpringCamp.setupOwnerExpectations(baseCtx);
