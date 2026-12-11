@@ -2070,7 +2070,7 @@
    *    - 만 27세 이상 미필 주전 선수는 시즌 중 강제 입대 리스크 발생
    * ═══════════════════════════════════════════════════════════════════════ */
   const SANGMU_SERVICE_DAYS = 540; // 18개월 (약 540일)
-  const SANGMU_MAX_PER_TEAM = 4; // 구단당 상무 동시 복무 한도
+  const SANGMU_MAX_PER_TEAM = Infinity; // 구단당 상무 동시 복무 인원 제한 없음
 
   /**
    * 게임 시작 시 국내 선수 병역 상태 초기 배정
@@ -2270,6 +2270,11 @@
         }
 
         if (mp.militaryDaysLeft <= 0) {
+          // 실제 전역 예정일이 있으면 그 날짜 전에는 조기 전역시키지 않는다 (과거 날짜로 시뮬레이션해도 안전)
+          if (mp.militaryDischargeDate && context.currentDate && context.currentDate < mp.militaryDischargeDate) {
+            remainingMilitary.push(mp);
+            return;
+          }
           // 만기 전역! 군필(COMPLETED) 전환 및 로스터 복귀 (1군 여유 시 1군, 아니면 2군/육성군)
           mp.militaryStatus = "COMPLETED";
           mp.militaryDaysLeft = 0;

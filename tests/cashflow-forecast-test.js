@@ -48,7 +48,8 @@ test("2. 시즌 중간에는 지나간 정산을 제외하고 UI는 월별 지�
   const forecast = GM.Economy.buildMonthlyCashflowForecast(ctx, ctx.getUserTeam());
   assert.equal(forecast.months[0].key, "2027-04");
   assert.equal(forecast.months[0].weeks, 3, "4/11·18·25 정산만 남음");
-  assert.equal(forecast.months[0].expense, 3 * Math.round(3060000 / 24));
+  // KIA 실제 상무 4명 × 군보류수당 월 상한 1,200만원 = 4,800만원
+  assert.equal(forecast.months[0].expense, 3 * Math.round(3060000 / 24) + 4800);
   const ui = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
   assert.ok(ui.includes("향후 12개월 자금 수지 전망"));
   assert.ok(ui.includes("monthlyCashflowHtml(cashflow)"));

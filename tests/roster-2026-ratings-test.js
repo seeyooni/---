@@ -17,10 +17,11 @@ for (const f of ["src/gm-schema.js", "src/gm-setup.js", "src/gm-match-sim.js", "
 const GM = sandbox.KBO_GM;
 const ctx = GM.Setup.createNewGameContext({ userTeamId: "KIA", seed: 2026 });
 
-// 1. 10개 구단 29인 로스터 존재 및 평균 OVR 밸런스 범위(70~79)
+// 1. 10개 구단 로스터 존재 및 평균 OVR 밸런스 범위(70~79) — 실제 상무 복무자는 1군에서 제외
+const EXPECTED_1G = { KIA: 27, SAM: 27, LOT: 28 };
 assert.strictEqual(ctx.kboTeams.length, 10, "10 teams required");
 for (const t of ctx.kboTeams) {
-  assert.strictEqual(t.roster1G.length, 29, `${t.id} must have 29 players in 1G`);
+  assert.strictEqual(t.roster1G.length, EXPECTED_1G[t.id] || 29, `${t.id} 1군 인원이 실제 상무 차출과 맞지 않음`);
   const avg = t.roster1G.reduce((s, p) => s + p.getTrueOvr(), 0) / t.roster1G.length;
   assert(avg >= 70 && avg <= 79, `${t.id} avg OVR out of calibrated range: ${avg.toFixed(1)}`);
 }
@@ -138,7 +139,7 @@ assert.strictEqual(findPlayer("SAM", "배찬승").militaryStatus, "EXEMPT", "배
 assert.strictEqual(findPlayer("KT", "소형준").militaryStatus, "EXEMPT", "소형준 나고야AG 면제");
 assert.strictEqual(findPlayer("KT", "안현민").militaryStatus, "COMPLETED", "안현민 군필");
 assert.strictEqual(findPlayer("HAN", "허인서").militaryStatus, "COMPLETED", "허인서 상무 전역 군필");
-assert.strictEqual(findPlayer("KIA", "정해영").militaryStatus, "UNFULFILLED", "정해영 미필");
+assert.strictEqual(ctx.getTeam("KIA").militaryList.find((p) => p.name === "정해영").militaryStatus, "SERVING", "정해영 상무 복무 중");
 assert.strictEqual(findPlayer("DOO", "김택연").militaryStatus, "UNFULFILLED", "김택연 미필");
 const fa22 = ctx.kboTeams.flatMap((t) => t.roster1G.filter((p) => p.fa2026Eligible));
 assert.strictEqual(fa22.length, 22, `2026-11 FA 승인 선수 22명이어야 함 (got ${fa22.length})`);

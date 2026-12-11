@@ -177,7 +177,8 @@ check("T3 시즌 중 단기 파견(2군/육성 전용·최대 3명·9월 차단)
   team.roster1G = origR1;
 
   // 30일 경과 시점에는 아직 파견 유지, 추가 12일(총 42일) 경과 시 자동 귀국 정산 및 플래그 해제 + 로스터 소속 유지
-  const roster2gDevBefore = team.roster2G.length + team.rosterDev.length;
+  // 실제 상무 차출로 1군이 비면 자동 콜업이 생길 수 있으므로, 파견/귀국은 전체 로스터 합계로 검증한다
+  const rosterAllBefore = team.roster1G.length + team.roster2G.length + team.rosterDev.length;
   GM.Setup.advanceDays(ctx, 30);
   assert.strictEqual(devList[0].overseasDispatch && devList[0].overseasDispatch.active, true, "30일차에는 아직 파견 중이어야 함");
   GM.Setup.advanceDays(ctx, 12);
@@ -185,7 +186,7 @@ check("T3 시즌 중 단기 파견(2군/육성 전용·최대 3명·9월 차단)
   assert.strictEqual(devList[1].overseasDispatch, null);
   assert.strictEqual(devList[2].overseasDispatch, null);
   assert.strictEqual(GM.SpringCamp.ensureOverseasState(ctx).activeDispatches.length, 0, "귀국 후 activeDispatches가 비어야 함");
-  assert.strictEqual(team.roster2G.length + team.rosterDev.length, roster2gDevBefore, "파견/귀국 전후 2군·육성 인원 불변");
+  assert.strictEqual(team.roster1G.length + team.roster2G.length + team.rosterDev.length, rosterAllBefore, "파견/귀국 전후 전체 로스터 인원 불변");
 });
 
 check("T4 시즌 전환 안전망(미귀국 강제 정산) 및 구세이브 하위호환", () => {

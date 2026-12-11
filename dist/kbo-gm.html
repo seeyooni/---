@@ -23833,7 +23833,7 @@
    *    - 만 27세 이상 미필 주전 선수는 시즌 중 강제 입대 리스크 발생
    * ═══════════════════════════════════════════════════════════════════════ */
   const SANGMU_SERVICE_DAYS = 540; // 18개월 (약 540일)
-  const SANGMU_MAX_PER_TEAM = 4; // 구단당 상무 동시 복무 한도
+  const SANGMU_MAX_PER_TEAM = Infinity; // 구단당 상무 동시 복무 인원 제한 없음
 
   /**
    * 게임 시작 시 국내 선수 병역 상태 초기 배정
@@ -24033,6 +24033,11 @@
         }
 
         if (mp.militaryDaysLeft <= 0) {
+          // 실제 전역 예정일이 있으면 그 날짜 전에는 조기 전역시키지 않는다 (과거 날짜로 시뮬레이션해도 안전)
+          if (mp.militaryDischargeDate && context.currentDate && context.currentDate < mp.militaryDischargeDate) {
+            remainingMilitary.push(mp);
+            return;
+          }
           // 만기 전역! 군필(COMPLETED) 전환 및 로스터 복귀 (1군 여유 시 1군, 아니면 2군/육성군)
           mp.militaryStatus = "COMPLETED";
           mp.militaryDaysLeft = 0;
@@ -38275,6 +38280,97 @@
     return { added: added.length, released };
   }
 
+  /* [실제 데이터] 2026-12-11 현재 상무 복무자 36명
+   *  - 2025-12-15 입대 13명(전역 2027-06-14) · 2026-04-27 입대 14명(전역 2027-10-26)
+   *  - 2026-12-07 입대 10명(전역 2028-06-06) · 윤석원·육선엽·최준용은 입대 취소로 제외
+   *  - KIA 이호민(B)은 2027 신인 3루수 이호민과 구분되는 기존 투수 이호민(2006)
+   *  - 원천: KBO 군보류 공시·구단 발표·상무 로스터 · [구단, 이름, 포지션, 출생연도, 입대일, 전역 예정일]
+   */
+  const REAL_MILITARY_2026 = [
+    ["KIW", "고영우", "2B", 2001, "2025-12-15", "2027-06-14"],
+    ["HAN", "김기중", "SP", 2002, "2025-12-15", "2027-06-14"],
+    ["NC", "김민규", "SP", 2001, "2025-12-15", "2027-06-14"],
+    ["KT", "김병준", "LF", 2003, "2025-12-15", "2027-06-14"],
+    ["LG", "김성우", "C", 2003, "2025-12-15", "2027-06-14"],
+    ["NC", "김세훈", "SS", 2005, "2025-12-15", "2027-06-14"],
+    ["SSG", "박성빈", "RP", 2003, "2025-12-15", "2027-06-14"],
+    ["DOO", "박지호", "SP", 2003, "2025-12-15", "2027-06-14"],
+    ["SAM", "양도근", "2B", 2003, "2025-12-15", "2027-06-14"],
+    ["DOO", "여동건", "2B", 2005, "2025-12-15", "2027-06-14"],
+    ["DOO", "이상혁", "CF", 2001, "2025-12-15", "2027-06-14"],
+    ["SSG", "최현석", "RP", 2003, "2025-12-15", "2027-06-14"],
+    ["SAM", "황동재", "SP", 2001, "2025-12-15", "2027-06-14"],
+    ["SSG", "김규민", "C", 2002, "2026-04-27", "2027-10-26"],
+    ["SAM", "김대호", "SP", 2001, "2026-04-27", "2027-10-26"],
+    ["LG", "박관우", "RF", 2006, "2026-04-27", "2027-10-26"],
+    ["LG", "박명근", "RP", 2004, "2026-04-27", "2027-10-26"],
+    ["SSG", "박지환", "SS", 2005, "2026-04-27", "2027-10-26"],
+    ["SSG", "송영진", "SP", 2004, "2026-04-27", "2027-10-26"],
+    ["HAN", "이민재", "RF", 2004, "2026-04-27", "2027-10-26"],
+    ["SSG", "이율예", "C", 2006, "2026-04-27", "2027-10-26"],
+    ["LOT", "이태경", "2B", 2002, "2026-04-27", "2027-10-26"],
+    ["KIA", "이호민(B)", "RP", 2006, "2026-04-27", "2027-10-26"],
+    ["LG", "김종운", "RP", 2006, "2026-04-27", "2027-10-26"],
+    ["HAN", "이승현", "2B", 2002, "2026-04-27", "2027-10-26"],
+    ["KT", "김재원", "RP", 2006, "2026-04-27", "2027-10-26"],
+    ["KIA", "정해영", "RP", 2001, "2026-12-07", "2028-06-06"],
+    ["KIA", "한재승", "RP", 2001, "2026-12-07", "2028-06-06"],
+    ["KIA", "윤도현", "2B", 2003, "2026-12-07", "2028-06-06"],
+    ["SAM", "이승현", "SP", 2002, "2026-12-07", "2028-06-06"],
+    ["SAM", "함수호", "LF", 2006, "2026-12-07", "2028-06-06"],
+    ["SAM", "심재훈", "SS", 2006, "2026-12-07", "2028-06-06"],
+    ["LOT", "이민석", "RP", 2003, "2026-12-07", "2028-06-06"],
+    ["LOT", "이호준", "SS", 2004, "2026-12-07", "2028-06-06"],
+    ["DOO", "최지강", "RP", 2001, "2026-12-07", "2028-06-06"],
+    ["KIW", "원성준", "CF", 2000, "2026-12-07", "2028-06-06"]
+  ];
+
+  function applyRealMilitaryService2026(team, opts = {}) {
+    if (!team || !team.id) return 0;
+    if (!Array.isArray(team.militaryList)) team.militaryList = [];
+    const startDate = opts.startDate || "2026-11-01";
+    const startMs = Date.parse(`${startDate}T00:00:00Z`);
+    const [startYear, startMonth] = startDate.split("-").map(Number);
+    const records = REAL_MILITARY_2026.filter(([teamId]) => teamId === team.id);
+    records.forEach(([teamId, name, pos, birthYear, enlistedDate, dischargeDate]) => {
+      const age = 2026 - birthYear;
+      let p = team.getAllPlayers().find((x) => x.name === name);
+      if (!p) {
+        p = createPlayerWithTier({
+          pos,
+          status: "MILITARY",
+          teamId,
+          tierMean: 60,
+          tierSpread: 5,
+          ageRange: [age, age],
+          nationality: "KOR",
+          origin: "KBO",
+          scoutLevel: opts.scoutLevel || 1,
+          isOwnTeam: Boolean(opts.isOwnTeam),
+          rng: realDraft2027Rng(`MIL:${teamId}:${name}`)
+        });
+        p.name = name;
+      }
+      for (const list of [team.roster1G, team.roster2G, team.rosterDev]) {
+        const idx = list.findIndex((x) => x.id === p.id);
+        if (idx >= 0) list.splice(idx, 1);
+      }
+      p.age = age;
+      p.kboSeasons = Math.max(0, age - 19);
+      p.status = "MILITARY";
+      p.militaryStatus = "SERVING";
+      p.enlistedDate = enlistedDate;
+      p.militaryDischargeDate = dischargeDate;
+      p.militaryDaysLeft = Math.max(0, Math.round((Date.parse(`${dischargeDate}T00:00:00Z`) - startMs) / 86400000));
+      const [enlistYear, enlistMonth] = enlistedDate.split("-").map(Number);
+      const elapsedMonths = Math.max(0, (startYear - enlistYear) * 12 + (startMonth - enlistMonth));
+      p.militaryAllowanceMonthsLeft = Math.max(0, Math.min(10, 10 - elapsedMonths));
+      p._milSeeded2026 = true;
+      if (!team.militaryList.some((x) => x.id === p.id)) team.militaryList.push(p);
+    });
+    return records.length;
+  }
+
   function applyMinorRosterSeed2026(roster2G, rosterDev, teamId) {
     const applyList = (list, seed) => {
       if (!Array.isArray(list) || !Array.isArray(seed)) return 0;
@@ -39028,6 +39124,13 @@
         foreignRehabList: []
       });
 
+      // [실제 데이터] 현재 상무 복무자 36명 — 입대 취소(윤석원·육선엽·최준용) 제외
+      applyRealMilitaryService2026(teamInstance, {
+        startDate,
+        scoutLevel: effectiveScoutLevel,
+        isOwnTeam
+      });
+
       // [C-1] 2026 실명 코칭스태프 시드 — COACHING_STAFF_SEED[teamId] 배치(감독·코치진·파생 슬롯)
       applyCoachingStaffSeed(teamInstance, meta.id);
 
@@ -39524,7 +39627,6 @@
       //  원시 length 비교는 시즌 중 IL 등재만으로 "2군 정원 초과" 오탐이 났다.
       const c2g = (t.roster2G || []).filter((p) => !p.ilActive).length;
       if (c2g > 30) out.push(`${t.id}: 2군 정원 초과 ${c2g}명`);
-      if ((t.militaryList || []).length > 4) out.push(`${t.id}: 상무 명단 상한 초과 ${t.militaryList.length}명`);
       lists.forEach(([tag, arr]) => {
         arr.forEach((p) => {
           if (!p || !p.id) {
@@ -64426,12 +64528,12 @@ if (logEl) {
           <div>
             <h3 class="panel-title">상무 피닉스 야구단 병역 보류 시스템 (18개월 복무 · 실전 성장 · 정원/페이롤 제외)</h3>
             <!-- [복잡도 2차-13] 문구↔규칙 정합 — 실제 규칙(processDailyMilitaryService): 매년 6/1 확률 35%·구단 1명 강제 상무 입대(노쇠화 로직 없음) -->
-            <div class="tiny">만 19~26세 미필 선수 입대 가능 (구단당 최대 4명 복무) · 만 27세 이상 미필은 매년 6월 1일 확률 35%로 강제 상무 입대(구단 1명 · 입대 시 실전 성장)</div>
+            <div class="tiny">만 19~26세 미필 선수 입대 가능 (구단당 인원 제한 없음) · 만 27세 이상 미필은 매년 6월 1일 확률 35%로 강제 상무 입대(구단 1명 · 입대 시 실전 성장)</div>
           </div>
         </div>
         <div class="weekly-summary-banner" style="margin-bottom:10px">
           <!-- [복잡도 2차-13·승인] 복무 명단 이중 표시 해소 — 상세(이름·전역 D-day·성장)는 아래 표 상태 열 단일화. 성장 수치 상세는 표 셀 title 툴팁으로 보존 -->
-          <strong>현재 상무 복무 중인 우리 선수 (${servingList.length} / 4명)</strong> — 전역 D-day·복무 성장은 아래 표의 상태 열에서 확인합니다.
+          <strong>현재 상무 복무 중인 우리 선수 (${servingList.length}명)</strong> — 전역 D-day·복무 성장은 아래 표의 상태 열에서 확인합니다.
         </div>
         ${
           // [복잡도·감사6] 입대 후보 카드 6장(동일 버튼 16자 ×6 반복) → 표 1개 — 배선(data-enlist-sangmu)·
