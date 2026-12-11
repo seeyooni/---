@@ -332,3 +332,66 @@ assert(SSG.rosterDev.length <= 8, `SSG 육성 정원 초과: ${SSG.rosterDev.len
 assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "SSG"), "SSG 정리 하위 전력이 방출 시장에 등재돼야 함");
 
 console.log("PASS 2027 실제 신인드래프트(SSG) 11명 반영");
+
+// ─────────────────────────── 롯데 자이언츠 11명 ───────────────────────────
+// 롯데는 매 라운드 4번째 지명권을 행사 · 2026-10-11 전원 계약 완료 · 계약금 총 9억 5천만 원
+const LOT_EXPECTED = [
+  [1, 4, "박근서", "SP", 18, 30000],
+  [2, 14, "배종윤", "CF", 18, 15000],
+  [3, 24, "이현민", "RP", 18, 10000],
+  [4, 34, "원지우", "C", 18, 9000],
+  [5, 44, "임성준", "SS", 19, 6000],
+  [6, 54, "김진호", "RP", 18, 6000],
+  [7, 64, "최수완", "2B", 18, 5000],
+  [8, 74, "김규민", "RP", 18, 4000],
+  [9, 84, "박서진", "RP", 22, 4000],
+  [10, 94, "윤승민", "3B", 22, 3000],
+  [11, 104, "김시후", "SP", 18, 3000]
+];
+const LOT = ctx.getTeam("LOT");
+assert(LOT, "롯데 구단이 없습니다");
+const lotAll = LOT.getAllPlayers();
+const lotDrafted = lotAll.filter((p) => p.draftInfo && Number(p.draftInfo.year) === 2027);
+assert.strictEqual(lotDrafted.length, 11, `롯데 2027 지명자 11명이어야 함 (현재 ${lotDrafted.length}명)`);
+assert.strictEqual(lotDrafted.reduce((s, p) => s + (p.signingBonus || 0), 0), 95000, "롯데 계약금 총액 9억 5천만 원");
+assert.strictEqual(LOT.roster1G.some((p) => p.draftInfo && Number(p.draftInfo.year) === 2027), false, "롯데 신인도 1군이 아닌 2군/육성군 배정");
+
+for (const [round, overall, name, pos, age, bonus] of LOT_EXPECTED) {
+  const p = lotAll.find((x) => x.name === name && x.draftInfo && x.draftInfo.year === 2027);
+  assert(p, `롯데 ${round}R ${name} 선수가 로스터에 없습니다`);
+  assert.strictEqual(p.draftInfo.round, round, `롯데 ${name} 라운드`);
+  assert.strictEqual(p.draftInfo.overallPick, overall, `롯데 ${name} 전체순번`);
+  assert.strictEqual(p.pos, pos, `롯데 ${name} 포지션`);
+  assert.strictEqual(p.age, age, `롯데 ${name} 나이`);
+  assert.strictEqual(p.signingBonus, bonus, `롯데 ${name} 계약금`);
+  assert.strictEqual(p.status, round <= 3 ? "2GUN" : "YUKSEONG", `롯데 ${name} 배정`);
+}
+
+// 김풍철 스카우트팀장 총평·구단 지명 코멘트·아마추어 기록에서 확인된 강점과 보완점
+const lotByName = (n) => lotAll.find((p) => p.name === n && p.draftInfo && p.draftInfo.year === 2027);
+assert(lotByName("박근서").st.velo >= 68 && lotByName("박근서").st.control >= 64, "박근서는 최고 149km·41⅔이닝 9볼넷의 좌완 선발 자원");
+assert(lotByName("박근서").st.stuff >= 62, "박근서는 41⅔이닝 64탈삼진");
+assert(lotByName("박근서").pitches.some((x) => x.k === "CB") && lotByName("박근서").pitches.some((x) => x.k === "CH") && lotByName("박근서").pitches.some((x) => x.k === "FC"), "박근서 커브·체인지업·커터 보유");
+assert.strictEqual(lotByName("박근서").throws, "L", "박근서 좌완");
+assert(lotByName("배종윤").st.contact >= 62 && lotByName("배종윤").st.speed >= 64 && lotByName("배종윤").st.defense >= 62, "배종윤은 통산 .341·26도루, 넓은 수비 범위와 강한 어깨의 중견수");
+assert.strictEqual(lotByName("배종윤").bats, "L", "배종윤 좌타");
+assert(lotByName("이현민").st.velo >= 66 && lotByName("이현민").st.movement >= 62, "이현민은 140km 후반 직구와 낮은 팔 높이가 강점");
+assert(lotByName("이현민").pitches.some((x) => x.k === "CH" && x.m >= 64), "이현민 완성도 높은 체인지업 보유");
+assert(lotByName("원지우").st.defense >= 62 && lotByName("원지우").st.eye >= 62, "원지우는 U-18 대표 수비형 포수, 3학년 출루율 .559");
+assert(lotByName("원지우").st.contact >= 60, "원지우는 3학년 타율 .400");
+assert(lotByName("임성준").st.contact >= 60 && lotByName("임성준").st.eye >= 60 && lotByName("임성준").st.speed >= 60, "임성준은 통산 .373·출루율 .516·10도루의 센터라인 내야수");
+assert.strictEqual(lotByName("임성준").bats, "L", "임성준 좌타");
+assert(lotByName("김진호").st.control >= 58 && lotByName("김진호").st.stuff >= 54, "김진호는 45⅓이닝 40K·12볼넷, 안정적 밸런스의 불펜 자원");
+assert(lotByName("최수완").st.speed >= 62 && lotByName("최수완").st.defense >= 60 && lotByName("최수완").st.contact >= 60, "최수완은 통산 .345·25도루의 센터라인 2루수");
+assert(lotByName("김규민").st.control >= 54 && lotByName("김규민").pitches.some((x) => x.k === "SL" && x.m >= 62), "김규민은 안정적 제구와 가치 높은 슬라이더를 갖춘 불펜");
+assert(lotByName("박서진").st.velo >= 72 && lotByName("박서진").st.stuff >= 64, "박서진은 최고 154km·대학 114⅔이닝 157K의 강한 구위");
+assert(lotByName("윤승민").st.defense >= 56 && lotByName("윤승민").st.contact <= 50 && lotByName("윤승민").st.power <= 36, "윤승민은 내야 유틸리티지만 대학 .256·0홈런");
+assert(lotByName("김시후").potential >= 76 && lotByName("김시후").st.stamina >= 54, "김시후는 190cm 장신 좌완, 42이닝의 성장형 자원");
+assert.strictEqual(lotByName("김시후").throws, "L", "김시후 좌완");
+assert(lotDrafted.every((p) => p.potential >= p.getTrueOvr()), "롯데 잠재력은 현재 전력 이상");
+
+assert(LOT.roster2G.length <= 30, `롯데 2군 정원 초과: ${LOT.roster2G.length}명`);
+assert(LOT.rosterDev.length <= 8, `롯데 육성 정원 초과: ${LOT.rosterDev.length}명`);
+assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "LOT"), "롯데 정리 하위 전력이 방출 시장에 등재돼야 함");
+
+console.log("PASS 2027 실제 신인드래프트(롯데) 11명 반영");
