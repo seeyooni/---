@@ -5955,6 +5955,120 @@
     ]
   };
 
+  /* ═══════════════════════════════════════════════════════════════════════
+   * [실제 데이터] 2027 KBO 신인드래프트 지명·계약 결과 — 삼성 라이온즈
+   *  - 2026-09-21 서울 롯데호텔 월드 개최 · 2026-10-08 삼성 공식 발표 (10명 · 계약금 총 8억 원)
+   *  - 3라운드 지명권은 2025-11 박세혁 트레이드로 NC에 이관 → 삼성은 3R 없이 10명 지명
+   *  - 항목: [라운드, 전체순번, 이름, 포지션, 출신교, 출신(HS/UNIV), 출생연도, 계약금(만원), 투타]
+   *  - 원천: 삼성 라이온즈 공식 신인 계약 현황 · KBO/야구나라 지명 기록 (2026-12 확인)
+   * ═══════════════════════════════════════════════════════════════════════ */
+  const REAL_DRAFT_2027 = {
+    SAM: [
+      [1, 7, "김민훈", "SP", "광주진흥고", "HS", 2008, 25000, "RR"],
+      [2, 17, "임영주", "SP", "부산과학기술대", "UNIV", 2004, 15000, "RR"],
+      [4, 37, "김용휘", "2B", "휘문고", "HS", 2008, 8000, "RR"],
+      [5, 47, "차유주", "RP", "경남고", "HS", 2008, 7000, "LL"],
+      [6, 57, "김우경", "SS", "청원고", "HS", 2008, 6000, "RR"],
+      [7, 67, "황우영", "RP", "건국대", "UNIV", 2004, 5000, "LL"],
+      [8, 77, "원상윤", "3B", "강릉영동대", "UNIV", 2005, 4000, "RL"],
+      [9, 87, "김다운", "RP", "건국대", "UNIV", 2003, 4000, "RR"],
+      [10, 97, "조승우", "C", "라온고", "HS", 2008, 3000, "RR"],
+      [11, 107, "서승환", "RF", "대구상원고", "HS", 2007, 3000, "RR"]
+    ]
+  };
+
+  // 드래프트 라운드별 현재 전력·잠재력 기준 (gm-draft 기존 밴드와 동일 취지)
+  const REAL_DRAFT_2027_TIER = { 1: 60, 2: 56, 4: 53, 5: 51, 6: 50, 7: 49, 8: 48, 9: 47, 10: 46, 11: 45 };
+  const REAL_DRAFT_2027_POT = { 1: 90, 2: 84, 4: 81, 5: 79, 6: 77, 7: 76, 8: 75, 9: 75, 10: 74, 11: 73 };
+
+  function realDraft2027Rng(key) {
+    let h = 2166136261;
+    const s = `2027:${key}`;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
+    let x = h || 1;
+    return () => {
+      x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+      return x / 4294967296;
+    };
+  }
+
+  /**
+   * 2027 실제 지명자를 게임 시작 시점(2026-11-01) 구단 로스터에 반영한다.
+   *  - 1~3R은 2군, 4R 이하는 육성군 (gm-draft의 실제 배정 규칙과 동일)
+   *  - 2군 30명·육성 8명 정원 유지: 신인 지명자를 제외한 하위 전력부터 방출 후보로 돌린다.
+   */
+  function applyRealDraftClass2027(roster2G, rosterDev, teamId, teamName, opts = {}) {
+    const picks = REAL_DRAFT_2027[teamId];
+    if (!Array.isArray(picks) || !picks.length) return { added: 0, released: [] };
+    const gm = KBO_GM || (typeof globalThis !== "undefined" && globalThis.KBO_GM);
+    const minSalary = gm && typeof gm.getMinSalary === "function" ? gm.getMinSalary(2027) : 3300;
+    const draftDate = "2026-09-21";
+
+    const added = [];
+    picks.forEach(([round, overallPick, name, pos, school, origin, birthYear, bonus, hand]) => {
+      const age = 2026 - Number(birthYear);
+      const p = createPlayerWithTier({
+        pos,
+        status: round <= 3 ? "2GUN" : "YUKSEONG",
+        teamId,
+        tierMean: REAL_DRAFT_2027_TIER[round] || 45,
+        tierSpread: 5,
+        ageRange: [age, age],
+        nationality: "KOR",
+        origin,
+        gradeYear: origin === "HS" ? 3 : 4,
+        scoutLevel: opts.scoutLevel || 1,
+        isOwnTeam: Boolean(opts.isOwnTeam),
+        rng: realDraft2027Rng(`${teamId}:${name}`)
+      });
+      p.name = name;
+      p.age = age;
+      p.throws = String(hand || "RR")[0] === "L" ? "L" : "R";
+      p.bats = String(hand || "RR")[1] === "L" ? "L" : "R";
+      p.potential = Math.max(REAL_DRAFT_2027_POT[round] || 70, p.getTrueOvr());
+      p.salary = minSalary;
+      p.contractYears = 1;
+      p.faYears = 0;
+      p.kboSeasons = 0;
+      p.teamSinceYear = 2027;
+      p.signingBonus = Number(bonus) || 0;
+      p.draftInfo = { year: 2027, round, pickInRound: round, overallPick, method: "REAL", teamId, teamName, school };
+      p.acquiredVia = { type: "DRAFT", date: draftDate, fromTeamId: null };
+      p.militaryStatus = "UNFULFILLED";
+      (round <= 3 ? roster2G : rosterDev).push(p);
+      added.push(p);
+    });
+
+    const keep = new Set(added.map((p) => p.id));
+    const released = [];
+    const trim = (list, cap) => {
+      while (list.length > cap) {
+        let idx = -1;
+        let low = Infinity;
+        list.forEach((p, i) => {
+          if (keep.has(p.id)) return;
+          const score = p.getTrueOvr() * 0.6 + (p.potential || 65) * 0.4;
+          if (score < low) {
+            low = score;
+            idx = i;
+          }
+        });
+        if (idx < 0) break;
+        released.push(list.splice(idx, 1)[0]);
+      }
+    };
+    trim(roster2G, 30);
+    trim(rosterDev, 8);
+
+    released.forEach((p) => {
+      p.teamId = null;
+      p.status = "RELEASED";
+      p.formerTeamId = teamId;
+      p.releasedDate = opts.startDate || "2026-11-01";
+    });
+    return { added: added.length, released };
+  }
+
   function applyMinorRosterSeed2026(roster2G, rosterDev, teamId) {
     const applyList = (list, seed) => {
       if (!Array.isArray(list) || !Array.isArray(seed)) return 0;
@@ -6584,6 +6698,7 @@
     const negotiationDiscount = gmProfile.effects.demandDiscount || 0;
 
     // 1) 2024년 KBO 순위 기반 10개 구단 로스터 생성 (외국인은 1군/2군만 배정, 육성군(rosterDev)은 전원 국내 선수)
+    const draft2027Released = []; // 실제 2027 신인 유입으로 정원을 넘긴 하위 전력 — 시작 시 방출 시장 등재
     const kboTeams = KBO_TEAM_2024_META.map((meta) => {
       const isOwnTeam = meta.id === userTeamId;
       const condBonus = isOwnTeam ? moraleCondBonus : 0;
@@ -6679,6 +6794,14 @@
       if (ROSTER_DEV_NAME_SEED_2026[meta.id]) {
         apply2026PlayerRatings(rosterDev, meta.id, { scoutLevel: effectiveScoutLevel, isOwnTeam, rng });
       }
+
+      // [실제 데이터] 2027 신인드래프트 지명자 반영 (삼성 → 추후 구단 확장)
+      const realDraft2027 = applyRealDraftClass2027(roster2G, rosterDev, meta.id, meta.name, {
+        scoutLevel: effectiveScoutLevel,
+        isOwnTeam,
+        startDate
+      });
+      draft2027Released.push(...realDraft2027.released);
 
       const initialOwnerTrust = clamp(60 + (isOwnTeam ? ownerTrustBonus : 0), 0, 100);
       // [논문 반영] 초기 팬심 = 팀 고유 팬 베이스 기준(기존 58 − 순위 1회성 수치 대체)
@@ -6868,6 +6991,11 @@
     });
     // [요청] 첫 시즌 기록 — 생성자가 미지정 필드를 버리므로 생성 후 직접 할당(저장은 확장 필드 보존 경로로 유지)
     context.firstPlayedSeason = firstPlayedSeason;
+
+    // 실제 2027 신인 유입으로 정리된 하위 전력 — 시작부터 자유계약(방출) 시장에 등재
+    if (draft2027Released.length) {
+      context.releasedPool = draft2027Released;
+    }
 
     // 2026-11-01 스토브리그 시작 시 실제 2026 KBO 포스트시즌 결과(대구 표범즈 한국시리즈 우승 · 수원 도깨비즈 정규 1위/준우승) 시드
     if (startYear === 2026 && firstPlayedSeason > startYear) {
