@@ -208,3 +208,67 @@ assert(KIA.rosterDev.length <= 8, `KIA 육성 정원 초과: ${KIA.rosterDev.len
 assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "KIA"), "KIA 정리 하위 전력이 방출 시장에 등재돼야 함");
 
 console.log("PASS 2027 실제 신인드래프트(KIA) 11명 반영");
+
+// ─────────────────────────── 두산 베어스 11명 ───────────────────────────
+// 두산은 매 라운드 2번째 지명권을 행사 · 2026-10-13 전원 계약 완료 · 계약금 총 12억 원
+const DOO_EXPECTED = [
+  [1, 2, "김지우", "3B", 18, 50000],
+  [2, 12, "설재민", "C", 18, 17000],
+  [3, 22, "정현우", "RP", 20, 12000],
+  [4, 32, "이석영", "SP", 21, 9000],
+  [5, 42, "조한결", "SP", 19, 7000],
+  [6, 52, "김도윤", "SP", 18, 6000],
+  [7, 62, "박준서", "3B", 18, 5000],
+  [8, 72, "김동환", "RP", 19, 4000],
+  [9, 82, "이민준", "CF", 20, 4000],
+  [10, 92, "김준우", "RF", 22, 3000],
+  [11, 102, "이승민", "SP", 19, 3000]
+];
+const DOO = ctx.getTeam("DOO");
+assert(DOO, "두산 구단이 없습니다");
+const dooAll = DOO.getAllPlayers();
+const dooDrafted = dooAll.filter((p) => p.draftInfo && Number(p.draftInfo.year) === 2027);
+assert.strictEqual(dooDrafted.length, 11, `두산 2027 지명자 11명이어야 함 (현재 ${dooDrafted.length}명)`);
+assert.strictEqual(dooDrafted.reduce((s, p) => s + (p.signingBonus || 0), 0), 120000, "두산 계약금 총액 12억 원");
+assert.strictEqual(DOO.roster1G.some((p) => p.draftInfo && Number(p.draftInfo.year) === 2027), false, "두산 신인도 1군이 아닌 2군/육성군 배정");
+
+for (const [round, overall, name, pos, age, bonus] of DOO_EXPECTED) {
+  const p = dooAll.find((x) => x.name === name && x.draftInfo && x.draftInfo.year === 2027);
+  assert(p, `두산 ${round}R ${name} 선수가 로스터에 없습니다`);
+  assert.strictEqual(p.draftInfo.round, round, `두산 ${name} 라운드`);
+  assert.strictEqual(p.draftInfo.overallPick, overall, `두산 ${name} 전체순번`);
+  assert.strictEqual(p.pos, pos, `두산 ${name} 포지션`);
+  assert.strictEqual(p.age, age, `두산 ${name} 나이`);
+  assert.strictEqual(p.signingBonus, bonus, `두산 ${name} 계약금`);
+  assert.strictEqual(p.status, round <= 3 ? "2GUN" : "YUKSEONG", `두산 ${name} 배정`);
+}
+
+// 구단 계약 발표·드래프트 총평·아마추어 기록에서 확인된 강점과 보완점
+const dooByName = (n) => dooAll.find((p) => p.name === n && p.draftInfo && p.draftInfo.year === 2027);
+assert(dooByName("김지우").st.power >= 68 && dooByName("김지우").st.contact >= 64, "김지우는 최대 타구속도 175km·3학년 OPS 1.133의 거포 내야수");
+assert(dooByName("김지우").st.defense >= 56 && dooByName("김지우").potential >= 90, "김지우는 3루 수비 가능 평가를 받은 전체 2순위");
+assert(dooByName("설재민").st.contact >= 64 && dooByName("설재민").st.power >= 56, "설재민은 3학년 .438·4홈런의 공격형 포수");
+assert(dooByName("설재민").st.defense <= 52, "설재민은 송구 동작 교정이 필요한 포수");
+assert(dooByName("정현우").st.velo >= 62 && dooByName("정현우").st.movement >= 62, "정현우는 평균 143~146km·수직 무브먼트 우수");
+assert(dooByName("정현우").pitches.some((x) => x.k === "CB" && x.m >= 60), "정현우 주무기는 각도 큰 커브");
+assert(dooByName("이석영").st.control >= 58, "이석영은 컷패스트볼·커브 제구형");
+assert(dooByName("이석영").pitches.some((x) => x.k === "FC"), "이석영 컷패스트볼 보유");
+assert(dooByName("조한결").st.velo >= 64 && dooByName("조한결").st.movement >= 66, "조한결은 최고 149~151km·리그 최상급 싱커");
+assert(dooByName("조한결").st.control <= 46, "조한결은 44⅔이닝 19볼넷·16사구로 제구 미완");
+assert(dooByName("조한결").pitches.some((x) => x.k === "FT"), "조한결 투심 계열 구종 보유");
+assert(dooByName("김도윤").st.stuff >= 56 && dooByName("김도윤").st.control <= 50, "김도윤은 40⅓이닝 45K·22볼넷");
+assert(dooByName("박준서").st.speed >= 62 && dooByName("박준서").st.contact <= 46 && dooByName("박준서").st.power <= 34, "박준서는 16도루 주력형이지만 3학년 .190·장타율 .190");
+assert(dooByName("김동환").st.velo >= 72 && dooByName("김동환").st.control <= 30, "김동환은 최고 153km 좌완 파이어볼러지만 12⅓이닝 33사사구");
+assert.strictEqual(dooByName("김동환").throws, "L", "김동환 좌완");
+assert(dooByName("김동환").pitches.some((x) => x.k === "SL") && dooByName("김동환").pitches.some((x) => x.k === "FK"), "김동환 슬라이더·포크볼 보유");
+assert(dooByName("이민준").st.contact >= 58 && dooByName("이민준").st.speed >= 62 && dooByName("이민준").st.eye >= 60, "이민준은 대학 .392·출루율 .537·17도루 중견수");
+assert.strictEqual(dooByName("이민준").bats, "L", "이민준 좌타");
+assert(dooByName("김준우").st.eye >= 54 && dooByName("김준우").st.contact <= 52, "김준우는 통산 35BB/19K 선구안과 4학년 .190 부진을 함께 반영");
+assert(dooByName("이승민").st.stamina >= 54 && dooByName("이승민").st.control <= 50, "이승민은 3학년 45이닝 36K·22볼넷 선발 자원");
+assert(dooDrafted.every((p) => p.potential >= p.getTrueOvr()), "두산 잠재력은 현재 전력 이상");
+
+assert(DOO.roster2G.length <= 30, `두산 2군 정원 초과: ${DOO.roster2G.length}명`);
+assert(DOO.rosterDev.length <= 8, `두산 육성 정원 초과: ${DOO.rosterDev.length}명`);
+assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "DOO"), "두산 정리 하위 전력이 방출 시장에 등재돼야 함");
+
+console.log("PASS 2027 실제 신인드래프트(두산) 11명 반영");
