@@ -134,6 +134,9 @@ const capCtx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: fal
 capCtx.currentDate = "2028-06-07";
 const capResult = GM.Extensions.processDailyMilitaryService(capCtx, 1000);
 assert.strictEqual(capResult.discharges.length, 36, "실제 복무자 36명 전원이 예정일 경과 후 전역");
+for (const returned of capResult.discharges) {
+  assert(capCtx.getTeam(returned.teamId).getAllPlayers().some((p) => p.id === returned.playerId), `${returned.teamId}:${returned.playerName} 복귀자가 정원 정리로 즉시 방출되면 안 됨`);
+}
 for (const team of capCtx.kboTeams) {
   assert.strictEqual((team.militaryList || []).length, 0, `${team.id} 전역 후 상무 명단 비우기`);
   assert(team.roster2G.length <= 30, `${team.id} 전역 후 2군 정원 초과: ${team.roster2G.length}명`);
