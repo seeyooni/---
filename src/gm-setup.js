@@ -8551,15 +8551,17 @@
         const holdoutOk =
           gm.Offseason.calculateHoldoutAllowance(30000) === 25 * 62 && // 30,000만원 → 25만원/일 × 62일 = 1,550만원
           gm.Offseason.calculateHoldoutAllowance(12000, 30) === 10 * 30;
-        const alwTeam = ctx.kboTeams.find((t) => !(t.militaryList || []).length) || ctx.kboTeams[0];
-        if (!Array.isArray(alwTeam.militaryList)) alwTeam.militaryList = [];
+        // 실제 상무 명단이 있어도 테스트 대상 1명의 지급·소진만 측정하도록 일시 분리한다.
+        const savedAllowanceRosters = ctx.kboTeams.map((t) => [t, t.militaryList || []]);
+        ctx.kboTeams.forEach((t) => { t.militaryList = []; });
+        const alwTeam = ctx.kboTeams[0];
         const mSoldier = { id: "test_mil_alw", name: "테스트군보류", salary: 6000, militaryDaysLeft: 400, militaryAllowanceMonthsLeft: 2 };
         alwTeam.militaryList.push(mSoldier);
         const bBefore = alwTeam.budget;
         const r1 = gm.Offseason.processMonthlyAllowances(ctx);
         const r2 = gm.Offseason.processMonthlyAllowances(ctx);
         const r3 = gm.Offseason.processMonthlyAllowances(ctx); // 잔여 0 — 추가 지급 없음
-        alwTeam.militaryList = alwTeam.militaryList.filter((x) => x.id !== "test_mil_alw");
+        savedAllowanceRosters.forEach(([t, list]) => { t.militaryList = list; });
         const monthly = Math.min(Math.round(6000 * 0.25), 1200); // 1,200만원 캡
         alwOk =
           holdoutOk &&
