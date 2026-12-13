@@ -24106,6 +24106,13 @@
       });
 
       team.militaryList = remainingMilitary;
+      // 전역자는 반드시 복귀시키되, 만원 육성군은 기존 하위 전력만 정리해 정원을 유지한다.
+      const setup = getGM().Setup;
+      if (team.rosterDev.length > 8 && setup && typeof setup.autoTrimRosterForDraftees === "function") {
+        setup.autoTrimRosterForDraftees(context, team.id, {
+          protectIds: new Set(discharges.filter((x) => x.teamId === team.id).map((x) => x.playerId))
+        });
+      }
     });
 
     // 매년 6월 1일 시점에 만 27세 이상 미필(UNFULFILLED) 선수 강제 입대 리스크 체크
@@ -34055,6 +34062,7 @@
 
     const curYear = context.currentYear || 2025;
     const candidates = [...team.rosterDev, ...team.roster2G]
+      .filter((p) => !(options.protectIds && options.protectIds.has(p.id)))
       .filter((p) => (!p.nationality || p.nationality === "KOR") && (!p.draftInfo || Number(p.draftInfo.year) !== curYear))
       // 육성 정원 초과 정리 주간에는 육성군만 방출해 2군 전력이 함께 깎이지 않게 한다.
       .filter((p) => devOverCap <= 0 || (team.rosterDev || []).some((d) => d.id === p.id))
@@ -42463,6 +42471,9 @@
     p.teamId = team.id;
     p.acquiredVia = { type: "FREE_AGENT_RELEASED", date: context.currentDate || null, fromTeamId: entry.formerTeamId || null };
     team.enlistPlayer(p, "2GUN"); // 2026-10-28: 2군 합류 고정, 정원 만원 시 캐스케이드
+    if (team.rosterDev.length > 8 && g.Setup && typeof g.Setup.autoTrimRosterForDraftees === "function") {
+      g.Setup.autoTrimRosterForDraftees(context, team.id);
+    }
     context.releasedPool = (context.releasedPool || []).filter((x) => x.id !== p.id);
     return {
       ok: true,

@@ -636,3 +636,19 @@ assert(LG.rosterDev.length <= 8, `LG 육성 정원 초과: ${LG.rosterDev.length
 assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "LG"), "LG 정리 하위 전력이 방출 시장에 등재돼야 함");
 
 console.log("PASS 2027 실제 신인드래프트(LG) 10명 반영");
+
+// 10개 구단 통합 — 110명 중 김서준(입단 협상 보류)을 제외한 109명은 ID 기준 한 번만 존재해야 한다
+const rookies2027 = ctx.kboTeams.flatMap((t) => t.getAllPlayers()
+  .filter((p) => p.draftInfo && Number(p.draftInfo.year) === 2027)
+  .map((p) => ({ teamId: t.id, p })));
+assert.strictEqual(rookies2027.length, 109, "10개 구단 실제 입단 신인은 총 109명");
+assert.strictEqual(new Set(rookies2027.map((x) => x.p.id)).size, 109, "신인 ID 중복 생성 금지");
+for (const team of ctx.kboTeams) {
+  const teamRookies = team.getAllPlayers().filter((p) => p.draftInfo && Number(p.draftInfo.year) === 2027);
+  assert.strictEqual(new Set(teamRookies.map((p) => p.name)).size, teamRookies.length, `${team.id} 신인 이름 중복`);
+  for (const rookie of teamRookies) {
+    const sameName = [...team.getAllPlayers(), ...(team.militaryList || [])].filter((p) => p.name === rookie.name);
+    assert.strictEqual(sameName.length, 1, `${team.id}:${rookie.name} 동명이인은 접미사로 구분해야 함`);
+  }
+}
+console.log("PASS 2027 신인 109명 ID·동명이인 통합 검증");
