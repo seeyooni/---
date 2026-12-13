@@ -578,3 +578,61 @@ assert(KIW.rosterDev.length <= 8, `키움 육성 정원 초과: ${KIW.rosterDev.
 assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "KIW"), "키움 정리 하위 전력이 방출 시장에 등재돼야 함");
 
 console.log("PASS 2027 실제 신인드래프트(키움) 11명 반영");
+
+// ─────────────────────────── LG 트윈스 10명 ───────────────────────────
+// LG는 매 라운드 10번째 지명권을 행사 · 김서준은 대학 진학으로 제외 · 윤예성 2.5억 외 계약금 미공개(표준액 임시)
+const LG_EXPECTED = [
+  [1, 10, "윤예성", "SP", 17, 25000],
+  [2, 20, "임호윤", "RP", 19, 15000],
+  [3, 30, "김동주", "C", 22, 10000],
+  [5, 50, "김건", "SS", 18, 6000],
+  [6, 60, "이하람", "RF", 19, 5000],
+  [7, 70, "조범규", "SP", 21, 4000],
+  [8, 80, "이정호", "2B", 22, 4000],
+  [9, 90, "박현민", "RP", 18, 3000],
+  [10, 100, "이동욱", "3B", 18, 3000],
+  [11, 110, "전율빈", "C", 18, 3000]
+];
+const LG = ctx.getTeam("LG");
+assert(LG, "LG 구단이 없습니다");
+const lgAll = LG.getAllPlayers();
+const lgDrafted = lgAll.filter((p) => p.draftInfo && Number(p.draftInfo.year) === 2027);
+assert.strictEqual(lgDrafted.length, 10, `LG 2027 실제 입단자 10명이어야 함 (현재 ${lgDrafted.length}명)`);
+assert.strictEqual(lgDrafted.reduce((s, p) => s + (p.signingBonus || 0), 0), 78000, "LG 표준 계약금 임시 총액 7억 8천만 원(1R만 공식 확인)");
+assert.strictEqual(lgDrafted.some((p) => p.name === "김서준"), false, "김서준은 대학 진학으로 제외");
+assert.strictEqual(LG.roster1G.some((p) => p.draftInfo && Number(p.draftInfo.year) === 2027), false, "LG 신인도 1군이 아닌 2군/육성군 배정");
+
+for (const [round, overall, name, pos, age, bonus] of LG_EXPECTED) {
+  const p = lgAll.find((x) => x.name === name && x.draftInfo && x.draftInfo.year === 2027);
+  assert(p, `LG ${round}R ${name} 선수가 로스터에 없습니다`);
+  assert.strictEqual(p.draftInfo.round, round, `LG ${name} 라운드`);
+  assert.strictEqual(p.draftInfo.overallPick, overall, `LG ${name} 전체순번`);
+  assert.strictEqual(p.pos, pos, `LG ${name} 포지션`);
+  assert.strictEqual(p.age, age, `LG ${name} 나이`);
+  assert.strictEqual(p.signingBonus, bonus, `LG ${name} 계약금`);
+  assert.strictEqual(p.status, round <= 3 ? "2GUN" : "YUKSEONG", `LG ${name} 배정`);
+}
+
+// 백성진 스카우트팀장 총평·구단 지명 코멘트·아마추어 기록에서 확인된 강점과 보완점
+const lgByName = (n) => lgAll.find((p) => p.name === n && p.draftInfo && p.draftInfo.year === 2027);
+assert(lgByName("윤예성").st.velo >= 74 && lgByName("윤예성").st.stamina >= 64, "윤예성은 공식 154km·58⅓이닝의 장신 파이어볼러");
+assert(lgByName("윤예성").st.stuff >= 64 && lgByName("윤예성").pitches.some((x) => x.k === "CB"), "윤예성은 각이 큰 커브를 카운트·결정구로 활용");
+assert.strictEqual(lgByName("윤예성").bats, "L", "윤예성 좌타");
+assert(lgByName("임호윤").st.control >= 64 && lgByName("임호윤").st.velo >= 68, "임호윤은 낮은 코스 커맨드와 최고 153km 속구");
+assert(lgByName("김동주").st.contact >= 66 && lgByName("김동주").st.eye >= 60, "김동주는 대학 4학년 .405·U-23 대표 공격형 포수");
+assert(lgByName("김동주").st.defense <= 56, "김동주 프로 수준 블로킹·팝타임은 검증 전");
+assert(lgByName("김건").st.contact >= 64 && lgByName("김건").st.speed >= 62, "김건은 .492·13도루의 우타 유격수");
+assert(lgByName("이하람").st.contact >= 58 && lgByName("이하람").st.defense >= 58, "이하람은 .359·강한 어깨의 외야수");
+assert(lgByName("조범규").st.control >= 62 && lgByName("조범규").st.stamina >= 58, "조범규는 56⅔이닝 46K·11BB의 안정적 제구 투수");
+assert(lgByName("이정호").st.contact >= 56 && lgByName("이정호").st.defense >= 58, "이정호는 간결한 스윙과 빠른 판단의 2루수");
+assert(lgByName("박현민").st.velo >= 70 && lgByName("박현민").st.control <= 46, "박현민은 최고 152km급 원석이지만 24이닝 21볼넷");
+assert(lgByName("박현민").pitches.some((x) => x.k === "SP"), "박현민 스플리터 보유");
+assert(lgByName("이동욱").st.power >= 54 && lgByName("이동욱").st.contact <= 54, "이동욱은 손목 힘이 좋은 중장거리 내야수");
+assert(lgByName("전율빈").st.power >= 54 && lgByName("전율빈").st.defense >= 58, "전율빈은 4홈런 타격과 빠른 송구의 포수");
+assert(lgDrafted.every((p) => p.potential >= p.getTrueOvr()), "LG 잠재력은 현재 전력 이상");
+
+assert(LG.roster2G.length <= 30, `LG 2군 정원 초과: ${LG.roster2G.length}명`);
+assert(LG.rosterDev.length <= 8, `LG 육성 정원 초과: ${LG.rosterDev.length}명`);
+assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "LG"), "LG 정리 하위 전력이 방출 시장에 등재돼야 함");
+
+console.log("PASS 2027 실제 신인드래프트(LG) 10명 반영");
