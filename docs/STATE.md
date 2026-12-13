@@ -3,7 +3,7 @@
 > 이 파일은 **줄 번호를 쓰지 않습니다.** 근거는 `모듈 › 함수/심볼` 로 적습니다.
 > 줄 번호는 코드가 바뀌면 즉시 무효가 되기 때문입니다(과거 인수인계 문서의 실패 원인).
 
-최종 갱신: 2026-12-08
+최종 갱신: 2026-12-13
 
 ---
 
@@ -14,11 +14,11 @@
 | 자가진단(365일) | PASS · errors 0 | `npm run verify` |
 | 배선감사(1,000회 = 52,000주) | allAssertionsPassed | `gm-balance.js › runWiringAudit1000` (Auditor) |
 | 밸런스(8시즌×3) | err:null | `gm-balance.js › runBalanceCheck` |
-| 검증 스위트 | 평균 **6.33/9** (3회: 6·7·6 · OPS 0.737 / ERA 4.284 / K/9 7.28 / 팀 OPS 격차 0.129 / OVR 85+ 10명) | `docs/baseline.json` |
-| **FA 원소속 잔류율** | **74.3%** (4시즌 × **3표본 pooled** · 253건, 목표 65~70% · 판정 허용 55~78%) | `npm run verify` 게임플레이 지표 |
+| 검증 스위트 | 평균 **8.33/9** (3회: 9·8·8 · OPS 0.733 / ERA 4.335 / K/9 7.282 / 팀 OPS 격차 0.118 / OVR 85+ 9명) · 기준선 9/9 OK | `docs/verify-report.json` |
+| **FA 원소속 잔류율** | **73.9%** (4시즌 × **3표본 pooled** · 303건, 목표 65~70% · 판정 허용 55~78%) | `npm run verify` 게임플레이 지표 |
 | 카나리아 사냥 (`hunt`) | 자가진단 40/40 PASS · 20×730일 불변식 위반 0건 | `npm run hunt` |
-| 전체 단위 테스트 | **28/28 PASS** (`tests/*-test.js` 전수 통과 · KBO 규약·FA 경쟁구도 감사 10/10 포함) | `tests/kbo-rules-audit-test.js` 외 27종 |
-| 분리 무결성 | `dist` 가 `src` 와 동기 (24모듈) | `npm run build:check` |
+| 전체 단위 테스트 | **33/33 PASS** (`tests/*-test.js` 전수 통과) | `npm test` |
+| 분리 무결성 | `dist` 가 `src` 와 동기 (26모듈) | `npm run build:check` |
 | 테스트 페이지 동기 | `tests/verify.html` = index.html + suites.js 생성물 | `npm run sync-tests:check` |
 | 시각·접근성 전수 점검 | 데스크톱(1440×900) 라이트·다크 양 테마 × 7화면 AA 대비 위반 0 · 가로 넘침 0 · console 0 · aria 0 | Playwright Chromium 실측 |
 | 협상 v2 단위·소크 | 12/12 PASS · 3시즌 조항 소크 PASS (`FA_OPT_OUT`·`TEAM_OPTION_*`·불변식 0) | `tests/negotiation-v2-test.js` |

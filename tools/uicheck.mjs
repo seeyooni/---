@@ -76,13 +76,20 @@ const boot = await page.evaluate(() => {
 });
 
 // P1(주간 메아리) 이후 기준선은 '진행 후' 상태를 잰다 — +1주 ×2 진행(내용 결정적, 진행은 1회만).
-// [요청] 시작일 2024-11-01 타임라인 — +1주 = 11/8, +2주 = 11/15 (기존 2025-01-08/01-15).
+// 실제 게임 시작일을 사용한다(2026-11-01 실제 로스터 도입 후에도 고정 날짜 대기로 멈추지 않도록).
+const plusDays = (iso, days) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+const week1Date = plusDays(boot.date, 7);
+const week2Date = plusDays(boot.date, 14);
 await page.click("#btnNextWeek");
-await page.waitForFunction(() => window.KBO_GM.UI.state.ctx.currentDate === "2024-11-08", undefined, { timeout: 120000 });
+await page.waitForFunction((expected) => window.KBO_GM.UI.state.ctx.currentDate === expected, week1Date, { timeout: 120000 });
 await page.click("#btnNextWeek");
 await page.waitForFunction(
-  () => window.KBO_GM.UI.state.ctx.currentDate === "2024-11-15" && document.getElementById("simOverlay").hidden !== false,
-  undefined,
+  (expected) => window.KBO_GM.UI.state.ctx.currentDate === expected && document.getElementById("simOverlay").hidden !== false,
+  week2Date,
   { timeout: 120000 }
 );
 await page.waitForTimeout(1200); // 렌더 안정 + 지연 에러 수집

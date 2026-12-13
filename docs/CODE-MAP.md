@@ -3,7 +3,7 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **26개 모듈 / 68,307줄 / 1582개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **26개 모듈 / 68,311줄 / 1582개 최상위 심볼**.
 
 ## 요약
 
@@ -18,14 +18,14 @@
 | 7 | `src/gm-spring-camp.js` | 2,740 | `KBO_GM.SpringCamp` | 57 |
 | 8 | `src/gm-extensions.js` | 8,976 | `KBO_GM.Extensions` | 193 |
 | 9 | `src/gm-national-team.js` | 717 | `KBO_GM.NationalTeam` | 26 |
-| 10 | `src/gm-setup.js` | 9,034 | `KBO_GM.Setup + KBO_GM.Rules` | 151 |
+| 10 | `src/gm-setup.js` | 9,036 | `KBO_GM.Setup + KBO_GM.Rules` | 151 |
 | 11 | `src/gm-test-runner.js` | 498 | `KBO_GM.TestRunner` | 12 |
 | 12 | `src/gm-economy.js` | 1,215 | `KBO_GM.Economy` | 73 |
 | 13 | `src/gm-nonfa.js` | 567 | `KBO_GM.NonFA` | 30 |
 | 14 | `src/gm-retro.js` | 745 | `KBO_GM.Retro` | 22 |
 | 15 | `src/gm-legacy.js` | 1,259 | `KBO_GM.Legacy` | 57 |
 | 16 | `src/gm-events.js` | 862 | `KBO_GM.Events` | 31 |
-| 17 | `src/gm-balance.js` | 316 | `KBO_GM.Balance` | 13 |
+| 17 | `src/gm-balance.js` | 318 | `KBO_GM.Balance` | 13 |
 | 18 | `src/gm-frontoffice.js` | 3,222 | `KBO_GM.FrontOffice + KBO_GM.Press + KBO_GM.Career` | 127 |
 | 19 | `src/gm-dept-heads.js` | 4,082 | `KBO_GM.DeptHeads` | 84 |
 | 20 | `src/gm-ai-gm.js` | 1,054 | `KBO_GM.AIGM` | 45 |
@@ -85,7 +85,7 @@
 - **function**: `ntAddDaysISO`, `ntSeededRoll`, `ensureNationalTeamState`, `isNationalTeamDutyActive`, `findPlayerAcrossLeague`, `getTournamentYearDate`, `isNationalTeamTournamentDay`, `isMajorCallupNoticeDay`, `isEligibleForNationalTeam`, `selectNationalTeamSquad`, `qualifiesForMilitaryBenefit`, `awardNationalTeamPoints`, `openNationalTeamCallup`, `resolveNationalTeamCallup`, `startNationalTeamTournament`, `finishNationalTeamTournament`, `processNationalTeamDay`, `runNationalTeamTournament`
 - **const**: `gm`, `ntApi`, `clamp`, `NT_SQUAD_SIZE`, `NATIONAL_TOURNAMENTS`, `NT_BANNED_TYPES`, `NT_RESULT_LABEL`, `NT_PERF_LABEL`
 
-### `src/gm-setup.js`  (9,034줄 · `KBO_GM.Setup + KBO_GM.Rules`)
+### `src/gm-setup.js`  (9,036줄 · `KBO_GM.Setup + KBO_GM.Rules`)
 
 - **function**: `getFanRatioTarget`, `resolveTeamId`, `createGMProfile`, `rankTierFor2026`, `recommendedPlanForRank`, `buildThreeYearPlanSpec`, `getThreeYearPlanTarget`, `createInitialGMContract`, `evaluateGMContractRenewal`, `parseDateISO`, `formatDateISO`, `formatKoreanDate`, `isSeptemberThirdWeekDraft`, `canPickRookieDraftNow`, `canPlayPostseasonNow`, `canPickSecondaryDraftNow`, `getSeasonPhaseByDate`, `getShortTeamMascot`, `formatHandedness`, `dispatchAmateurScouts`, `applyDailyScoutProgress`, `getPerceivedPotential`, `inspectProspectReport`, `getEntryLimits`, `trimEntryRoster`, `ilRemainingDays`, `rehabLockReason`, `daysBetweenISO`, `registerInjuredList`, `extendInjuredList`, `setRehabList`, `movePlayerEntryWithForeignRule`, `reassignUtilitySet`, `convertPlayerRole`, `selfCheckConvertPlayerRole`, `registerKboVeteranToPool`, `releaseForeignPlayer`, `getEligibleRehabForeignPlayers`, `resolve6WkRight`, `signSixWeekReplacementForeigner`, `resolveReturnedForeignPlayer`, `executePlayerTrade`, `previewBudgetRequestOdds`, `requestBudgetIncrease`, `getRosterReleaseStatus`, `isWaiverWindowDate`, `runWaiverClaims`, `addDaysIsoSimple`, `expireWaiverPool`, `claimWaiverPlayer`, `archiveReleasedPoolExit`, `releaseDomesticPlayer`, `autoTrimRosterForDraftees`, `getFocusTrainPlayers`, `setFocusTraining`, `setLineupRole`, `setBullpenRole`, `calcSinglePlayerTradeValue`, `checkKBOTradeDeadline`, `startSpringCampSchedule`, `evaluateTradePackage`, `autoBalanceTradePackage`, `buildTradeCounterOffers`, `hasNoTradeClause`, `isExternalFATradeLocked`, `isSecondaryDraftTradeLocked`, `executePackageTrade`, `getAsianQuarterCandidates`, `signAsianQuarterPlayer`, `runExhibitionWeekLocal`, `advanceDays`, `advanceOneDay`, `advanceSevenDays`, `apply2026PlayerRatings`, `realDraft2027Rng`, `applyRealDraftClass2027`, `applyRealMilitaryService2026`, `applyMinorRosterSeed2026`, `applyRosterNameSeed2026`, `coachSalaryOf`, `applyCoachingStaffSeed`, `apply2026RealRoster`, `generateName`, `buildPitchArsenal`, `createPlayerWithTier`, `createGameContextSync`, `initNewGameSession`, `getSlotMetadataList`, `getTeam2024SetupMeta`, `auditLeagueInvariants`, `runSelfDiagnosticTest`, `initGame`
 - **const**: `setupModule`, `clamp`, `pick`, `randInt`, `round100`, `KBO_TEAM_2024_META`, `FAN_BASE_BY_TEAM`, `TEAM_ID_LOOKUP`, `GM_TRAITS`, `GM_PLAN_CATALOG`, `DRAFT_SCHEDULE_CONFIG`, `POSTSEASON_SCHEDULE_CONFIG`, `SECONDARY_DRAFT_SCHEDULE_CONFIG`, `KOREAN_INDEPENDENT_CLUBS`, `TEAM_MASCOT_MAP`, `ENTRY_LIMITS`, `ENTRY_SECOND_HALF_MD`, `ENTRY_EXPANDED_MD`, `REREGISTER_LOCK_DAYS`, `IL_RULES`, `PITCHER_ROLE_LABELS`, `PITCHER_ROLES`, `BATTER_POSITIONS`, `POS_UTILITY`, `BUDGET_REQUEST_TIERS`, `WAIVER_TRANSFER_FEE`, `WAIVER_RELOCATION_FEE`, `TRADE_RELOCATION_FEE`, `FOCUS_TRAIN_MAX`, `LINEUP_ROLE_LABELS`, `BULLPEN_ROLE_LABELS`, `DRAFT_PICK_TRADE_VALUES`, `TRADE_NEED_BONUS_MANWON`, `TRADE_NEGOTIATOR_BONUS_MANWON`, `TRADE_TOLERANCE_MIN_MANWON`, `TRADE_TOLERANCE_RATIO`, `SECONDARY_PITCH_POOL`, `ROSTER_1G_TEMPLATE`, `ROSTER_2G_TEMPLATE`, `ROSTER_DEV_TEMPLATE`, `KBO_2026_REAL_ROSTER`, `ROSTER_NAME_SEED_2026`, `PLAYER_RATINGS_2026`, `PLAYER_HAND_2026`, `PLAYER_SUBPOS_2026`, `PLAYER_FA_2026`, `FA_MULTIYEAR_2026`, `FA_DECLINED_2026`, `PLAYER_MILITARY_2026`, `ROSTER_2G_NAME_SEED_2026`, `ROSTER_DEV_NAME_SEED_2026`, `REAL_DRAFT_2027`, `REAL_DRAFT_2027_TIER`, `REAL_DRAFT_2027_POT`, `REAL_DRAFT_2027_SCOUT`, `REAL_MILITARY_2026`, `REAL_MILITARY_SCOUT`, `COACHING_STAFF_SEED`, `STANDARD_SLOTS`
@@ -120,7 +120,7 @@
 - **function**: `seededRoll`, `makePairKey`, `ensureEventState`, `recordKoreanSeriesMatchup`, `isPennantRacePair`, `getRivalryInfo`, `bumpMorale1G`, `ensureRecordSlot`, `settleWeeklyRivalries`, `isEligibleAllStarPlayer`, `getPlayerOvr`, `getPlayerWar`, `getPlayerPow`, `getPlayerHr`, `collectDivisionPool`, `selectDivisionRoster`, `runHomeRunDerby`, `buildInningScores`, `buildMvpLine`, `buildAllStarGame`, `findPlayerInContext`, `pushAwardOnce`, `applyAllStarRewards`, `runAllStarBreak`
 - **const**: `clamp`, `numOr`, `FIXED_RIVALRIES`, `ALLSTAR_DIVISIONS`, `FIXED_MAP`, `DREAM_SET`, `BEST12_SLOTS`
 
-### `src/gm-balance.js`  (316줄 · `KBO_GM.Balance`)
+### `src/gm-balance.js`  (318줄 · `KBO_GM.Balance`)
 
 - **function**: `spearman`, `snapshotSeason`, `runOnce`, `summarize`, `runBalanceCheck`, `computeLeagueStats`, `runValidationSuite`
 - **const**: `balanceModule`, `KBO_REFERENCE`, `eok`, `isDomestic`, `maxStat`, `nextTick`
