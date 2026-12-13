@@ -155,6 +155,178 @@
     return { type: "FA_WELCOME", teamId: team.id, message };
   }
 
+  /* ── [요청] 2026-12 스토브리그 추가 4종 (외인 삭감 양보 · 외인 제도 표결 · 미계약 FA 분기 · 보상선수 서사) ── */
+
+  /** 외인 에이스 자진 삭감 양보 (KIA 네일 200→180만 달러 사례) */
+  function requestForeignPayCut(context, team, playerId, cutRatio = 0.1) {
+    if (!context || !team) return { ok: false, reason: "구단 정보가 없습니다." };
+    const all = typeof team.getAllPlayers === "function" ? team.getAllPlayers() : [];
+    const fp = all.find((p) => p && p.id === playerId && p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter);
+    if (!fp) return { ok: false, reason: "대상 외국인 선수를 찾을 수 없습니다." };
+    const ratio = Number(cutRatio) || 0;
+    const year = context.currentYear || 2026;
+    const tenure = Math.max(0, year - (fp.teamSinceYear || year));
+    const morale = Number.isFinite(Number(fp.morale)) ? Number(fp.morale) : 75;
+    if (ratio <= 0 || ratio > 0.15 || (morale < 65 && tenure < 1)) {
+      fp.morale = clamp(morale - 8, 0, 100);
+      return {
+        ok: false,
+        playerId: fp.id,
+        reason: ratio > 0.15 ? `${fp.name} 선수가 과도한 삭감(${Math.round(ratio * 100)}%)을 거절했습니다. (사기 -8)` : `${fp.name} 선수가 삭감 요청에 난색을 표했습니다. (사기 -8)`
+      };
+    }
+    const oldSalary = Number(fp.salary) || 0;
+    const newSalary = Math.max(20000, round100(oldSalary * (1 - ratio)));
+    const saved = Math.max(0, oldSalary - newSalary);
+    fp.salary = newSalary;
+    fp.agreedRenewalSalary = newSalary;
+    fp.payCutConcededYear = year;
+    const headline = `[외인 양보] ${team.name} ${fp.name}, 샐러리캡 확보 위해 ${(oldSalary / 10000).toFixed(2)}억 → ${(newSalary / 10000).toFixed(2)}억 자진 삭감 (${(saved / 10000).toFixed(2)}억 절감)`;
+    if (!Array.isArray(context.foreignConcessionLog)) context.foreignConcessionLog = [];
+    context.foreignConcessionLog.unshift({ date: context.currentDate || null, teamId: team.id, playerId: fp.id, playerName: fp.name, oldSalary, newSalary, saved, headline });
+    if (context.foreignConcessionLog.length > 50) context.foreignConcessionLog.length = 50;
+    if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+    context.leagueNews.unshift({ date: context.currentDate || null, type: "FOREIGN_CONCESSION", headline, text: headline });
+    if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+    return { ok: true, playerId: fp.id, oldSalary, newSalary, saved, headline };
+  }
+
+  /** KBO 이사회 외인 제도 개편 표결 ($4.0M 유지 vs $4.5M 상향) — 스토브 시즌당 1회 */
+  function runForeignRuleVote(context, userVote = "EXPAND") {
+    if (!context || !Array.isArray(context.kboTeams)) return { ok: false, reason: "리그 정보가 없습니다." };
+    const stoveYear = getStoveSeasonKey(context);
+    if (context.foreignRuleVote && context.foreignRuleVote.stoveYear === stoveYear) {
+      return { ok: false, reason: `${stoveYear} 스토브 외인 제도 개편 표결은 이미 완료되었습니다.` };
+    }
+    const EXPANDED_CAP = 607500; // $4,500,000
+    const BASE_CAP = 540000;     // $4,000,000
+    let yesVotes = 0;
+    let noVotes = 0;
+    const ballots = context.kboTeams.map((t) => {
+      const isUser = t.id === context.userTeamId;
+      const voteYes = isUser ? userVote === "EXPAND" : (Number(t.budget) || 0) >= 4200000;
+      if (voteYes) yesVotes += 1;
+      else noVotes += 1;
+      return { teamId: t.id, teamName: t.name, vote: voteYes ? "EXPAND" : "KEEP" };
+    });
+    const passed = yesVotes >= 6;
+    const newCapManwon = passed ? EXPANDED_CAP : BASE_CAP;
+    if (passed) context.foreignCapOverrideManwon = EXPANDED_CAP;
+    const headline = passed
+      ? `[제도 개편] KBO 이사회 외인 총액 상한 $4.5M(60.8억) 상향 통과 — 찬성 ${yesVotes} · 반대 ${noVotes}`
+      : `[제도 개편] KBO 이사회 외인 총액 상한 개편안 부결($4.0M 유지) — 찬성 ${yesVotes} · 반대 ${noVotes}`;
+    const result = { ok: true, stoveYear, date: context.currentDate || null, yesVotes, noVotes, passed, newCapManwon, ballots, headline };
+    context.foreignRuleVote = result;
+    if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+    context.leagueNews.unshift({ date: context.currentDate || null, type: "FOREIGN_RULE_VOTE", headline, text: headline });
+    if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+    return result;
+  }
+
+  /** 미계약 FA 분기 — 사인앤트레이드 / 원소속 헐값 잔류 / 은퇴·독립리그 (2026-12 미계약 13명 적체 사례) */
+  function resolveUnsignedFaPaths(context) {
+    if (!context || !Array.isArray(context.faPool)) return { ok: false, processed: [] };
+    if (!Array.isArray(context.unsignedFaLog)) context.unsignedFaLog = [];
+    if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+    const processed = [];
+    const pool = context.faPool.slice();
+    context.faPool = [];
+    pool.forEach((p) => {
+      if (!p) return;
+      const ovr = typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr) || 70;
+      const age = Number(p.age) || 30;
+      const formerTeam = typeof context.getTeam === "function" ? context.getTeam(p.formerTeamId) : (context.kboTeams || []).find((t) => t.id === p.formerTeamId);
+      const baseSal = Number(p.salary) || 10000;
+      let path = "RETIRE_OR_INDIE";
+      let headline = "";
+      if (formerTeam && ovr >= 74 && age <= 34) {
+        path = "SIGN_AND_TRADE";
+        p.teamId = formerTeam.id;
+        p.salary = Math.max(minSalaryOf(context), round100(baseSal * 0.8));
+        p.contractYears = 1;
+        p.signAndTradeEligible = true;
+        if (typeof formerTeam.enlistPlayer === "function") formerTeam.enlistPlayer(p);
+        else (formerTeam.roster1G || []).push(p);
+        headline = `[미계약 FA] ${p.name}(${p.pos}), ${formerTeam.name}과 단년 ${(p.salary / 10000).toFixed(1)}억 사인앤트레이드 추진`;
+      } else if (formerTeam && ovr >= 68 && age < 37) {
+        path = "CUT_RETAIN";
+        p.teamId = formerTeam.id;
+        p.salary = Math.max(minSalaryOf(context), round100(baseSal * 0.7));
+        p.contractYears = 1;
+        if (typeof formerTeam.enlistPlayer === "function") formerTeam.enlistPlayer(p);
+        else (formerTeam.roster1G || []).push(p);
+        headline = `[미계약 FA] ${p.name}(${p.pos}), 원소속 ${formerTeam.name}과 헐값 단년 ${(p.salary / 10000).toFixed(1)}억 잔류`;
+      } else {
+        path = "RETIRE_OR_INDIE";
+        p.teamId = null;
+        p.status = "RETIRED";
+        headline = `[미계약 FA] ${p.name}(${p.pos}·${age}세), 끝내 행선지 못 찾아 현역 은퇴/독립리그행`;
+      }
+      const rec = { date: context.currentDate || null, playerId: p.id, playerName: p.name, teamId: formerTeam ? formerTeam.id : null, path, salary: p.salary || 0, headline };
+      processed.push(rec);
+      context.unsignedFaLog.unshift(rec);
+      context.leagueNews.unshift({ date: context.currentDate || null, type: "UNSIGNED_FA_PATH", headline, text: headline });
+    });
+    if (context.unsignedFaLog.length > 60) context.unsignedFaLog.length = 60;
+    if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+    return { ok: true, processed };
+  }
+
+  /** FA 보상선수 서사 등록 (지명 직후 호출) */
+  function recordCompNarrative(context, info) {
+    if (!context || !info || !info.playerId) return null;
+    if (!Array.isArray(context.faCompNarratives)) context.faCompNarratives = [];
+    const rec = {
+      year: context.currentYear || 2026,
+      date: context.currentDate || null,
+      playerId: info.playerId,
+      playerName: info.playerName || "",
+      fromTeamId: info.fromTeamId || null,
+      toTeamId: info.toTeamId || null,
+      forPlayerName: info.forPlayerName || "",
+      evaluated: false,
+      verdict: null,
+      war: null,
+      headline: null
+    };
+    context.faCompNarratives.unshift(rec);
+    if (context.faCompNarratives.length > 40) context.faCompNarratives.length = 40;
+    return rec;
+  }
+
+  /** FA 보상선수 시즌 이후 서사 평가 — WAR 기준 대박/안착/적응 판정 */
+  function evaluateCompPlayerNarratives(context) {
+    if (!context || !Array.isArray(context.faCompNarratives)) return [];
+    const teams = context.kboTeams || [];
+    const findTeam = (id) => teams.find((t) => t && t.id === id) || null;
+    const results = [];
+    context.faCompNarratives.forEach((rec) => {
+      if (!rec || rec.evaluated) return;
+      const toTeam = findTeam(rec.toTeamId);
+      const fromTeam = findTeam(rec.fromTeamId);
+      const players = toTeam && typeof toTeam.getAllPlayers === "function" ? toTeam.getAllPlayers() : [];
+      const p = players.find((x) => x && x.id === rec.playerId);
+      if (!p) return;
+      const war = Number((p.stats && p.stats.war) ?? (p.seasonStats && p.seasonStats.war) ?? 0);
+      const verdict = war >= 1.5 ? "HIT" : war >= 0.5 ? "SOLID" : "SLOW";
+      const label = verdict === "HIT" ? "보상선수 대박" : verdict === "SOLID" ? "즉시전력 안착" : "적응 과제";
+      if (verdict === "HIT" && toTeam) {
+        toTeam.fanRatio = clamp((toTeam.fanRatio || 50) + 2, 0, 100);
+      }
+      const headline = `[보상 서사] ${rec.forPlayerName} 보상선수 ${rec.playerName}, ${toTeam ? toTeam.name : rec.toTeamId}에서 WAR ${war.toFixed(1)} — ${label}${verdict === "HIT" && fromTeam ? ` (${fromTeam.name}에 부메랑)` : ""}`;
+      rec.evaluated = true;
+      rec.verdict = verdict;
+      rec.war = +war.toFixed(2);
+      rec.headline = headline;
+      rec.evalDate = context.currentDate || null;
+      if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+      context.leagueNews.unshift({ date: context.currentDate || null, type: "FA_COMP_NARRATIVE", headline, text: headline });
+      results.push(rec);
+    });
+    if (Array.isArray(context.leagueNews) && context.leagueNews.length > 200) context.leagueNews.length = 200;
+    return results;
+  }
+
   /* ═══════════════════════════════════════════════════════════════════════
    * 1. [요청 1] 기존 선수단 연봉 재계약 & 연봉 조정 위원회 (processSalaryRenewals)
    * ═══════════════════════════════════════════════════════════════════════ */
@@ -404,19 +576,20 @@
     if (fc.clauses.teamOption && elapsed >= 2 && (player.contractYears || 1) <= 1) {
       const fair = calculateFairSalary(player);
       const current = Number(player.salary) || 0;
+      const extraYears = fc.clauses.teamOption.extraYears === 2 ? 2 : 1;
       const optionSalary = Math.min(Number(fc.clauses.teamOption.salaryManwon) || current, Math.round(current * 1.1));
       fc.clauses.teamOption = null;
       if (fair > optionSalary) {
         player.salary = optionSalary;
-        player.contractYears = 1;
+        player.contractYears = extraYears;
         player.underContractFor = stoveKey;
         if (!fc.clauses.noTrade) player.faContract = null;
         return log(
           "TEAM_OPTION_EXERCISED",
-          `${player.name} 2+1 팀옵션 행사 — 연봉 ${(optionSalary / 10000).toFixed(1)}억으로 1년 더.`
+          `${player.name} 2+${extraYears} 팀옵션 행사 — 연봉 ${(optionSalary / 10000).toFixed(1)}억으로 ${extraYears}년 더.`
         );
       }
-      return log("TEAM_OPTION_DECLINED", `${player.name} 2+1 팀옵션 포기 — FA/재계약 절차로 넘깁니다.`);
+      return log("TEAM_OPTION_DECLINED", `${player.name} 2+${extraYears} 팀옵션 포기 — FA/재계약 절차로 넘깁니다.`);
     }
     return null;
   }
@@ -1660,7 +1833,10 @@
     }
     if (clauses.optOutAfter === 1) clauseUtilityManwon += Math.round(annualSalary * 0.15);
     else if (clauses.optOutAfter === 2) clauseUtilityManwon += Math.round(annualSalary * 0.08);
-    if (clauses.teamOption) clauseUtilityManwon -= Math.round(annualSalary * 0.1);
+    if (clauses.teamOption) {
+      const isTwoPlusTwo = clauses.teamOption === 2 || clauses.teamOption === "2+2" || clauses.teamOption.extraYears === 2;
+      clauseUtilityManwon -= Math.round(annualSalary * (isTwoPlusTwo ? 0.15 : 0.1));
+    }
 
     const U_offer = Math.round(rawUOffer * homeTeamBonus * negotiatorBonus) + clauseUtilityManwon;
 
@@ -2904,7 +3080,13 @@
         clauses: {
           noTrade: Boolean(offerClauses.noTrade),
           optOutAfter: offerClauses.optOutAfter === 1 || offerClauses.optOutAfter === 2 ? offerClauses.optOutAfter : null,
-          teamOption: offerClauses.teamOption ? { year: 3, salaryManwon: annualSalary } : null
+          teamOption: offerClauses.teamOption
+            ? {
+                year: 3,
+                extraYears: offerClauses.teamOption === 2 || offerClauses.teamOption === "2+2" ? 2 : 1,
+                salaryManwon: annualSalary
+              }
+            : null
         },
         incentiveClauses: normIncentiveClauses.length ? normIncentiveClauses : null
       }; // [요청 12 + 협상 v2 + 세부 인센티브] 계약금 안분·조항·세부 인센티브 기록
@@ -3298,6 +3480,14 @@
     const cashComp = Math.round(prevSalary * gradeRule.cashMultiplierWithComp);
     signingTeam.budget = clamp((signingTeam.budget || 3000000) - cashComp, -7500000, 10000000);
     formerTeam.budget = clamp((formerTeam.budget || 3000000) + cashComp, -7500000, 10000000);
+
+    recordCompNarrative(context, {
+      playerId: chosenCompPlayer.id,
+      playerName: chosenCompPlayer.name,
+      fromTeamId: signingTeam.id,
+      toTeamId: formerTeam.id,
+      forPlayerName: signedFAPlayer.name
+    });
 
     return {
       faGrade: profile.faGrade,
@@ -4340,7 +4530,7 @@
    * 환율 1달러=1,350원(아시아쿼터 상한과 동일). 연차 = currentYear − teamSinceYear (아시아쿼터 제외).
    */
   function getForeignCapLimit(team, context) {
-    const FOREIGN_SALARY_CAP_MANWON = 540000; // $4,000,000
+    const FOREIGN_SALARY_CAP_MANWON = (context && Number(context.foreignCapOverrideManwon)) || 540000; // 기본 $4,000,000 (이사회 개편 시 $4.5M=607,500만)
     const FOREIGN_RENEWAL_STEP_MANWON = 13500; // 재계약 연차당 +$100,000
     const year = (context && context.currentYear) || 2025;
     if (!team) return FOREIGN_SALARY_CAP_MANWON;
@@ -5419,6 +5609,11 @@
     checkStoveFaRecord,
     findSalaryRecords,
     maybeHostFaWelcome,
+    requestForeignPayCut,
+    runForeignRuleVote,
+    resolveUnsignedFaPaths,
+    recordCompNarrative,
+    evaluateCompPlayerNarratives,
     calculateHoldoutAllowance,
     processMonthlyAllowances,
     computeFAServiceCredit,

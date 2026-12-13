@@ -7952,28 +7952,9 @@
       if (gm && gm.DeptHeads) return gm.DeptHeads.autoAppointDefaults(context);
     }
 
-    // [스프링캠프 의무 ①·②] 주장 선임 · 65명 정원 점검 · 출정식 팬 페스트 · 캠프 맞춤훈련 · 마케팅 점검
+    // [스프링캠프 의무 ①·②] 주장 선임(선수단 투표) · 65명 정원 점검 · 출정식 팬 페스트 · 캠프 맞춤훈련 · 마케팅 점검
     if (taskId === "ADV_SPRING_CAPTAIN") {
-      const year = context.currentYear || 2027;
-      if (userTeam.captainYear === year) return { ok: false, reason: "이미 이번 시즌 주장을 선임했습니다." };
-      const cands = (userTeam.roster1G || [])
-        .filter((p) => p && p.nationality === "KOR")
-        .slice()
-        .sort((a, b) => (b.getTrueOvr() + Math.min(b.age || 25, 36) * 0.6) - (a.getTrueOvr() + Math.min(a.age || 25, 36) * 0.6));
-      const cap = cands[0] || (userTeam.roster1G || [])[0];
-      if (!cap) return { ok: false, reason: "주장으로 선임할 1군 선수가 없습니다." };
-      userTeam.captainId = cap.id;
-      userTeam.captainName = cap.name;
-      userTeam.captainYear = year;
-      (userTeam.roster1G || []).forEach((p) => {
-        if (p) p.morale = clamp((p.morale ?? 75) + 4, 0, 100);
-      });
-      const rgm = ensureRealisticGMState(userTeam);
-      rgm.clubTrustScore = clamp((rgm.clubTrustScore || 75) + 3, 0, 100);
-      return {
-        ok: true,
-        summary: `[스프링캠프 완료] ${cap.name}(${cap.pos}·${cap.age}세) 선수를 ${year} 시즌 주장으로 선임하고 선수단 미팅을 열었습니다! (1군 사기 +4 · 선수단 신뢰도 +3)`
-      };
+      return electTeamCaptain(context, userTeam.id, { mode: "VOTE" });
     }
 
     if (taskId === "ADV_SPRING_ROSTER65") {
@@ -8361,6 +8342,144 @@
     }
 
     return { ok: false, reason: "처리할 항목이 없거나 이미 완료되었습니다." };
+  }
+
+  /* ── [요청] 2026-12 스토브리그 추가 2종 (MLB DFA 후 KBO 복귀 · 주장 선수단 투표) ── */
+
+  /** MLB 방출(DFA)/옵트아웃 복귀 후보 탐색 (김혜성 다저스 3+2년·DFA설 사례) */
+  function checkMlbDfaReturns(context, options = {}) {
+    if (!context || !Array.isArray(context.postingHistory)) return [];
+    const curYear = context.currentYear || 2026;
+    if (!Array.isArray(context.mlbReturnPool)) context.mlbReturnPool = [];
+    const returnedIds = new Set((context.mlbReturnLog || []).map((r) => r && r.playerId));
+    const pooledIds = new Set(context.mlbReturnPool.map((r) => r && r.playerId));
+    const added = [];
+    context.postingHistory.forEach((h) => {
+      if (!h || !h.playerId || returnedIds.has(h.playerId) || pooledIds.has(h.playerId)) return;
+      const elapsed = curYear - (Number(h.year) || curYear);
+      if (elapsed < 1 || elapsed > 5) return;
+      const rng = options.rng || Math.random;
+      if (!options.force && rng() >= 0.25) return;
+      const entry = {
+        playerId: h.playerId,
+        playerName: h.playerName,
+        pos: h.pos || "SS",
+        type: h.type || (["SP", "RP", "CP"].includes(h.pos) ? "pitcher" : "batter"),
+        age: (Number(h.age) || 26) + elapsed,
+        trueOvr: Math.max(70, (Number(h.trueOvr) || 82) - Math.max(0, elapsed - 2)),
+        priorityTeamId: h.teamId || null,
+        priorityTeamName: h.teamName || "",
+        mlbTeam: h.mlbTeam || "MLB",
+        dfaDate: context.currentDate || null,
+        demandSalaryManwon: Math.round(Math.max(40000, ((Number(h.trueOvr) || 80) - 65) * 6000) / 100) * 100
+      };
+      context.mlbReturnPool.push(entry);
+      added.push(entry);
+      if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+      const headline = `[MLB 복귀] ${entry.mlbTeam} 방출(DFA) ${entry.playerName}(${entry.pos}), KBO 복귀 타진 — 원소속 ${entry.priorityTeamName || entry.priorityTeamId} 우선 협상권`;
+      context.leagueNews.unshift({ date: context.currentDate || null, type: "MLB_DFA_RETURN", headline, text: headline });
+    });
+    if (Array.isArray(context.leagueNews) && context.leagueNews.length > 200) context.leagueNews.length = 200;
+    return added;
+  }
+
+  /** MLB 방출(DFA) 복귀 선수 KBO 계약 체결 */
+  function signMlbReturnee(context, teamId, playerId, options = {}) {
+    if (!context || !Array.isArray(context.mlbReturnPool)) return { ok: false, reason: "복귀 대기 선수가 없습니다." };
+    const idx = context.mlbReturnPool.findIndex((r) => r && r.playerId === playerId);
+    if (idx < 0) return { ok: false, reason: "복귀 후보에서 해당 선수를 찾을 수 없습니다." };
+    const entry = context.mlbReturnPool[idx];
+    const team = typeof context.getTeam === "function" ? context.getTeam(teamId) : (context.kboTeams || []).find((t) => t.id === teamId);
+    if (!team) return { ok: false, reason: "구단 정보를 찾을 수 없습니다." };
+    if (entry.priorityTeamId && entry.priorityTeamId !== team.id && !options.waivedPriority) {
+      return { ok: false, reason: `원소속 구단(${entry.priorityTeamName || entry.priorityTeamId}) 우선 협상권이 남아 있습니다.` };
+    }
+    const salary = Number(options.salaryManwon) || entry.demandSalaryManwon || 60000;
+    const gm = getGM();
+    const PlayerCtor = gm && gm.Player;
+    const base = {
+      id: entry.playerId,
+      name: entry.playerName,
+      pos: entry.pos,
+      type: entry.type,
+      nationality: "KOR",
+      age: entry.age,
+      teamId: team.id,
+      status: "1GUN",
+      salary,
+      contractYears: Number(options.years) || 4,
+      teamSinceYear: context.currentYear || 2026,
+      acquiredVia: { type: "MLB_RETURN", date: context.currentDate || null, fromMlb: entry.mlbTeam },
+      ovr: entry.trueOvr,
+      potential: Math.max(entry.trueOvr, 80)
+    };
+    const player = PlayerCtor ? new PlayerCtor(base) : base;
+    if (typeof team.enlistPlayer === "function") team.enlistPlayer(player);
+    else (team.roster1G || []).push(player);
+    context.mlbReturnPool.splice(idx, 1);
+    const headline = `[MLB 복귀] ${team.name}, ${entry.mlbTeam} 출신 ${entry.playerName}(${entry.pos}) 복귀 영입 — ${base.contractYears}년 연봉 ${(salary / 10000).toFixed(1)}억`;
+    if (!Array.isArray(context.mlbReturnLog)) context.mlbReturnLog = [];
+    context.mlbReturnLog.unshift({ date: context.currentDate || null, teamId: team.id, teamName: team.name, playerId: player.id, playerName: player.name, salary, years: base.contractYears, headline });
+    if (context.mlbReturnLog.length > 30) context.mlbReturnLog.length = 30;
+    if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+    context.leagueNews.unshift({ date: context.currentDate || null, type: "MLB_RETURN_SIGNED", headline, text: headline });
+    if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+    return { ok: true, player, headline };
+  }
+
+  /** 주장 선출 — 선수단 투표(VOTE: 사기+5·신뢰+4) 또는 단장 지명(APPOINT: 사기+3·신뢰+2) */
+  function electTeamCaptain(context, teamId, options = {}) {
+    if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
+    const team = typeof context.getTeam === "function" ? context.getTeam(teamId) : (context.kboTeams || []).find((t) => t.id === teamId);
+    if (!team) return { ok: false, reason: "구단 정보를 찾을 수 없습니다." };
+    const year = context.currentYear || 2027;
+    if (team.captainYear === year && !options.force) return { ok: false, reason: "이미 이번 시즌 주장을 선임했습니다." };
+    const kor1G = (team.roster1G || []).filter((p) => p && (!p.nationality || p.nationality === "KOR"));
+    if (!kor1G.length) return { ok: false, reason: "주장으로 선임할 1군 선수가 없습니다." };
+    const scoreOf = (p) => {
+      const ovr = typeof p.getTrueOvr === "function" ? p.getTrueOvr() : Number(p.ovr) || 70;
+      const age = Math.min(Number(p.age) || 25, 36);
+      const tenure = Math.max(0, year - (p.teamSinceYear || year));
+      return ovr + age * 0.6 + tenure * 1.8;
+    };
+    const candidates = kor1G.slice().sort((a, b) => scoreOf(b) - scoreOf(a)).slice(0, 3);
+    const mode = options.mode === "APPOINT" ? "APPOINT" : "VOTE";
+    const totalVoters = Math.max(15, kor1G.length);
+    const weights = candidates.map((c) => Math.max(1, scoreOf(c) - 60));
+    const wSum = weights.reduce((s, w) => s + w, 0) || 1;
+    let remaining = totalVoters;
+    const ballots = candidates.map((c, idx) => {
+      const votes = idx === candidates.length - 1 ? remaining : Math.max(1, Math.round((weights[idx] / wSum) * totalVoters));
+      remaining = Math.max(0, remaining - votes);
+      return { playerId: c.id, name: c.name, pos: c.pos, age: c.age, votes };
+    });
+    ballots.sort((a, b) => b.votes - a.votes);
+    const voteWinner = kor1G.find((p) => p.id === ballots[0].playerId) || candidates[0];
+    const winner = mode === "APPOINT" && options.candidateId
+      ? kor1G.find((p) => p.id === options.candidateId) || voteWinner
+      : voteWinner;
+
+    team.captainId = winner.id;
+    team.captainName = winner.name;
+    team.captainYear = year;
+    team.captainMethod = mode;
+    const moraleDelta = mode === "VOTE" ? 5 : 3;
+    const trustDelta = mode === "VOTE" ? 4 : winner.id === voteWinner.id ? 2 : 1;
+    (team.roster1G || []).forEach((p) => {
+      if (p) p.morale = clamp((p.morale ?? 75) + moraleDelta, 0, 100);
+    });
+    const rgm = ensureRealisticGMState(team);
+    rgm.clubTrustScore = clamp((rgm.clubTrustScore || 75) + trustDelta, 0, 100);
+    const summary = mode === "VOTE"
+      ? `[주장 투표] ${team.name} 선수단 투표로 ${winner.name}(${winner.pos}·${winner.age}세) 주장 선출 (${ballots[0].votes}/${totalVoters}표 · 1군 사기 +${moraleDelta} · 신뢰도 +${trustDelta})`
+      : `[주장 지명] ${team.name} 단장 지명으로 ${winner.name}(${winner.pos}·${winner.age}세) ${year} 시즌 주장 선임 (1군 사기 +${moraleDelta} · 신뢰도 +${trustDelta})`;
+    if (!Array.isArray(context.captainElectionLog)) context.captainElectionLog = [];
+    context.captainElectionLog.unshift({ date: context.currentDate || null, year, teamId: team.id, teamName: team.name, mode, winnerId: winner.id, winnerName: winner.name, ballots, summary });
+    if (context.captainElectionLog.length > 30) context.captainElectionLog.length = 30;
+    if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+    context.leagueNews.unshift({ date: context.currentDate || null, type: "CAPTAIN_ELECTION", headline: summary, text: summary });
+    if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+    return { ok: true, mode, winner, ballots, summary };
   }
 
   const Assistant = {
@@ -8825,6 +8944,9 @@
     FUTURES_TRAINING_PROGRAMS,
     PROTECTION_MODE_LIMITS,
     getMLBPostingCandidates,
+    checkMlbDfaReturns,
+    signMlbReturnee,
+    electTeamCaptain,
     executeMLBPosting,
     remodelHomePark,
     setPlayerFuturesTraining,
@@ -8900,6 +9022,9 @@
     getTop40DomesticPayroll,
     evaluateLuxuryTaxAndPenalties,
     getMLBPostingCandidates,
+    checkMlbDfaReturns,
+    signMlbReturnee,
+    electTeamCaptain,
     executeMLBPosting,
     ensurePostingState,
     startMLBPosting,

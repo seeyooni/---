@@ -369,7 +369,7 @@
     const clauses = {
       noTrade: Boolean($("faClauseNoTrade") && $("faClauseNoTrade").checked),
       optOutAfter: Number($("faClauseOptOut") && $("faClauseOptOut").value) || null,
-      teamOption: Boolean($("faClauseTeamOption") && $("faClauseTeamOption").checked)
+      teamOption: Number($("faClauseTeamOption") && $("faClauseTeamOption").value) || null
     };
     const persona =
       GM.Offseason && typeof GM.Offseason.getNegotiationPersona === "function"

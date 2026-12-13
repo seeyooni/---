@@ -5728,6 +5728,40 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       });
     });
 
+    // [요청] 2026-12 스토브 추가 6종 (제도 개편 · 외인 양보 · MLB 복귀 · 미계약 FA · 보상 서사 · 주장 선출)
+    if (ctx.foreignRuleVote && ctx.foreignRuleVote.headline) {
+      items.push({
+        kind: "etc",
+        date: ctx.foreignRuleVote.date || null,
+        year: yearOf(ctx.foreignRuleVote.date),
+        badge: "제도 개편",
+        sub: "ruleVote",
+        teamIds: [],
+        text: ctx.foreignRuleVote.headline,
+        tone: ctx.foreignRuleVote.passed ? "good" : undefined
+      });
+    }
+    (ctx.foreignConcessionLog || []).forEach((r) => {
+      if (!r || !r.headline) return;
+      items.push({ kind: "fa", date: r.date || null, year: yearOf(r.date), badge: "외인 양보", sub: "foreignCut", teamIds: [r.teamId].filter(Boolean), text: r.headline, tone: "good" });
+    });
+    (ctx.mlbReturnLog || []).forEach((r) => {
+      if (!r || !r.headline) return;
+      items.push({ kind: "fa", date: r.date || null, year: yearOf(r.date), badge: "MLB 복귀", sub: "mlbReturn", teamIds: [r.teamId].filter(Boolean), text: r.headline, tone: "good" });
+    });
+    (ctx.unsignedFaLog || []).forEach((r) => {
+      if (!r || !r.headline) return;
+      items.push({ kind: "fa", date: r.date || null, year: yearOf(r.date), badge: "미계약 FA", sub: "unsignedFa", teamIds: [r.teamId].filter(Boolean), text: r.headline });
+    });
+    (ctx.faCompNarratives || []).forEach((r) => {
+      if (!r || !r.evaluated || !r.headline) return;
+      items.push({ kind: "fa", date: r.evalDate || r.date || null, year: yearOf(r.evalDate || r.date), badge: "보상 서사", sub: "compNarrative", teamIds: [r.toTeamId, r.fromTeamId].filter(Boolean), text: r.headline, tone: r.verdict === "HIT" ? "good" : undefined });
+    });
+    (ctx.captainElectionLog || []).forEach((r) => {
+      if (!r || !r.summary) return;
+      items.push({ kind: "etc", date: r.date || null, year: yearOf(r.date), badge: "주장 선출", sub: "captain", teamIds: [r.teamId].filter(Boolean), text: r.summary, tone: "good" });
+    });
+
     // [감사3·감사10] 같은 트레이드가 장부(tradeLedger)·이력(tradeHistory) 두 원천에서 카드 2장으로 중복 발행되던 것 —
     //  장부(선수 이름 전량)를 정본으로 삼고 현금을 병기, 이력은 장부에 없는 거래(AI↔AI 등)만 발행한다.
     const ledgerCovered = new Map();
@@ -6112,7 +6146,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
 
     // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
-    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", agreement: "신사협정", stoveTotal: "FA 총액", salaryRecord: "연봉 기록", welcome: "입단식", foreign: "외국인 방출", cbt: "예산 상한 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브", defenseaward: "KBO 수비상", retirednum: "영구결번", hof: "명예의 전당", allstar: "올스타" };
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", agreement: "신사협정", stoveTotal: "FA 총액", salaryRecord: "연봉 기록", welcome: "입단식", ruleVote: "제도 개편", foreignCut: "외인 양보", mlbReturn: "MLB 복귀", unsignedFa: "미계약 FA", compNarrative: "보상 서사", captain: "주장 선출", foreign: "외국인 방출", cbt: "예산 상한 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브", defenseaward: "KBO 수비상", retirednum: "영구결번", hof: "명예의 전당", allstar: "올스타" };
     // [수정·감사6] 요약 키는 label 맵에서 유도 — 이중 정의라 allstar가 빠져 "총 N건"과 요약 합계가 어긋났다.
     const summary = Object.keys(label)
       .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
@@ -11591,9 +11625,13 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                     <option value="2">2년 후 (효용 +8%)</option>
                   </select>
                 </label>
-                <label class="tiny" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
-                  <input type="checkbox" id="faClauseTeamOption" aria-label="2+1 팀옵션 조항">
-                  <span>2+1 팀옵션 <span class="muted">(효용 −10% · 3년차 구단 선택)</span></span>
+                <label class="tiny" style="display:inline-flex;align-items:center;gap:5px">
+                  <span>팀옵션</span>
+                  <select id="faClauseTeamOption" class="num-input" aria-label="팀옵션 조항" style="padding:2px 6px">
+                    <option value="0">없음</option>
+                    <option value="1">2+1 팀옵션 (효용 −10%)</option>
+                    <option value="2">2+2 팀옵션 (효용 −15%)</option>
+                  </select>
                 </label>
               </div>
 
@@ -11697,7 +11735,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         const clauses = {
           noTrade: Boolean($("faClauseNoTrade") && $("faClauseNoTrade").checked),
           optOutAfter: Number($("faClauseOptOut") && $("faClauseOptOut").value) || null,
-          teamOption: Boolean($("faClauseTeamOption") && $("faClauseTeamOption").checked)
+          teamOption: Number($("faClauseTeamOption") && $("faClauseTeamOption").value) || null
         };
         const incentiveClauses = readIncentiveClauses($("faIncentiveBuilder"));
         const effectiveOpt = incentiveClauses.length
