@@ -2604,6 +2604,7 @@
 
     const curYear = context.currentYear || 2025;
     const candidates = [...team.rosterDev, ...team.roster2G]
+      .filter((p) => !(options.protectIds && options.protectIds.has(p.id)))
       .filter((p) => (!p.nationality || p.nationality === "KOR") && (!p.draftInfo || Number(p.draftInfo.year) !== curYear))
       // 육성 정원 초과 정리 주간에는 육성군만 방출해 2군 전력이 함께 깎이지 않게 한다.
       .filter((p) => devOverCap <= 0 || (team.rosterDev || []).some((d) => d.id === p.id))

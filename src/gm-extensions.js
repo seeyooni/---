@@ -2343,6 +2343,13 @@
       });
 
       team.militaryList = remainingMilitary;
+      // 전역자는 반드시 복귀시키되, 만원 육성군은 기존 하위 전력만 정리해 정원을 유지한다.
+      const setup = getGM().Setup;
+      if (team.rosterDev.length > 8 && setup && typeof setup.autoTrimRosterForDraftees === "function") {
+        setup.autoTrimRosterForDraftees(context, team.id, {
+          protectIds: new Set(discharges.filter((x) => x.teamId === team.id).map((x) => x.playerId))
+        });
+      }
     });
 
     // 매년 6월 1일 시점에 만 27세 이상 미필(UNFULFILLED) 선수 강제 입대 리스크 체크

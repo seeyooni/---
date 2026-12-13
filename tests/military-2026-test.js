@@ -126,3 +126,20 @@ const uiSource = fs.readFileSync(new URL("../src/gm-ui.js", import.meta.url), "u
 assert(uiSource.includes("cntMil.textContent = `${(viewTeam.militaryList || []).length}명`;"), "상무 인원 표기에 /4명 상한이 없어야 함");
 
 console.log("PASS 2026 현재 상무 복무자 36명 반영 및 상한 해제");
+
+// Regression: ISSUE-001 — 만원 로스터에서 전역자가 육성 정원 8명을 초과함
+// Found by /qa on 2026-12-13
+// Report: .gstack/qa-reports/qa-report-functional-2026-12-13.md
+const capCtx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false, rng: mulberry32(2027) });
+capCtx.currentDate = "2028-06-07";
+const capResult = GM.Extensions.processDailyMilitaryService(capCtx, 1000);
+assert.strictEqual(capResult.discharges.length, 36, "실제 복무자 36명 전원이 예정일 경과 후 전역");
+for (const team of capCtx.kboTeams) {
+  assert.strictEqual((team.militaryList || []).length, 0, `${team.id} 전역 후 상무 명단 비우기`);
+  assert(team.roster2G.length <= 30, `${team.id} 전역 후 2군 정원 초과: ${team.roster2G.length}명`);
+  assert(team.rosterDev.length <= 8, `${team.id} 전역 후 육성 정원 초과: ${team.rosterDev.length}명`);
+  const ids = team.getAllPlayers().map((p) => p.id);
+  assert.strictEqual(new Set(ids).size, ids.length, `${team.id} 전역 복귀 후 ID 중복`);
+}
+assert.strictEqual(GM.Extensions.processDailyMilitaryService(capCtx, 1000).discharges.length, 0, "전역 처리는 한 번만 실행");
+console.log("PASS 상무 전역 후 정원·중복·멱등성 검증");
