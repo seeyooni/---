@@ -580,7 +580,7 @@ assert((ctx.releasedPool || []).some((p) => p.formerTeamId === "KIW"), "키움 �
 console.log("PASS 2027 실제 신인드래프트(키움) 11명 반영");
 
 // ─────────────────────────── LG 트윈스 10명 ───────────────────────────
-// LG는 매 라운드 10번째 지명권을 행사 · 김서준은 대학 진학으로 제외 · 윤예성 2.5억 외 계약금 미공개(표준액 임시)
+// LG는 매 라운드 10번째 지명권을 행사 · 김서준은 입단 협상 보류로 제외 · 계약금 전원 미공개(임시 추정액)
 const LG_EXPECTED = [
   [1, 10, "윤예성", "SP", 17, 25000],
   [2, 20, "임호윤", "RP", 19, 15000],
@@ -598,8 +598,8 @@ assert(LG, "LG 구단이 없습니다");
 const lgAll = LG.getAllPlayers();
 const lgDrafted = lgAll.filter((p) => p.draftInfo && Number(p.draftInfo.year) === 2027);
 assert.strictEqual(lgDrafted.length, 10, `LG 2027 실제 입단자 10명이어야 함 (현재 ${lgDrafted.length}명)`);
-assert.strictEqual(lgDrafted.reduce((s, p) => s + (p.signingBonus || 0), 0), 78000, "LG 표준 계약금 임시 총액 7억 8천만 원(1R만 공식 확인)");
-assert.strictEqual(lgDrafted.some((p) => p.name === "김서준"), false, "김서준은 대학 진학으로 제외");
+assert.strictEqual(lgDrafted.reduce((s, p) => s + (p.signingBonus || 0), 0), 78000, "LG 계약금 임시 추정 총액 7억 8천만 원(구단 미발표)");
+assert.strictEqual(lgDrafted.some((p) => p.name === "김서준"), false, "김서준은 입단 협상 보류로 제외");
 assert.strictEqual(LG.roster1G.some((p) => p.draftInfo && Number(p.draftInfo.year) === 2027), false, "LG 신인도 1군이 아닌 2군/육성군 배정");
 
 for (const [round, overall, name, pos, age, bonus] of LG_EXPECTED) {
