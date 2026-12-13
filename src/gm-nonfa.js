@@ -263,6 +263,9 @@
     p.teamId = team.id;
     p.acquiredVia = { type: "FREE_AGENT_RELEASED", date: context.currentDate || null, fromTeamId: entry.formerTeamId || null };
     team.enlistPlayer(p, "2GUN"); // 2026-10-28: 2군 합류 고정, 정원 만원 시 캐스케이드
+    if (team.rosterDev.length > 8 && g.Setup && typeof g.Setup.autoTrimRosterForDraftees === "function") {
+      g.Setup.autoTrimRosterForDraftees(context, team.id);
+    }
     context.releasedPool = (context.releasedPool || []).filter((x) => x.id !== p.id);
     return {
       ok: true,

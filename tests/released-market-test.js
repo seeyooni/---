@@ -173,5 +173,39 @@ check("T3 타팀 방출 선수 스카우트 리포트 조회 및 자유계약 �
   );
 });
 
+check("T4 2027 초기 방출 풀은 중복·신인·상무 유출 없이 유효한 상태를 유지한다", () => {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const pool = ctx.releasedPool || [];
+  assert(pool.length > 0, "신인 정원 정리로 방출 시장이 형성되어야 함");
+  assert.strictEqual(new Set(pool.map((p) => p.id)).size, pool.length, "방출 풀 ID 중복");
+  assert(pool.every((p) => !p.teamId && p.status === "RELEASED" && p.formerTeamId), "방출 풀 소속·상태·원소속 불변식");
+  assert(!pool.some((p) => p.draftInfo && Number(p.draftInfo.year) === 2027), "2027 신인이 방출 시장에 유출되면 안 됨");
+  assert(!pool.some((p) => p.status === "MILITARY" || p.militaryStatus === "SERVING"), "상무 복무자가 방출 시장에 유출되면 안 됨");
+});
+
+// Regression: ISSUE-002 — 만원 2군/육성군에서 방출 선수 영입 시 육성 정원 초과
+// Found by /qa on 2026-12-13
+// Report: .gstack/qa-reports/qa-report-functional-2026-12-13.md
+check("T5 만원 로스터의 방출 선수 영입도 2군 30명·육성 8명을 지킨다", () => {
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const userTeam = ctx.getUserTeam();
+  while (userTeam.roster2G.length < 30) {
+    userTeam.roster2G.push(GM.generatePlayer({
+      pos: "RF", status: "2GUN", teamId: userTeam.id, tierMean: 60, tierSpread: 2,
+      ageRange: [25, 27], nationality: "KOR", rng: makeDetRng(700 + userTeam.roster2G.length)
+    }));
+  }
+  assert.strictEqual(userTeam.rosterDev.length, 8, "테스트 전제: 육성군 만원");
+  const target = GM.NonFA.getReleasedMarket(ctx).find((e) => e.formerTeamId !== userTeam.id);
+  assert(target, "영입 대상 필요");
+  userTeam.budget = 5000000;
+  const res = GM.NonFA.signReleasedPlayer(ctx, userTeam.id, target.player.id, { bonus: 0, salary: target.demandTotal });
+  assert.strictEqual(res.ok, true, `방출 선수 영입 실패: ${res.reason}`);
+  assert(userTeam.roster2G.length <= 30, `영입 후 2군 정원 초과: ${userTeam.roster2G.length}명`);
+  assert(userTeam.rosterDev.length <= 8, `영입 후 육성 정원 초과: ${userTeam.rosterDev.length}명`);
+  assert.strictEqual(userTeam.getAllPlayers().filter((p) => p.id === target.player.id).length, 1, "영입 선수는 한 번만 존재");
+  assert(!(ctx.releasedPool || []).some((p) => p.id === target.player.id), "영입 선수는 시장에서 제거");
+});
+
 console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
 process.exit(fails === 0 ? 0 : 1);
