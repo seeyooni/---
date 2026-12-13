@@ -55,6 +55,106 @@
     }
   };
 
+  /* ── [요청] 스토브리그 기록 3종 (2026-12 실사례) ──
+     · FA 총액 트래커: 사상 첫 단일 스토브 1,000억 시대 — 역대 1위는 2021년 989억
+     · 연봉 기록: 같은 연차 최고 연봉 경신 (김도영 6년차 8억)
+     · 입단식: 100억 이상 외부 FA 영입 시 팬 환영 이벤트 */
+  const FA_STOVE_ALLTIME_RECORD_MANWON = 9890000;
+  const FA_WELCOME_MIN_MANWON = 1000000; // 100억
+  const SALARY_RECORD_MIN_MANWON = 30000; // 3억
+
+  const stoveKeyOfDate = (dateStr) => {
+    const d = String(dateStr || "");
+    const y = Number(d.slice(0, 4));
+    const m = Number(d.slice(5, 7));
+    if (!y || !m) return null;
+    return m >= 10 ? y + 1 : y;
+  };
+
+  /** 이번 스토브리그 FA 계약 총액 — 역대 기록(989억) 대조 */
+  function getStoveFaTotals(context) {
+    const stoveYear = getStoveSeasonKey(context);
+    const rows = (context && Array.isArray(context.faSignedHistory) ? context.faSignedHistory : []).filter(
+      (r) => r && stoveKeyOfDate(r.date) === stoveYear
+    );
+    const totalManwon = rows.reduce((sum, r) => sum + (Number(r.totalAmount) || 0), 0);
+    return {
+      stoveYear,
+      count: rows.length,
+      totalManwon,
+      lastDate: rows.map((r) => r.date).filter(Boolean).sort().pop() || null,
+      recordManwon: FA_STOVE_ALLTIME_RECORD_MANWON,
+      gapManwon: Math.max(0, FA_STOVE_ALLTIME_RECORD_MANWON - totalManwon),
+      isRecord: totalManwon > FA_STOVE_ALLTIME_RECORD_MANWON
+    };
+  }
+
+  /** FA 타결 뒤 호출 — 역대 기록 경신 시 1회 소식 */
+  function checkStoveFaRecord(context) {
+    if (!context) return null;
+    const totals = getStoveFaTotals(context);
+    if (!totals.isRecord) return null;
+    if (context.stoveFaRecord && context.stoveFaRecord.stoveYear === totals.stoveYear) {
+      context.stoveFaRecord.totalManwon = totals.totalManwon;
+      return null;
+    }
+    const headline = `[FA 시장] ${totals.stoveYear} 스토브 총액 ${(totals.totalManwon / 10000).toFixed(1)}억 — 역대 최고(2021년 989억) 경신! (${totals.count}건)`;
+    context.stoveFaRecord = { stoveYear: totals.stoveYear, date: context.currentDate || null, totalManwon: totals.totalManwon };
+    if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+    context.leagueNews.unshift({ date: context.currentDate || null, type: "FA_STOVE_RECORD", headline, text: headline });
+    if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+    return { type: "FA_STOVE_RECORD", headline, stoveYear: totals.stoveYear, totalManwon: totals.totalManwon };
+  }
+
+  /** 같은 연차 최고 연봉을 넘은 선수만 추린다 (직전 스냅샷 대조) */
+  function findSalaryRecords(rows, prevMaxBySeasons) {
+    const out = [];
+    (rows || []).forEach((row) => {
+      const p = row && row.player ? row.player : row;
+      if (!p) return;
+      const salary = Number(p.salary) || 0;
+      const seasons = Number(p.kboSeasons) || 0;
+      const prevMax = Number(prevMaxBySeasons && prevMaxBySeasons[seasons]) || 0;
+      if (salary < SALARY_RECORD_MIN_MANWON || salary <= prevMax) return;
+      out.push({
+        playerId: p.id,
+        name: p.name,
+        pos: p.pos,
+        teamName: (row && row.teamName) || "",
+        teamId: (row && row.teamId) || null,
+        seasons,
+        salary,
+        prevMax
+      });
+    });
+    return out.sort((a, b) => b.salary - a.salary).slice(0, 3);
+  }
+
+  /** 100억 이상 외부 FA 영입 — 입단식·팬심 상승·소식 */
+  function maybeHostFaWelcome(context, team, record) {
+    if (!context || !team || !record) return null;
+    if (record.isRetention) return null;
+    const total = Number(record.totalAmount) || 0;
+    if (total < FA_WELCOME_MIN_MANWON) return null;
+    team.fanRatio = clamp((team.fanRatio || 50) + 3, 0, 100);
+    const message = `[입단식] ${team.name}, ${record.playerName} 영입 — ${record.years}년 ${(total / 10000).toFixed(1)}억 · 팬 환영 행사 성료 (팬심 +3)`;
+    if (!Array.isArray(context.faWelcomeEvents)) context.faWelcomeEvents = [];
+    context.faWelcomeEvents.unshift({
+      date: context.currentDate || null,
+      teamId: team.id,
+      teamName: team.name,
+      playerId: record.playerId || null,
+      playerName: record.playerName || "",
+      totalManwon: total,
+      message
+    });
+    if (context.faWelcomeEvents.length > 50) context.faWelcomeEvents.length = 50;
+    if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+    context.leagueNews.unshift({ date: context.currentDate || null, type: "FA_WELCOME", headline: message, text: message });
+    if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+    return { type: "FA_WELCOME", teamId: team.id, message };
+  }
+
   /* ═══════════════════════════════════════════════════════════════════════
    * 1. [요청 1] 기존 선수단 연봉 재계약 & 연봉 조정 위원회 (processSalaryRenewals)
    * ═══════════════════════════════════════════════════════════════════════ */
@@ -395,6 +495,18 @@
     const holdoutEvents = [];
     const teamRenewalSummaries = {};
 
+    // [요청] 연봉 기록 대조용 직전 스냅샷 — 재계약 후 같은 연차 최고 연봉을 넘었는지 본다
+    const salaryPrevMax = {};
+    const salaryRows = [];
+    context.kboTeams.forEach((t2) => {
+      (t2.getAllPlayers ? t2.getAllPlayers() : []).forEach((p2) => {
+        if (p2.nationality && p2.nationality !== "KOR") return;
+        const seasons = Number(p2.kboSeasons) || 0;
+        salaryPrevMax[seasons] = Math.max(salaryPrevMax[seasons] || 0, Number(p2.salary) || 0);
+        salaryRows.push({ player: p2, teamName: t2.name, teamId: t2.id });
+      });
+    });
+
     context.kboTeams.forEach((team) => {
       const isUserTeam = team.id === context.userTeamId;
       const allPlayers = team.getAllPlayers();
@@ -580,12 +692,27 @@
       };
     });
 
+    // [요청] 같은 연차 최고 연봉 경신 소식 (2026 실사례: 김도영 6년차 8억)
+    const salaryRecords = findSalaryRecords(salaryRows, salaryPrevMax);
+    if (salaryRecords.length) {
+      if (!Array.isArray(context.salaryRecordLog)) context.salaryRecordLog = [];
+      if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+      salaryRecords.forEach((r) => {
+        const headline = `[연봉 기록] ${r.teamName} ${r.name}, ${r.seasons}년차 최고 연봉 ${(r.salary / 10000).toFixed(2)}억 — 종전 ${(r.prevMax / 10000).toFixed(2)}억 경신`;
+        context.salaryRecordLog.unshift({ ...r, date: context.currentDate || null, headline });
+        context.leagueNews.unshift({ date: context.currentDate || null, type: "SALARY_RECORD", headline, text: headline });
+      });
+      if (context.salaryRecordLog.length > 50) context.salaryRecordLog.length = 50;
+      if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+    }
+
     return {
       year: context.currentYear,
       teamRenewalSummaries,
       userTeamRenewal: teamRenewalSummaries[context.userTeamId] || null,
       arbitrationCases,
-      holdoutEvents
+      holdoutEvents,
+      salaryRecords
     };
   }
 
@@ -2015,6 +2142,8 @@
       context.faMarketSizeAtOpen = (context.faPool || []).length + aiPrioritySignings.length;
       context.faMarketOpenDate = context.currentDate || context.faMarketOpenDate || null;
     }
+    // [요청] 우선협상 잔류(구자욱 308억 같은 대어)만으로도 역대 총액 기록을 넘을 수 있다
+    if (aiPrioritySignings.length) checkStoveFaRecord(context);
     return {
       ok: true,
       phase: context.faMarketPhase,
@@ -2208,6 +2337,8 @@
     });
 
     context.faPool = stillOpen;
+    // [요청] AI 구단 타결만으로 역대 FA 총액 기록을 넘을 수 있다 — 주간 1회 대신 타결일마다 확인(멱등)
+    if (signedEvents.length) checkStoveFaRecord(context);
     return signedEvents;
   }
 
@@ -2848,6 +2979,10 @@
       }
       context.faSignedHistory.push(signedRecord);
 
+      // [요청] 100억 이상 외부 FA 영입 — 입단식·팬심·소식 (2026 실사례: 구자욱 308억)
+      const welcomeEvent = maybeHostFaWelcome(context, userTeam, signedRecord);
+      checkStoveFaRecord(context);
+
       negState.history.push({
         round: negState.round,
         phase,
@@ -2869,7 +3004,8 @@
         evalResult,
         feedback: null,
         negotiationState: negState,
-        message: `🎉 [${faPlayer.name} FA 계약 타결!] ${offerY}년 총액 ${(totalOfferManwon / 10000).toFixed(2)}억 원 (계약금 ${(offerDP / 10000).toFixed(2)}억 · 연봉 ${(annualSalary / 10000).toFixed(2)}억 · 옵션 ${(offerOpt / 10000).toFixed(2)}억)${compResult ? ` | 보상: ${compResult.summary}` : " (원소속 잔류 · 보상 없음)"}`
+        welcomeEvent,
+        message: `🎉 [${faPlayer.name} FA 계약 타결!] ${offerY}년 총액 ${(totalOfferManwon / 10000).toFixed(2)}억 원 (계약금 ${(offerDP / 10000).toFixed(2)}억 · 연봉 ${(annualSalary / 10000).toFixed(2)}억 · 옵션 ${(offerOpt / 10000).toFixed(2)}억)${compResult ? ` | 보상: ${compResult.summary}` : " (원소속 잔류 · 보상 없음)"}${welcomeEvent ? ` · ${welcomeEvent.message}` : ""}`
       };
     }
 
@@ -3695,6 +3831,12 @@
     signedContracts.forEach((c) => {
       context.faSignedHistory.push({ ...c, phase: "OPEN", date: context.currentDate || null }); // [리그 뉴스] 정렬용
     });
+    // [요청] 100억+ 외부 FA 영입 = 유저 구단 입단식 / 타결 누적이 역대 기록(989억) 넘으면 소식
+    const userTeamRef = (context.kboTeams || []).find((t) => t.id === context.userTeamId) || null;
+    signedContracts
+      .filter((c) => c.newTeamId === context.userTeamId && !c.isRetention)
+      .forEach((c) => maybeHostFaWelcome(context, userTeamRef, c));
+    if (signedContracts.length) checkStoveFaRecord(context);
 
     return {
       year: context.currentYear,
@@ -5270,6 +5412,13 @@
     processContractClauses,
     settleSeasonServiceTime,
     processSalaryRenewals,
+    // [요청] 스토브리그 기록 3종 (FA 총액 · 연봉 기록 · 입단식)
+    FA_STOVE_ALLTIME_RECORD_MANWON,
+    FA_WELCOME_MIN_MANWON,
+    getStoveFaTotals,
+    checkStoveFaRecord,
+    findSalaryRecords,
+    maybeHostFaWelcome,
     calculateHoldoutAllowance,
     processMonthlyAllowances,
     computeFAServiceCredit,

@@ -589,6 +589,12 @@
         const faWindow = faPhases.filter((ph) => ph.key === "faPriority" || ph.key === "faOpen");
         const faWindowOpen = faWindowOpenNow();
         const nextFaStart = faWindow.find((ph) => ph.status === "UPCOMING");
+        // [요청] 스토브 FA 총액 — 2026년 사상 첫 1,000억 시대(역대 1위 2021년 989억)
+        const faT = GM.Offseason && typeof GM.Offseason.getStoveFaTotals === "function" ? GM.Offseason.getStoveFaTotals(ctx) : null;
+        const faTotalNote =
+          faT && faT.count > 0
+            ? `<div style="margin-top:3px" class="tiny">리그 FA 총액: <strong>${(faT.totalManwon / 10000).toFixed(1)}억</strong> (${faT.count}건) · ${faT.isRecord ? `<span class="text-good">역대 최고(989억) 경신!</span>` : `역대 최고 989억까지 ${(faT.gapManwon / 10000).toFixed(1)}억`}</div>`
+            : "";
         const md = (d) => `${Number(String(d).slice(5, 7))}월 ${Number(String(d).slice(8, 10))}일`;
         const phaseHtml = (faWindowOpen ? `
           <!-- [요청 3] FA 협상 단계 (원소속 우선협상 기간 ↔ 전 구단 완전 개방 기간) -->
@@ -601,6 +607,7 @@
               </div>
               <div class="tiny muted" style="margin-top:3px">
                 내 구단 원소속 FA: <strong>${phaseInfo.homeFACount}명</strong> · 외부 구단 FA: <strong>${phaseInfo.externalFACount}명</strong> (표시 중 · 협상은 종료 후) · 금년 실시간 타결 누적: <strong>${GM.Offseason && typeof GM.Offseason.countUserFASignsThisStove === "function" ? GM.Offseason.countUserFASignsThisStove(ctx) : (ctx.faSignedHistory || []).length}건</strong>
+                ${faTotalNote}
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -617,6 +624,7 @@
             <span>${nextFaStart ? `다음 FA 공시 ${md(nextFaStart.start)} (D-${nextFaStart.dDay})` : "다음 겨울 FA 공시를 기다리는 중"}</span>
             <span class="sep">·</span>
             <span class="tiny muted">지난 겨울 타결 ${GM.Offseason && typeof GM.Offseason.countUserFASignsThisStove === "function" ? GM.Offseason.countUserFASignsThisStove(ctx) : (ctx.faSignedHistory || []).length}건. 아래 목록은 남아 있는 미계약 FA입니다.</span>
+            ${faTotalNote}
           </div>`);
         if (phaseBar) phaseBar.innerHTML = phaseHtml;
         if (negBar) negBar.innerHTML = `

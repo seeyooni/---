@@ -5683,6 +5683,51 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       });
     });
 
+    // [요청] 스토브리그 FA 총액 — 2026년 사상 첫 1,000억 시대 (역대 1위 2021년 989억)
+    const faTotals =
+      GM.Offseason && typeof GM.Offseason.getStoveFaTotals === "function" ? GM.Offseason.getStoveFaTotals(ctx) : null;
+    if (faTotals && faTotals.count > 0) {
+      items.push({
+        kind: "fa",
+        date: faTotals.lastDate || ctx.currentDate || null,
+        year: yearOf(faTotals.lastDate || ctx.currentDate),
+        badge: "FA 총액",
+        sub: "stoveTotal",
+        text: faTotals.isRecord
+          ? `${faTotals.stoveYear} 스토브 FA 총액 ${eok(faTotals.totalManwon)} (${faTotals.count}건) — 역대 최고(2021년 989억) 경신!`
+          : `${faTotals.stoveYear} 스토브 FA 총액 ${eok(faTotals.totalManwon)} (${faTotals.count}건) — 역대 최고 989억까지 ${eok(faTotals.gapManwon)}`,
+        tone: faTotals.isRecord ? "good" : undefined
+      });
+    }
+
+    // [요청] 같은 연차 최고 연봉 경신 · 100억 이상 입단식
+    (ctx.salaryRecordLog || []).forEach((r) => {
+      if (!r || !r.headline) return;
+      items.push({
+        kind: "fa",
+        date: r.date || null,
+        year: yearOf(r.date),
+        badge: "연봉 기록",
+        sub: "salaryRecord",
+        teamIds: [r.teamId].filter(Boolean),
+        text: r.headline,
+        tone: "good"
+      });
+    });
+    (ctx.faWelcomeEvents || []).forEach((w) => {
+      if (!w || !w.message) return;
+      items.push({
+        kind: "fa",
+        date: w.date || null,
+        year: yearOf(w.date),
+        badge: "입단식",
+        sub: "welcome",
+        teamIds: [w.teamId].filter(Boolean),
+        text: w.message,
+        tone: "good"
+      });
+    });
+
     // [감사3·감사10] 같은 트레이드가 장부(tradeLedger)·이력(tradeHistory) 두 원천에서 카드 2장으로 중복 발행되던 것 —
     //  장부(선수 이름 전량)를 정본으로 삼고 현금을 병기, 이력은 장부에 없는 거래(AI↔AI 등)만 발행한다.
     const ledgerCovered = new Map();
@@ -6067,7 +6112,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const items = team === "all" ? byKind : byKind.filter((x) => (x.teamIds || []).includes(team));
 
     // 종류별 건수 요약 (예: "FA 이적 9 · FA 잔류 1 · 트레이드 1 · CBT 제재 1")
-    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", agreement: "신사협정", foreign: "외국인 방출", cbt: "예산 상한 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브", defenseaward: "KBO 수비상", retirednum: "영구결번", hof: "명예의 전당", allstar: "올스타" };
+    const label = { move: "FA 이적", retain: "FA 잔류", trade: "트레이드", draft: "2차 드래프트", ps: "포스트시즌", agreement: "신사협정", stoveTotal: "FA 총액", salaryRecord: "연봉 기록", welcome: "입단식", foreign: "외국인 방출", cbt: "예산 상한 제재", rumor: "스토브 루머", retire: "은퇴", release: "방출", award: "시상", milestone: "마일스톤", rename: "개명", goldglove: "골든글러브", defenseaward: "KBO 수비상", retirednum: "영구결번", hof: "명예의 전당", allstar: "올스타" };
     // [수정·감사6] 요약 키는 label 맵에서 유도 — 이중 정의라 allstar가 빠져 "총 N건"과 요약 합계가 어긋났다.
     const summary = Object.keys(label)
       .map((k) => ({ k, n: items.filter((x) => x.sub === k).length }))
