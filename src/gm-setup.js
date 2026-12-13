@@ -4100,6 +4100,12 @@
         });
       }
 
+      // 4-1) 12월 1일 고졸 육성선수 신사협정 파기 — 수도권 AI 구단 1회 (유저 구단 제외)
+      if (month === 12 && dayOfMonth === 1 && gm && gm.Draft && typeof gm.Draft.processHsDevAgreement === "function") {
+        const agrEv = gm.Draft.processHsDevAgreement(context);
+        if (agrEv) dailyEvents.push({ date: context.currentDate, type: agrEv.type, teamId: agrEv.teamId, message: agrEv.message });
+      }
+
       // 4) 정규시즌 기간(3월 22일 ~ 9월 30일) 일간 경기 시뮬레이션 연동
       // 1~6일차: 당일 리그 5경기(팀당 1경기) 즉시 시뮬레이션 → 7일차(이동일/휴식일): 주간 정산(재정·퓨처스·사기·라이벌리·마일스톤) 1회 실행
       const phase = getSeasonPhaseByDate(context.currentDate);

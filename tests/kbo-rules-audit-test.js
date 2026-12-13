@@ -145,7 +145,8 @@ function makeCtx() {
   ctx.currentDate = "2027-04-10";
   const team = ctx.getUserTeam();
   const pool = GM.Draft.ensureDevSigningPool(ctx);
-  const devTarget = pool[0];
+  // 신사협정(고졸 차단)과 무관한 급여 규정 검증이므로 고졸이 아닌 지망생을 쓴다.
+  const devTarget = pool.find((p) => p.origin !== "HS") || pool[0];
   const devRes = GM.Draft.signDevPlayer(ctx, team.id, devTarget.id);
   assert.strictEqual(devRes.ok, true, "2027 육성선수 영입 성공");
   assert.strictEqual(devTarget.salary, 3300, "2027+ 육성선수 연봉은 3,300만원이어야 함");

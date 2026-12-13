@@ -2095,6 +2095,10 @@
       militaryReport = gmRoot.Extensions.processDailyMilitaryService(context, 7);
     }
 
+    // [요청] 고졸 육성선수 신사협정 — 12월 1일 이후 수도권 AI 구단이 1회 파기하고 9개 구단 반발 소식을 남긴다.
+    const hsDevAgreementEvent =
+      gmRoot && gmRoot.Draft && typeof gmRoot.Draft.processHsDevAgreement === "function" ? gmRoot.Draft.processHsDevAgreement(context) : null;
+
     // [규정] 2차 드래프트 지명 선수 1군 의무등록일수 주간 누적 및 2년 기한 미이행 정산
     if (gmRoot && gmRoot.Extensions && typeof gmRoot.Extensions.processSecondaryDraftObligations === "function") {
       gmRoot.Extensions.processSecondaryDraftObligations(context);
@@ -2238,6 +2242,7 @@
       amateur: amateurReport,
       morale: moraleReport,
       military: militaryReport,
+      hsDevAgreementEvent,
       calendarLifecycleEvents,
       todaysTasks,
       // [수정·3b] 감독 갈등·언론 유출 판정 결과를 주간 보고에 동승 — 기존엔 계산만 되고 소비처가 0이라

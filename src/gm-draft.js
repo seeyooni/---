@@ -1067,6 +1067,64 @@
     return context.devSigningPool;
   }
 
+  /* ── [요청] 고졸 육성선수 영입 제한 신사협정 ──
+     대학 야구 공존을 위해 10개 구단이 고졸 지망생 육성선수 영입을 자제하기로 한 합의.
+     한 구단이 깨면 나머지 9개 구단이 반발하고, 이후에는 전 구단이 고졸 영입을 할 수 있다. */
+  const HS_DEV_AGREEMENT_PROTEST_COUNT = 9;
+  const HS_DEV_AGREEMENT_YEAR = 2026; // 대학 야구 공존 합의가 발표된 시즌
+  const HS_DEV_METRO_TEAM_IDS = ["LG", "DOO", "KT", "SSG"]; // 수도권 연고 구단
+
+  function ensureHsDevAgreement(context) {
+    if (!context) return null;
+    if (!context.hsDevAgreement || typeof context.hsDevAgreement !== "object") {
+      context.hsDevAgreement = {
+        active: true,
+        year: HS_DEV_AGREEMENT_YEAR,
+        brokenBy: null,
+        brokenTeamName: "",
+        brokenDate: null,
+        headline: ""
+      };
+    }
+    return context.hsDevAgreement;
+  }
+
+  /** 협정 파기 — 파기 구단·헤드라인을 남기고 9개 구단 반발 소식을 1회 발행한다 */
+  function breakHsDevAgreement(context, teamId) {
+    const st = ensureHsDevAgreement(context);
+    if (!st) return { ok: false, reason: "컨텍스트가 없습니다." };
+    if (!st.active) return { ok: false, reason: st.headline || "이미 신사협정이 깨졌습니다." };
+    const team = context.getTeam ? context.getTeam(teamId) : (context.kboTeams || []).find((t) => t.id === teamId);
+    if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
+    st.active = false;
+    st.brokenBy = team.id;
+    st.brokenTeamName = team.name;
+    st.brokenDate = context.currentDate || null;
+    st.headline = `[신사협정 파기] ${team.name}, 고졸 육성선수 영입 강행 — 나머지 ${HS_DEV_AGREEMENT_PROTEST_COUNT}개 구단 반발`;
+    if (!Array.isArray(context.leagueNews)) context.leagueNews = [];
+    context.leagueNews.unshift({ date: st.brokenDate, type: "HS_DEV_AGREEMENT", headline: st.headline, text: st.headline });
+    if (context.leagueNews.length > 200) context.leagueNews.length = 200;
+    // 협정을 깬 구단이 유저 구단이면 공개 반발로 단장 평판이 하락한다(영입 이득과 별개).
+    if (team.id === context.userTeamId && context.gmCareer && Number.isFinite(Number(context.gmCareer.reputation))) {
+      context.gmCareer.reputation = clamp(Number(context.gmCareer.reputation) - 3, 0, 100);
+    }
+    return { ok: true, headline: st.headline, teamId: team.id };
+  }
+
+  /** 주간 진행 훅 — 12월 1일이 지나면 수도권 AI 구단이 협정을 깬다(유저 구단 제외, 1회) */
+  function processHsDevAgreement(context) {
+    const st = ensureHsDevAgreement(context);
+    if (!st || !st.active) return null;
+    if (String(context.currentDate || "") < `${st.year}-12-01`) return null;
+    const teams = Array.isArray(context.kboTeams) ? context.kboTeams : [];
+    const candidates = HS_DEV_METRO_TEAM_IDS.filter((id) => id !== context.userTeamId && teams.some((t) => t.id === id));
+    const fallback = teams.filter((t) => t.id !== context.userTeamId).map((t) => t.id);
+    const teamId = candidates[0] || fallback[0];
+    if (!teamId) return null;
+    const res = breakHsDevAgreement(context, teamId);
+    return res.ok ? { type: "HS_DEV_AGREEMENT", date: st.brokenDate, teamId: res.teamId, message: res.headline } : null;
+  }
+
   /** 지망생 풀에서 육성선수 계약 — 계약금 0원 · 연봉 3,000만원 · 육성군 등록 */
   function signDevPlayer(context, teamId, playerId) {
     if (!context) return { ok: false, reason: "컨텍스트가 없습니다." };
@@ -1076,7 +1134,12 @@
     if (idx === -1) return { ok: false, reason: "해당 지망생이 영입 풀에 없습니다." };
     const team = context.getTeam ? context.getTeam(teamId || context.userTeamId) : null;
     if (!team) return { ok: false, reason: "구단을 찾을 수 없습니다." };
-    const prospect = pool.splice(idx, 1)[0];
+    const prospect = pool[idx];
+    const agreement = ensureHsDevAgreement(context);
+    if (agreement && agreement.active && prospect.origin === "HS") {
+      return { ok: false, reason: "10개 구단 신사협정으로 고졸 육성선수 영입이 제한됩니다 — 대졸·독립리그 지망생만 계약할 수 있습니다." };
+    }
+    pool.splice(idx, 1);
     prospect.teamId = team.id;
     prospect.acquiredVia = { type: "DEV", date: context.currentDate || null, fromTeamId: null };
     prospect.teamSinceYear = context.currentYear || 2025;
@@ -1111,10 +1174,11 @@
     if (pool.length !== DEV_SIGNING_POOL_MIN) errors.push("풀 생성 수가 " + DEV_SIGNING_POOL_MIN + "이 아닙니다 (" + pool.length + ").");
     if (new Set(pool.map((p) => p.id)).size !== pool.length) errors.push("지망생 id 가 중복됩니다.");
     if (pool.some((p) => !p.st || typeof p.getTrueOvr !== "function")) errors.push("플레이어 객체가 아닌 항목이 있습니다.");
-    const target = pool[0];
+    // 신사협정 검증은 고졸이 아닌 지망생으로 계약 경로를 확인한다(고졸 차단은 별도 단위 테스트).
+    const target = pool.find((p) => p.origin !== "HS") || pool[0];
     const res = signDevPlayer(ctx, "T1", target.id);
     if (!res.ok || team.rosterDev.length !== 1) errors.push("육성선수 계약이 육성군에 등록되지 않았습니다.");
-    const expectedMinSal = KBO_GM && KBO_GM.getMinSalary ? KBO_GM.getMinSalary(context.currentYear) : 3000;
+    const expectedMinSal = KBO_GM && KBO_GM.getMinSalary ? KBO_GM.getMinSalary(ctx.currentYear) : 3000;
     if (res.ok && (target.status !== "YUKSEONG" || target.salary !== expectedMinSal || target.acquiredVia.type !== "DEV")) errors.push("계약 조건(신고선수·최저연봉)이 잘못됐습니다.");
     if (ensureDevSigningPool(ctx, rng).length !== DEV_SIGNING_POOL_MIN - 1) errors.push("같은 해 재진입 시 풀이 보충되었습니다(연 1회 보충이어야).");
     if (signDevPlayer(ctx, "T1", target.id).ok) errors.push("이미 영입한 지망생이 다시 통과했습니다.");
@@ -1652,6 +1716,11 @@
     ensureDevSigningPool,
     signDevPlayer,
     selfCheckDevSigningPool,
+    // [요청] 고졸 육성선수 영입 제한 신사협정
+    ensureHsDevAgreement,
+    breakHsDevAgreement,
+    processHsDevAgreement,
+    HS_DEV_AGREEMENT_PROTEST_COUNT,
     DEV_SIGNING_POOL_MIN,
     buildDraftSummaryReport
   };

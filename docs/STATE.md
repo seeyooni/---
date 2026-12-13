@@ -17,7 +17,7 @@
 | 검증 스위트 | 평균 **8.33/9** (3회: 9·8·8 · OPS 0.733 / ERA 4.335 / K/9 7.282 / 팀 OPS 격차 0.118 / OVR 85+ 9명) · 기준선 9/9 OK | `docs/verify-report.json` |
 | **FA 원소속 잔류율** | **73.9%** (4시즌 × **3표본 pooled** · 303건, 목표 65~70% · 판정 허용 55~78%) | `npm run verify` 게임플레이 지표 |
 | 카나리아 사냥 (`hunt`) | 자가진단 40/40 PASS · 20×730일 불변식 위반 0건 | `npm run hunt` |
-| 전체 단위 테스트 | **33/33 PASS** (`tests/*-test.js` 전수 통과) | `npm test` |
+| 전체 단위 테스트 | **34/34 PASS** (`tests/*-test.js` 전수 통과) | `npm test` |
 | 분리 무결성 | `dist` 가 `src` 와 동기 (26모듈) | `npm run build:check` |
 | 테스트 페이지 동기 | `tests/verify.html` = index.html + suites.js 생성물 | `npm run sync-tests:check` |
 | 시각·접근성 전수 점검 | 데스크톱(1440×900) 라이트·다크 양 테마 × 7화면 AA 대비 위반 0 · 가로 넘침 0 · console 0 · aria 0 | Playwright Chromium 실측 |
@@ -26,6 +26,7 @@
 | 육성 플랜 & 코칭스태프 v2 | 단위 9/9 PASS · 셀프체크 3종 PASS · 브라우저 스모크 9/9 PASS · uicheck 6케이스 변화 없음 | `tests/dev-staff-v2-test.js` |
 | FA·비FA 세부 인센티브 조항 | 단위 6/6 PASS (투타 5종×최대 4조항·체감가치·시즌별 정산) | `tests/incentive-options-test.js` |
 | 타팀 방출 시장 + 10시즌 통합 소크 | 단위 3/3 PASS · `verify:fast` 기준선 9/9 OK · **KIA·키움 각 10시즌 소크 ALL PASS** (예외 0 · 불변식 위반 0) | `tests/released-market-test.js` |
+| 고졸 육성선수 신사협정 | 단위 9/9 PASS · 협정 중 고졸 차단 · 12/1 수도권 AI 구단 1회 파기 · 9개 구단 반발 소식·알림 | `tests/hs-dev-agreement-test.js` · 브라우저 E2E |
 
 **검증 스위트가 흔들리는 이유:** 9개 항목의 목표 구간이 전부 경계값이라 각 항목이 사실상 동전던지기입니다.
 단일 실행의 통과 수로 판단하지 말고 분포로 판단하세요.
