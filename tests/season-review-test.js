@@ -101,6 +101,8 @@ test("4. upcomingFA detects 2027+ FA-eligible domestic players via faYears + con
   korStar.origin = "HS";
   korStar.faYears = 7;
   korStar.contractYears = 1;
+  // upcomingFA는 WAR·OVR 상위 3명만 남기므로, 탐지 대상을 최상위로 만든다 (2026 보정으로 OVR 순위가 바뀔 수 있음)
+  for (const k of (korStar.type === "pitcher" ? GM.P_KEYS : GM.B_KEYS)) korStar.st[k] = 99;
   const report = GM.Retro.buildSeasonRetrospective(ctx);
   const payload = GM.Retro.buildSeasonReviewPayload(ctx, report);
   assert.ok(payload.upcomingFA.some((f) => f.name === korStar.name), "2027 upcomingFA should include KOR player with faYears>=7 and contractYears<=1");
