@@ -44,13 +44,19 @@ console.log("■ I-02 드래프트 잠재력 밴드 상향 조정 (src/gm-spring
 // gm-spring-camp.js 재생성 풀 tierMean: HS 55~60 / UNIV 58~63 / IND 54~59
 // (현 코드: HS 52 / UNIV 58 / IND 57 → HS가 범위 하회)
 const springCampSrc = fs.readFileSync(path.join(ROOT, "src", "gm-spring-camp.js"), "utf8");
-const tierMeanMatch = springCampSrc.match(/tierMean:\s*isInd\s*\?\s*(\d+)\s*:\s*isUniv\s*\?\s*(\d+)\s*:\s*(\d+)/);
+// [2026-12 드래프트 성장 실측] 탑 유망주(idx<10) 프리미엄 티어 접두사 허용 — 일반 밴드는 기존 범위 유지
+const tierMeanMatch = springCampSrc.match(
+  /tierMean:\s*(?:idx\s*<\s*10\s*\?\s*\(\s*isUniv\s*\?\s*(\d+)\s*:\s*(\d+)\s*\)\s*:\s*)?isInd\s*\?\s*(\d+)\s*:\s*isUniv\s*\?\s*(\d+)\s*:\s*(\d+)/
+);
 if (!tierMeanMatch) {
   assert(false, "gm-spring-camp.js에서 tierMean 삼항식을 찾을 수 없음");
 } else {
-  const indTm = Number(tierMeanMatch[1]);
-  const univTm = Number(tierMeanMatch[2]);
-  const hsTm = Number(tierMeanMatch[3]);
+  const topUnivTm = Number(tierMeanMatch[1]);
+  const topHsTm = Number(tierMeanMatch[2]);
+  assert(topUnivTm >= 64 && topHsTm >= 62, `탑 유망주(1~2R) 티어 상향 확인: UNIV ${topUnivTm}·HS ${topHsTm}`);
+  const indTm = Number(tierMeanMatch[3]);
+  const univTm = Number(tierMeanMatch[4]);
+  const hsTm = Number(tierMeanMatch[5]);
   assert(hsTm >= 55 && hsTm <= 60, `고교 tierMean 55~60 범위: ${hsTm}`);
   assert(univTm >= 58 && univTm <= 63, `대학 tierMean 58~63 범위: ${univTm}`);
   assert(indTm >= 54 && indTm <= 59, `독립 tierMean 54~59 범위: ${indTm}`);

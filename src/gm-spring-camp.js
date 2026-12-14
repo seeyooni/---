@@ -1916,7 +1916,8 @@
           pos,
           status: "DRAFT_POOL",
           teamId: null,
-          tierMean: isInd ? 57 : isUniv ? 60 : 57,
+          // [2026-12 드래프트 성장 실측] 초기 풀과 동일 — 탑 유망주(idx<10) 데뷔 OVR 상향 동기화
+          tierMean: idx < 10 ? (isUniv ? 66 : 63) : isInd ? 57 : isUniv ? 60 : 57,
           tierSpread: 9,
           ageRange: isInd ? [21, 26] : isEarly ? [20, 20] : isUniv ? [22, 23] : gradeYear === 3 ? [19, 19] : gradeYear === 2 ? [18, 18] : [17, 17],
           nationality: "KOR",

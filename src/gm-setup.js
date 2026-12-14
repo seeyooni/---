@@ -7920,7 +7920,9 @@
         pos,
         status: "DRAFT_POOL",
         teamId: null,
-        tierMean: isTopProspect ? (isUniv || isInd ? 62 : 58) : (isInd ? 56 : isUniv ? 54 : 46 + gradeYear * 2),
+        // [2026-12 드래프트 성장 실측] 탑 유망주(1~2R급) 데뷔 OVR 상향 — 실제 1R 고졸은 데뷔 즉시 1군 기여
+        //  (김택연 55.2IP 2.54 · 배찬승 65G 19HLD). 기존 58은 데뷔 OVR 55 이하로 성장 곡선과 어긋났다.
+        tierMean: isTopProspect ? (isUniv || isInd ? 66 : 63) : (isInd ? 56 : isUniv ? 54 : 46 + gradeYear * 2),
         tierSpread: 6,
         ageRange: [age, age],
         nationality: "KOR",

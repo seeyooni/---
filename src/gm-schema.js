@@ -61,23 +61,26 @@
   //   목표: 7년차 리그 OVR 95+ 인원 쉬움 4명 · 보통 2명 · 어려움 1명
   const GROWTH_BY_DIFFICULTY = {
     EASY: {
-      rateByAge: [[21, 0.10], [24, 0.07], [25, 0.02]], // [검증 반영] 기본 성장 하향(드리프트 억제)
+      // [2026-12 드래프트 성장 실측] 탑 신인은 데뷔 2~4년차에 에이스급(배찬승 19세 풀타임·김서현 2년차 33SV·
+      //  김도영 21세 MVP) — 연소 구간 성장률 상향. 24세 이후는 기존 프로파일 유지(리그 인플레 방지).
+      rateByAge: [[19, 0.16], [21, 0.13], [23, 0.09], [25, 0.05], [27, 0.03], [29, 0.015]], // 26~29 꼬리 — 기존엔 26+ 성장 0으로 완전 정지(상위 고갈)
       breakoutMul: 1.55,
-      eliteSlowdownAt: 82, // 이 OVR 이상은 성장 둔화 [조사 반영: OVR 85+ 억제]
-      eliteSlowdownMul: 0.16,
+      eliteSlowdownAt: 85, // 이 OVR 이상은 성장 둔화 (0.45 — 88+ 도달은 가능하되 느리게)
+      eliteSlowdownMul: 0.45,
       primePotential: 92, // 이 잠재력 이상은 슈퍼스타 재목 (2026 실명 로스터 잠재력 분포 보정)
       primeRateMul: 1.7
     },
     NORMAL: {
-      rateByAge: [[21, 0.10], [24, 0.07], [25, 0.02]], // [검증 반영] 기본 성장 하향(드리프트 억제)
+      // [2026-12 드래프트 성장 실측] EASY/HARD 동일 프로파일
+      rateByAge: [[19, 0.16], [21, 0.13], [23, 0.09], [25, 0.05], [27, 0.03], [29, 0.015]], // 26~29 꼬리 — 기존엔 26+ 성장 0으로 완전 정지(상위 고갈)
       breakoutMul: 1.55,
-      eliteSlowdownAt: 82, // [조사 반영: OVR 85+ 억제]
-      eliteSlowdownMul: 0.16,
+      eliteSlowdownAt: 85,
+      eliteSlowdownMul: 0.45,
       primePotential: 92, // 2026 실명 로스터 잠재력 분포 보정
       primeRateMul: 1.5
     },
     HARD: {
-      rateByAge: [[21, 0.10], [24, 0.07], [25, 0.02]], // [검증 반영] 기본 성장 하향(드리프트 억제)
+      rateByAge: [[19, 0.16], [21, 0.13], [23, 0.09], [25, 0.05], [27, 0.03], [29, 0.015]], // [2026-12 드래프트 성장 실측] EASY/HARD 동일 프로파일
       breakoutMul: 1.55,
       eliteSlowdownAt: 82, // [조사 반영: OVR 85+ 억제]
       eliteSlowdownMul: 0.16,
