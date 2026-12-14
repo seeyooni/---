@@ -6879,16 +6879,26 @@
   };
 
   // KBO 10개 구단 기본 메타데이터 (v16.8 구단명·연고지·파크팩터 연동, 예산 단위: 만원 [1,500,000 = 150억])
+  // [2026-12-14 구장 특성 조사 반영] 각 파크팩터는 실측 근거 주석 참조 — hr=홈런·xbh=장타·hit=안타 배율
   const KBO_TEAM_META = [
-    { id: "KIA", name: "광주 고양이즈", futures: "함평 고양이즈", city: "광주", park: { name: "광주 챔피언스필드", hr: 1.010, xbh: 1.010, hit: 1.008, dome: false }, baseBudget: 3875000 },
+    // 광주: 홈런 PF 약 0.953 (잠실·고척·사직보다 높고 대구·인천·창원·수원보다 낮은 중립~소폭 투수 우위)
+    { id: "KIA", name: "광주 고양이즈", futures: "함평 고양이즈", city: "광주", park: { name: "광주 챔피언스필드", hr: 0.950, xbh: 0.975, hit: 1.000, dome: false }, baseBudget: 3875000 },
+    // 대구: 팔각 구조·짧은 파울 지역으로 홈런 PF 리그 최상위 (좌우 99m·중앙 122m·펜스 3.6m, 입석 포함 최대 29,000명)
     { id: "SAM", name: "대구 표범즈",   futures: "경산 표범즈",   city: "대구", park: { name: "대구 팔각구장",     hr: 1.200, xbh: 1.110, hit: 1.032, dome: false }, baseBudget: 3750000 },
+    // 잠실: 좌우 100m·중앙 125m·펜스 2.6m — KBO 대표 투수 친화 (2026 시즌 후 폐장·돔 신축 추진)
     { id: "LG",  name: "서울 쌍둥이즈", futures: "이천 쌍둥이즈", city: "서울", park: { name: "잠실야구장",       hr: 0.840, xbh: 0.910, hit: 0.975, dome: false }, baseBudget: 4250000 },
     { id: "DOO", name: "잠실 판다즈",   futures: "이천 판다즈",   city: "잠실", park: { name: "잠실야구장",       hr: 0.840, xbh: 0.910, hit: 0.975, dome: false }, baseBudget: 3625000 },
+    // 수원: 득점 PF 약 105 / 홈런 PF 약 102 (2022~25 평균) — 중립~약 타자 친화
     { id: "KT",  name: "수원 도깨비즈", futures: "익산 도깨비즈", city: "수원", park: { name: "수원 위즈파크",     hr: 1.020, xbh: 1.010, hit: 1.003, dome: false }, baseBudget: 3500000 },
-    { id: "SSG", name: "인천 물범즈",   futures: "강화 물범즈",   city: "인천", park: { name: "문학야구장",       hr: 1.120, xbh: 1.070, hit: 1.018, dome: false }, baseBudget: 4000000 },
-    { id: "LOT", name: "부산 갈매기즈", futures: "김해 갈매기즈", city: "부산", park: { name: "사직야구장",       hr: 0.900, xbh: 0.940, hit: 0.988, dome: false }, baseBudget: 3950000 },
+    // 문학: 좌우 95m·펜스 2.8m(리그 최저) — "홈런 공장" (홈런 PF 1.3~1.49 집계)
+    { id: "SSG", name: "인천 물범즈",   futures: "강화 물범즈",   city: "인천", park: { name: "문학야구장",       hr: 1.250, xbh: 1.120, hit: 1.030, dome: false }, baseBudget: 4000000 },
+    // 사직: 2022 펜스 4.8m 조정 후 홈런 PF 약 0.729 — 홈런 억제(투수 친화) 전환
+    { id: "LOT", name: "부산 갈매기즈", futures: "김해 갈매기즈", city: "부산", park: { name: "사직야구장",       hr: 0.820, xbh: 0.910, hit: 0.985, dome: false }, baseBudget: 3950000 },
+    // 대전 볼파크: 2025-03 개장, 누적 데이터 부족으로 중립 유지 (2028-03 증축 완공 시 20,000석)
     { id: "HAN", name: "대전 송골매즈", futures: "서산 송골매즈", city: "대전", park: { name: "대전 신구장",       hr: 0.990, xbh: 1.000, hit: 1.005, dome: false }, baseBudget: 3700000 },
-    { id: "NC",  name: "창원 도마뱀즈", futures: "마산 도마뱀즈", city: "창원", park: { name: "창원 NC파크",      hr: 1.040, xbh: 1.030, hit: 1.010, dome: false }, baseBudget: 3450000 },
+    // 창원: 스탯티즈 홈런 PF 1085~1199 (2019~2025 평균 약 1.12) — 홈런 친화
+    { id: "NC",  name: "창원 도마뱀즈", futures: "마산 도마뱀즈", city: "창원", park: { name: "창원 NC파크",      hr: 1.120, xbh: 1.080, hit: 1.015, dome: false }, baseBudget: 3450000 },
+    // 고척: 인조잔디 돔 — 투수 친화 (홈런 PF 초기 0.643 집계, 잠실보다는 높음)
     { id: "KIW", name: "고척 용사즈",   futures: "고양 용사즈",   city: "고척", park: { name: "고척 스카이돔",     hr: 0.910, xbh: 0.950, hit: 0.982, dome: true  }, baseBudget: 2950000 }
   ];
 
@@ -41715,7 +41725,9 @@
   const WEEKLY_REVENUE_PER_WIN = 375;
   const WEEKLY_OPERATING_COST = 8250;
   // [PDF 조사 반영] 구단 수익·비용 실측 (단위: 만원/시즌, 티켓단가 원)
-  const STADIUM_CAPACITY = { KIA: 20500, SAM: 24000, LG: 25000, DOO: 25000, KT: 20000, SSG: 23000, LOT: 23500, HAN: 20007, NC: 22000, KIW: 17000 };
+  // [2026-12-14 구장 조사 반영] 수용인원 — 잠실 23,750(개보수 후) · 사직 23,200 · 수원 18,700(2026 기준)
+  //  대전 볼파크 17,000(2025 개장, 2028-03 증축 후 20,000 목표) · 고척 16,000·NC 22,000(공식 표기, 좌석 표 18,128 혼재)
+  const STADIUM_CAPACITY = { KIA: 20500, SAM: 24000, LG: 23750, DOO: 23750, KT: 18700, SSG: 23000, LOT: 23200, HAN: 17000, NC: 22000, KIW: 16000 };
   /* [티빙 조사 반영] KBO 미디어 중계권 (docs/research/reports/KBO 티빙 중계권 배분 조사.md)
      - KBOP 집합 계약 · 10개 구단 완전 균등 배분. 성적·관중과 무관한 확정 고정 수입.
      - 2024~2026: 지상파 54억 + 뉴미디어(티빙) 45억 = 구단당 99억/년 (3년 계약)
