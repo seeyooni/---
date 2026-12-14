@@ -37024,7 +37024,7 @@
     KIA: { star: { name: "나성범", pos: "LF", age: 37, salary: 100000 },
            foreign: [ { name: "제임스 네일", pos: "SP", usd: 2000000 }, { name: "애덤 올러", pos: "SP", usd: 1200000 }, { name: "해럴드 카스트로", pos: "2B", usd: 1000000 } ],
            asia: { name: "시라카와 케이쇼", pos: "SP", usd: 180000, nat: "JPN" } },
-    DOO: { star: { name: "양의지", pos: "C", age: 39, salary: 130000 },
+    DOO: { star: { name: "양의지", pos: "C", age: 39, salary: 280000 },
            foreign: [ { name: "잭 로그", pos: "SP", usd: 1100000 }, { name: "웨스 벤자민", pos: "SP", usd: 1000000 }, { name: "세베리노", pos: "1B", usd: 900000 } ],
            asia: { name: "타카다 타쿠토", pos: "RP", usd: 180000, nat: "JPN" } },
     KIW: { star: { name: "안우진", pos: "SP", age: 27, salary: 48000 },
@@ -37794,8 +37794,18 @@
         const reqFa = p.origin === "UNIV" ? 7 : 8;
         const faSpec = PLAYER_FA_2026[teamKey];
         if (!isPresetStar) {
-          const baseSal = trueOvr >= 84 ? 62000 : trueOvr >= 77 ? 30000 : trueOvr >= 71 ? 13500 : 6200;
-          p.salary = round100(baseSal * (KBO_GM.SALARY_SCALE || 1.8) + randInt(-1800, 7500, rng));
+          // [2026-12 연봉 실측 보정] 실제 2026 — 최고 양의지 42억(수령액)·고영표 25억·류현진 21억,
+          //  1군 평균 3.5~4억, 최저 3,000만(1군 보장 6,500만). FA 전 젊은 선수는 신인 계약 스케일
+          //  (김도영 5.6억 = OVR 무관 연차 기반) — FA 자격 도달 전엔 연차+OVR 혼합 소득.
+          const reqFaLocal = p.origin === "UNIV" ? 7 : 8;
+          const svcYears = clamp(Number(p.kboSeasons) || 0, 0, 18);
+          if (!faSpec && svcYears < reqFaLocal) {
+            // 신인·어린 계약 연봉 (FA 전): 연차 + 대비 OVR 초과분 — 실제 공시 스케일
+            p.salary = round100((3200 + svcYears * 1100 + Math.max(0, trueOvr - 70) * 800) * (KBO_GM.SALARY_SCALE || 1.8));
+          } else {
+            const baseSal = trueOvr >= 90 ? 150000 : trueOvr >= 85 ? 55000 : trueOvr >= 80 ? 28000 : trueOvr >= 75 ? 13000 : trueOvr >= 71 ? 6000 : 3200;
+            p.salary = round100(baseSal * (KBO_GM.SALARY_SCALE || 1.8) + randInt(-600, 2500, rng));
+          }
         }
         if (faSpec) {
           // 2026-11 스토브리그 실제 FA 승인 선수(22명) — 대표 선수(구자욱·양의지 등) 포함 즉시 FA 공시 대상
