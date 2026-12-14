@@ -488,9 +488,10 @@
       team.roster1G.forEach((p) => {
         if (p.injury && p.injury.active) return;
 
-        // 기본 부상 확률 1.5%(현실 KBO 체감안), 피로도 65 초과 시 가중, 철인(iron)은 절반 이하
+        // [2026-12 부상 실측 보정] 실제 1군 IL 공시 288건/리그 = 구단당 28.8건·1건당 13.8일 —
+        //  기존 기저 1.5%는 11.7건으로 60% 과소였다. 피로도 65 초과 시 가중, 철인(iron)은 절반 이하.
         const fatExcess = Math.max(0, (p.fatigue || 0) - 65);
-        let injProb = 0.015 + fatExcess * 0.0008;
+        let injProb = 0.024 + fatExcess * 0.0010;
         if (p.iron) injProb *= 0.45;
         if (p.age >= 34) injProb *= 1.20;
 
