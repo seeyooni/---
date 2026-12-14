@@ -7884,7 +7884,10 @@
     }
 
     // 3) 고교 1~3학년 · 대학 · 독립리그(연천 미라클 등) 유망주 풀 200명 생성
-    const draftPositions = ["SP", "SP", "RP", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
+    // [20시즌 밸런스] 투수 50% — 시드 선수단(투수 50.6%·SP 42%/RP 53%/CP 6%)과 공급 비율을 맞춘다.
+    //  이전 27%(SP2·RP1·CP0)로는 투수 공급이 수요의 절반이라 해마다 노장 투수로 이닝을 메워
+    //  20시즌 뒤 유효 구속이 80.8→69.5로 무너지고 리그 ERA가 4.07→5.34로 인플레됐다.
+    const draftPositions = KBO_GM.DRAFT_POSITION_MIX || ["SP", "SP", "RP", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
     const draftPool = [];
     for (let i = 0; i < 200; i++) {
       const isInd = i % 7 === 6; // 약 14% 독립야구단 경기도리그 출신

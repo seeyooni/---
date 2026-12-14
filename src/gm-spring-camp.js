@@ -1820,7 +1820,7 @@
 
     // 3. 해외 풀(npbPool) 전환 및 300명 정원 보충
     const genPlayerFn = KBO_GM && KBO_GM.generatePlayer;
-    const posKeys = KBO_GM && KBO_GM.POSITIONS ? Object.keys(KBO_GM.POSITIONS) : ["SP", "RP", "CP", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"];
+    const posKeys = (KBO_GM && KBO_GM.DRAFT_POSITION_MIX) || (KBO_GM && KBO_GM.POSITIONS ? Object.keys(KBO_GM.POSITIONS) : ["SP", "RP", "CP", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"]);
 
     context.npbPool = (context.npbPool || []).filter((p) => (p.age || 28) < 38 && p.status !== "FOREIGN_RELEASED");
     context.npbPool.forEach((p) => transitionPlayerToNewSeason(p, false, false));

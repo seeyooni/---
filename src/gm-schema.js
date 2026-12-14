@@ -91,6 +91,15 @@
     return GROWTH_BY_DIFFICULTY[difficulty] || GROWTH_BY_DIFFICULTY.NORMAL;
   }
 
+  // [20시즌 밸런스] 능력치별 성장 상한 편차 — 2026 시드 로스터의 특화 프로파일(강속구 투수·저파워 타자)을
+  //  장기적으로도 유지한다. 전 항목을 균등 성장시키면 성장이 멈춘 뒤 타자 power 만 높게 남아
+  //  20시즌쯤 리그 OPS·방어율이 인플레된다(실측: OPS .722→.804, ERA 4.07→5.23).
+  const GROWTH_CAP_SHAPE = {
+    pitcher: { control: -3, stuff: 0, velo: 6, stamina: -2, movement: -1 },
+    batterCore: { contact: 1, power: -5, eye: 2, defense: 1, speed: 1 },
+    batterUp: { contact: 1, power: -4, eye: 2, defense: 1, speed: 0 }
+  };
+
   const P_KEYS = ["control", "stuff", "velo", "stamina", "movement"];
   const B_KEYS = ["contact", "power", "speed", "defense", "eye"];
 
@@ -143,6 +152,14 @@
     "1B": { group: "batter", n: "1루수",   reqDef: 46, reqSpd: 0,  warAdj: -0.6 },
     DH: { group: "batter",  n: "지명타자", reqDef: 0,  reqSpd: 0,  warAdj: -0.9 }
   };
+
+  // [20시즌 밸런스] 드래프트 지명 포지션 비율 — 시드 선수단(투수 50.6% · SP 42/RP 53/CP 6%)과
+  //  공급 비율을 맞춘다. 투수 공급이 수요의 절반이면 해마다 노장 투수로 이닝을 메워
+  //  20시즌 뒤 유효 구속이 80.8→69.5로 무너지고 리그 ERA가 4.07→5.34로 인플레된다(실측).
+  const DRAFT_POSITION_MIX = [
+    "SP", "SP", "SP", "RP", "RP", "RP", "RP", "CP",
+    "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"
+  ];
 
   /* ═══════════════════════════════════════════════════════════════════════
    * [요청] 코치 특성 — 코치마다 개별 특성(주 + 보조)을 갖고, 그 합이 실제 효과가 된다.
@@ -748,11 +765,13 @@
       if (targetOvr <= startOvr) return { gain: 0, breakout, bust: false };
 
       const keys = this.type === "pitcher" ? P_KEYS : B_KEYS;
-      const cap = Math.min(110, (this.potential || 75) + 6);
+      const shape = GROWTH_CAP_SHAPE[this.type === "pitcher" ? "pitcher" : ["1B", "3B", "LF", "RF", "DH"].includes(this.pos) ? "batterCore" : "batterUp"] || {};
+      const baseCap = (this.potential || 75) + 6;
+      const capAt = (k) => Math.min(110, baseCap + (shape[k] || 0));
       let guard = 0;
       while (this.getTrueOvr() < targetOvr && guard++ < 80) {
         // 상한까지 여유가 큰 능력치일수록 우선 성장
-        const room = keys.map((k) => Math.max(0, cap - (this.st[k] || 50)));
+        const room = keys.map((k) => Math.max(0, capAt(k) - (this.st[k] || 50)));
         const totalRoom = room.reduce((a, b) => a + b, 0);
         if (totalRoom <= 0) break;
         let r = rng() * totalRoom;
@@ -761,7 +780,7 @@
           r -= room[idx];
           idx += 1;
         }
-        this.st[keys[idx]] = clamp((this.st[keys[idx]] || 50) + 1, 20, cap);
+        this.st[keys[idx]] = clamp((this.st[keys[idx]] || 50) + 1, 20, capAt(keys[idx]));
         // 투수는 구종 숙련도도 함께 성장 (OVR의 14%)
         if (this.type === "pitcher" && Array.isArray(this.pitches) && this.pitches.length && guard % 2 === 0) {
           const top = this.pitches.slice().sort((a, b) => b.m - a.m)[0];
@@ -1432,6 +1451,7 @@
     Player,
     Team,
     GMGameContext,
+    DRAFT_POSITION_MIX,
     createEmptySeasonRecord,
     generatePlayer,
     initGMGameContext,
