@@ -279,7 +279,7 @@
     { id: "KIA", name: "광주 고양이즈", futures: "함평 고양이즈", city: "광주", park: { name: "광주 챔피언스필드", hr: 0.950, xbh: 0.975, hit: 1.000, dome: false }, baseBudget: 3875000 },
     // 대구: 팔각 구조·짧은 파울 지역으로 홈런 PF 리그 최상위 (좌우 99m·중앙 122m·펜스 3.6m, 입석 포함 최대 29,000명)
     { id: "SAM", name: "대구 표범즈",   futures: "경산 표범즈",   city: "대구", park: { name: "대구 팔각구장",     hr: 1.200, xbh: 1.110, hit: 1.032, dome: false }, baseBudget: 3750000 },
-    // 잠실: 좌우 100m·중앙 125m·펜스 2.6m — KBO 대표 투수 친화 (2026 시즌 후 폐장·돔 신축 추진)
+    // 잠실: 좌우 100m·중앙 125m·펜스 2.6m — KBO 대표 투수 친화 (폐장·신축 없이 계속 사용)
     { id: "LG",  name: "서울 쌍둥이즈", futures: "이천 쌍둥이즈", city: "서울", park: { name: "잠실야구장",       hr: 0.840, xbh: 0.910, hit: 0.975, dome: false }, baseBudget: 4250000 },
     { id: "DOO", name: "잠실 판다즈",   futures: "이천 판다즈",   city: "잠실", park: { name: "잠실야구장",       hr: 0.840, xbh: 0.910, hit: 0.975, dome: false }, baseBudget: 3625000 },
     // 수원: 득점 PF 약 105 / 홈런 PF 약 102 (2022~25 평균) — 중립~약 타자 친화
