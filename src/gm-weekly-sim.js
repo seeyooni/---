@@ -968,11 +968,14 @@
           ? team.fanBase
           : 55;
       // [요청] 성적 → 팬심(장기): 시즌 승률이 5할을 웃돌면 팬이 완만히 늘고, 밑돌면 줄어든다(소표본 40경기 축소).
+      //   [2026-12 유니폼 매출 현실화] 주간 반응 완만화 — 기존 netWins×1.5·회귀 0.08은 첫 시즌 만에
+      //   팬심 5~100 극단화를 만들어 유니폼 매출 격차(4배)를 비현실적으로 증폭했다. 실제 구단 팬층은
+      //   연간 ±10 내외 변동(회귀 지배). 평형점 ≈ fanBase ∓ 10.
       const sRec = team.record || {};
       const dec = (sRec.w || 0) + (sRec.l || 0);
       const seasonWinPct = dec > 0 ? (sRec.w || 0) / dec : 0.5;
       const seasonFanAdj = (seasonWinPct - 0.5) * 8 * Math.min(1, dec / 40);
-      team.fanRatio = clamp(Math.round(team.fanRatio + netWins * 1.5 + (fanTarget - team.fanRatio) * 0.08 + seasonFanAdj), 0, 100);
+      team.fanRatio = clamp(Math.round(team.fanRatio + netWins * 0.5 + (fanTarget - team.fanRatio) * 0.15 + seasonFanAdj), 0, 100);
 
       // 주간 재정 정산: 자체 수입(입장·중계·상품) - 운영비, 적자 시 구단주 신임도 하락 (KBO_GM.Economy)
       const economy = (typeof globalThis !== "undefined" && globalThis.KBO_GM && globalThis.KBO_GM.Economy) || null;

@@ -119,14 +119,15 @@
   const UNIFORM_CONFIG = {
     authenticMarkingPrice: 15.9,
     replicaMarkingPrice: 11.1,
-    avgPrice: 13.5,
+    avgPrice: 11.5,                  // [2026-12 유니폼 매출 현실화] 레플리카 중심 판매 믹스 — 실현 단가 약 9.2만원
+                                     //  (KIA 2024 12만 장·110억 실측)과 어센틱 혼합 중간값
     consignmentRate: 0.15,
     directRate: 0.28,
     royaltyRate: 0.05,
     directUpgradeCost: 30000,        // 직영 스토어 전환 투자비 3억
     maxSpecialsPerSeason: 2,
     baseWeeklyUnits: 2290,           // 평년 기준 주당 ~2,290장 (24주 ≈ 5.5만 장)
-    maxWeeklyUnits: 9500             // 주당 상한 (흥행 폭발 시 시즌 최대 ~22만 장)
+    maxWeeklyUnits: 8000             // 주당 상한 — 역대 최고 기록(삼성 2024 12만 장)급 상한 (시즌 최대 ~15만 장)
   };
 
   const SPONSOR_OFFERS = {
@@ -296,8 +297,10 @@
   /** 팬심(fanRatio 0~100) 기반 유니폼 판매 배율 — 팬심이 올라갈수록 구매력이 뚜렷하게 확대된다 */
   function computeFanUniformMultiplier(fanRatio) {
     const f = clamp(Number(fanRatio ?? 55), 0, 100);
-    // 팬심 30 → 0.75× · 55(기준) → 1.00× · 75 → 1.35× · 85 → 1.60× · 95 → 1.85× · 100 → 1.98×
-    return clamp(0.45 + (f / 55) * 0.55 + Math.max(0, f - 65) * 0.015, 0.45, 2.05);
+    // [2026-12 유니폼 매출 현실화] 곡선 완만화 — 실제 구단별 유니폼 판매 격차는 상하위 2~3배
+    //  (삼성 2024 12만 장 vs 하위 2~4만 장). 이전 곡선(0.45~2.05×)은 팬심 극단화를 4배 격차로 증폭했다.
+    // 팬심 25 → 0.76× · 55(기준) → 1.00× · 75 → 1.16× · 100 → 1.65×
+    return clamp(0.55 + (f / 55) * 0.45 + Math.max(0, f - 65) * 0.010, 0.55, 1.65);
   }
 
   function selectSponsor(context, team, sponsorKey) {

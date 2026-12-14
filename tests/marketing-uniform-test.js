@@ -93,7 +93,8 @@ check("T1 구세이브 호환(ensureMarketing) 및 KBO 실측 단가/마진 상�
   const Eco = loadEconomy();
   assert(Eco.UNIFORM_CONFIG, "UNIFORM_CONFIG가 export되어야 함");
   assert.strictEqual(Eco.UNIFORM_CONFIG.authenticMarkingPrice, 15.9, "어센틱+마킹 단가는 15.9만 원이어야 함");
-  assert.strictEqual(Eco.UNIFORM_CONFIG.avgPrice, 13.5, "혼합 평균 단가는 13.5만 원이어야 함");
+  // [2026-12 유니폼 매출 현실화] 레플리카 중심 판매 믹스 — 실현 단가 약 9.2만원(KIA 2024 12만 장·110억)과 혼합 중간값 11.5만 원
+  assert.strictEqual(Eco.UNIFORM_CONFIG.avgPrice, 11.5, "혼합 평균 단가는 11.5만 원이어야 함");
   assert.strictEqual(Eco.UNIFORM_CONFIG.consignmentRate, 0.15);
   assert.strictEqual(Eco.UNIFORM_CONFIG.directRate, 0.28);
   assert.strictEqual(Eco.UNIFORM_CONFIG.royaltyRate, 0.05);
