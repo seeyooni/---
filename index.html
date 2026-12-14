@@ -3648,6 +3648,34 @@
     .press-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s ease; }
     .press-live-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: #b91c1c; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; }
     .press-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #fff; }
+    .press-hide-hints .press-hints { display: none; }
+    .news-hero-card {
+      padding: 16px 18px;
+      margin-bottom: 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      border-top: 3px solid var(--accent);
+      background: var(--surface);
+      box-shadow: var(--e1);
+    }
+    .news-hero-kicker {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    .news-hero-headline {
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.45;
+      color: var(--text-main);
+    }
+    .roster-view-ops .col-stat,
+    .roster-view-stats .col-ops { display: none; }
+    .ticket-cmp[data-select-ticket-policy] { cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+    .ticket-cmp[data-select-ticket-policy]:hover { border-color: var(--accent); }
     .press-modal-card { max-width: 680px; width: min(94vw, 680px); border-top: 4px solid var(--accent); }
     .press-q-card { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
     .press-q-meta { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
@@ -5224,7 +5252,8 @@
       .sr-voices { grid-template-columns: 1fr; }
       .sr-hero-rank { font-size: 36px; }
       .sr-nav { flex-wrap: wrap; }
-      .sr-dot { width: 14px; height: 14px; }
+      .sr-dot { width: 14px; height: 14px; position: relative; }
+      .sr-dot::after { content: ""; position: absolute; inset: -11px; }
     }
   </style>
 </head>
@@ -5920,6 +5949,11 @@
               <option value="IF">내야수 (IF/DH)</option>
               <option value="OF">외야수 (OF)</option>
             </select>
+            <div class="subtab-bar" role="group" aria-label="로스터 표 보기 프리셋" style="margin:0">
+              <button type="button" class="btn-xs primary" data-roster-view-mode="all" aria-pressed="true">전체</button>
+              <button type="button" class="btn-xs ghost" data-roster-view-mode="ops" aria-pressed="false">운영 뷰</button>
+              <button type="button" class="btn-xs ghost" data-roster-view-mode="stats" aria-pressed="false">기록 뷰</button>
+            </div>
           </div>
         </div>
 
@@ -5938,17 +5972,17 @@
                 <th data-roster-sort="pos" style="cursor:pointer" title="클릭하여 보직순 정렬">보직 <span id="sortInd_pos"></span></th>
                 <th data-roster-sort="name" style="cursor:pointer" title="클릭하여 이름순 정렬">선수명 <span id="sortInd_name"></span></th>
                 <th class="num" data-roster-sort="age" style="cursor:pointer" title="클릭하여 나이순 정렬">나이 <span id="sortInd_age"></span></th>
-                <th>투타</th>
+                <th class="col-stat">투타</th>
                 <th class="num" data-roster-sort="ovr" style="cursor:pointer" title="OVR(종합 능력치, 100점 기준) — 클릭하여 정렬">OVR <span id="sortInd_ovr"></span></th>
-                <th class="num" data-roster-sort="potential" style="cursor:pointer" title="포텐셜(성장 잠재력 상한) — 클릭하여 정렬">포텐셜 <span id="sortInd_potential"></span></th>
-                <th colspan="4" class="num" id="rosterRecHead">이번 시즌 기록</th>
+                <th class="num col-stat" data-roster-sort="potential" style="cursor:pointer" title="포텐셜(성장 잠재력 상한) — 클릭하여 정렬">포텐셜 <span id="sortInd_potential"></span></th>
+                <th colspan="4" class="num col-stat" id="rosterRecHead">이번 시즌 기록</th>
                 <th class="num" data-roster-sort="war" style="cursor:pointer" title="WAR(대체 선수 대비 승리 기여도) — 클릭하여 정렬">WAR <span id="sortInd_war"></span></th>
-                <th class="num" data-roster-sort="salary" style="cursor:pointer" title="클릭하여 연봉순 정렬">연봉 <span id="sortInd_salary"></span></th>
-                <th data-roster-sort="fatigue" style="cursor:pointer" title="피로도·부상·IL(부상자 명단) 상태 — 클릭하여 정렬">상태/피로도 <span id="sortInd_fatigue"></span></th>
+                <th class="num col-ops" data-roster-sort="salary" style="cursor:pointer" title="클릭하여 연봉순 정렬">연봉 <span id="sortInd_salary"></span></th>
+                <th class="col-ops" data-roster-sort="fatigue" style="cursor:pointer" title="피로도·부상·IL(부상자 명단) 상태 — 클릭하여 정렬">상태/피로도 <span id="sortInd_fatigue"></span></th>
                 <!-- [복잡도 2차-8] 육성 과제 열 — 2군·육성 서브탭에서만 표시(카드 그리드 40장을 표 1칸으로 통합) -->
                 <th id="thFuturesTraining" hidden>육성 과제</th>
                 <!-- [요청] 라인업 역할 열 — 1군 서브탭에서만 표시(주전/백업 지정) -->
-                <th id="thLineupRole" hidden>라인업 역할</th>
+                <th id="thLineupRole" class="col-ops" hidden>라인업 역할</th>
                 <th>동작</th>
               </tr>
             </thead>

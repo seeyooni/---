@@ -659,6 +659,21 @@
             <span class="tiny muted">지난 겨울 타결 ${GM.Offseason && typeof GM.Offseason.countUserFASignsThisStove === "function" ? GM.Offseason.countUserFASignsThisStove(ctx) : (ctx.faSignedHistory || []).length}건. 아래 목록은 남아 있는 미계약 FA입니다.</span>
             ${faTotalNote}
           </div>`);
+        const buildWeakPosText = (team) => {
+          const r1 = (team && team.roster1G) || [];
+          const buckets = [
+            { k: "선발", list: r1.filter((p) => p.pos === "SP") },
+            { k: "불펜", list: r1.filter((p) => p.pos === "RP" || p.pos === "CP") },
+            { k: "포수", list: r1.filter((p) => p.pos === "C") },
+            { k: "내야", list: r1.filter((p) => ["1B", "2B", "3B", "SS"].includes(p.pos)) },
+            { k: "외야", list: r1.filter((p) => ["LF", "CF", "RF", "OF"].includes(p.pos)) }
+          ].map((b) => {
+            const top = b.list.slice().sort((a, b2) => b2.getTrueOvr() - a.getTrueOvr()).slice(0, b.k === "포수" ? 1 : 2);
+            const avg = top.length ? Math.round(top.reduce((s, p) => s + p.getTrueOvr(), 0) / top.length) : 0;
+            return { k: b.k, avg };
+          }).sort((a, b) => a.avg - b.avg).slice(0, 2);
+          return buckets.map((b) => `${b.k}(${b.avg || "-"})`).join(" · ");
+        };
         const faBudgetAvail = userTeam.getAvailableBudget();
         const faCapLimit = GM.getSalaryCap ? GM.getSalaryCap(ctx.currentYear) : 1371165;
         const faCapUsed = typeof userTeam.getSalaryCapTotal === "function" ? userTeam.getSalaryCapTotal() : userTeam.getTotalPayroll();
@@ -670,6 +685,8 @@
             <span>샐러리캡(상위 40인) <strong>${fmtMoney(faCapUsed)}</strong> / ${fmtMoney(faCapLimit)}</span>
             <span class="sep">·</span>
             <span>잔여 캡 <strong class="${faCapRem < 0 ? "text-bad" : "text-good"}">${faCapRem >= 0 ? fmtMoney(faCapRem) : `-${fmtMoney(Math.abs(faCapRem))} 초과`}</strong></span>
+            <span class="sep">·</span>
+            <span>보강 우선: <strong>${esc(buildWeakPosText(userTeam))}</strong></span>
           </div>`;
         if (phaseBar) phaseBar.innerHTML = phaseHtml + faFinanceBar;
         if (negBar) negBar.innerHTML = `

@@ -2688,10 +2688,12 @@
     const q = questions[nextIdx];
     const tones = Press.TONES || {};
     if (titleEl) titleEl.textContent = `${team.name} · ${briefing.title}`;
+    const hideHints = Boolean(STATE.pressHideHints);
+    bodyEl.classList.toggle("press-hide-hints", hideHints);
     bodyEl.innerHTML = `
-      <div class="tiny muted" style="display:flex;justify-content:space-between;margin-bottom:6px;">
-        <span>질문 ${nextIdx + 1} / ${questions.length}</span>
-        <span>응답 마감: ${esc(briefing.deadline || "-")}</span>
+      <div class="tiny muted" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <span>질문 ${nextIdx + 1} / ${questions.length} · 응답 마감: ${esc(briefing.deadline || "-")}</span>
+        <button type="button" class="btn-xs ghost" data-toggle-press-hints="1">${hideHints ? "수치 힌트 보기" : "수치 힌트 숨기기 (롤플레잉)"}</button>
       </div>
       <div class="press-q-card">
         <div class="press-q-meta">
@@ -4075,19 +4077,19 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           ${roleBadges}
         </td>
         <td class="tnum num">${p.age}</td>
-        <td>${esc(fmtHand(p))}</td>
+        <td class="col-stat">${esc(fmtHand(p))}</td>
         <td class="num">${ovrDisplay}</td>
-        <td class="num">${potDisplay}</td>
-        ${recCells.map((v, i) => `<td class="tnum num">${esc(String(v))}${i === 3 ? growthTag : ""}</td>`).join("")}
+        <td class="num col-stat">${potDisplay}</td>
+        ${recCells.map((v, i) => `<td class="tnum num col-stat">${esc(String(v))}${i === 3 ? growthTag : ""}</td>`).join("")}
         <td class="tnum num font-bold ${(m.war || 0) >= 2 ? "text-good" : (m.war || 0) < 0 ? "text-bad" : ""}">${(m.war || 0).toFixed(2)}</td>
-        <td class="tnum num">${fmtMoney(p.salary)}</td>
-        <td>${injHtml}${discBadge ? (injHtml ? " · " : "") + discBadge : ""}</td>
+        <td class="tnum num col-ops">${fmtMoney(p.salary)}</td>
+        <td class="col-ops">${injHtml}${discBadge ? (injHtml ? " · " : "") + discBadge : ""}</td>
         ${trainingCol ? `<td class="action-cell">${futuresTrainingSelectHtml(p)}</td>` : ""}
         ${
           // [요청] 라인업 역할 셀렉트 — 1군 서브탭 한정, 야수만(투수는 불펜 역할 — 더보기 메뉴)
           // [요청·권한] '감독·코치진 위임' 모드에서는 지정 편집 대신 안내 태그(코치진이 전원 자동 배치)
           lineupRoleCol
-            ? `<td class="action-cell">${
+            ? `<td class="action-cell col-ops">${
                 p.type === "batter" && p.status === "1GUN"
                   ? STATE.ctx && STATE.ctx.rosterControl && STATE.ctx.rosterControl.lineup === "COACH"
                     ? `<span class="inline-tag" title="감독·코치진 위임 모드 — 주전/백업 지정을 무시하고 OVR 자동 배치합니다">코치진 자동 배치</span>`
@@ -6207,7 +6209,23 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       hits.sort((a, b) => a.pos - b.pos);
       return hits.slice(0, 3).map((h) => h.pl);
     };
+    const leadNews = shown[0];
+    const leadHits = leadNews ? findMentionedPlayers(leadNews.text) : [];
+    const leadLinks = leadHits
+      .map((hit) => ` <button type="button" class="notif-inline-link" data-player-modal="${esc(hit.id)}" data-team-id="${esc(hit.teamId)}">${esc(hit.name)} 보기</button>`)
+      .join("");
+    const heroHtml = leadNews
+      ? `<article class="news-hero-card" aria-label="최신 1면 헤드라인">
+          <div class="news-hero-kicker">
+            <span class="news-badge">${esc(leadNews.badge || "주요 속보")}</span>
+            <span class="tnum">${esc(leadNews.date || (leadNews.year ? leadNews.year + "년" : "-"))}</span>
+            <span>· 1면 헤드라인</span>
+          </div>
+          <div class="news-hero-headline ${toneClass(leadNews.tone)}">${esc(leadNews.text)}${leadLinks}</div>
+        </article>`
+      : "";
     box.innerHTML = `
+      ${heroHtml}
       <div class="news-summary">${esc(summary)}</div>
       <div class="tiny muted" style="margin-bottom:8px">
         ${team === "all" ? "전체 구단" : esc((ctx.getTeam(team) || {}).name || team)} · 총 <strong>${items.length}</strong>건 · 최근 소식부터
@@ -10279,6 +10297,41 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           renderAll();
         } else if (res && res.reason) {
           showToast(res.reason, "warn");
+        }
+        return;
+      }
+      if (e.target.closest("[data-toggle-press-hints]")) {
+        STATE.pressHideHints = !STATE.pressHideHints;
+        const bodyEl = $("pressConfBody");
+        if (bodyEl) bodyEl.classList.toggle("press-hide-hints", STATE.pressHideHints);
+        const btn = e.target.closest("[data-toggle-press-hints]");
+        if (btn) btn.textContent = STATE.pressHideHints ? "수치 힌트 보기" : "수치 힌트 숨기기 (롤플레잉)";
+        return;
+      }
+      const rosterViewBtn = e.target.closest("[data-roster-view-mode]");
+      if (rosterViewBtn) {
+        const mode = rosterViewBtn.dataset.rosterViewMode || "all";
+        STATE.rosterViewMode = mode;
+        const sec = rosterViewBtn.closest("section");
+        if (sec) {
+          sec.classList.toggle("roster-view-ops", mode === "ops");
+          sec.classList.toggle("roster-view-stats", mode === "stats");
+          sec.querySelectorAll("[data-roster-view-mode]").forEach((b) => {
+            const on = b.dataset.rosterViewMode === mode;
+            b.classList.toggle("primary", on);
+            b.classList.toggle("ghost", !on);
+            b.setAttribute("aria-pressed", String(on));
+          });
+        }
+        return;
+      }
+      const ticketCard = e.target.closest("[data-select-ticket-policy]");
+      if (ticketCard) {
+        const key = ticketCard.dataset.selectTicketPolicy;
+        const sel = $("ticketPolicySelect");
+        if (sel && key && sel.value !== key) {
+          sel.value = key;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
         }
         return;
       }

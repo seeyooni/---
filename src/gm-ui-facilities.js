@@ -263,7 +263,7 @@
           const occ = `${p.occAdj > 0 ? "+" : p.occAdj < 0 ? "−" : "±"}${Math.abs(p.occAdj * 100).toFixed(1)}%p`;
           const fan = p.fanAdj === 0 ? "변동 없음" : `${p.fanAdj > 0 ? "+" : "−"}${Math.abs(p.fanAdj).toFixed(2)}/주`;
           return `
-          <div class="scout-card ticket-cmp ${p.key === curPolicy ? "cur" : ""}">
+          <div class="scout-card ticket-cmp ${p.key === curPolicy ? "cur" : ""}" data-select-ticket-policy="${esc(p.key)}" role="button" tabindex="0" aria-pressed="${p.key === curPolicy ? "true" : "false"}" title="클릭하여 ${esc(p.label)} 정책 즉시 적용">
             <div class="scout-card-head">
               <strong>${esc(p.label)}</strong>
               ${p.key === curPolicy ? `<span class="scout-rank-tag">현재 적용</span>` : ""}
