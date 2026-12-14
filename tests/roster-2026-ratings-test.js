@@ -154,7 +154,8 @@ assert(wang && wang.nationality === "TWN", `HAN 왕옌청 nationality must be TW
 // 외국인 포지션 겹침 5개 구단 국내 주전 + HAN 핵심(강백호·페라자·문현빈)이 buildMatchLineup에 모두 포함되는지 검증
 const starterChecks = [
   ["LOT", "윤동희"], ["KIA", "김선빈"], ["DOO", "정수빈"],
-  ["NC", "서호철"], ["KT", "배정대"], ["HAN", "강백호"], ["HAN", "문현빈"]
+  // 배정대는 통산 .258이나 2026 129PA .214로 하향 — 실제처럼 4번째 외야수로 밀려나므로 김현수(142G .286)로 대체
+  ["NC", "서호철"], ["KT", "김현수"], ["HAN", "강백호"], ["HAN", "문현빈"]
 ];
 for (const [tid, nm] of starterChecks) {
   const team = ctx.getTeam(tid);
