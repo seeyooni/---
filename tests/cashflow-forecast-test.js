@@ -45,6 +45,7 @@ test("2. 시즌 중간에는 지나간 정산을 제외하고 UI는 월별 지�
   const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
   ctx.currentDate = "2027-04-10";
   ctx.currentYear = 2027;
+  GM.Extensions.processDailyMilitaryService(ctx, 160); // 12/7 입대 예정 3명 포함 — 개막 후 실제 상무 인원 반영
   const forecast = GM.Economy.buildMonthlyCashflowForecast(ctx, ctx.getUserTeam());
   assert.equal(forecast.months[0].key, "2027-04");
   assert.equal(forecast.months[0].weeks, 3, "4/11·18·25 정산만 남음");

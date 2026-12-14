@@ -2,7 +2,8 @@ import assert from "node:assert";
 import fs from "node:fs";
 import { loadGM, mulberry32 } from "./_lib.js";
 
-// 2026-12-11 현재 상무 복무 중인 KBO 선수 — 입대 취소(윤석원·육선엽·최준용)는 제외
+// 2026-12-14 조사 기준 — 개막(2026-11-01) 시점 이미 상무 복무 중인 선수.
+//  입대 예정일이 개막 이후인 선수(12/7 입대 8명)는 개막 로스터에 남았다가 입대일에 상무로 이동한다(아래 PENDING).
 const EXPECTED = [
   ["KIW", "고영우"], ["HAN", "김기중"], ["NC", "김민규"], ["KT", "김병준"],
   ["LG", "김성우"], ["NC", "김세훈"], ["SSG", "박성빈"], ["DOO", "박지호"],
@@ -11,16 +12,22 @@ const EXPECTED = [
   ["LG", "박명근"], ["SSG", "박지환"], ["SSG", "송영진"], ["HAN", "이민재"],
   ["SSG", "이율예"], ["LOT", "이태경"], ["KIA", "이호민(B)"],
   ["LG", "김종운"], ["HAN", "이승현"], ["KT", "김재원"],
-  ["KIA", "정해영"], ["KIA", "한재승"], ["KIA", "윤도현"],
-  ["SAM", "이승현"], ["SAM", "함수호"], ["SAM", "심재훈"],
-  ["LOT", "이민석"], ["LOT", "이호준"], ["DOO", "최지강"], ["KIW", "원성준"]
+  ["SAM", "함수호"], ["SAM", "권현우"], ["KIW", "원성준"]
 ];
-const COUNTS = { SSG: 6, DOO: 4, SAM: 6, LG: 4, LOT: 3, HAN: 3, NC: 2, KT: 2, KIW: 2, KIA: 4 };
+const COUNTS = { SSG: 6, DOO: 3, SAM: 5, LG: 4, LOT: 1, HAN: 3, NC: 2, KT: 2, KIW: 2, KIA: 1 };
+
+// 2026-12-07 입대 예정 — 개막 로스터 유지 후 입대일에 상무 편입
+const PENDING = [
+  ["KIA", "정해영"], ["KIA", "윤도현"], ["KIA", "한재승"],
+  ["SAM", "이승현"], ["SAM", "심재훈"],
+  ["LOT", "이민석"], ["LOT", "이호준"], ["DOO", "최지강"]
+];
+const PENDING_COUNTS = { KIA: 3, SAM: 2, LOT: 2, DOO: 1 };
 
 const GM = loadGM();
 const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", rng: mulberry32(2027) });
 const serving = ctx.kboTeams.flatMap((t) => (t.militaryList || []).map((p) => ({ team: t.id, p })));
-assert.strictEqual(serving.length, 36, `현재 상무 복무자는 36명이어야 함 (실제 ${serving.length}명)`);
+assert.strictEqual(serving.length, 29, `개막 시점 상무 복무자는 29명이어야 함 (실제 ${serving.length}명)`);
 assert.strictEqual(GM.Extensions.SANGMU_MAX_PER_TEAM, Infinity, "구단당 상무 동시 복무 인원 상한은 없어야 함");
 
 for (const [teamId, name] of EXPECTED) {
@@ -38,12 +45,7 @@ for (const [teamId, name] of EXPECTED) {
   }
 }
 
-// 실제 전역 예정일 기준 남은 일수 — 게임 시작일 2026-11-01 기준
-const choi = ctx.getTeam("DOO").militaryList.find((p) => p.name === "최지강");
-assert.strictEqual(choi.enlistedDate, "2026-12-07", "최지강 입대일");
-assert.strictEqual(choi.militaryDischargeDate, "2028-06-06", "최지강 전역 예정일");
-assert.strictEqual(choi.militaryDaysLeft, 583, "최지강 전역까지 583일");
-
+// 실제 전역 예정일 기준 남은 일수 (개막 시점)
 const kim = ctx.getTeam("HAN").militaryList.find((p) => p.name === "김기중");
 assert.strictEqual(kim.enlistedDate, "2025-12-15", "김기중 입대일");
 assert.strictEqual(kim.militaryDischargeDate, "2027-06-14", "김기중 전역 예정일");
@@ -53,6 +55,45 @@ const song = ctx.getTeam("SSG").militaryList.find((p) => p.name === "송영진")
 assert.strictEqual(song.enlistedDate, "2026-04-27", "송영진 입대일");
 assert.strictEqual(song.militaryDischargeDate, "2027-10-26", "송영진 전역 예정일");
 assert.strictEqual(song.militaryDaysLeft, 359, "송영진 전역까지 359일");
+
+// 입대 예정자는 개막 로스터에 남아 있고, 상무 명단과 중복되지 않는다
+for (const [teamId, name] of PENDING) {
+  const team = ctx.getTeam(teamId);
+  const onRoster = [...team.roster1G, ...team.roster2G, ...team.rosterDev].find((x) => x.name === name);
+  assert(onRoster, `${teamId}:${name}은 입대일 전까지 로스터에 있어야 함`);
+  assert.strictEqual(onRoster.pendingEnlistDate, "2026-12-07", `${teamId}:${name} 입대 예정일`);
+  assert.strictEqual(onRoster.militaryStatus, "UNFULFILLED", `${teamId}:${name} 미필 상태`);
+  assert(!team.militaryList.some((x) => x.name === name), `${teamId}:${name}은 아직 상무 명단에 없어야 함`);
+}
+for (const [teamId, count] of Object.entries(PENDING_COUNTS)) {
+  const n = [...ctx.getTeam(teamId).roster1G, ...ctx.getTeam(teamId).roster2G, ...ctx.getTeam(teamId).rosterDev]
+    .filter((p) => p.pendingEnlistDate).length;
+  assert.strictEqual(n, count, `${teamId} 입대 예정자 ${count}명`);
+}
+// 입대 예정자 덕분에 개막 1군은 전 구단 29인을 채운다
+for (const t of ctx.kboTeams) assert.strictEqual(t.roster1G.length, 29, `${t.id} 개막 1군 29인`);
+
+// 입대일(2026-12-07)에 상무로 이동
+ctx.currentDate = "2026-12-07";
+GM.Extensions.processDailyMilitaryService(ctx, 1);
+for (const [teamId, name] of PENDING) {
+  const team = ctx.getTeam(teamId);
+  const p = (team.militaryList || []).find((x) => x.name === name);
+  assert(p, `${teamId}:${name} 입대일에 상무 편입`);
+  assert.strictEqual(p.enlistedDate, "2026-12-07", `${teamId}:${name} 실제 입대일 기록`);
+  assert(![...team.roster1G, ...team.roster2G, ...team.rosterDev].some((x) => x.name === name), `${teamId}:${name} 로스터 제외`);
+  assert(!p.pendingEnlistDate, `${teamId}:${name} 예정 플래그 정리`);
+}
+for (const [teamId, base] of Object.entries(COUNTS)) {
+  const extra = PENDING_COUNTS[teamId] || 0;
+  assert.strictEqual((ctx.getTeam(teamId).militaryList || []).length, base + extra, `${teamId} 입대 후 복무 인원`);
+}
+
+// 전역 예정일 기준 남은 일수 — 입대 당일 일일 처리에 1일이 이미 차감된다 (547-1)
+const choi = ctx.getTeam("DOO").militaryList.find((p) => p.name === "최지강");
+assert.strictEqual(choi.enlistedDate, "2026-12-07", "최지강 입대일");
+assert.strictEqual(choi.militaryDischargeDate, "2028-06-06", "최지강 전역 예정일");
+assert.strictEqual(choi.militaryDaysLeft, 546, "최지강 전역까지 546일 (2026-12-07 입대 기준)");
 
 // KIA 신인 3루수 이호민과 현역 복무 중인 투수 이호민은 별개로 존재해야 한다
 const kia = ctx.getTeam("KIA");
@@ -102,11 +143,15 @@ const SCOUT_EXPECTED = {
   "LG:김종운": [{ control: 54, stuff: 58, velo: 60, stamina: 46, movement: 56 }, 82],
   "HAN:이승현": [{ contact: 54, power: 38, speed: 58, defense: 58, eye: 52 }, 78],
   "KT:김재원": [{ control: 42, stuff: 60, velo: 56, stamina: 40, movement: 64 }, 82],
-  "KIW:원성준": [{ contact: 66, power: 50, speed: 60, defense: 58, eye: 64 }, 78]
+  "KIW:원성준": [{ contact: 66, power: 50, speed: 60, defense: 58, eye: 64 }, 78],
+  // 2026-12-12 조사: 권현우(2025 팔꿈치 수술 · 2026 등판 없음 · 11/3 현역 입대), 함수호(2026 퓨처스 올스타전 MVP)
+  "SAM:권현우": [{ control: 67, stuff: 76, velo: 82, stamina: 70, movement: 72 }, 85],
+  "SAM:함수호": [{ contact: 68, power: 76, speed: 72, defense: 70, eye: 69 }, 85]
 };
 for (const [key, [stats, pot]] of Object.entries(SCOUT_EXPECTED)) {
   const [teamId, name] = key.split(":");
   const p = ctx.getTeam(teamId).militaryList.find((x) => x.name === name);
+  assert(p, `${key} 상무 명단 존재`);
   for (const [stat, expected] of Object.entries(stats)) assert.strictEqual(p.st[stat], expected, `${key} ${stat}`);
   assert.strictEqual(p.potential, pot, `${key} potential`);
 }
@@ -125,7 +170,7 @@ assert(!discharged.militaryList.some((p) => p.name === "최지강"), "전역자�
 const uiSource = fs.readFileSync(new URL("../src/gm-ui.js", import.meta.url), "utf8");
 assert(uiSource.includes("cntMil.textContent = `${(viewTeam.militaryList || []).length}명`;"), "상무 인원 표기에 /4명 상한이 없어야 함");
 
-console.log("PASS 2026 현재 상무 복무자 36명 반영 및 상한 해제");
+console.log("PASS 2026 상무 복무 29명 + 입대 예정 8명(개막 로스터 유지) 반영");
 
 // Regression: ISSUE-001 — 만원 로스터에서 전역자가 육성 정원 8명을 초과함
 // Found by /qa on 2026-12-13
@@ -133,7 +178,7 @@ console.log("PASS 2026 현재 상무 복무자 36명 반영 및 상한 해제");
 const capCtx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false, rng: mulberry32(2027) });
 capCtx.currentDate = "2028-06-07";
 const capResult = GM.Extensions.processDailyMilitaryService(capCtx, 1000);
-assert.strictEqual(capResult.discharges.length, 36, "실제 복무자 36명 전원이 예정일 경과 후 전역");
+assert.strictEqual(capResult.discharges.length, 37, "실제 복무자 37명(29+입대 예정 8) 전원이 예정일 경과 후 전역");
 for (const returned of capResult.discharges) {
   assert(capCtx.getTeam(returned.teamId).getAllPlayers().some((p) => p.id === returned.playerId), `${returned.teamId}:${returned.playerName} 복귀자가 정원 정리로 즉시 방출되면 안 됨`);
 }

@@ -2247,6 +2247,28 @@
     context.kboTeams.forEach((team) => {
       if (!Array.isArray(team.militaryList)) team.militaryList = [];
 
+      // [2026 실명 시드] 개막 때 로스터에 남겨둔 입대 예정자를 입대일이 되면 상무로 이동한다.
+      team.getAllPlayers()
+        .filter((p) => p.pendingEnlistDate && context.currentDate && context.currentDate >= p.pendingEnlistDate)
+        .forEach((p) => {
+          const serviceDays = p.militaryDischargeDate
+            ? Math.max(1, Math.round((Date.parse(`${p.militaryDischargeDate}T00:00:00Z`) - Date.parse(`${context.currentDate}T00:00:00Z`)) / 86400000))
+            : SANGMU_SERVICE_DAYS;
+          const res = enlistPlayerToSangmu(context, team.id, p.id, { forced: true, serviceDays });
+          if (res.ok) {
+            delete p.pendingEnlistDate;
+            forcedEnlistments.push({
+              teamId: team.id,
+              teamName: team.name,
+              playerId: p.id,
+              playerName: p.name,
+              pos: p.pos,
+              age: p.age,
+              message: res.summary
+            });
+          }
+        });
+
       const remainingMilitary = [];
       team.militaryList.forEach((mp) => {
         const prevDays = mp.militaryDaysLeft ?? SANGMU_SERVICE_DAYS;
