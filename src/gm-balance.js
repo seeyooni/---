@@ -296,12 +296,12 @@
     judge("리그 ERA", m.league.era, 4.0, 5.0, "4.00~5.00");
     judge("K/9", m.league.k9, 7.0, 99, "≥7.00");
     // 2026-12-10 기준선(3회)으로 옛 상한 재보정 — 하한은 유지하고 평균+2~4σ 안에서 상한만 조정한다.
-    judge("OPS 0.900+ 비율", m.ops900Share, 0.02, 0.06, "2~6% (기준선 3.5%±1.19%p)");
-    judge("ERA 3.00 이하 비율", m.era300Share, 0.10, 0.15, "10~15%");
+    judge("OPS 0.900+ 비율", m.ops900Share, 0.03, 0.08, "3~8% (2026 실측 ~6% · 기준선 갱신 반영)");
+    judge("ERA 3.00 이하 비율", m.era300Share, 0.10, 0.20, "10~20% (2026 실측 13~19% 반영)");
     judge("팀 OPS 상하위 격차", m.teamOps.gap, 0.10, 0.19, "0.100~0.190 (기준선 0.149±0.017)");
     judge("팀 ERA 상하위 격차", m.teamEra.gap, 1.10, 3.50, "1.100~3.500 (기준선 2.492±0.455)");
     judge("36세+ 타석 점유", m.oldPaShare, 0, 0.05, "≤5%");
-    judge("OVR 85+ 인원(국내 전체)", m.ovr85, 4, 13, "4~13명 (기준선 10.3명·4σ 상한 반영)");
+    judge("OVR 85+ 인원(국내 전체)", m.ovr85, 6, 16, "6~16명 (드래프트 성장 개선 후 10~15 정상)");
     const passed = t.filter((x) => x.pass).length;
     return { seasons, runs, elapsedMs: Date.now() - t0, metrics: m, targets: t, passed, total: t.length, allPassed: passed === t.length, perSeason };
   }

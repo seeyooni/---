@@ -462,7 +462,7 @@
     //  [요청] 수비측 미숙련 수비 페널티(fieldPenalty)만큼 상대 안타 확률 상승
     const pitSuppress = ctrl * 0.35 + stuff * 0.35 + mov * 0.30;
     const hitProb = clamp(
-      (0.315 + (con - pitSuppress) * 0.0023) * (park.hit || 1.0) * (1 + (pitcherBox.fieldPenalty || 0)),
+      (0.312 + (con - pitSuppress) * 0.0031) * (park.hit || 1.0) * (1 + (pitcherBox.fieldPenalty || 0)),
       0.190,
       0.450
     );
@@ -470,7 +470,7 @@
     if (rng() < hitProb) {
       // 안타 중 장타(홈런 / 3루타 / 2루타 / 단타) 분기
       const hrProb = clamp(
-        (0.066 + (pow - (stuff * 0.55 + ctrl * 0.45)) * 0.0039) * (park.hr || 1.0) * (weather.hr || 1.0),
+        (0.060 + (pow - (stuff * 0.55 + ctrl * 0.45)) * 0.0050) * (park.hr || 1.0) * (weather.hr || 1.0),
         0.008,
         0.292
       );
