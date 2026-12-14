@@ -258,17 +258,17 @@
                         const m = p.metrics;
                         return `
                         <tr class="player-row" data-player-modal="${p.id}" data-team-id="${p.teamId}">
-                          <td class="tnum font-bold">${i + 1}</td>
-                          <td><strong>${esc(p.name)}</strong></td>
+                          <td class="tnum num font-bold">${i + 1}</td>
+                          <td><button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${p.teamId}">${esc(p.name)}</button></td>
                           <td>${esc(teamName)}</td>
                           <td>${p.pos}</td>
-                          <td class="tnum">${m.g}</td>
-                          <td class="tnum">${m.ip}</td>
-                          <td class="tnum">${m.w}승 ${m.l}패 ${m.sv}세 ${m.hld}홀</td>
-                          <td class="tnum font-bold">${m.era.toFixed(2)}</td>
-                          <td class="tnum">${m.whip.toFixed(2)}</td>
-                          <td class="tnum">${m.k}</td>
-                          <td class="tnum font-bold text-good">${m.war.toFixed(2)}</td>
+                          <td class="tnum num">${m.g}</td>
+                          <td class="tnum num">${m.ip}</td>
+                          <td class="tnum num">${m.w}승 ${m.l}패 ${m.sv}세 ${m.hld}홀</td>
+                          <td class="tnum num font-bold">${m.era.toFixed(2)}</td>
+                          <td class="tnum num">${m.whip.toFixed(2)}</td>
+                          <td class="tnum num">${m.k}</td>
+                          <td class="tnum num font-bold text-good">${m.war.toFixed(2)}</td>
                         </tr>
                       `;
                       })
@@ -306,17 +306,17 @@
                         const m = p.metrics;
                         return `
                         <tr class="player-row" data-player-modal="${p.id}" data-team-id="${p.teamId}">
-                          <td class="tnum font-bold">${i + 1}</td>
-                          <td><strong>${esc(p.name)}</strong></td>
+                          <td class="tnum num font-bold">${i + 1}</td>
+                          <td><button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${p.teamId}">${esc(p.name)}</button></td>
                           <td>${esc(teamName)}</td>
                           <td>${p.pos}</td>
-                          <td class="tnum">${m.g}</td>
-                          <td class="tnum font-bold">${m.avg.toFixed(3)}</td>
-                          <td class="tnum">${m.hr}</td>
-                          <td class="tnum">${m.rbi}</td>
-                          <td class="tnum">${m.sb}</td>
-                          <td class="tnum">${m.ops.toFixed(3)}</td>
-                          <td class="tnum font-bold text-good">${m.war.toFixed(2)}</td>
+                          <td class="tnum num">${m.g}</td>
+                          <td class="tnum num font-bold">${m.avg.toFixed(3)}</td>
+                          <td class="tnum num">${m.hr}</td>
+                          <td class="tnum num">${m.rbi}</td>
+                          <td class="tnum num">${m.sb}</td>
+                          <td class="tnum num">${m.ops.toFixed(3)}</td>
+                          <td class="tnum num font-bold text-good">${m.war.toFixed(2)}</td>
                         </tr>
                       `;
                       })
@@ -359,17 +359,17 @@
                   ? batTop
                       .map(
                         (x, i) => `<tr${liveRowAttrs(x)}>
-                          <td class="tnum font-bold">${i + 1}</td>
-                          <td><strong>${esc(x.name)}</strong>${retireMark(x)}</td>
+                          <td class="tnum num font-bold">${i + 1}</td>
+                          <td>${x.live ? `<button type="button" class="player-link" data-player-modal="${x.id}" data-team-id="${x.teamId}">${esc(x.name)}</button>` : `<strong>${esc(x.name)}</strong>`}${retireMark(x)}</td>
                           <td>${esc(x.teamName || "-")}</td>
                           <td>${esc(x.pos)}</td>
-                          <td class="tnum">${x.seasons || 0}</td>
-                          <td class="tnum">${x.h || 0}</td>
-                          <td class="tnum">${x.hr || 0}</td>
-                          <td class="tnum">${x.rbi || 0}</td>
-                          <td class="tnum">${(x.avg || 0).toFixed(3)}</td>
-                          <td class="tnum">${(x.ops || 0).toFixed(3)}</td>
-                          <td class="tnum font-bold text-good">${(x.war || 0).toFixed(2)}</td>
+                          <td class="tnum num">${x.seasons || 0}</td>
+                          <td class="tnum num">${x.h || 0}</td>
+                          <td class="tnum num">${x.hr || 0}</td>
+                          <td class="tnum num">${x.rbi || 0}</td>
+                          <td class="tnum num">${(x.avg || 0).toFixed(3)}</td>
+                          <td class="tnum num">${(x.ops || 0).toFixed(3)}</td>
+                          <td class="tnum num font-bold text-good">${(x.war || 0).toFixed(2)}</td>
                         </tr>`
                       )
                       .join("")
@@ -391,17 +391,17 @@
                   ? pitTop
                       .map(
                         (x, i) => `<tr${liveRowAttrs(x)}>
-                          <td class="tnum font-bold">${i + 1}</td>
-                          <td><strong>${esc(x.name)}</strong>${retireMark(x)}</td>
+                          <td class="tnum num font-bold">${i + 1}</td>
+                          <td>${x.live ? `<button type="button" class="player-link" data-player-modal="${x.id}" data-team-id="${x.teamId}">${esc(x.name)}</button>` : `<strong>${esc(x.name)}</strong>`}${retireMark(x)}</td>
                           <td>${esc(x.teamName || "-")}</td>
                           <td>${esc(x.pos)}</td>
-                          <td class="tnum">${x.seasons || 0}</td>
-                          <td class="tnum">${(x.ip || 0).toFixed(1)}</td>
-                          <td class="tnum">${x.w || 0}</td>
-                          <td class="tnum">${x.sv || 0}</td>
-                          <td class="tnum">${x.k || 0}</td>
-                          <td class="tnum">${(x.era || 0).toFixed(2)}</td>
-                          <td class="tnum font-bold text-good">${(x.war || 0).toFixed(2)}</td>
+                          <td class="tnum num">${x.seasons || 0}</td>
+                          <td class="tnum num">${(x.ip || 0).toFixed(1)}</td>
+                          <td class="tnum num">${x.w || 0}</td>
+                          <td class="tnum num">${x.sv || 0}</td>
+                          <td class="tnum num">${x.k || 0}</td>
+                          <td class="tnum num">${(x.era || 0).toFixed(2)}</td>
+                          <td class="tnum num font-bold text-good">${(x.war || 0).toFixed(2)}</td>
                         </tr>`
                       )
                       .join("")

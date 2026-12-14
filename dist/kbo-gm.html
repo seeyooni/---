@@ -41,6 +41,22 @@
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
     }
+    .player-link {
+      background: none;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      font: inherit;
+      font-weight: 700;
+      color: inherit;
+      cursor: pointer;
+      text-align: left;
+    }
+    .player-link:hover {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
 
     .font-bold {
       font-weight: 700;
@@ -1363,17 +1379,17 @@
     .card-muted .fo-card-title {
       color: var(--text-muted);
     }
-    /* --team-deep: 흰 글자 AA(4.5) 확보용 심화색(×0.8) — 엠블럼 배지 등 흰 텍스트 배경 전용 (uicheck 2026-11-14: 원값 최저 3.34) */
-    [data-team="KIA"] { --team: #94795A; --team-soft: rgba(148, 121, 90, 0.14); --team-hover: #A88E72; --team-deep: #766148; }  /* 고양이 털빛(캐멀) */
-    [data-team="SAM"] { --team: #A68A2E; --team-soft: rgba(166, 138, 46, 0.14); --team-hover: #BA9F44; --team-deep: #856E25; }  /* 표범 황금 */
-    [data-team="LG"]  { --team: #8A5A86; --team-soft: rgba(138, 90, 134, 0.14); --team-hover: #9E709A; --team-deep: #6E486B; }  /* 쌍둥이자리 모브 */
-    [data-team="DOO"] { --team: #5F6875; --team-soft: rgba(95, 104, 117, 0.14); --team-hover: #727C88; --team-deep: #4C535E; }  /* 판다 흑백 슬레이트 */
-    [data-team="KT"]  { --team: #427E76; --team-soft: rgba(66, 126, 118, 0.14); --team-hover: #54928A; --team-deep: #35655E; }  /* 도깨비불 청록 */
-    [data-team="SSG"] { --team: #4E7BA6; --team-soft: rgba(78, 123, 166, 0.14); --team-hover: #628FBA; --team-deep: #3E6285; }  /* 물범 강청 */
-    [data-team="LOT"] { --team: #3E8CA6; --team-soft: rgba(62, 140, 166, 0.14); --team-hover: #52A0BA; --team-deep: #327085; }  /* 갈매기 하늘청 */
-    [data-team="HAN"] { --team: #7E4A38; --team-soft: rgba(126, 74, 56, 0.14); --team-hover: #925E4C; --team-deep: #653B2D; }   /* 송골매 깃털 적갈 */
-    [data-team="NC"]  { --team: #6E8F5A; --team-soft: rgba(110, 143, 90, 0.14); --team-hover: #82A36E; --team-deep: #587248; }  /* 도마뱀 세이지 */
-    [data-team="KIW"] { --team: #8F4A5E; --team-soft: rgba(143, 74, 94, 0.14); --team-hover: #A35E72; --team-deep: #723B4B; }   /* 용사 와인 */
+    /* --team-deep: 흰 글자 AA(4.5) 확보용 심화색(×0.8) / --team-dark: 다크모드 배경(#0B0F17) 대비 AA(≥6:1) 구단색 */
+    [data-team="KIA"] { --team: #94795A; --team-soft: rgba(148, 121, 90, 0.14); --team-hover: #A88E72; --team-deep: #766148; --team-dark: #D6B48E; --team-dark-soft: rgba(214, 180, 142, 0.16); }  /* 고양이 털빛(캐멀) */
+    [data-team="SAM"] { --team: #A68A2E; --team-soft: rgba(166, 138, 46, 0.14); --team-hover: #BA9F44; --team-deep: #856E25; --team-dark: #E8CA68; --team-dark-soft: rgba(232, 202, 104, 0.16); }  /* 표범 황금 */
+    [data-team="LG"]  { --team: #8A5A86; --team-soft: rgba(138, 90, 134, 0.14); --team-hover: #9E709A; --team-deep: #6E486B; --team-dark: #D49ED0; --team-dark-soft: rgba(212, 158, 208, 0.16); }  /* 쌍둥이자리 모브 */
+    [data-team="DOO"] { --team: #5F6875; --team-soft: rgba(95, 104, 117, 0.14); --team-hover: #727C88; --team-deep: #4C535E; --team-dark: #B2BFCE; --team-dark-soft: rgba(178, 191, 206, 0.16); }  /* 판다 흑백 슬레이트 */
+    [data-team="KT"]  { --team: #427E76; --team-soft: rgba(66, 126, 118, 0.14); --team-hover: #54928A; --team-deep: #35655E; --team-dark: #74CEC2; --team-dark-soft: rgba(116, 206, 194, 0.16); }  /* 도깨비불 청록 */
+    [data-team="SSG"] { --team: #4E7BA6; --team-soft: rgba(78, 123, 166, 0.14); --team-hover: #628FBA; --team-deep: #3E6285; --team-dark: #88BCEE; --team-dark-soft: rgba(136, 188, 238, 0.16); }  /* 물범 강청 */
+    [data-team="LOT"] { --team: #3E8CA6; --team-soft: rgba(62, 140, 166, 0.14); --team-hover: #52A0BA; --team-deep: #327085; --team-dark: #78CBE6; --team-dark-soft: rgba(120, 203, 230, 0.16); }  /* 갈매기 하늘청 */
+    [data-team="HAN"] { --team: #7E4A38; --team-soft: rgba(126, 74, 56, 0.14); --team-hover: #925E4C; --team-deep: #653B2D; --team-dark: #E09A82; --team-dark-soft: rgba(224, 154, 130, 0.16); }  /* 송골매 깃털 적갈 */
+    [data-team="NC"]  { --team: #6E8F5A; --team-soft: rgba(110, 143, 90, 0.14); --team-hover: #82A36E; --team-deep: #587248; --team-dark: #A5CF8C; --team-dark-soft: rgba(165, 207, 140, 0.16); }  /* 도마뱀 세이지 */
+    [data-team="KIW"] { --team: #8F4A5E; --team-soft: rgba(143, 74, 94, 0.14); --team-hover: #A35E72; --team-deep: #723B4B; --team-dark: #E294AC; --team-dark-soft: rgba(226, 148, 172, 0.16); }  /* 용사 와인 */
     html[data-theme="dark"] {
       --bg: #0E1117;
       --surface: #161B23;
@@ -2255,6 +2271,8 @@
       }
     }
     .my-office-card {
+      position: relative;
+      overflow: hidden;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-md);
@@ -3653,8 +3671,9 @@
       padding: 10px 14px;
       margin-bottom: 12px;
       border-radius: 10px;
-      border: 1px solid rgba(217, 119, 6, 0.35);
-      background: linear-gradient(90deg, rgba(254, 243, 199, 0.72), rgba(255, 251, 235, 0.9));
+      border: 1px solid var(--warn);
+      background: var(--warn-soft);
+      color: var(--text-main);
       font-size: 13px;
     }
     .hof-prestige-bar {
@@ -3684,8 +3703,9 @@
     .hof-pending-card {
       padding: 12px 14px;
       border-radius: 10px;
-      border: 1px solid rgba(217, 119, 6, 0.4);
-      background: rgba(255, 251, 235, 0.6);
+      border: 1px solid var(--warn);
+      background: var(--warn-soft);
+      color: var(--text-main);
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -4119,7 +4139,7 @@
       gap: 8px;
       padding: 10px 12px;
       border-radius: 10px;
-      background: rgba(255, 255, 255, 0.03);
+      background: var(--surface-subtle);
       border: 1px solid var(--border);
       margin-bottom: 12px;
     }
@@ -4134,7 +4154,7 @@
       position: relative;
       height: 8px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
+      background: var(--border);
       overflow: hidden;
     }
     .pf-mid {
@@ -4143,7 +4163,7 @@
       top: 0;
       bottom: 0;
       width: 1px;
-      background: rgba(255, 255, 255, 0.35);
+      background: var(--border-strong);
       z-index: 2;
     }
     .pf-fill {
@@ -4164,31 +4184,31 @@
       padding: 12px;
       border-radius: 10px;
       border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.025);
+      background: var(--surface-subtle);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       gap: 8px;
     }
     .stadium-proj-card.done {
-      border-color: rgba(34, 197, 94, 0.4);
-      background: rgba(34, 197, 94, 0.05);
+      border-color: var(--good);
+      background: var(--good-soft);
     }
     .stadium-proj-card.active {
-      border-color: rgba(245, 158, 11, 0.55);
-      background: rgba(245, 158, 11, 0.07);
+      border-color: var(--warn);
+      background: var(--warn-soft);
     }
     .stadium-proj-progress {
       padding: 10px 12px;
       border-radius: 10px;
-      border: 1px solid rgba(245, 158, 11, 0.45);
-      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid var(--warn);
+      background: var(--warn-soft);
       margin-bottom: 10px;
     }
     .stadium-proj-bar {
       height: 8px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.1);
+      background: var(--border);
       overflow: hidden;
       margin-top: 6px;
     }
@@ -4216,7 +4236,7 @@
       padding: 10px 12px;
       border-radius: 10px;
       border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.03);
+      background: var(--surface);
       display: grid;
       gap: 6px;
     }
@@ -4227,11 +4247,11 @@
       font-size: 12px;
       padding: 3px 6px;
       border-radius: 6px;
-      background: rgba(255, 255, 255, 0.025);
+      background: var(--surface-subtle);
     }
     .posting-suitor-row.leader {
-      border: 1px solid rgba(34, 197, 94, 0.4);
-      background: rgba(34, 197, 94, 0.08);
+      border: 1px solid var(--good);
+      background: var(--good-soft);
     }
     .posting-alumni-grid {
       display: grid;
@@ -4243,7 +4263,7 @@
       padding: 10px 12px;
       border-radius: 10px;
       border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.025);
+      background: var(--surface-subtle);
       display: grid;
       gap: 5px;
     }
@@ -4266,7 +4286,7 @@
       width: 100%;
       height: 7px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.1);
+      background: var(--border);
       overflow: hidden;
     }
     .foreign-adapt-fill {
@@ -4599,9 +4619,9 @@
       --accent-soft: rgba(29, 79, 145, 0.09);
       --on-accent: #FFFFFF;
       --card-important-bg: #FFFFFF;
-      --card-important-border: var(--border);
-      --card-important-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
-      --card-muted-bg: #FFFFFF;
+      --card-important-border: var(--border-strong);
+      --card-important-shadow: 0 2px 6px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --card-muted-bg: var(--surface-subtle);
       --card-muted-border: var(--border);
       --e1: 0 1px 2px rgba(15, 23, 42, 0.04);
       --e2: 0 4px 12px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
@@ -4617,7 +4637,7 @@
       --line: var(--border);
       --r-sm: var(--radius-sm);
     }
-    /* 선택 구단 컬러 1색 연동 (라이트 모드 — --team-deep은 흰 글자 대비 AA 4.5:1 이상 확보) */
+    /* 선택 구단 컬러 1색 연동 (라이트·다크 공통 — AA 대비 확보) */
     html[data-team]:not([data-theme="dark"]) {
       --accent: var(--team-deep, #1D4F91);
       --accent-hover: var(--team, #163E73);
@@ -4634,9 +4654,14 @@
       --text-muted: #94A3B8;
       --text-faint: #7E8FA6;
       --card-important-bg: #131926;
-      --card-important-border: #263145;
-      --card-muted-bg: #131926;
+      --card-important-border: #3A4963;
+      --card-muted-bg: #101622;
       --card-muted-border: #263145;
+    }
+    html[data-team][data-theme="dark"] {
+      --accent: var(--team-dark, #7FAEF0);
+      --accent-hover: var(--team-dark, #A3C5F5);
+      --accent-soft: var(--team-dark-soft, rgba(127, 174, 240, 0.16));
     }
 
     html, body {
@@ -5115,36 +5140,12 @@
       }
     }
 
-    /* 큰 화면: 글자·여백을 비율 그대로 키워 가독성 확보 (1600px 미만은 영향 없음) */
-    @media (min-width: 1600px) {
-      :root { --ui-zoom: 1.2; }
-      #dashboardAppWrap { zoom: var(--ui-zoom); }
-      /* 전체화면 팝업은 배율로 나눈 크기를 잡고 확대해 정확히 뷰포트를 채운다 */
-      .modal-backdrop,
-      .meeting-room-backdrop,
-      .fx-overlay,
-      #simOverlay {
-        zoom: var(--ui-zoom);
-        inset: 0 auto auto 0;
-        width: calc(100vw / var(--ui-zoom));
-        height: calc(100vh / var(--ui-zoom));
-      }
-      #gmToast,
-      .tut-card,
-      .lobby-wrap,
-      .lobby-theme-floating { zoom: var(--ui-zoom); }
-      .meeting-room-shell { max-height: calc(92vh / var(--ui-zoom)); }
-      .modal-card { max-height: calc(88vh / var(--ui-zoom)); }
-      #dashboardAppWrap .gm-notes-pop { max-width: calc(100vw / var(--ui-zoom) - 260px); }
-    }
+    /* 큰 화면: 비표준 zoom 왜곡을 없애고 컨테이너 너비와 기본 타이포를 자연스럽게 확장 */
     @media (min-width: 1920px) {
-      :root { --ui-zoom: 1.4; }
-    }
-    @media (min-width: 2400px) {
-      :root { --ui-zoom: 1.7; }
-    }
-    @media (min-width: 3000px) {
-      :root { --ui-zoom: 2.1; }
+      :root { --ui-zoom: 1; }
+      #dashboardAppWrap .main-wrap,
+      #dashboardAppWrap .top-bar-inner,
+      #dashboardAppWrap .status-bar-inner { max-width: 1520px; }
     }
 
     @media (max-width: 640px) {
@@ -9637,7 +9638,7 @@
         // [2026-12 부상 실측 보정] 실제 1군 IL 공시 288건/리그 = 구단당 28.8건·1건당 13.8일 —
         //  기존 기저 1.5%는 11.7건으로 60% 과소였다. 피로도 65 초과 시 가중, 철인(iron)은 절반 이하.
         const fatExcess = Math.max(0, (p.fatigue || 0) - 65);
-        let injProb = 0.032 + fatExcess * 0.0012;
+        let injProb = 0.024 + fatExcess * 0.0010;
         if (p.iron) injProb *= 0.45;
         if (p.age >= 34) injProb *= 1.20;
 
@@ -55267,17 +55268,17 @@
                         const m = p.metrics;
                         return `
                         <tr class="player-row" data-player-modal="${p.id}" data-team-id="${p.teamId}">
-                          <td class="tnum font-bold">${i + 1}</td>
-                          <td><strong>${esc(p.name)}</strong></td>
+                          <td class="tnum num font-bold">${i + 1}</td>
+                          <td><button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${p.teamId}">${esc(p.name)}</button></td>
                           <td>${esc(teamName)}</td>
                           <td>${p.pos}</td>
-                          <td class="tnum">${m.g}</td>
-                          <td class="tnum">${m.ip}</td>
-                          <td class="tnum">${m.w}승 ${m.l}패 ${m.sv}세 ${m.hld}홀</td>
-                          <td class="tnum font-bold">${m.era.toFixed(2)}</td>
-                          <td class="tnum">${m.whip.toFixed(2)}</td>
-                          <td class="tnum">${m.k}</td>
-                          <td class="tnum font-bold text-good">${m.war.toFixed(2)}</td>
+                          <td class="tnum num">${m.g}</td>
+                          <td class="tnum num">${m.ip}</td>
+                          <td class="tnum num">${m.w}승 ${m.l}패 ${m.sv}세 ${m.hld}홀</td>
+                          <td class="tnum num font-bold">${m.era.toFixed(2)}</td>
+                          <td class="tnum num">${m.whip.toFixed(2)}</td>
+                          <td class="tnum num">${m.k}</td>
+                          <td class="tnum num font-bold text-good">${m.war.toFixed(2)}</td>
                         </tr>
                       `;
                       })
@@ -55315,17 +55316,17 @@
                         const m = p.metrics;
                         return `
                         <tr class="player-row" data-player-modal="${p.id}" data-team-id="${p.teamId}">
-                          <td class="tnum font-bold">${i + 1}</td>
-                          <td><strong>${esc(p.name)}</strong></td>
+                          <td class="tnum num font-bold">${i + 1}</td>
+                          <td><button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${p.teamId}">${esc(p.name)}</button></td>
                           <td>${esc(teamName)}</td>
                           <td>${p.pos}</td>
-                          <td class="tnum">${m.g}</td>
-                          <td class="tnum font-bold">${m.avg.toFixed(3)}</td>
-                          <td class="tnum">${m.hr}</td>
-                          <td class="tnum">${m.rbi}</td>
-                          <td class="tnum">${m.sb}</td>
-                          <td class="tnum">${m.ops.toFixed(3)}</td>
-                          <td class="tnum font-bold text-good">${m.war.toFixed(2)}</td>
+                          <td class="tnum num">${m.g}</td>
+                          <td class="tnum num font-bold">${m.avg.toFixed(3)}</td>
+                          <td class="tnum num">${m.hr}</td>
+                          <td class="tnum num">${m.rbi}</td>
+                          <td class="tnum num">${m.sb}</td>
+                          <td class="tnum num">${m.ops.toFixed(3)}</td>
+                          <td class="tnum num font-bold text-good">${m.war.toFixed(2)}</td>
                         </tr>
                       `;
                       })
@@ -55368,17 +55369,17 @@
                   ? batTop
                       .map(
                         (x, i) => `<tr${liveRowAttrs(x)}>
-                          <td class="tnum font-bold">${i + 1}</td>
-                          <td><strong>${esc(x.name)}</strong>${retireMark(x)}</td>
+                          <td class="tnum num font-bold">${i + 1}</td>
+                          <td>${x.live ? `<button type="button" class="player-link" data-player-modal="${x.id}" data-team-id="${x.teamId}">${esc(x.name)}</button>` : `<strong>${esc(x.name)}</strong>`}${retireMark(x)}</td>
                           <td>${esc(x.teamName || "-")}</td>
                           <td>${esc(x.pos)}</td>
-                          <td class="tnum">${x.seasons || 0}</td>
-                          <td class="tnum">${x.h || 0}</td>
-                          <td class="tnum">${x.hr || 0}</td>
-                          <td class="tnum">${x.rbi || 0}</td>
-                          <td class="tnum">${(x.avg || 0).toFixed(3)}</td>
-                          <td class="tnum">${(x.ops || 0).toFixed(3)}</td>
-                          <td class="tnum font-bold text-good">${(x.war || 0).toFixed(2)}</td>
+                          <td class="tnum num">${x.seasons || 0}</td>
+                          <td class="tnum num">${x.h || 0}</td>
+                          <td class="tnum num">${x.hr || 0}</td>
+                          <td class="tnum num">${x.rbi || 0}</td>
+                          <td class="tnum num">${(x.avg || 0).toFixed(3)}</td>
+                          <td class="tnum num">${(x.ops || 0).toFixed(3)}</td>
+                          <td class="tnum num font-bold text-good">${(x.war || 0).toFixed(2)}</td>
                         </tr>`
                       )
                       .join("")
@@ -55400,17 +55401,17 @@
                   ? pitTop
                       .map(
                         (x, i) => `<tr${liveRowAttrs(x)}>
-                          <td class="tnum font-bold">${i + 1}</td>
-                          <td><strong>${esc(x.name)}</strong>${retireMark(x)}</td>
+                          <td class="tnum num font-bold">${i + 1}</td>
+                          <td>${x.live ? `<button type="button" class="player-link" data-player-modal="${x.id}" data-team-id="${x.teamId}">${esc(x.name)}</button>` : `<strong>${esc(x.name)}</strong>`}${retireMark(x)}</td>
                           <td>${esc(x.teamName || "-")}</td>
                           <td>${esc(x.pos)}</td>
-                          <td class="tnum">${x.seasons || 0}</td>
-                          <td class="tnum">${(x.ip || 0).toFixed(1)}</td>
-                          <td class="tnum">${x.w || 0}</td>
-                          <td class="tnum">${x.sv || 0}</td>
-                          <td class="tnum">${x.k || 0}</td>
-                          <td class="tnum">${(x.era || 0).toFixed(2)}</td>
-                          <td class="tnum font-bold text-good">${(x.war || 0).toFixed(2)}</td>
+                          <td class="tnum num">${x.seasons || 0}</td>
+                          <td class="tnum num">${(x.ip || 0).toFixed(1)}</td>
+                          <td class="tnum num">${x.w || 0}</td>
+                          <td class="tnum num">${x.sv || 0}</td>
+                          <td class="tnum num">${x.k || 0}</td>
+                          <td class="tnum num">${(x.era || 0).toFixed(2)}</td>
+                          <td class="tnum num font-bold text-good">${(x.war || 0).toFixed(2)}</td>
                         </tr>`
                       )
                       .join("")
@@ -57047,6 +57048,7 @@
     const parkPresets = ext.PARK_REMODEL_PRESETS || {};
     const curParkPreset = userTeam.parkPresetKey || "NEUTRAL";
 
+    const availBudget = userTeam.getAvailableBudget();
     const facCardsHtml = ["rehabCenter", "biomechLab", "scoutHq", "stadium"]
       .map((fKey) => {
         const spec = ext.FACILITY_SPECS[fKey];
@@ -57054,6 +57056,7 @@
         const nextLv = curLv + 1;
         const nextCost = spec.costsByNextLevel[nextLv] || 0;
         const isMax = curLv >= 5;
+        const canAfford = availBudget >= nextCost;
         return `
           <div class="panel" style="margin-bottom:0">
             <div class="panel-head">
@@ -57064,8 +57067,8 @@
             </div>
             <!-- [복잡도 2차-16] 배너 흡수 — 스카우트 레벨(배너의 고유 항목)은 스카우트 본부 카드에 병기, 나머지 4수치는 아래 Lv 밴드가 담당 -->
             <p class="tiny" style="margin:8px 0 14px;line-height:1.55">${esc(spec.desc)}${fKey === "scoutHq" ? ` · 현재 스카우트 레벨 <strong class="tnum">Lv.${ctx.scoutLevel || 1}</strong>` : ""}</p>
-            <button type="button" class="btn-primary" style="width:100%" data-upgrade-facility="${fKey}" ${isMax ? "disabled" : ""}>
-              ${isMax ? "최고 단계 (Lv.5 완료)" : `Lv.${nextLv} 증축 투자 (${fmtMoney(nextCost)})`}
+            <button type="button" class="btn-primary" style="width:100%" data-upgrade-facility="${fKey}" ${isMax || !canAfford ? "disabled" : ""} title="${!isMax && !canAfford ? `여유 예산(${fmtMoney(availBudget)})이 부족합니다` : ""}">
+              ${isMax ? "최고 단계 (Lv.5 완료)" : canAfford ? `Lv.${nextLv} 증축 투자 (${fmtMoney(nextCost)})` : `예산 부족 · 필요 ${fmtMoney(nextCost)} (여유 ${fmtMoney(availBudget)})`}
             </button>
           </div>
         `;
@@ -57075,7 +57078,7 @@
     // [복잡도 2차-16·승인] "실시간 보너스" 배너 제거 — 5항목 중 4항목은 카드 Lv 밴드(현재값)와 동일, 고유분(스카우트 레벨)은 카드에 흡수.
     container.innerHTML = `
       <div style="display:grid;gap:16px">
-        <div class="grid-3col">
+        <div class="grid-2col">
           ${facCardsHtml}
         </div>
       </div>
@@ -57814,11 +57817,11 @@
                   <option value="SINGLE_1Y">1년 단년 재계약</option>
                 </select>
                 <input id="batnaSalaryInput" class="num-input tnum" type="number" min="3000" step="100" placeholder="기본급(만원) — 비우면 표준 90%" style="width:190px" aria-label="기본급(만원)">
-                <button type="button" class="btn-xs primary" data-rgm-multi-issue-neg="${topStarForSal ? topStarForSal.id : ""}">
-                  패키지 협상 제안
+                <button type="button" class="btn-xs primary" data-rgm-multi-issue-neg="${topStarForSal ? topStarForSal.id : ""}" ${topStarForSal ? "" : "disabled"} title="${topStarForSal ? `${esc(topStarForSal.name)} (${esc(topStarForSal.pos)} · OVR ${topStarForSal.getTrueOvr()} · 현재 ${fmtMoney(topStarForSal.salary)})` : "단년 적격 선수 없음"}">
+                  패키지 협상 제안${topStarForSal ? ` (${esc(topStarForSal.name)} · ${fmtMoney(topStarForSal.salary)})` : ""}
                 </button>
-                <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${arbTargetForSal ? arbTargetForSal.id : ""}" ${arbTargetForSal ? "" : "disabled"}>
-                  연봉조정위원회 판결 실행
+                <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${arbTargetForSal ? arbTargetForSal.id : ""}" ${arbTargetForSal ? "" : "disabled"} title="${arbTargetForSal ? `${esc(arbTargetForSal.name)} (${esc(arbTargetForSal.pos)} · OVR ${arbTargetForSal.getTrueOvr()} · 현재 ${fmtMoney(arbTargetForSal.salary)})` : "연봉조정 대상 선수 없음"}">
+                  연봉조정 판결 실행${arbTargetForSal ? ` (${esc(arbTargetForSal.name)} · ${fmtMoney(arbTargetForSal.salary)})` : ""}
                 </button>
               </div>
             </details>
@@ -59246,7 +59249,7 @@
                 <span class="tiny">${esc(phaseInfo.phaseLabel)}</span>
               </div>
               <div class="tiny muted" style="margin-top:3px">
-                내 구단 원소속 FA: <strong>${phaseInfo.homeFACount}명</strong> · 외부 구단 FA: <strong>${phaseInfo.externalFACount}명</strong> (표시 중 · 협상은 종료 후) · 금년 실시간 타결 누적: <strong>${GM.Offseason && typeof GM.Offseason.countUserFASignsThisStove === "function" ? GM.Offseason.countUserFASignsThisStove(ctx) : (ctx.faSignedHistory || []).length}건</strong>
+                내 구단 원소속 FA: <strong>${phaseInfo.homeFACount}명</strong> · 외부 구단 FA: <strong>${phaseInfo.externalFACount}명</strong> (${isPriority ? "표시 중 · 협상은 종료 후" : "전 구단 협상 가능"}) · 금년 실시간 타결 누적: <strong>${GM.Offseason && typeof GM.Offseason.countUserFASignsThisStove === "function" ? GM.Offseason.countUserFASignsThisStove(ctx) : (ctx.faSignedHistory || []).length}건</strong>
                 ${faTotalNote}
               </div>
             </div>
@@ -59266,7 +59269,19 @@
             <span class="tiny muted">지난 겨울 타결 ${GM.Offseason && typeof GM.Offseason.countUserFASignsThisStove === "function" ? GM.Offseason.countUserFASignsThisStove(ctx) : (ctx.faSignedHistory || []).length}건. 아래 목록은 남아 있는 미계약 FA입니다.</span>
             ${faTotalNote}
           </div>`);
-        if (phaseBar) phaseBar.innerHTML = phaseHtml;
+        const faBudgetAvail = userTeam.getAvailableBudget();
+        const faCapLimit = GM.getSalaryCap ? GM.getSalaryCap(ctx.currentYear) : 1371165;
+        const faCapUsed = typeof userTeam.getSalaryCapTotal === "function" ? userTeam.getSalaryCapTotal() : userTeam.getTotalPayroll();
+        const faCapRem = faCapLimit - faCapUsed;
+        const faFinanceBar = `
+          <div class="tiny tnum" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:8px 12px;margin-bottom:10px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border)">
+            <span>여유 예산 <strong class="${faBudgetAvail < 0 ? "text-bad" : ""}">${fmtMoney(faBudgetAvail)}</strong></span>
+            <span class="sep">·</span>
+            <span>샐러리캡(상위 40인) <strong>${fmtMoney(faCapUsed)}</strong> / ${fmtMoney(faCapLimit)}</span>
+            <span class="sep">·</span>
+            <span>잔여 캡 <strong class="${faCapRem < 0 ? "text-bad" : "text-good"}">${faCapRem >= 0 ? fmtMoney(faCapRem) : `-${fmtMoney(Math.abs(faCapRem))} 초과`}</strong></span>
+          </div>`;
+        if (phaseBar) phaseBar.innerHTML = phaseHtml + faFinanceBar;
         if (negBar) negBar.innerHTML = `
           <!-- [복잡도 1차] FA 세분화 필터 — 상시 버튼 20+셀렉트 1(2줄)을 1줄 7컨트롤로: 등급 4버튼 + 소속·포지션·정렬 셀렉트 3.
                필터 키·카운트·로직(filterAndGroupFAPlayers 입력)은 그대로 — 진입 UI만 셀렉트로 교체. -->
@@ -60084,7 +60099,7 @@
           `;
 
         modalSlot.innerHTML = `
-          <div style="position:fixed;inset:0;background:rgba(2,6,23,0.78);z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box" role="dialog" aria-modal="true" aria-label="신규 외국인 멀티라운드 협상">
+          <div id="foreignNegBackdrop" style="position:fixed;inset:0;background:rgba(2,6,23,0.78);z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box" role="dialog" aria-modal="true" aria-label="신규 외국인 멀티라운드 협상">
             <div style="background:var(--surface);color:var(--text-main);border:1px solid var(--accent);border-radius:12px;max-width:560px;width:100%;padding:18px;box-sizing:border-box;box-shadow:0 20px 50px rgba(0,0,0,0.55)">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
                 <div>
@@ -60097,7 +60112,7 @@
               <div class="tiny tnum" style="padding:8px 10px;background:var(--surface-subtle);border-radius:8px;margin-bottom:10px">
                 <div>계약 상태: <strong>${esc(view.contractStatusLabel)}</strong> · 적응: <strong>${esc(view.adaptTraitLabel)}</strong> · 내구: <strong>${esc(view.durabilityDisplay)}</strong> · 성향: <strong>${esc(view.agentStyleDisplay)}</strong></div>
                 <div style="margin-top:4px">에이전트 요구: 연봉 <strong>${fmtMoney(askSal)}</strong> · 인센티브 <strong>${fmtMoney(askInc)}</strong> · 바이아웃 <strong>${fmtMoney(askBuy)}</strong></div>
-                <div style="margin-top:4px">잔여 외국인 캡: <strong class="${capRemain < askSal + askInc + askBuy ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong> · 여유 예산: <strong>${fmtMoney(userTeam.getAvailableBudget())}</strong> · 진행: <strong>${neg ? `${neg.round}/${neg.maxRounds}R` : "0/3R"}</strong></div>
+                <div id="fNegCapStatus" style="margin-top:4px">잔여 외국인 캡: <strong class="${capRemain < askSal + askInc + askBuy ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong> · 제안 총액: <strong class="${capRemain < askSal + askInc + askBuy ? "text-bad" : ""}">${fmtMoney(askSal + askInc + askBuy)}</strong> · 여유 예산: <strong>${fmtMoney(userTeam.getAvailableBudget())}</strong> · 진행: <strong>${neg ? `${neg.round}/${neg.maxRounds}R` : "0/3R"}</strong></div>
               </div>
               ${medHoldCardHtml}
               ${offerFormHtml}
@@ -60105,6 +60120,44 @@
             </div>
           </div>
         `;
+        const fBackdrop = $("foreignNegBackdrop");
+        if (fBackdrop) {
+          const updateCapPreview = () => {
+            const st = $("fNegCapStatus");
+            const sEl = $("fNegSalary"), iEl = $("fNegIncentive"), bEl = $("fNegBuyout");
+            if (!st || !sEl) return;
+            const total = Math.round(((Number(sEl.value) || 0) + (Number(iEl && iEl.value) || 0) + (Number(bEl && bEl.value) || 0)) * 10000);
+            const over = total > capRemain;
+            st.innerHTML = `잔여 외국인 캡: <strong class="${over ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong> · 제안 총액: <strong class="${over ? "text-bad" : ""}">${fmtMoney(total)}</strong>${over ? ` <span class="text-bad">(캡 초과)</span>` : ""} · 여유 예산: <strong>${fmtMoney(userTeam.getAvailableBudget())}</strong> · 진행: <strong>${neg ? `${neg.round}/${neg.maxRounds}R` : "0/3R"}</strong>`;
+          };
+          ["fNegSalary", "fNegIncentive", "fNegBuyout"].forEach((id) => {
+            const el = $(id);
+            if (el) el.addEventListener("input", updateCapPreview);
+          });
+          fBackdrop.addEventListener("keydown", (ev) => {
+            if (ev.key === "Escape") {
+              ev.preventDefault();
+              const closeBtn = fBackdrop.querySelector("[data-foreign-neg-close]");
+              if (closeBtn) closeBtn.click();
+              return;
+            }
+            if (ev.key !== "Tab") return;
+            const focusables = Array.from(
+              fBackdrop.querySelectorAll('button:not([disabled]), input:not([disabled]):not([readonly]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')
+            ).filter((el) => el.offsetParent !== null);
+            if (!focusables.length) return;
+            const first = focusables[0], last = focusables[focusables.length - 1];
+            if (ev.shiftKey && (document.activeElement === first || !fBackdrop.contains(document.activeElement))) {
+              ev.preventDefault();
+              last.focus();
+            } else if (!ev.shiftKey && (document.activeElement === last || !fBackdrop.contains(document.activeElement))) {
+              ev.preventDefault();
+              first.focus();
+            }
+          });
+          const initFocus = $("fNegSalary") || fBackdrop.querySelector("[data-foreign-neg-close]");
+          if (initFocus && typeof initFocus.focus === "function") initFocus.focus({ preventScroll: true });
+        }
       }
     }
   }
@@ -60306,7 +60359,7 @@
       const targetPkgSummary =
         [
           ...targetSelectedNames,
-          ...STATE.tradeTargetPickRounds.map((r) => `${r}R 지명권`),
+          ...STATE.tradeTargetPickRounds.map((r) => `${STATE.tradeTargetPickYears[r] && STATE.tradeTargetPickYears[r] !== ctx.currentYear ? `${STATE.tradeTargetPickYears[r]}년 ` : ""}${r}R 지명권`),
           STATE.tradeCashFromPartner > 0 ? `현금 ${fmtMoney(STATE.tradeCashFromPartner)}` : ""
         ]
           .filter(Boolean)
@@ -60968,7 +61021,7 @@ if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function")
           <tr class="player-row" data-player-modal="${esc(p.id)}" data-pool="draft" title="눌러서 스카우트 리포트 보기">
             <td class="tnum">${idx + 1}</td>
             <td><span class="pos-code pos-${esc(p.type)}">${esc(p.pos)}</span></td>
-            <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span>${workoutBadge}${splitBadge}</td>
+            <td><button type="button" class="player-link" data-player-modal="${esc(p.id)}" data-pool="draft">${esc(p.name)}</button> <span class="tiny muted">(${esc(fmtHand(p))})</span>${workoutBadge}${splitBadge}</td>
             <td>${grpText}</td>
             <td class="tnum ${GM.isScoutExactRecord(se) ? "" : "est-val"}">${ovrText}</td>
             <td>${esc(proj)}</td>
@@ -61265,7 +61318,7 @@ if (logEl) {
       `;
       const dpSearch = $("draftPoolSearch");
       if (dpSearch) {
-        dpSearch.addEventListener("change", () => {
+        dpSearch.addEventListener("input", () => {
           STATE.draftPoolSearch = dpSearch.value || "";
           renderDraftPoolTableHtml(ctx, {
             isDone,
@@ -61497,16 +61550,23 @@ if (logEl) {
     const ctx = STATE.ctx;
     const userTeam = ctx.getUserTeam();
     const winBanner = $("salaryWindowBanner");
+    const m = Number(String(ctx.currentDate || "").slice(5, 7)) || 0;
+    const inWin = m === 11 || m === 12 || m === 1;
+    const done = Boolean(ctx.salaryRenewedYear === ctx.currentYear || (STATE.lastSalaryReport && STATE.lastSalaryReport.year === ctx.currentYear));
+    const salRunBtn = $("btnRunSalaryRenewals");
+    if (salRunBtn) salRunBtn.disabled = !inWin || done;
     if (winBanner) {
-      const m = Number(String(ctx.currentDate || "").slice(5, 7)) || 0;
-      const inWin = m === 11 || m === 12 || m === 1;
-      const done = Boolean(ctx.salaryRenewedYear === ctx.currentYear || (STATE.lastSalaryReport && STATE.lastSalaryReport.year === ctx.currentYear));
+      const salBudget = userTeam.getAvailableBudget();
+      const salCapLimit = GM.getSalaryCap ? GM.getSalaryCap(ctx.currentYear) : 1371165;
+      const salCapUsed = typeof userTeam.getSalaryCapTotal === "function" ? userTeam.getSalaryCapTotal() : userTeam.getTotalPayroll();
+      const salCapRem = salCapLimit - salCapUsed;
+      const salFinStrip = `<div class="tiny tnum" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:10px"><span>여유 예산 <strong>${fmtMoney(salBudget)}</strong></span><span>샐러리캡 <strong>${fmtMoney(salCapUsed)}</strong> / ${fmtMoney(salCapLimit)}</span><span>잔여 캡 <strong class="${salCapRem < 0 ? "text-bad" : "text-good"}">${salCapRem >= 0 ? fmtMoney(salCapRem) : `-${fmtMoney(Math.abs(salCapRem))} 초과`}</strong></span></div>`;
       if (!inWin) {
-        winBanner.innerHTML = `<div class="weekly-summary-banner" style="border-left:4px solid var(--warn)"><strong>비시즌 전용 (11월~1월)</strong> — 현재(${esc(ctx.currentDate)})는 정규시즌 중이라 적정 연봉을 미리 검토만 할 수 있습니다. 실제 연봉 재계약 일괄 실행은 비시즌에 열립니다.</div>`;
+        winBanner.innerHTML = `<div class="weekly-summary-banner" style="border-left:4px solid var(--warn)"><strong>비시즌 전용 (11월~1월)</strong> — 현재(${esc(ctx.currentDate)})는 정규시즌 중이라 적정 연봉을 미리 검토만 할 수 있습니다. 실제 연봉 재계약 일괄 실행은 비시즌에 열립니다.${salFinStrip}</div>`;
       } else if (done) {
-        winBanner.innerHTML = `<div class="weekly-summary-banner"><strong>이번 비시즌 연봉 재계약 완료</strong> — 정책·일괄 면에서 결과 리포트를 다시 확인할 수 있습니다.</div>`;
+        winBanner.innerHTML = `<div class="weekly-summary-banner"><strong>이번 비시즌 연봉 재계약 완료</strong> — 정책·일괄 면에서 결과 리포트를 다시 확인할 수 있습니다.${salFinStrip}</div>`;
       } else {
-        winBanner.innerHTML = `<div class="weekly-summary-banner" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><strong>연봉 재계약 진행 중 (11월~1월)</strong> — 선수별 제시액을 조정한 뒤 <strong>정책 · 일괄</strong> 면에서 일괄 실행하세요.</span><button type="button" class="btn-xs primary" data-salary-face="policy">정책 · 일괄 실행으로 이동</button></div>`;
+        winBanner.innerHTML = `<div class="weekly-summary-banner"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><strong>연봉 재계약 진행 중 (11월~1월)</strong> — 선수별 제시액을 조정한 뒤 <strong>정책 · 일괄</strong> 면에서 일괄 실행하세요.</span><button type="button" class="btn-xs primary" data-salary-face="policy">정책 · 일괄 실행으로 이동</button></div>${salFinStrip}</div>`;
       }
     }
     const domesticPlayers = userTeam
@@ -61637,7 +61697,9 @@ if (logEl) {
       });
       if (prevMgr && [...mgrSel.options].some((o) => o.value === prevMgr)) mgrSel.value = prevMgr;
     }
-    if (pitSel && !pitSel.options.length) {
+    if (pitSel) {
+      const prevPit = pitSel.value;
+      pitSel.innerHTML = "";
       pitSel.appendChild(keepOpt(`현 투수코치 유지${staff.pitchingCoach ? ` (${staff.pitchingCoach.name})` : ""}`));
       cands.pitchingCoaches.forEach((c) => {
         const opt = document.createElement("option");
@@ -61645,8 +61707,11 @@ if (logEl) {
         opt.textContent = `${c.name} (중점: ${c.specialty} · 훈련+${Math.round((c.trainBonus - 1) * 100)}% · 연봉 ${fmtMoney(c.salary)})`;
         pitSel.appendChild(opt);
       });
+      if (prevPit && [...pitSel.options].some((o) => o.value === prevPit)) pitSel.value = prevPit;
     }
-    if (hitSel && !hitSel.options.length) {
+    if (hitSel) {
+      const prevHit = hitSel.value;
+      hitSel.innerHTML = "";
       hitSel.appendChild(keepOpt(`현 타격코치 유지${staff.hittingCoach ? ` (${staff.hittingCoach.name})` : ""}`));
       cands.hittingCoaches.forEach((c) => {
         const opt = document.createElement("option");
@@ -61654,6 +61719,7 @@ if (logEl) {
         opt.textContent = `${c.name} (중점: ${c.specialty} · 훈련+${Math.round((c.trainBonus - 1) * 100)}% · 연봉 ${fmtMoney(c.salary)})`;
         hitSel.appendChild(opt);
       });
+      if (prevHit && [...hitSel.options].some((o) => o.value === prevHit)) hitSel.value = prevHit;
     }
 
     const syn = GM.Extensions && typeof GM.Extensions.getCoachingSynergyReport === "function"
@@ -66037,7 +66103,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       <tr class="player-row" data-player-modal="${p.id}" data-team-id="${viewTeam.id}">
         <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span>${posSetTag}${famTag}</td>
         <td>
-          ${Number.isInteger(p.number) ? `<span class="tiny muted tnum" style="margin-right:4px" title="등번호">#${p.number}</span>` : ""}<strong>${esc(p.name)}</strong>
+          ${Number.isInteger(p.number) ? `<span class="tiny muted tnum" style="margin-right:4px" title="등번호">#${p.number}</span>` : ""}<button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${viewTeam.id}">${esc(p.name)}</button>
           ${callupBadge}
           ${originBadge}
           ${faContractBadge}${milInlineBadge}
@@ -66457,7 +66523,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                       return `
             <tr class="player-row" data-player-modal="${p.id}" data-pool="dev" title="눌러서 스카우트 리포트 보기">
               <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
-              <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
+              <td><button type="button" class="player-link" data-player-modal="${p.id}" data-pool="dev">${esc(p.name)}</button> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
               <td>${org}</td>
               <td class="tnum est-val">${se.ovrMin}~${se.ovrMax}</td>
               <td class="tnum est-val">${pot && pot.low != null ? `${pot.low}~${pot.high}` : "-"}</td>
@@ -67325,7 +67391,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                 <tr class="player-row" data-player-modal="${esc(p.id)}" data-team-id="${esc(team.id)}" title="눌러서 선수 상세 보기">
                   <td>${esc(team.name)}</td>
                   <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
-                  <td><strong>${esc(p.name)}</strong>${p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter ? ` <span class="inline-tag" style="background:var(--warn-soft);color:var(--warn)">외국인</span>` : ""}</td>
+                  <td><button type="button" class="player-link" data-player-modal="${esc(p.id)}" data-team-id="${esc(team.id)}">${esc(p.name)}</button>${p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter ? ` <span class="inline-tag" style="background:var(--warn-soft);color:var(--warn)">외국인</span>` : ""}</td>
                   <td class="num tnum">${p.age || "-"}</td>
                   <td class="num tnum font-bold">${p.getTrueOvr()}</td>
                   <td class="num tnum">${Number(p.potential) || "-"}</td>
@@ -68311,7 +68377,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                   return `
                     <tr class="player-row" data-player-modal="${p.id}" data-pool="draft">
                       <td class="tnum font-bold">#${proj.rank || i + 1} (${deltaStr})</td>
-                      <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
+                      <td><button type="button" class="player-link" data-player-modal="${p.id}" data-pool="draft">${esc(p.name)}</button> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
                       <td>${p.origin === "IND" ? `독립(${esc(p.indClubName || "연천 미라클")})` : p.origin === "HS" ? "고졸 예정(고3)" : (p.gradeYear || 4) === 2 ? "얼리(대2)" : "대졸 예정(대4)"} (${p.age}세)</td>
                       <td>${p.pos}</td>
                       <td class="tnum est-val">${p.scoutError.ovrMin}~${p.scoutError.ovrMax}</td>
@@ -69735,6 +69801,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     renderDeptReportStrip(); // [부서 팀장] 부서 보고 스트립 — renderAll 에서 항상 최신(정책·임명 변경 즉시 반영)
     stripTitleDecor($(`tab_${STATE.activeTab}`));
     alignNumericColumns($(`tab_${STATE.activeTab}`));
+    document.querySelectorAll(".subtab-btn").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.classList.contains("active")));
+    });
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -71071,6 +71140,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       if (ov) ov.hidden = true;
     };
     const runSimWithOverlay = async (days) => {
+      if (STATE.isSimulating) return;
+      STATE.isSimulating = true;
       showSimOverlay(
         days >= 28 ? "4주 일정 진행 중… (경기 시뮬레이션 · 부상 · 성장 처리)" : days >= 7 ? "1주 일정 진행 중…" : "하루 진행 중…"
       );
@@ -71078,6 +71149,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       try {
         advanceDaysUI(days);
       } finally {
+        STATE.isSimulating = false;
         hideSimOverlay();
       }
     };
@@ -72585,16 +72657,32 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         const pid = moveBtn.dataset.movePlayer;
         const targetStatus = moveBtn.dataset.targetStatus;
         const userTeam = STATE.ctx.getUserTeam();
-        // [요청 20] 재등록 제한 규정을 포함한 래퍼를 사용한다
-        const res =
-          GM.Setup && typeof GM.Setup.movePlayerEntryWithForeignRule === "function"
-            ? GM.Setup.movePlayerEntryWithForeignRule(STATE.ctx, userTeam.id, pid, targetStatus)
-            : userTeam.movePlayerStatus(pid, targetStatus);
-        if (!res.ok) {
-          showToast(res.reason, "bad");
+        const statusLabels = { "1GUN": "1군", "2GUN": "2군(퓨처스)", DEV: "육성선수", INJURED: "부상자 명단", MILITARY: "군보류" };
+        const doMove = () => {
+          // [요청 20] 재등록 제한 규정을 포함한 래퍼를 사용한다
+          const res =
+            GM.Setup && typeof GM.Setup.movePlayerEntryWithForeignRule === "function"
+              ? GM.Setup.movePlayerEntryWithForeignRule(STATE.ctx, userTeam.id, pid, targetStatus)
+              : userTeam.movePlayerStatus(pid, targetStatus);
+          if (!res.ok) {
+            showToast(res.reason, "bad");
+          } else {
+            showToast(`${res.player.name} 선수를 ${statusLabels[targetStatus] || targetStatus}(으)로 이동했습니다.`, "good");
+            renderAll();
+          }
+        };
+        const targetPlayer = userTeam.getAllPlayers().find((x) => x.id === pid);
+        const curMonth = Number(String(STATE.ctx.currentDate || "").slice(5, 7)) || 0;
+        if (targetPlayer && targetPlayer.status === "1GUN" && targetStatus === "2GUN" && curMonth >= 3 && curMonth <= 10) {
+          openConfirmModal({
+            title: "1군 엔트리 말소 확인",
+            message: `${targetPlayer.name} (${targetPlayer.pos}) 선수를 2군(퓨처스)으로 말소할까요? 정규시즌 중 1군 말소 시 KBO 규정에 따라 10일간 1군 재등록이 제한됩니다.`,
+            confirmText: "말소 확정",
+            danger: true,
+            onConfirm: doMove
+          });
         } else {
-          showToast(`${res.player.name} 선수를 ${targetStatus}(으)로 이동했습니다.`, "good");
-          renderAll();
+          doMove();
         }
         return;
       }
@@ -72747,6 +72835,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           showToast(res.reason || "협상을 시작할 수 없습니다.", "bad");
           return;
         }
+        STATE._foreignNegReturnFocus = document.activeElement;
         STATE.foreignNegModalPlayerId = pid;
         renderForeignSubPanel();
         return;
@@ -72755,6 +72844,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       if (e.target.closest("[data-foreign-neg-close]")) {
         STATE.foreignNegModalPlayerId = null;
         renderForeignSubPanel();
+        const rf = STATE._foreignNegReturnFocus;
+        STATE._foreignNegReturnFocus = null;
+        if (rf && document.contains(rf) && typeof rf.focus === "function") rf.focus({ preventScroll: true });
         return;
       }
 
@@ -72777,6 +72869,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             if (incEl) incEl.value = toEokNum(higherInc);
             if (buyEl) buyEl.value = toEokNum(neg.askBuyout);
           }
+          if (salEl) salEl.dispatchEvent(new Event("input"));
         }
         return;
       }
@@ -73196,7 +73289,19 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
 
       const draftPickBtn = e.target.closest("[data-draft-pick]");
       if (draftPickBtn) {
-        executeUserWarroomPick(draftPickBtn.dataset.draftPick);
+        const choice = draftPickBtn.dataset.draftPick;
+        const prospect = (STATE.ctx.draftPool || []).find((p) => p.id === choice);
+        const curRound = (STATE.ctx.draftState && STATE.ctx.draftState.currentRound) || 1;
+        if (prospect) {
+          openConfirmModal({
+            title: `${curRound}라운드 신인 지명 확인`,
+            message: `${prospect.name} (${prospect.pos} · ${prospect.age}세) 선수를 ${curRound}라운드에 지명할까요? 확정 후에는 되돌릴 수 없습니다.`,
+            confirmText: `${curRound}R 지명 확정`,
+            onConfirm: () => executeUserWarroomPick(choice)
+          });
+        } else {
+          executeUserWarroomPick(choice);
+        }
         return;
       }
 
@@ -73892,7 +73997,28 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       }
 
       if (e.target.closest("[data-action-propose-trade]")) {
-        runTradeExecute();
+        const hasAny =
+          (STATE.tradeMyPlayerIds && STATE.tradeMyPlayerIds.length > 0) ||
+          (STATE.tradeTargetPlayerIds && STATE.tradeTargetPlayerIds.length > 0) ||
+          (STATE.tradeMyPickRounds && STATE.tradeMyPickRounds.length > 0) ||
+          (STATE.tradeTargetPickRounds && STATE.tradeTargetPickRounds.length > 0);
+        if (!hasAny) {
+          runTradeExecute();
+          return;
+        }
+        const partner = STATE.ctx.getTeam(STATE.tradePartnerTeamId);
+        const userTeam = STATE.ctx.getUserTeam();
+        const myNames = (STATE.tradeMyPlayerIds || []).map((id) => (userTeam.getAllPlayers().find((p) => p.id === id) || {}).name || id);
+        const tgNames = (STATE.tradeTargetPlayerIds || []).map((id) => (partner && partner.getAllPlayers().find((p) => p.id === id) || {}).name || id);
+        const outTxt = [...myNames, ...(STATE.tradeMyPickRounds || []).map((r) => `${r}R 지명권`), STATE.tradeCashToPartner > 0 ? `현금 ${fmtMoney(STATE.tradeCashToPartner)}` : ""].filter(Boolean).join(" + ") || "없음";
+        const inTxt = [...tgNames, ...(STATE.tradeTargetPickRounds || []).map((r) => `${r}R 지명권`), STATE.tradeCashFromPartner > 0 ? `현금 ${fmtMoney(STATE.tradeCashFromPartner)}` : ""].filter(Boolean).join(" + ") || "없음";
+        openConfirmModal({
+          title: `${partner ? partner.name : "상대 구단"} 트레이드 제안 확인`,
+          message: `[보내는 카드] ${outTxt}  ⇄  [받는 카드] ${inTxt}\n상대 구단이 수락하면 즉시 트레이드가 체결됩니다.`,
+          confirmText: "트레이드 제안 실행",
+          danger: true,
+          onConfirm: () => runTradeExecute()
+        });
         return;
       }
 

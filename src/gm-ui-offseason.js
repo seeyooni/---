@@ -263,7 +263,7 @@ if (youthEl && GM.Draft && typeof GM.Draft.getYouthViewingEvents === "function")
           <tr class="player-row" data-player-modal="${esc(p.id)}" data-pool="draft" title="눌러서 스카우트 리포트 보기">
             <td class="tnum">${idx + 1}</td>
             <td><span class="pos-code pos-${esc(p.type)}">${esc(p.pos)}</span></td>
-            <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span>${workoutBadge}${splitBadge}</td>
+            <td><button type="button" class="player-link" data-player-modal="${esc(p.id)}" data-pool="draft">${esc(p.name)}</button> <span class="tiny muted">(${esc(fmtHand(p))})</span>${workoutBadge}${splitBadge}</td>
             <td>${grpText}</td>
             <td class="tnum ${GM.isScoutExactRecord(se) ? "" : "est-val"}">${ovrText}</td>
             <td>${esc(proj)}</td>
@@ -560,7 +560,7 @@ if (logEl) {
       `;
       const dpSearch = $("draftPoolSearch");
       if (dpSearch) {
-        dpSearch.addEventListener("change", () => {
+        dpSearch.addEventListener("input", () => {
           STATE.draftPoolSearch = dpSearch.value || "";
           renderDraftPoolTableHtml(ctx, {
             isDone,
@@ -792,16 +792,23 @@ if (logEl) {
     const ctx = STATE.ctx;
     const userTeam = ctx.getUserTeam();
     const winBanner = $("salaryWindowBanner");
+    const m = Number(String(ctx.currentDate || "").slice(5, 7)) || 0;
+    const inWin = m === 11 || m === 12 || m === 1;
+    const done = Boolean(ctx.salaryRenewedYear === ctx.currentYear || (STATE.lastSalaryReport && STATE.lastSalaryReport.year === ctx.currentYear));
+    const salRunBtn = $("btnRunSalaryRenewals");
+    if (salRunBtn) salRunBtn.disabled = !inWin || done;
     if (winBanner) {
-      const m = Number(String(ctx.currentDate || "").slice(5, 7)) || 0;
-      const inWin = m === 11 || m === 12 || m === 1;
-      const done = Boolean(ctx.salaryRenewedYear === ctx.currentYear || (STATE.lastSalaryReport && STATE.lastSalaryReport.year === ctx.currentYear));
+      const salBudget = userTeam.getAvailableBudget();
+      const salCapLimit = GM.getSalaryCap ? GM.getSalaryCap(ctx.currentYear) : 1371165;
+      const salCapUsed = typeof userTeam.getSalaryCapTotal === "function" ? userTeam.getSalaryCapTotal() : userTeam.getTotalPayroll();
+      const salCapRem = salCapLimit - salCapUsed;
+      const salFinStrip = `<div class="tiny tnum" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:10px"><span>여유 예산 <strong>${fmtMoney(salBudget)}</strong></span><span>샐러리캡 <strong>${fmtMoney(salCapUsed)}</strong> / ${fmtMoney(salCapLimit)}</span><span>잔여 캡 <strong class="${salCapRem < 0 ? "text-bad" : "text-good"}">${salCapRem >= 0 ? fmtMoney(salCapRem) : `-${fmtMoney(Math.abs(salCapRem))} 초과`}</strong></span></div>`;
       if (!inWin) {
-        winBanner.innerHTML = `<div class="weekly-summary-banner" style="border-left:4px solid var(--warn)"><strong>비시즌 전용 (11월~1월)</strong> — 현재(${esc(ctx.currentDate)})는 정규시즌 중이라 적정 연봉을 미리 검토만 할 수 있습니다. 실제 연봉 재계약 일괄 실행은 비시즌에 열립니다.</div>`;
+        winBanner.innerHTML = `<div class="weekly-summary-banner" style="border-left:4px solid var(--warn)"><strong>비시즌 전용 (11월~1월)</strong> — 현재(${esc(ctx.currentDate)})는 정규시즌 중이라 적정 연봉을 미리 검토만 할 수 있습니다. 실제 연봉 재계약 일괄 실행은 비시즌에 열립니다.${salFinStrip}</div>`;
       } else if (done) {
-        winBanner.innerHTML = `<div class="weekly-summary-banner"><strong>이번 비시즌 연봉 재계약 완료</strong> — 정책·일괄 면에서 결과 리포트를 다시 확인할 수 있습니다.</div>`;
+        winBanner.innerHTML = `<div class="weekly-summary-banner"><strong>이번 비시즌 연봉 재계약 완료</strong> — 정책·일괄 면에서 결과 리포트를 다시 확인할 수 있습니다.${salFinStrip}</div>`;
       } else {
-        winBanner.innerHTML = `<div class="weekly-summary-banner" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><strong>연봉 재계약 진행 중 (11월~1월)</strong> — 선수별 제시액을 조정한 뒤 <strong>정책 · 일괄</strong> 면에서 일괄 실행하세요.</span><button type="button" class="btn-xs primary" data-salary-face="policy">정책 · 일괄 실행으로 이동</button></div>`;
+        winBanner.innerHTML = `<div class="weekly-summary-banner"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><strong>연봉 재계약 진행 중 (11월~1월)</strong> — 선수별 제시액을 조정한 뒤 <strong>정책 · 일괄</strong> 면에서 일괄 실행하세요.</span><button type="button" class="btn-xs primary" data-salary-face="policy">정책 · 일괄 실행으로 이동</button></div>${salFinStrip}</div>`;
       }
     }
     const domesticPlayers = userTeam
@@ -932,7 +939,9 @@ if (logEl) {
       });
       if (prevMgr && [...mgrSel.options].some((o) => o.value === prevMgr)) mgrSel.value = prevMgr;
     }
-    if (pitSel && !pitSel.options.length) {
+    if (pitSel) {
+      const prevPit = pitSel.value;
+      pitSel.innerHTML = "";
       pitSel.appendChild(keepOpt(`현 투수코치 유지${staff.pitchingCoach ? ` (${staff.pitchingCoach.name})` : ""}`));
       cands.pitchingCoaches.forEach((c) => {
         const opt = document.createElement("option");
@@ -940,8 +949,11 @@ if (logEl) {
         opt.textContent = `${c.name} (중점: ${c.specialty} · 훈련+${Math.round((c.trainBonus - 1) * 100)}% · 연봉 ${fmtMoney(c.salary)})`;
         pitSel.appendChild(opt);
       });
+      if (prevPit && [...pitSel.options].some((o) => o.value === prevPit)) pitSel.value = prevPit;
     }
-    if (hitSel && !hitSel.options.length) {
+    if (hitSel) {
+      const prevHit = hitSel.value;
+      hitSel.innerHTML = "";
       hitSel.appendChild(keepOpt(`현 타격코치 유지${staff.hittingCoach ? ` (${staff.hittingCoach.name})` : ""}`));
       cands.hittingCoaches.forEach((c) => {
         const opt = document.createElement("option");
@@ -949,6 +961,7 @@ if (logEl) {
         opt.textContent = `${c.name} (중점: ${c.specialty} · 훈련+${Math.round((c.trainBonus - 1) * 100)}% · 연봉 ${fmtMoney(c.salary)})`;
         hitSel.appendChild(opt);
       });
+      if (prevHit && [...hitSel.options].some((o) => o.value === prevHit)) hitSel.value = prevHit;
     }
 
     const syn = GM.Extensions && typeof GM.Extensions.getCoachingSynergyReport === "function"

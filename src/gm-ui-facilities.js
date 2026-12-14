@@ -49,6 +49,7 @@
     const parkPresets = ext.PARK_REMODEL_PRESETS || {};
     const curParkPreset = userTeam.parkPresetKey || "NEUTRAL";
 
+    const availBudget = userTeam.getAvailableBudget();
     const facCardsHtml = ["rehabCenter", "biomechLab", "scoutHq", "stadium"]
       .map((fKey) => {
         const spec = ext.FACILITY_SPECS[fKey];
@@ -56,6 +57,7 @@
         const nextLv = curLv + 1;
         const nextCost = spec.costsByNextLevel[nextLv] || 0;
         const isMax = curLv >= 5;
+        const canAfford = availBudget >= nextCost;
         return `
           <div class="panel" style="margin-bottom:0">
             <div class="panel-head">
@@ -66,8 +68,8 @@
             </div>
             <!-- [복잡도 2차-16] 배너 흡수 — 스카우트 레벨(배너의 고유 항목)은 스카우트 본부 카드에 병기, 나머지 4수치는 아래 Lv 밴드가 담당 -->
             <p class="tiny" style="margin:8px 0 14px;line-height:1.55">${esc(spec.desc)}${fKey === "scoutHq" ? ` · 현재 스카우트 레벨 <strong class="tnum">Lv.${ctx.scoutLevel || 1}</strong>` : ""}</p>
-            <button type="button" class="btn-primary" style="width:100%" data-upgrade-facility="${fKey}" ${isMax ? "disabled" : ""}>
-              ${isMax ? "최고 단계 (Lv.5 완료)" : `Lv.${nextLv} 증축 투자 (${fmtMoney(nextCost)})`}
+            <button type="button" class="btn-primary" style="width:100%" data-upgrade-facility="${fKey}" ${isMax || !canAfford ? "disabled" : ""} title="${!isMax && !canAfford ? `여유 예산(${fmtMoney(availBudget)})이 부족합니다` : ""}">
+              ${isMax ? "최고 단계 (Lv.5 완료)" : canAfford ? `Lv.${nextLv} 증축 투자 (${fmtMoney(nextCost)})` : `예산 부족 · 필요 ${fmtMoney(nextCost)} (여유 ${fmtMoney(availBudget)})`}
             </button>
           </div>
         `;
@@ -77,7 +79,7 @@
     // [복잡도 2차-16·승인] "실시간 보너스" 배너 제거 — 5항목 중 4항목은 카드 Lv 밴드(현재값)와 동일, 고유분(스카우트 레벨)은 카드에 흡수.
     container.innerHTML = `
       <div style="display:grid;gap:16px">
-        <div class="grid-3col">
+        <div class="grid-2col">
           ${facCardsHtml}
         </div>
       </div>
@@ -816,11 +818,11 @@
                   <option value="SINGLE_1Y">1년 단년 재계약</option>
                 </select>
                 <input id="batnaSalaryInput" class="num-input tnum" type="number" min="3000" step="100" placeholder="기본급(만원) — 비우면 표준 90%" style="width:190px" aria-label="기본급(만원)">
-                <button type="button" class="btn-xs primary" data-rgm-multi-issue-neg="${topStarForSal ? topStarForSal.id : ""}">
-                  패키지 협상 제안
+                <button type="button" class="btn-xs primary" data-rgm-multi-issue-neg="${topStarForSal ? topStarForSal.id : ""}" ${topStarForSal ? "" : "disabled"} title="${topStarForSal ? `${esc(topStarForSal.name)} (${esc(topStarForSal.pos)} · OVR ${topStarForSal.getTrueOvr()} · 현재 ${fmtMoney(topStarForSal.salary)})` : "단년 적격 선수 없음"}">
+                  패키지 협상 제안${topStarForSal ? ` (${esc(topStarForSal.name)} · ${fmtMoney(topStarForSal.salary)})` : ""}
                 </button>
-                <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${arbTargetForSal ? arbTargetForSal.id : ""}" ${arbTargetForSal ? "" : "disabled"}>
-                  연봉조정위원회 판결 실행
+                <button type="button" class="btn-xs text-bad" data-rgm-run-arbitration="${arbTargetForSal ? arbTargetForSal.id : ""}" ${arbTargetForSal ? "" : "disabled"} title="${arbTargetForSal ? `${esc(arbTargetForSal.name)} (${esc(arbTargetForSal.pos)} · OVR ${arbTargetForSal.getTrueOvr()} · 현재 ${fmtMoney(arbTargetForSal.salary)})` : "연봉조정 대상 선수 없음"}">
+                  연봉조정 판결 실행${arbTargetForSal ? ` (${esc(arbTargetForSal.name)} · ${fmtMoney(arbTargetForSal.salary)})` : ""}
                 </button>
               </div>
             </details>

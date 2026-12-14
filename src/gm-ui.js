@@ -4068,7 +4068,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       <tr class="player-row" data-player-modal="${p.id}" data-team-id="${viewTeam.id}">
         <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span>${posSetTag}${famTag}</td>
         <td>
-          ${Number.isInteger(p.number) ? `<span class="tiny muted tnum" style="margin-right:4px" title="등번호">#${p.number}</span>` : ""}<strong>${esc(p.name)}</strong>
+          ${Number.isInteger(p.number) ? `<span class="tiny muted tnum" style="margin-right:4px" title="등번호">#${p.number}</span>` : ""}<button type="button" class="player-link" data-player-modal="${p.id}" data-team-id="${viewTeam.id}">${esc(p.name)}</button>
           ${callupBadge}
           ${originBadge}
           ${faContractBadge}${milInlineBadge}
@@ -4488,7 +4488,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                       return `
             <tr class="player-row" data-player-modal="${p.id}" data-pool="dev" title="눌러서 스카우트 리포트 보기">
               <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
-              <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
+              <td><button type="button" class="player-link" data-player-modal="${p.id}" data-pool="dev">${esc(p.name)}</button> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
               <td>${org}</td>
               <td class="tnum est-val">${se.ovrMin}~${se.ovrMax}</td>
               <td class="tnum est-val">${pot && pot.low != null ? `${pot.low}~${pot.high}` : "-"}</td>
@@ -5356,7 +5356,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                 <tr class="player-row" data-player-modal="${esc(p.id)}" data-team-id="${esc(team.id)}" title="눌러서 선수 상세 보기">
                   <td>${esc(team.name)}</td>
                   <td><span class="pos-code pos-${p.type}">${esc(p.pos)}</span></td>
-                  <td><strong>${esc(p.name)}</strong>${p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter ? ` <span class="inline-tag" style="background:var(--warn-soft);color:var(--warn)">외국인</span>` : ""}</td>
+                  <td><button type="button" class="player-link" data-player-modal="${esc(p.id)}" data-team-id="${esc(team.id)}">${esc(p.name)}</button>${p.nationality && p.nationality !== "KOR" && !p.isAsianQuarter ? ` <span class="inline-tag" style="background:var(--warn-soft);color:var(--warn)">외국인</span>` : ""}</td>
                   <td class="num tnum">${p.age || "-"}</td>
                   <td class="num tnum font-bold">${p.getTrueOvr()}</td>
                   <td class="num tnum">${Number(p.potential) || "-"}</td>
@@ -6342,7 +6342,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
                   return `
                     <tr class="player-row" data-player-modal="${p.id}" data-pool="draft">
                       <td class="tnum font-bold">#${proj.rank || i + 1} (${deltaStr})</td>
-                      <td><strong>${esc(p.name)}</strong> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
+                      <td><button type="button" class="player-link" data-player-modal="${p.id}" data-pool="draft">${esc(p.name)}</button> <span class="tiny muted">(${esc(fmtHand(p))})</span></td>
                       <td>${p.origin === "IND" ? `독립(${esc(p.indClubName || "연천 미라클")})` : p.origin === "HS" ? "고졸 예정(고3)" : (p.gradeYear || 4) === 2 ? "얼리(대2)" : "대졸 예정(대4)"} (${p.age}세)</td>
                       <td>${p.pos}</td>
                       <td class="tnum est-val">${p.scoutError.ovrMin}~${p.scoutError.ovrMax}</td>
@@ -7766,6 +7766,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     renderDeptReportStrip(); // [부서 팀장] 부서 보고 스트립 — renderAll 에서 항상 최신(정책·임명 변경 즉시 반영)
     stripTitleDecor($(`tab_${STATE.activeTab}`));
     alignNumericColumns($(`tab_${STATE.activeTab}`));
+    document.querySelectorAll(".subtab-btn").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.classList.contains("active")));
+    });
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -9102,6 +9105,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       if (ov) ov.hidden = true;
     };
     const runSimWithOverlay = async (days) => {
+      if (STATE.isSimulating) return;
+      STATE.isSimulating = true;
       showSimOverlay(
         days >= 28 ? "4주 일정 진행 중… (경기 시뮬레이션 · 부상 · 성장 처리)" : days >= 7 ? "1주 일정 진행 중…" : "하루 진행 중…"
       );
@@ -9109,6 +9114,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       try {
         advanceDaysUI(days);
       } finally {
+        STATE.isSimulating = false;
         hideSimOverlay();
       }
     };
@@ -10616,16 +10622,32 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         const pid = moveBtn.dataset.movePlayer;
         const targetStatus = moveBtn.dataset.targetStatus;
         const userTeam = STATE.ctx.getUserTeam();
-        // [요청 20] 재등록 제한 규정을 포함한 래퍼를 사용한다
-        const res =
-          GM.Setup && typeof GM.Setup.movePlayerEntryWithForeignRule === "function"
-            ? GM.Setup.movePlayerEntryWithForeignRule(STATE.ctx, userTeam.id, pid, targetStatus)
-            : userTeam.movePlayerStatus(pid, targetStatus);
-        if (!res.ok) {
-          showToast(res.reason, "bad");
+        const statusLabels = { "1GUN": "1군", "2GUN": "2군(퓨처스)", DEV: "육성선수", INJURED: "부상자 명단", MILITARY: "군보류" };
+        const doMove = () => {
+          // [요청 20] 재등록 제한 규정을 포함한 래퍼를 사용한다
+          const res =
+            GM.Setup && typeof GM.Setup.movePlayerEntryWithForeignRule === "function"
+              ? GM.Setup.movePlayerEntryWithForeignRule(STATE.ctx, userTeam.id, pid, targetStatus)
+              : userTeam.movePlayerStatus(pid, targetStatus);
+          if (!res.ok) {
+            showToast(res.reason, "bad");
+          } else {
+            showToast(`${res.player.name} 선수를 ${statusLabels[targetStatus] || targetStatus}(으)로 이동했습니다.`, "good");
+            renderAll();
+          }
+        };
+        const targetPlayer = userTeam.getAllPlayers().find((x) => x.id === pid);
+        const curMonth = Number(String(STATE.ctx.currentDate || "").slice(5, 7)) || 0;
+        if (targetPlayer && targetPlayer.status === "1GUN" && targetStatus === "2GUN" && curMonth >= 3 && curMonth <= 10) {
+          openConfirmModal({
+            title: "1군 엔트리 말소 확인",
+            message: `${targetPlayer.name} (${targetPlayer.pos}) 선수를 2군(퓨처스)으로 말소할까요? 정규시즌 중 1군 말소 시 KBO 규정에 따라 10일간 1군 재등록이 제한됩니다.`,
+            confirmText: "말소 확정",
+            danger: true,
+            onConfirm: doMove
+          });
         } else {
-          showToast(`${res.player.name} 선수를 ${targetStatus}(으)로 이동했습니다.`, "good");
-          renderAll();
+          doMove();
         }
         return;
       }
@@ -10778,6 +10800,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           showToast(res.reason || "협상을 시작할 수 없습니다.", "bad");
           return;
         }
+        STATE._foreignNegReturnFocus = document.activeElement;
         STATE.foreignNegModalPlayerId = pid;
         renderForeignSubPanel();
         return;
@@ -10786,6 +10809,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       if (e.target.closest("[data-foreign-neg-close]")) {
         STATE.foreignNegModalPlayerId = null;
         renderForeignSubPanel();
+        const rf = STATE._foreignNegReturnFocus;
+        STATE._foreignNegReturnFocus = null;
+        if (rf && document.contains(rf) && typeof rf.focus === "function") rf.focus({ preventScroll: true });
         return;
       }
 
@@ -10808,6 +10834,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             if (incEl) incEl.value = toEokNum(higherInc);
             if (buyEl) buyEl.value = toEokNum(neg.askBuyout);
           }
+          if (salEl) salEl.dispatchEvent(new Event("input"));
         }
         return;
       }
@@ -11227,7 +11254,19 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
 
       const draftPickBtn = e.target.closest("[data-draft-pick]");
       if (draftPickBtn) {
-        executeUserWarroomPick(draftPickBtn.dataset.draftPick);
+        const choice = draftPickBtn.dataset.draftPick;
+        const prospect = (STATE.ctx.draftPool || []).find((p) => p.id === choice);
+        const curRound = (STATE.ctx.draftState && STATE.ctx.draftState.currentRound) || 1;
+        if (prospect) {
+          openConfirmModal({
+            title: `${curRound}라운드 신인 지명 확인`,
+            message: `${prospect.name} (${prospect.pos} · ${prospect.age}세) 선수를 ${curRound}라운드에 지명할까요? 확정 후에는 되돌릴 수 없습니다.`,
+            confirmText: `${curRound}R 지명 확정`,
+            onConfirm: () => executeUserWarroomPick(choice)
+          });
+        } else {
+          executeUserWarroomPick(choice);
+        }
         return;
       }
 
@@ -11923,7 +11962,28 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       }
 
       if (e.target.closest("[data-action-propose-trade]")) {
-        runTradeExecute();
+        const hasAny =
+          (STATE.tradeMyPlayerIds && STATE.tradeMyPlayerIds.length > 0) ||
+          (STATE.tradeTargetPlayerIds && STATE.tradeTargetPlayerIds.length > 0) ||
+          (STATE.tradeMyPickRounds && STATE.tradeMyPickRounds.length > 0) ||
+          (STATE.tradeTargetPickRounds && STATE.tradeTargetPickRounds.length > 0);
+        if (!hasAny) {
+          runTradeExecute();
+          return;
+        }
+        const partner = STATE.ctx.getTeam(STATE.tradePartnerTeamId);
+        const userTeam = STATE.ctx.getUserTeam();
+        const myNames = (STATE.tradeMyPlayerIds || []).map((id) => (userTeam.getAllPlayers().find((p) => p.id === id) || {}).name || id);
+        const tgNames = (STATE.tradeTargetPlayerIds || []).map((id) => (partner && partner.getAllPlayers().find((p) => p.id === id) || {}).name || id);
+        const outTxt = [...myNames, ...(STATE.tradeMyPickRounds || []).map((r) => `${r}R 지명권`), STATE.tradeCashToPartner > 0 ? `현금 ${fmtMoney(STATE.tradeCashToPartner)}` : ""].filter(Boolean).join(" + ") || "없음";
+        const inTxt = [...tgNames, ...(STATE.tradeTargetPickRounds || []).map((r) => `${r}R 지명권`), STATE.tradeCashFromPartner > 0 ? `현금 ${fmtMoney(STATE.tradeCashFromPartner)}` : ""].filter(Boolean).join(" + ") || "없음";
+        openConfirmModal({
+          title: `${partner ? partner.name : "상대 구단"} 트레이드 제안 확인`,
+          message: `[보내는 카드] ${outTxt}  ⇄  [받는 카드] ${inTxt}\n상대 구단이 수락하면 즉시 트레이드가 체결됩니다.`,
+          confirmText: "트레이드 제안 실행",
+          danger: true,
+          onConfirm: () => runTradeExecute()
+        });
         return;
       }
 

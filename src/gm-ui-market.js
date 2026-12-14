@@ -639,7 +639,7 @@
                 <span class="tiny">${esc(phaseInfo.phaseLabel)}</span>
               </div>
               <div class="tiny muted" style="margin-top:3px">
-                내 구단 원소속 FA: <strong>${phaseInfo.homeFACount}명</strong> · 외부 구단 FA: <strong>${phaseInfo.externalFACount}명</strong> (표시 중 · 협상은 종료 후) · 금년 실시간 타결 누적: <strong>${GM.Offseason && typeof GM.Offseason.countUserFASignsThisStove === "function" ? GM.Offseason.countUserFASignsThisStove(ctx) : (ctx.faSignedHistory || []).length}건</strong>
+                내 구단 원소속 FA: <strong>${phaseInfo.homeFACount}명</strong> · 외부 구단 FA: <strong>${phaseInfo.externalFACount}명</strong> (${isPriority ? "표시 중 · 협상은 종료 후" : "전 구단 협상 가능"}) · 금년 실시간 타결 누적: <strong>${GM.Offseason && typeof GM.Offseason.countUserFASignsThisStove === "function" ? GM.Offseason.countUserFASignsThisStove(ctx) : (ctx.faSignedHistory || []).length}건</strong>
                 ${faTotalNote}
               </div>
             </div>
@@ -659,7 +659,19 @@
             <span class="tiny muted">지난 겨울 타결 ${GM.Offseason && typeof GM.Offseason.countUserFASignsThisStove === "function" ? GM.Offseason.countUserFASignsThisStove(ctx) : (ctx.faSignedHistory || []).length}건. 아래 목록은 남아 있는 미계약 FA입니다.</span>
             ${faTotalNote}
           </div>`);
-        if (phaseBar) phaseBar.innerHTML = phaseHtml;
+        const faBudgetAvail = userTeam.getAvailableBudget();
+        const faCapLimit = GM.getSalaryCap ? GM.getSalaryCap(ctx.currentYear) : 1371165;
+        const faCapUsed = typeof userTeam.getSalaryCapTotal === "function" ? userTeam.getSalaryCapTotal() : userTeam.getTotalPayroll();
+        const faCapRem = faCapLimit - faCapUsed;
+        const faFinanceBar = `
+          <div class="tiny tnum" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:8px 12px;margin-bottom:10px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border)">
+            <span>여유 예산 <strong class="${faBudgetAvail < 0 ? "text-bad" : ""}">${fmtMoney(faBudgetAvail)}</strong></span>
+            <span class="sep">·</span>
+            <span>샐러리캡(상위 40인) <strong>${fmtMoney(faCapUsed)}</strong> / ${fmtMoney(faCapLimit)}</span>
+            <span class="sep">·</span>
+            <span>잔여 캡 <strong class="${faCapRem < 0 ? "text-bad" : "text-good"}">${faCapRem >= 0 ? fmtMoney(faCapRem) : `-${fmtMoney(Math.abs(faCapRem))} 초과`}</strong></span>
+          </div>`;
+        if (phaseBar) phaseBar.innerHTML = phaseHtml + faFinanceBar;
         if (negBar) negBar.innerHTML = `
           <!-- [복잡도 1차] FA 세분화 필터 — 상시 버튼 20+셀렉트 1(2줄)을 1줄 7컨트롤로: 등급 4버튼 + 소속·포지션·정렬 셀렉트 3.
                필터 키·카운트·로직(filterAndGroupFAPlayers 입력)은 그대로 — 진입 UI만 셀렉트로 교체. -->
@@ -1477,7 +1489,7 @@
           `;
 
         modalSlot.innerHTML = `
-          <div style="position:fixed;inset:0;background:rgba(2,6,23,0.78);z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box" role="dialog" aria-modal="true" aria-label="신규 외국인 멀티라운드 협상">
+          <div id="foreignNegBackdrop" style="position:fixed;inset:0;background:rgba(2,6,23,0.78);z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box" role="dialog" aria-modal="true" aria-label="신규 외국인 멀티라운드 협상">
             <div style="background:var(--surface);color:var(--text-main);border:1px solid var(--accent);border-radius:12px;max-width:560px;width:100%;padding:18px;box-sizing:border-box;box-shadow:0 20px 50px rgba(0,0,0,0.55)">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
                 <div>
@@ -1490,7 +1502,7 @@
               <div class="tiny tnum" style="padding:8px 10px;background:var(--surface-subtle);border-radius:8px;margin-bottom:10px">
                 <div>계약 상태: <strong>${esc(view.contractStatusLabel)}</strong> · 적응: <strong>${esc(view.adaptTraitLabel)}</strong> · 내구: <strong>${esc(view.durabilityDisplay)}</strong> · 성향: <strong>${esc(view.agentStyleDisplay)}</strong></div>
                 <div style="margin-top:4px">에이전트 요구: 연봉 <strong>${fmtMoney(askSal)}</strong> · 인센티브 <strong>${fmtMoney(askInc)}</strong> · 바이아웃 <strong>${fmtMoney(askBuy)}</strong></div>
-                <div style="margin-top:4px">잔여 외국인 캡: <strong class="${capRemain < askSal + askInc + askBuy ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong> · 여유 예산: <strong>${fmtMoney(userTeam.getAvailableBudget())}</strong> · 진행: <strong>${neg ? `${neg.round}/${neg.maxRounds}R` : "0/3R"}</strong></div>
+                <div id="fNegCapStatus" style="margin-top:4px">잔여 외국인 캡: <strong class="${capRemain < askSal + askInc + askBuy ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong> · 제안 총액: <strong class="${capRemain < askSal + askInc + askBuy ? "text-bad" : ""}">${fmtMoney(askSal + askInc + askBuy)}</strong> · 여유 예산: <strong>${fmtMoney(userTeam.getAvailableBudget())}</strong> · 진행: <strong>${neg ? `${neg.round}/${neg.maxRounds}R` : "0/3R"}</strong></div>
               </div>
               ${medHoldCardHtml}
               ${offerFormHtml}
@@ -1498,6 +1510,44 @@
             </div>
           </div>
         `;
+        const fBackdrop = $("foreignNegBackdrop");
+        if (fBackdrop) {
+          const updateCapPreview = () => {
+            const st = $("fNegCapStatus");
+            const sEl = $("fNegSalary"), iEl = $("fNegIncentive"), bEl = $("fNegBuyout");
+            if (!st || !sEl) return;
+            const total = Math.round(((Number(sEl.value) || 0) + (Number(iEl && iEl.value) || 0) + (Number(bEl && bEl.value) || 0)) * 10000);
+            const over = total > capRemain;
+            st.innerHTML = `잔여 외국인 캡: <strong class="${over ? "text-bad" : "text-good"}">${fmtMoney(capRemain)}</strong> · 제안 총액: <strong class="${over ? "text-bad" : ""}">${fmtMoney(total)}</strong>${over ? ` <span class="text-bad">(캡 초과)</span>` : ""} · 여유 예산: <strong>${fmtMoney(userTeam.getAvailableBudget())}</strong> · 진행: <strong>${neg ? `${neg.round}/${neg.maxRounds}R` : "0/3R"}</strong>`;
+          };
+          ["fNegSalary", "fNegIncentive", "fNegBuyout"].forEach((id) => {
+            const el = $(id);
+            if (el) el.addEventListener("input", updateCapPreview);
+          });
+          fBackdrop.addEventListener("keydown", (ev) => {
+            if (ev.key === "Escape") {
+              ev.preventDefault();
+              const closeBtn = fBackdrop.querySelector("[data-foreign-neg-close]");
+              if (closeBtn) closeBtn.click();
+              return;
+            }
+            if (ev.key !== "Tab") return;
+            const focusables = Array.from(
+              fBackdrop.querySelectorAll('button:not([disabled]), input:not([disabled]):not([readonly]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')
+            ).filter((el) => el.offsetParent !== null);
+            if (!focusables.length) return;
+            const first = focusables[0], last = focusables[focusables.length - 1];
+            if (ev.shiftKey && (document.activeElement === first || !fBackdrop.contains(document.activeElement))) {
+              ev.preventDefault();
+              last.focus();
+            } else if (!ev.shiftKey && (document.activeElement === last || !fBackdrop.contains(document.activeElement))) {
+              ev.preventDefault();
+              first.focus();
+            }
+          });
+          const initFocus = $("fNegSalary") || fBackdrop.querySelector("[data-foreign-neg-close]");
+          if (initFocus && typeof initFocus.focus === "function") initFocus.focus({ preventScroll: true });
+        }
       }
     }
   }
@@ -1699,7 +1749,7 @@
       const targetPkgSummary =
         [
           ...targetSelectedNames,
-          ...STATE.tradeTargetPickRounds.map((r) => `${r}R 지명권`),
+          ...STATE.tradeTargetPickRounds.map((r) => `${STATE.tradeTargetPickYears[r] && STATE.tradeTargetPickYears[r] !== ctx.currentYear ? `${STATE.tradeTargetPickYears[r]}년 ` : ""}${r}R 지명권`),
           STATE.tradeCashFromPartner > 0 ? `현금 ${fmtMoney(STATE.tradeCashFromPartner)}` : ""
         ]
           .filter(Boolean)
