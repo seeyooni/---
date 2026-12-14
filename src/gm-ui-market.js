@@ -129,6 +129,38 @@
         </div>`
       : "";
 
+    const retPool = Array.isArray(ctx.mlbReturnPool) ? ctx.mlbReturnPool : [];
+    const retHtml = retPool.length
+      ? `
+        <div class="panel" style="margin:10px 0 0">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-title">MLB 방출(DFA) 후 KBO 복귀 대기 (${retPool.length}명)</h3>
+              <div class="tiny">원소속 구단이 우선 협상권을 갖습니다. 우선권 구단만 계약할 수 있고, 선수가 복귀를 확정하면 후보에서 빠집니다.</div>
+            </div>
+          </div>
+          <div class="scout-grid">
+            ${retPool
+              .map((r) => {
+                const mine = r.priorityTeamId === userTeam.id;
+                return `
+                <div class="scout-card">
+                  <div class="scout-card-head">
+                    <span class="pos-code">${esc(r.pos)}</span>
+                    <strong>${esc(r.playerName)}</strong>
+                    <span class="tiny muted">${esc(r.mlbTeam)} 출신 · ${r.age}세 · OVR ${r.trueOvr}</span>
+                  </div>
+                  <div class="tiny tnum">요구 연봉 <strong>${((Number(r.demandSalaryManwon) || 0) / 10000).toFixed(1)}억</strong> · 우선권 <strong>${esc(r.priorityTeamName || r.priorityTeamId || "-")}</strong></div>
+                  <div class="scout-actions">
+                    <button type="button" class="btn-xs primary" data-mlb-return-sign="${esc(r.playerId)}" ${mine ? "" : "disabled"}>${mine ? "복귀 계약" : "우선권 없음"}</button>
+                  </div>
+                </div>`;
+              })
+              .join("")}
+          </div>
+        </div>`
+      : "";
+
     container.innerHTML = `
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
@@ -138,6 +170,7 @@
             </div>
           </div>
           ${activeBoardHtml}
+          ${retHtml}
           <div class="scout-grid">
             ${
               ext.getMLBPostingCandidates(ctx, userTeam.id).map(
@@ -1004,6 +1037,19 @@
           : { foreign: 0, asianQuarter: 0 };
       const foreignReplLeft = Math.max(0, 2 - (replRec.foreign || 0));
       const foreignCapBanner = `<div class="report-box tnum" style="margin-bottom:8px">[규약] 외국인 3인 합산 총액 상한 <strong>${fmtMoney(foreignCapManwon)}</strong> · 현재 <strong>${fmtMoney(foreignUsedManwon)}</strong> · 잔여 <strong>${fmtMoney(Math.max(0, foreignCapManwon - foreignUsedManwon))}</strong> · 시즌 교체 잔여 <strong>${foreignReplLeft}/2회</strong><span class="tiny"> · 신규 영입 1년차 총액 상한 13.5억($1M) · 재계약 연차당 +1.35억</span></div>`;
+      const stoveYearNow =
+        GM.Offseason && typeof GM.Offseason.getStoveSeasonKey === "function" ? GM.Offseason.getStoveSeasonKey(ctx) : (ctx && ctx.currentYear) || 2026;
+      const voteRec = ctx.foreignRuleVote && ctx.foreignRuleVote.stoveYear === stoveYearNow ? ctx.foreignRuleVote : null;
+      const ruleVoteHtml = `<div class="tiny" style="margin:-2px 0 8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <span>외인 제도 개편 표결</span>
+        ${
+          voteRec
+            ? `<span class="tnum" style="font-weight:700;color:${voteRec.passed ? "var(--good)" : "var(--bad)"}">${voteRec.passed ? "가결" : "부결"} · 찬성 ${voteRec.yesVotes} / 반대 ${voteRec.noVotes}</span>`
+            : `<button type="button" class="btn-xs ghost" data-foreign-rule-vote="EXPAND" title="외인 3인 합산 상한을 $4.5M로 올리는 안">상한 $4.5M 상향 찬성</button>
+               <button type="button" class="btn-xs ghost" data-foreign-rule-vote="KEEP" title="현행 $4.0M 유지">현행($4M) 유지</button>`
+        }
+      </div>`;
+      const foreignCapBlock = foreignCapBanner + ruleVoteHtml;
       const rehabList = userTeam.foreignRehabList || [];
       const rehabBannerHtml = rehabList.length
         ? rehabList
@@ -1027,7 +1073,7 @@
         : "";
 
       curEl.innerHTML =
-        foreignCapBanner +
+        foreignCapBlock +
         (currentForeigns.length
           ? currentForeigns
               .map((fp) => {
@@ -1121,6 +1167,7 @@
                         <span>제시 연봉:</span>
                         <input type="number" class="num-input tnum" id="foreignOffer_${fp.id}" data-foreign-offer-input="${fp.id}" step="0.5" min="3.0" max="50.0" value="${toEokNum(defaultOffer)}" style="width:95px"> 억
                         <button type="button" class="btn-xs primary" data-negotiate-foreign="${fp.id}">재계약 조건 제시 협상</button>
+                        <button type="button" class="btn-xs ghost" data-foreign-paycut="${fp.id}" title="합산 상한 확보를 위한 자진 삭감 양보 요청(최대 15%)">삭감 양보(-10%)</button>
                       </div>
                     </div>
                     <div class="scout-actions">

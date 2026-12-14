@@ -4428,6 +4428,10 @@
           if (typeof off.settleSeasonServiceTime === "function" && !off.isStoveStepDone(context, "serviceTime")) {
             off.settleSeasonServiceTime(context);
           }
+          // [요청] FA 보상선수 시즌 이후 서사 — 지난겨울 지명된 보상선수의 시즌 WAR를 평가(1회)
+          if (typeof off.evaluateCompPlayerNarratives === "function") {
+            off.evaluateCompPlayerNarratives(context).forEach((r) => stoveEvent("FA_COMP_NARRATIVE", r.headline));
+          }
           if (!off.isStoveStepDone(context, "declared")) {
             // [균형] 첫 스토브 공시 상한은 기존 생성 경로와 동일(구단당 2명) — 이후 스토브는 기본 3명
             const isFirstStove = Number(context.firstPlayedSeason) === gm.Offseason.getStoveSeasonKey(context);
@@ -4498,7 +4502,7 @@
               const signedCount = faRes && Number.isFinite(faRes.totalSigned) ? faRes.totalSigned : null;
               // [수정] 감봉 잔류를 거부한 잔류 미계약자를 피드백 — 일괄 잔류 제거(등급 기반 수용)의 결과가 보이게
               const leftoverCnt = faRes && Array.isArray(faRes.unsignedFAs) ? faRes.unsignedFAs.length : 0;
-              stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${userBidCount ? ` · 단장 등록 입찰 ${userBidCount}건 반영` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부해 시장에 남은 ${leftoverCnt}명은 다음 겨울에 재도전합니다` : ""}.`, {
+              stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${userBidCount ? ` · 단장 등록 입찰 ${userBidCount}건 반영` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부한 ${leftoverCnt}명은 사인앤트레이드·헐값 잔류·은퇴로 정리합니다` : ""}.`, {
                 report: { openCount: openFAs.length, signedCount, leftoverCount: leftoverCnt }
               });
             } else if (typeof off.markStoveStep === "function") {
@@ -4506,6 +4510,18 @@
               off.markStoveStep(context, "faMarket");
             }
           }
+          // [요청] 미계약 FA 분기 — 사인앤트레이드 / 원소속 헐값 잔류 / 은퇴·독립리그 (마감 후 잔여)
+          if (typeof off.resolveUnsignedFaPaths === "function" && (context.faPool || []).length > 0) {
+            const unsignedRes = off.resolveUnsignedFaPaths(context);
+            (unsignedRes.processed || []).forEach((r) => stoveEvent("UNSIGNED_FA_PATH", r.headline));
+          }
+        }
+        // [요청] MLB 방출(DFA) 후 KBO 복귀 타진 — 겨울 중 1회 후보 등록
+        if (month === 12 && dayOfMonth === 15 && gm.Extensions && typeof gm.Extensions.checkMlbDfaReturns === "function") {
+          const returnees = gm.Extensions.checkMlbDfaReturns(context);
+          returnees.forEach((r) =>
+            stoveEvent("MLB_DFA_RETURN", `[MLB 복귀] ${r.mlbTeam} 방출 ${r.playerName}, KBO 복귀 타진 — 원소속 ${r.priorityTeamName || r.priorityTeamId} 우선 협상권`)
+          );
         }
         // 정규시즌 웨이버 공시 7일 만료 처리 → 미클레임 선수는 자유계약(방출) 시장으로 이관
         if (Array.isArray(context.waiverPool) && context.waiverPool.length > 0) {

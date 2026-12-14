@@ -202,14 +202,20 @@
     const BASE_CAP = 540000;     // $4,000,000
     let yesVotes = 0;
     let noVotes = 0;
+    // 대형 구단 5곳은 상한 상향, 나머지 4곳은 현행 유지 — 유저 구단 표가 캐스팅 보트가 된다(6표 필요)
+    const aiTeams = context.kboTeams
+      .filter((t) => t && t.id !== context.userTeamId)
+      .sort((a, b) => (Number(b.budget) || 0) - (Number(a.budget) || 0));
+    const aiYesCount = Math.max(0, Math.round(aiTeams.length * 0.55));
     const ballots = context.kboTeams.map((t) => {
       const isUser = t.id === context.userTeamId;
-      const voteYes = isUser ? userVote === "EXPAND" : (Number(t.budget) || 0) >= 4200000;
+      const aiIndex = aiTeams.findIndex((x) => x.id === t.id);
+      const voteYes = isUser ? userVote === "EXPAND" : aiIndex >= 0 && aiIndex < aiYesCount;
       if (voteYes) yesVotes += 1;
       else noVotes += 1;
       return { teamId: t.id, teamName: t.name, vote: voteYes ? "EXPAND" : "KEEP" };
     });
-    const passed = yesVotes >= 6;
+    const passed = yesVotes >= Math.ceil(context.kboTeams.length / 2) + 1;
     const newCapManwon = passed ? EXPANDED_CAP : BASE_CAP;
     if (passed) context.foreignCapOverrideManwon = EXPANDED_CAP;
     const headline = passed

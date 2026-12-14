@@ -13987,14 +13987,20 @@
     const BASE_CAP = 540000;     // $4,000,000
     let yesVotes = 0;
     let noVotes = 0;
+    // 대형 구단 5곳은 상한 상향, 나머지 4곳은 현행 유지 — 유저 구단 표가 캐스팅 보트가 된다(6표 필요)
+    const aiTeams = context.kboTeams
+      .filter((t) => t && t.id !== context.userTeamId)
+      .sort((a, b) => (Number(b.budget) || 0) - (Number(a.budget) || 0));
+    const aiYesCount = Math.max(0, Math.round(aiTeams.length * 0.55));
     const ballots = context.kboTeams.map((t) => {
       const isUser = t.id === context.userTeamId;
-      const voteYes = isUser ? userVote === "EXPAND" : (Number(t.budget) || 0) >= 4200000;
+      const aiIndex = aiTeams.findIndex((x) => x.id === t.id);
+      const voteYes = isUser ? userVote === "EXPAND" : aiIndex >= 0 && aiIndex < aiYesCount;
       if (voteYes) yesVotes += 1;
       else noVotes += 1;
       return { teamId: t.id, teamName: t.name, vote: voteYes ? "EXPAND" : "KEEP" };
     });
-    const passed = yesVotes >= 6;
+    const passed = yesVotes >= Math.ceil(context.kboTeams.length / 2) + 1;
     const newCapManwon = passed ? EXPANDED_CAP : BASE_CAP;
     if (passed) context.foreignCapOverrideManwon = EXPANDED_CAP;
     const headline = passed
@@ -36429,6 +36435,10 @@
           if (typeof off.settleSeasonServiceTime === "function" && !off.isStoveStepDone(context, "serviceTime")) {
             off.settleSeasonServiceTime(context);
           }
+          // [요청] FA 보상선수 시즌 이후 서사 — 지난겨울 지명된 보상선수의 시즌 WAR를 평가(1회)
+          if (typeof off.evaluateCompPlayerNarratives === "function") {
+            off.evaluateCompPlayerNarratives(context).forEach((r) => stoveEvent("FA_COMP_NARRATIVE", r.headline));
+          }
           if (!off.isStoveStepDone(context, "declared")) {
             // [균형] 첫 스토브 공시 상한은 기존 생성 경로와 동일(구단당 2명) — 이후 스토브는 기본 3명
             const isFirstStove = Number(context.firstPlayedSeason) === gm.Offseason.getStoveSeasonKey(context);
@@ -36499,7 +36509,7 @@
               const signedCount = faRes && Number.isFinite(faRes.totalSigned) ? faRes.totalSigned : null;
               // [수정] 감봉 잔류를 거부한 잔류 미계약자를 피드백 — 일괄 잔류 제거(등급 기반 수용)의 결과가 보이게
               const leftoverCnt = faRes && Array.isArray(faRes.unsignedFAs) ? faRes.unsignedFAs.length : 0;
-              stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${userBidCount ? ` · 단장 등록 입찰 ${userBidCount}건 반영` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부해 시장에 남은 ${leftoverCnt}명은 다음 겨울에 재도전합니다` : ""}.`, {
+              stoveEvent("STOVE_FA_MARKET_CLOSED", `[1월 15일 FA 시장 마감] 미계약 FA ${openFAs.length}명을 AI 구단 입찰로 정리했습니다${signedCount != null ? ` (계약 ${signedCount}건)` : ""}${userBidCount ? ` · 단장 등록 입찰 ${userBidCount}건 반영` : ""}${leftoverCnt > 0 ? ` · 감봉 잔류를 거부한 ${leftoverCnt}명은 사인앤트레이드·헐값 잔류·은퇴로 정리합니다` : ""}.`, {
                 report: { openCount: openFAs.length, signedCount, leftoverCount: leftoverCnt }
               });
             } else if (typeof off.markStoveStep === "function") {
@@ -36507,6 +36517,18 @@
               off.markStoveStep(context, "faMarket");
             }
           }
+          // [요청] 미계약 FA 분기 — 사인앤트레이드 / 원소속 헐값 잔류 / 은퇴·독립리그 (마감 후 잔여)
+          if (typeof off.resolveUnsignedFaPaths === "function" && (context.faPool || []).length > 0) {
+            const unsignedRes = off.resolveUnsignedFaPaths(context);
+            (unsignedRes.processed || []).forEach((r) => stoveEvent("UNSIGNED_FA_PATH", r.headline));
+          }
+        }
+        // [요청] MLB 방출(DFA) 후 KBO 복귀 타진 — 겨울 중 1회 후보 등록
+        if (month === 12 && dayOfMonth === 15 && gm.Extensions && typeof gm.Extensions.checkMlbDfaReturns === "function") {
+          const returnees = gm.Extensions.checkMlbDfaReturns(context);
+          returnees.forEach((r) =>
+            stoveEvent("MLB_DFA_RETURN", `[MLB 복귀] ${r.mlbTeam} 방출 ${r.playerName}, KBO 복귀 타진 — 원소속 ${r.priorityTeamName || r.priorityTeamId} 우선 협상권`)
+          );
         }
         // 정규시즌 웨이버 공시 7일 만료 처리 → 미클레임 선수는 자유계약(방출) 시장으로 이관
         if (Array.isArray(context.waiverPool) && context.waiverPool.length > 0) {
@@ -58603,6 +58625,38 @@
         </div>`
       : "";
 
+    const retPool = Array.isArray(ctx.mlbReturnPool) ? ctx.mlbReturnPool : [];
+    const retHtml = retPool.length
+      ? `
+        <div class="panel" style="margin:10px 0 0">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-title">MLB 방출(DFA) 후 KBO 복귀 대기 (${retPool.length}명)</h3>
+              <div class="tiny">원소속 구단이 우선 협상권을 갖습니다. 우선권 구단만 계약할 수 있고, 선수가 복귀를 확정하면 후보에서 빠집니다.</div>
+            </div>
+          </div>
+          <div class="scout-grid">
+            ${retPool
+              .map((r) => {
+                const mine = r.priorityTeamId === userTeam.id;
+                return `
+                <div class="scout-card">
+                  <div class="scout-card-head">
+                    <span class="pos-code">${esc(r.pos)}</span>
+                    <strong>${esc(r.playerName)}</strong>
+                    <span class="tiny muted">${esc(r.mlbTeam)} 출신 · ${r.age}세 · OVR ${r.trueOvr}</span>
+                  </div>
+                  <div class="tiny tnum">요구 연봉 <strong>${((Number(r.demandSalaryManwon) || 0) / 10000).toFixed(1)}억</strong> · 우선권 <strong>${esc(r.priorityTeamName || r.priorityTeamId || "-")}</strong></div>
+                  <div class="scout-actions">
+                    <button type="button" class="btn-xs primary" data-mlb-return-sign="${esc(r.playerId)}" ${mine ? "" : "disabled"}>${mine ? "복귀 계약" : "우선권 없음"}</button>
+                  </div>
+                </div>`;
+              })
+              .join("")}
+          </div>
+        </div>`
+      : "";
+
     container.innerHTML = `
         <div class="panel" style="margin-bottom:0">
           <div class="panel-head">
@@ -58612,6 +58666,7 @@
             </div>
           </div>
           ${activeBoardHtml}
+          ${retHtml}
           <div class="scout-grid">
             ${
               ext.getMLBPostingCandidates(ctx, userTeam.id).map(
@@ -59478,6 +59533,19 @@
           : { foreign: 0, asianQuarter: 0 };
       const foreignReplLeft = Math.max(0, 2 - (replRec.foreign || 0));
       const foreignCapBanner = `<div class="report-box tnum" style="margin-bottom:8px">[규약] 외국인 3인 합산 총액 상한 <strong>${fmtMoney(foreignCapManwon)}</strong> · 현재 <strong>${fmtMoney(foreignUsedManwon)}</strong> · 잔여 <strong>${fmtMoney(Math.max(0, foreignCapManwon - foreignUsedManwon))}</strong> · 시즌 교체 잔여 <strong>${foreignReplLeft}/2회</strong><span class="tiny"> · 신규 영입 1년차 총액 상한 13.5억($1M) · 재계약 연차당 +1.35억</span></div>`;
+      const stoveYearNow =
+        GM.Offseason && typeof GM.Offseason.getStoveSeasonKey === "function" ? GM.Offseason.getStoveSeasonKey(ctx) : (ctx && ctx.currentYear) || 2026;
+      const voteRec = ctx.foreignRuleVote && ctx.foreignRuleVote.stoveYear === stoveYearNow ? ctx.foreignRuleVote : null;
+      const ruleVoteHtml = `<div class="tiny" style="margin:-2px 0 8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <span>외인 제도 개편 표결</span>
+        ${
+          voteRec
+            ? `<span class="tnum" style="font-weight:700;color:${voteRec.passed ? "var(--good)" : "var(--bad)"}">${voteRec.passed ? "가결" : "부결"} · 찬성 ${voteRec.yesVotes} / 반대 ${voteRec.noVotes}</span>`
+            : `<button type="button" class="btn-xs ghost" data-foreign-rule-vote="EXPAND" title="외인 3인 합산 상한을 $4.5M로 올리는 안">상한 $4.5M 상향 찬성</button>
+               <button type="button" class="btn-xs ghost" data-foreign-rule-vote="KEEP" title="현행 $4.0M 유지">현행($4M) 유지</button>`
+        }
+      </div>`;
+      const foreignCapBlock = foreignCapBanner + ruleVoteHtml;
       const rehabList = userTeam.foreignRehabList || [];
       const rehabBannerHtml = rehabList.length
         ? rehabList
@@ -59501,7 +59569,7 @@
         : "";
 
       curEl.innerHTML =
-        foreignCapBanner +
+        foreignCapBlock +
         (currentForeigns.length
           ? currentForeigns
               .map((fp) => {
@@ -59595,6 +59663,7 @@
                         <span>제시 연봉:</span>
                         <input type="number" class="num-input tnum" id="foreignOffer_${fp.id}" data-foreign-offer-input="${fp.id}" step="0.5" min="3.0" max="50.0" value="${toEokNum(defaultOffer)}" style="width:95px"> 억
                         <button type="button" class="btn-xs primary" data-negotiate-foreign="${fp.id}">재계약 조건 제시 협상</button>
+                        <button type="button" class="btn-xs ghost" data-foreign-paycut="${fp.id}" title="합산 상한 확보를 위한 자진 삭감 양보 요청(최대 15%)">삭감 양보(-10%)</button>
                       </div>
                     </div>
                     <div class="scout-actions">
@@ -73623,6 +73692,31 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           );
           renderFASubPanel();
         }
+        return;
+      }
+
+      // [요청] 2026-12 스토브 — MLB 방출 후 KBO 복귀 계약 (우선권 구단만)
+      const mlbRetBtn = e.target.closest("[data-mlb-return-sign]");
+      if (mlbRetBtn && GM.Extensions && typeof GM.Extensions.signMlbReturnee === "function") {
+        const res = GM.Extensions.signMlbReturnee(STATE.ctx, STATE.ctx.userTeamId, mlbRetBtn.dataset.mlbReturnSign);
+        showToast(res && res.ok ? res.headline : (res && res.reason) || "복귀 계약에 실패했습니다.", res && res.ok ? "good" : "bad");
+        if (res && res.ok) renderAll();
+        return;
+      }
+
+      // [요청] 2026-12 스토브 — 외인 자진 삭감 양보 · 외인 제도 개편 표결
+      const paycutBtn = e.target.closest("[data-foreign-paycut]");
+      if (paycutBtn && GM.Offseason && typeof GM.Offseason.requestForeignPayCut === "function") {
+        const res = GM.Offseason.requestForeignPayCut(STATE.ctx, STATE.ctx.getUserTeam(), paycutBtn.dataset.foreignPaycut, 0.1);
+        showToast(res && res.ok ? res.headline : (res && res.reason) || "삭감 요청에 실패했습니다.", res && res.ok ? "good" : "bad");
+        if (res && res.ok) renderAll();
+        return;
+      }
+      const ruleVoteBtn = e.target.closest("[data-foreign-rule-vote]");
+      if (ruleVoteBtn && GM.Offseason && typeof GM.Offseason.runForeignRuleVote === "function") {
+        const res = GM.Offseason.runForeignRuleVote(STATE.ctx, ruleVoteBtn.dataset.foreignRuleVote);
+        showToast(res && res.ok ? res.headline : (res && res.reason) || "표결에 실패했습니다.", res && res.ok ? (res.passed ? "good" : "bad") : "bad");
+        if (res && res.ok) renderAll();
         return;
       }
 

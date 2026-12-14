@@ -11837,6 +11837,31 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         return;
       }
 
+      // [요청] 2026-12 스토브 — MLB 방출 후 KBO 복귀 계약 (우선권 구단만)
+      const mlbRetBtn = e.target.closest("[data-mlb-return-sign]");
+      if (mlbRetBtn && GM.Extensions && typeof GM.Extensions.signMlbReturnee === "function") {
+        const res = GM.Extensions.signMlbReturnee(STATE.ctx, STATE.ctx.userTeamId, mlbRetBtn.dataset.mlbReturnSign);
+        showToast(res && res.ok ? res.headline : (res && res.reason) || "복귀 계약에 실패했습니다.", res && res.ok ? "good" : "bad");
+        if (res && res.ok) renderAll();
+        return;
+      }
+
+      // [요청] 2026-12 스토브 — 외인 자진 삭감 양보 · 외인 제도 개편 표결
+      const paycutBtn = e.target.closest("[data-foreign-paycut]");
+      if (paycutBtn && GM.Offseason && typeof GM.Offseason.requestForeignPayCut === "function") {
+        const res = GM.Offseason.requestForeignPayCut(STATE.ctx, STATE.ctx.getUserTeam(), paycutBtn.dataset.foreignPaycut, 0.1);
+        showToast(res && res.ok ? res.headline : (res && res.reason) || "삭감 요청에 실패했습니다.", res && res.ok ? "good" : "bad");
+        if (res && res.ok) renderAll();
+        return;
+      }
+      const ruleVoteBtn = e.target.closest("[data-foreign-rule-vote]");
+      if (ruleVoteBtn && GM.Offseason && typeof GM.Offseason.runForeignRuleVote === "function") {
+        const res = GM.Offseason.runForeignRuleVote(STATE.ctx, ruleVoteBtn.dataset.foreignRuleVote);
+        showToast(res && res.ok ? res.headline : (res && res.reason) || "표결에 실패했습니다.", res && res.ok ? (res.passed ? "good" : "bad") : "bad");
+        if (res && res.ok) renderAll();
+        return;
+      }
+
       // [요청 3] 외국인 선수 개별 재계약 협상 제시 (MLB/NPB 오퍼 대응)
       const negForBtn = e.target.closest("[data-negotiate-foreign]");
       if (negForBtn && GM.Offseason && typeof GM.Offseason.negotiateSingleForeignPlayer === "function") {
