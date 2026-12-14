@@ -13819,7 +13819,7 @@
 
 </script>
   <script>/* gm-offseason.js */
-﻿/**
+/**
  * KBO 단장 모드 (v1.0) — Step 3-2: FA 시장, 연봉 재계약, 외국인 선수 계약 모듈 (KBO_GM.Offseason)
  * 의존 모듈:
  *   - Step 1-1: /public/gm-schema.js (Player, Team, GMGameContext)
@@ -15188,7 +15188,7 @@
       years = age <= 30 ? 6 : age <= 33 ? 5 : 4;
       pGrade = 1.20; // 프리미엄
       minTotal = 540000;  // 54억 (x1.8)
-      maxTotal = 2700000; // 270억 (x1.8)
+      maxTotal = 2000000; // 200억 (x1.8) — 역대 FA 최대 규모(연평균 50억 x 4년) 상한 [2026-12 실측 보정]
     } else if (faGrade === "B") {
       years = age <= 32 ? 4 : age <= 34 ? 3 : 2;
       pGrade = 0.70; // B등급 할인
@@ -37829,6 +37829,20 @@
       }
       if (typeof p.updateScoutingReport === "function") {
         p.updateScoutingReport(scoutLevel, isOwnTeam, rng);
+      }
+      // [2026-12 FA 시장 실측] 시드 로스터에 2026 시즌 요약 이월 — career가 비면 FA 가치 산정(최근 3년 WAR)이
+      //  0으로 붕괴해 첫 스토브리그에서 A등급 최저가(원태인급 195억 -> 86억)로 거래됐다. OVR 기반 추정 WAR 시드.
+      if (!Array.isArray(p.career) || p.career.length === 0) {
+        const estWar = clamp((trueOvr - 66) / 4.0, 0.2, 7.5);
+        const isP = p.type === "pitcher";
+        p.career = [{
+          year: 2026,
+          teamId,
+          rec: isP
+            ? { g: 25, ip: 95, er: 48, w: 9, l: 7, sv: 3, hld: 6, k: 88, bb: 38, h: 105, hr: 12 }
+            : { g: 100, pa: 380, ab: 335, h: 95, d: 19, t: 2, hr: 14, bb: 38, k: 85, rbi: 58, r: 52, sb: 8, cs: 4, gidp: 9 },
+          war: +estWar.toFixed(2)
+        }];
       }
       applied += 1;
     });

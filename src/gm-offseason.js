@@ -1,4 +1,4 @@
-﻿/**
+/**
  * KBO 단장 모드 (v1.0) — Step 3-2: FA 시장, 연봉 재계약, 외국인 선수 계약 모듈 (KBO_GM.Offseason)
  * 의존 모듈:
  *   - Step 1-1: /public/gm-schema.js (Player, Team, GMGameContext)
@@ -1367,7 +1367,7 @@
       years = age <= 30 ? 6 : age <= 33 ? 5 : 4;
       pGrade = 1.20; // 프리미엄
       minTotal = 540000;  // 54억 (x1.8)
-      maxTotal = 2700000; // 270억 (x1.8)
+      maxTotal = 2000000; // 200억 (x1.8) — 역대 FA 최대 규모(연평균 50억 x 4년) 상한 [2026-12 실측 보정]
     } else if (faGrade === "B") {
       years = age <= 32 ? 4 : age <= 34 ? 3 : 2;
       pGrade = 0.70; // B등급 할인

@@ -5764,6 +5764,20 @@
       if (typeof p.updateScoutingReport === "function") {
         p.updateScoutingReport(scoutLevel, isOwnTeam, rng);
       }
+      // [2026-12 FA 시장 실측] 시드 로스터에 2026 시즌 요약 이월 — career가 비면 FA 가치 산정(최근 3년 WAR)이
+      //  0으로 붕괴해 첫 스토브리그에서 A등급 최저가(원태인급 195억 -> 86억)로 거래됐다. OVR 기반 추정 WAR 시드.
+      if (!Array.isArray(p.career) || p.career.length === 0) {
+        const estWar = clamp((trueOvr - 66) / 4.0, 0.2, 7.5);
+        const isP = p.type === "pitcher";
+        p.career = [{
+          year: 2026,
+          teamId,
+          rec: isP
+            ? { g: 25, ip: 95, er: 48, w: 9, l: 7, sv: 3, hld: 6, k: 88, bb: 38, h: 105, hr: 12 }
+            : { g: 100, pa: 380, ab: 335, h: 95, d: 19, t: 2, hr: 14, bb: 38, k: 85, rbi: 58, r: 52, sb: 8, cs: 4, gidp: 9 },
+          war: +estWar.toFixed(2)
+        }];
+      }
       applied += 1;
     });
     return applied;
