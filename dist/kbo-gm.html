@@ -3674,8 +3674,36 @@
     }
     .roster-view-ops .col-stat,
     .roster-view-stats .col-ops { display: none; }
+    /* [4단계] 선발 로테이션 · 주전 9인 조감 */
+    .lineup-board {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      display: grid;
+      gap: 8px;
+    }
+    .lineup-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .lineup-label { flex: 0 0 84px; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+    .lineup-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .lineup-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .lineup-chip b { color: var(--accent); font-weight: 800; }
+    .lineup-chip.empty { color: var(--text-faint); border-style: dashed; }
     .ticket-cmp[data-select-ticket-policy] { cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
     .ticket-cmp[data-select-ticket-policy]:hover { border-color: var(--accent); }
+    /* [4단계] 트레이드 협상실 선택 행 — 32px 미만 초소형 터치 영역 해소 */
+    .trade-pick-row { min-height: 36px; }
+    .trade-pick-row input[type="checkbox"] { width: 16px; height: 16px; margin-right: 4px; }
     .press-modal-card { max-width: 680px; width: min(94vw, 680px); border-top: 4px solid var(--accent); }
     .press-q-card { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
     .press-q-meta { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
@@ -5954,6 +5982,7 @@
               <button type="button" class="btn-xs ghost" data-roster-view-mode="ops" aria-pressed="false">운영 뷰</button>
               <button type="button" class="btn-xs ghost" data-roster-view-mode="stats" aria-pressed="false">기록 뷰</button>
             </div>
+            <button type="button" class="btn-xs ghost" data-roster-bulk-toggle="1" title="여러 선수를 한 번에 2군으로 내립니다">일괄 이동</button>
           </div>
         </div>
 
@@ -5964,6 +5993,9 @@
         <div id="rosterInjuryBox" style="margin-bottom:10px"></div>
         <!-- [T3 조각 4] 병역 — front5 섹션 3에서 선수단으로 이관(이동만 — 해당 서브탭에서만 표시) -->
         <div id="militaryServiceBox" style="margin-bottom:10px" hidden></div>
+
+        <div id="rosterOverviewBar" style="margin-bottom:10px"></div>
+        <div id="rosterBulkBar" class="weekly-summary-banner" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px" hidden></div>
 
         <div class="table-wrap">
           <table class="gm-table">
@@ -60349,7 +60381,7 @@
             ? `<span class="inline-tag" style="background:var(--bad-soft,var(--warn-soft));color:var(--bad)">🔒 노트레이드</span>`
             : "";
           return `
-            <label style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border-bottom:1px solid var(--surface-subtle);cursor:${lockedNTC ? "not-allowed" : "pointer"};opacity:${lockedNTC ? "0.55" : "1"};background:${checked ? "var(--accent-soft)" : "transparent"}">
+            <label class="trade-pick-row" style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border-bottom:1px solid var(--surface-subtle);cursor:${lockedNTC ? "not-allowed" : "pointer"};opacity:${lockedNTC ? "0.55" : "1"};background:${checked ? "var(--accent-soft)" : "transparent"}">
               <span>
                 <input type="checkbox" ${attrName}="${esc(p.id)}" ${checked ? "checked" : ""} ${lockedNTC ? "disabled" : ""}>
                 <span class="pos-code pos-${p.type}">${esc(p.pos)}</span>
@@ -65918,7 +65950,7 @@ if (logEl) {
     }
 
 
-function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, callupMap }) {
+function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, callupMap, bulkMode }) {
     const m = p.metrics || {};
     const se = p.scoutError || { ovrMin: 60, ovrMax: 70 };
     const ovrVal = isOwnTeam ? p.getTrueOvr() : (se.ovrMin + se.ovrMax) / 2;
@@ -66188,7 +66220,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
               }</td>`
             : ""
         }
-        <td class="action-cell">${actionBtns}</td>
+        <td class="action-cell" data-bulk-cell="1">${
+          bulkMode
+            ? `<label class="tiny" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+                 <input type="checkbox" data-roster-bulk-pick="${esc(p.id)}" ${(STATE.rosterBulkPicked || []).includes(p.id) ? "checked" : ""}>
+                 <span class="muted">선택</span>
+               </label>`
+            : actionBtns
+        }</td>
       </tr>
     `;
 }
@@ -66489,10 +66528,52 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         ? new Map(GM.Extensions.getCallupReadinessList(ctx, viewTeam.id).map((item) => [item.playerId, item]))
         : null;
     const groups = ["pitcher", "batter"].map((t) => list.filter((p) => (t === "pitcher" ? p.type === "pitcher" : p.type !== "pitcher"))).filter((g) => g.length);
+    const bulkMode = Boolean(STATE.rosterBulkMode && isOwnTeam && STATE.rosterSubTab === "1GUN");
     tbody.innerHTML = groups
-      .map((g) => groupHead(g[0].type === "pitcher" ? "pitcher" : "batter") + g.map((p) => renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, callupMap })).join(""))
+      .map((g) => groupHead(g[0].type === "pitcher" ? "pitcher" : "batter") + g.map((p) => renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, callupMap, bulkMode })).join(""))
       .join("");
 
+    // [4단계] 선발 로테이션·주전 타순 조감 바 — 내 구단 1군 표에서만
+    const ovBar = $r("rosterOverviewBar");
+    if (ovBar) {
+      const showOv = isOwnTeam && STATE.rosterSubTab === "1GUN";
+      ovBar.hidden = !showOv;
+      if (showOv) {
+        const r1 = viewTeam.roster1G.filter((x) => !x.ilActive);
+        const byPos = (pos) => r1.filter((x) => x.pos === pos).sort((a, b) => b.getTrueOvr() - a.getTrueOvr())[0];
+        const sps = r1
+          .filter((x) => x.type === "pitcher" && x.pos === "SP")
+          .sort((a, b) => b.getTrueOvr() - a.getTrueOvr())
+          .slice(0, 5);
+        const chip = (label, p) =>
+          p
+            ? `<span class="lineup-chip" title="${esc(p.name)} · OVR ${p.getTrueOvr()}"><b>${label}</b> ${esc(p.name)} <span class="tnum muted">${p.getTrueOvr()}</span></span>`
+            : `<span class="lineup-chip empty" title="해당 포지션 1군 주전 없음"><b>${label}</b> —</span>`;
+        const spChips = [0, 1, 2, 3, 4].map((i) => chip(`${i + 1}선발`, sps[i])).join("");
+        const lineChips = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"].map((pos) => chip(pos, byPos(pos))).join("");
+        ovBar.innerHTML = `
+          <div class="lineup-board">
+            <div class="lineup-row"><span class="lineup-label">선발 로테이션</span><div class="lineup-chips">${spChips}</div></div>
+            <div class="lineup-row"><span class="lineup-label">주전 9인</span><div class="lineup-chips">${lineChips}</div></div>
+          </div>`;
+      }
+    }
+
+    // [4단계] 다중 선택 일괄 이동 바
+    const bulkBar = $r("rosterBulkBar");
+    if (bulkBar) {
+      bulkBar.hidden = !bulkMode;
+      if (bulkMode) {
+        const picked = (STATE.rosterBulkPicked || []).filter((id) => list.some((p) => p.id === id));
+        STATE.rosterBulkPicked = picked;
+        bulkBar.innerHTML = `
+          <strong>${picked.length}명 선택</strong>
+          <span class="tiny muted">1군 → 2군 일괄 말소 (정규시즌 중 10일 재등록 제한 적용)</span>
+          <button type="button" class="btn-xs primary" data-roster-bulk-move="1" ${picked.length ? "" : "disabled"}>2군으로 이동</button>
+          <button type="button" class="btn-xs ghost" data-roster-bulk-clear="1">선택 해제</button>
+          <button type="button" class="btn-xs ghost" data-roster-bulk-toggle="1">일괄 모드 종료</button>`;
+      }
+    }
   }
 
   /* ── [요청] 육성선수 계약 — 신고선수 지망생 풀에서 게임 시작부터 연중 상시 영입 ── */
@@ -69306,6 +69387,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     const confirmLabel = (opts && opts.confirmLabel) || "확인";
     const cancelLabel = (opts && opts.cancelLabel) || "취소";
     const danger = Boolean(opts && opts.danger);
+    // bodyHtml: 호출측이 만든 신뢰된 마크업(선택 상자 등) — message 와 달리 esc 하지 않는다.
+    const bodyHtml = (opts && opts.bodyHtml) || "";
     pendingConfirmCallback = typeof (opts && opts.onConfirm) === "function" ? opts.onConfirm : null;
     if (!$("gmModalBackdrop") || !$("gmModalTitle") || !$("gmModalBody")) {
       if (pendingConfirmCallback) pendingConfirmCallback();
@@ -69315,6 +69398,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     $("gmModalBody").innerHTML = `
       <div style="display:grid;gap:12px;font-size:14.5px;line-height:1.6">
         <div>${esc(message)}</div>
+        ${bodyHtml}
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
           <button type="button" class="btn-sm ghost" data-sheet-close="1">${esc(cancelLabel)}</button>
           <button type="button" class="btn-sm ${danger ? "danger" : "primary"}" data-confirm-modal-ok="1">${esc(confirmLabel)}</button>
@@ -72394,6 +72478,64 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         if (btn) btn.textContent = STATE.pressHideHints ? "수치 힌트 보기" : "수치 힌트 숨기기 (롤플레잉)";
         return;
       }
+      const bulkToggle = e.target.closest("[data-roster-bulk-toggle]");
+      if (bulkToggle) {
+        STATE.rosterBulkMode = !STATE.rosterBulkMode;
+        STATE.rosterBulkPicked = [];
+        renderAll();
+        return;
+      }
+      const bulkClear = e.target.closest("[data-roster-bulk-clear]");
+      if (bulkClear) {
+        STATE.rosterBulkPicked = [];
+        renderAll();
+        return;
+      }
+      const bulkPick = e.target.closest("[data-roster-bulk-pick]");
+      if (bulkPick) {
+        const id = bulkPick.dataset.rosterBulkPick;
+        const cur = new Set(STATE.rosterBulkPicked || []);
+        if (bulkPick.checked) cur.add(id);
+        else cur.delete(id);
+        STATE.rosterBulkPicked = [...cur];
+        renderAll();
+        return;
+      }
+      const bulkMove = e.target.closest("[data-roster-bulk-move]");
+      if (bulkMove) {
+        const ids = (STATE.rosterBulkPicked || []).slice();
+        if (!ids.length) return;
+        const userTeam = STATE.ctx.getUserTeam();
+        const moveFn = (playerId, status) =>
+          GM.Setup && typeof GM.Setup.movePlayerEntryWithForeignRule === "function"
+            ? GM.Setup.movePlayerEntryWithForeignRule(STATE.ctx, userTeam.id, playerId, status)
+            : userTeam.movePlayerStatus(playerId, status);
+        const doBulk = () => {
+          let ok = 0;
+          const fails = [];
+          ids.forEach((id) => {
+            const res = moveFn(id, "2GUN");
+            if (res && res.ok) ok += 1;
+            else fails.push((res && res.reason) || "이동 실패");
+          });
+          STATE.rosterBulkPicked = [];
+          showToast(`2군으로 ${ok}명 이동 완료${fails.length ? ` · ${fails.length}명 실패 (${fails[0]})` : ""}`, fails.length ? "warn" : "good");
+          renderAll();
+        };
+        const month = Number(String(STATE.ctx.currentDate || "").slice(5, 7)) || 0;
+        if (month >= 3 && month <= 10) {
+          openConfirmModal({
+            title: "1군 일괄 말소 확인",
+            message: `선택한 ${ids.length}명을 2군(퓨처스)으로 일괄 말소할까요? 정규시즌 중 말소된 선수는 KBO 규정에 따라 10일간 1군 재등록이 제한됩니다.`,
+            confirmLabel: `${ids.length}명 말소 확정`,
+            danger: true,
+            onConfirm: doBulk
+          });
+        } else {
+          doBulk();
+        }
+        return;
+      }
       const rosterViewBtn = e.target.closest("[data-roster-view-mode]");
       if (rosterViewBtn) {
         const mode = rosterViewBtn.dataset.rosterViewMode || "all";
@@ -72762,31 +72904,70 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         const targetStatus = moveBtn.dataset.targetStatus;
         const userTeam = STATE.ctx.getUserTeam();
         const statusLabels = { "1GUN": "1군", "2GUN": "2군(퓨처스)", DEV: "육성선수", INJURED: "부상자 명단", MILITARY: "군보류" };
-        const doMove = () => {
+        const doMove = (swapInId) => {
           // [요청 20] 재등록 제한 규정을 포함한 래퍼를 사용한다
-          const res =
+          const moveFn = (playerId, status) =>
             GM.Setup && typeof GM.Setup.movePlayerEntryWithForeignRule === "function"
-              ? GM.Setup.movePlayerEntryWithForeignRule(STATE.ctx, userTeam.id, pid, targetStatus)
-              : userTeam.movePlayerStatus(pid, targetStatus);
+              ? GM.Setup.movePlayerEntryWithForeignRule(STATE.ctx, userTeam.id, playerId, status)
+              : userTeam.movePlayerStatus(playerId, status);
+          const res = moveFn(pid, targetStatus);
           if (!res.ok) {
             showToast(res.reason, "bad");
-          } else {
-            showToast(`${res.player.name} 선수를 ${statusLabels[targetStatus] || targetStatus}(으)로 이동했습니다.`, "good");
-            renderAll();
+            return;
           }
+          let msg = `${res.player.name} 선수를 ${statusLabels[targetStatus] || targetStatus}(으)로 이동했습니다.`;
+          // 1:1 교체 — 말소와 동시에 2군에서 올릴 선수를 지정한 경우
+          if (swapInId) {
+            const up = moveFn(swapInId, "1GUN");
+            if (up && up.ok) msg = `1:1 교체 완료 — ${res.player.name} ↓ / ${up.player.name} ↑`;
+            else if (up && up.reason) msg += ` · 콜업 실패: ${up.reason}`;
+          }
+          showToast(msg, "good");
+          renderAll();
         };
         const targetPlayer = userTeam.getAllPlayers().find((x) => x.id === pid);
         const curMonth = Number(String(STATE.ctx.currentDate || "").slice(5, 7)) || 0;
         if (targetPlayer && targetPlayer.status === "1GUN" && targetStatus === "2GUN" && curMonth >= 3 && curMonth <= 10) {
+          // 1:1 교체 후보 — 2군에서 즉시 올릴 수 있는 선수(IL 제외), 같은 타입·포지션 우선 정렬
+          const swapCands = userTeam.roster2G
+            .filter((x) => !x.ilActive)
+            .sort((a, b) => {
+              const sameA = a.type === targetPlayer.type ? 1 : 0;
+              const sameB = b.type === targetPlayer.type ? 1 : 0;
+              if (sameA !== sameB) return sameB - sameA;
+              const posA = a.pos === targetPlayer.pos ? 1 : 0;
+              const posB = b.pos === targetPlayer.pos ? 1 : 0;
+              if (posA !== posB) return posB - posA;
+              return b.getTrueOvr() - a.getTrueOvr();
+            })
+            .slice(0, 40);
+          const swapHtml = swapCands.length
+            ? `<label class="tiny" style="display:block">
+                 <span>동시에 1군으로 올릴 선수 (선택)</span>
+                 <select id="swapInPlayer" class="gm-select" style="width:100%;margin-top:4px">
+                   <option value="">— 교체 없이 말소만 —</option>
+                   ${swapCands
+                     .map(
+                       (x) =>
+                         `<option value="${esc(x.id)}">${esc(x.pos)} ${esc(x.name)} · OVR ${x.getTrueOvr()} · ${esc(statusLabels[x.status] || x.status)}${x.pos === targetPlayer.pos ? " · 동일 포지션" : ""}</option>`
+                     )
+                     .join("")}
+                 </select>
+               </label>`
+            : `<div class="tiny muted">2군에 즉시 콜업 가능한 선수가 없습니다 — 말소만 진행합니다.</div>`;
           openConfirmModal({
             title: "1군 엔트리 말소 확인",
             message: `${targetPlayer.name} (${targetPlayer.pos}) 선수를 2군(퓨처스)으로 말소할까요? 정규시즌 중 1군 말소 시 KBO 규정에 따라 10일간 1군 재등록이 제한됩니다.`,
-            confirmText: "말소 확정",
+            bodyHtml: swapHtml,
+            confirmLabel: "말소 확정",
             danger: true,
-            onConfirm: doMove
+            onConfirm: () => {
+              const sel = $("swapInPlayer");
+              doMove(sel && sel.value ? sel.value : null);
+            }
           });
         } else {
-          doMove();
+          doMove(null);
         }
         return;
       }
@@ -73400,7 +73581,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           openConfirmModal({
             title: `${curRound}라운드 신인 지명 확인`,
             message: `${prospect.name} (${prospect.pos} · ${prospect.age}세) 선수를 ${curRound}라운드에 지명할까요? 확정 후에는 되돌릴 수 없습니다.`,
-            confirmText: `${curRound}R 지명 확정`,
+            confirmLabel: `${curRound}R 지명 확정`,
             onConfirm: () => executeUserWarroomPick(choice)
           });
         } else {
@@ -74119,7 +74300,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         openConfirmModal({
           title: `${partner ? partner.name : "상대 구단"} 트레이드 제안 확인`,
           message: `[보내는 카드] ${outTxt}  ⇄  [받는 카드] ${inTxt}\n상대 구단이 수락하면 즉시 트레이드가 체결됩니다.`,
-          confirmText: "트레이드 제안 실행",
+          confirmLabel: "트레이드 제안 실행",
           danger: true,
           onConfirm: () => runTradeExecute()
         });

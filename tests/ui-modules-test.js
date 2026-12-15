@@ -304,6 +304,20 @@ test("13. Live Draft War Room: unified #draftFace_warroom markup, CSS, and UIOff
   assert.ok(uiSrc.includes('"warroom"'), 'gm-ui.js must support draftFace "warroom"');
 });
 
+test("14. 로스터 조감·일괄 이동·말소 1:1 교체·트레이드 행 터치 크기 배선", () => {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  for (const id of ["rosterOverviewBar", "rosterBulkBar"]) {
+    assert.ok(html.includes(`id="${id}"`), `index.html must contain #${id}`);
+  }
+  for (const attr of ["data-roster-view-mode", "data-roster-bulk-toggle", "data-roster-bulk-pick", "data-roster-bulk-move"]) {
+    assert.ok(html.includes(attr) || uiSrc.includes(attr), `${attr} must be wired`);
+  }
+  assert.ok(uiSrc.includes('id="swapInPlayer"'), "gm-ui.js must render the 1:1 swap select");
+  assert.ok(uiSrc.includes('swapInId, "1GUN"'), "gm-ui.js must call up on 1:1 swap");
+  assert.ok(html.includes(".trade-pick-row"), "index.html must style .trade-pick-row");
+});
+
 let passed = 0;
 for (const t of tests) {
   try {

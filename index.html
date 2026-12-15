@@ -3674,8 +3674,36 @@
     }
     .roster-view-ops .col-stat,
     .roster-view-stats .col-ops { display: none; }
+    /* [4단계] 선발 로테이션 · 주전 9인 조감 */
+    .lineup-board {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      display: grid;
+      gap: 8px;
+    }
+    .lineup-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .lineup-label { flex: 0 0 84px; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+    .lineup-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .lineup-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .lineup-chip b { color: var(--accent); font-weight: 800; }
+    .lineup-chip.empty { color: var(--text-faint); border-style: dashed; }
     .ticket-cmp[data-select-ticket-policy] { cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
     .ticket-cmp[data-select-ticket-policy]:hover { border-color: var(--accent); }
+    /* [4단계] 트레이드 협상실 선택 행 — 32px 미만 초소형 터치 영역 해소 */
+    .trade-pick-row { min-height: 36px; }
+    .trade-pick-row input[type="checkbox"] { width: 16px; height: 16px; margin-right: 4px; }
     .press-modal-card { max-width: 680px; width: min(94vw, 680px); border-top: 4px solid var(--accent); }
     .press-q-card { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
     .press-q-meta { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
@@ -5954,6 +5982,7 @@
               <button type="button" class="btn-xs ghost" data-roster-view-mode="ops" aria-pressed="false">운영 뷰</button>
               <button type="button" class="btn-xs ghost" data-roster-view-mode="stats" aria-pressed="false">기록 뷰</button>
             </div>
+            <button type="button" class="btn-xs ghost" data-roster-bulk-toggle="1" title="여러 선수를 한 번에 2군으로 내립니다">일괄 이동</button>
           </div>
         </div>
 
@@ -5964,6 +5993,9 @@
         <div id="rosterInjuryBox" style="margin-bottom:10px"></div>
         <!-- [T3 조각 4] 병역 — front5 섹션 3에서 선수단으로 이관(이동만 — 해당 서브탭에서만 표시) -->
         <div id="militaryServiceBox" style="margin-bottom:10px" hidden></div>
+
+        <div id="rosterOverviewBar" style="margin-bottom:10px"></div>
+        <div id="rosterBulkBar" class="weekly-summary-banner" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px" hidden></div>
 
         <div class="table-wrap">
           <table class="gm-table">
