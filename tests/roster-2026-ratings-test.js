@@ -114,6 +114,16 @@ assert(choiJeong && choiJeong.subPos.length === 0, "SSG 최정 단일 3B 오류"
 assert(choiHyeongWoo && choiHyeongWoo.subPos.length === 0, "SAM 최형우 단일 DH 오류");
 assert(austin.subPos.length === 0, "LG 오스틴 단일 1B 오류");
 
+// 5-1. [2026 실측] 템플릿 슬롯과 실제 주포지션이 다른 야수 보정값 고정
+const posFixes = [
+  ["SAM", "박승규", "LF"], ["SAM", "전병우", "3B"], ["SAM", "김성윤", "RF"],
+  ["HAN", "채은성", "1B"], ["NC", "손아섭", "RF"]
+];
+for (const [tid, nm, expected] of posFixes) {
+  const p = findPlayer(tid, nm);
+  assert(p && p.pos === expected, `${tid}:${nm} 실제 주포지션 ${expected} 반영 실패 (현재 ${p && p.pos})`);
+}
+
 // 6. [A안] 영건 FA 이탈 방지 · 38+ 베테랑 군입대 방지 · 왕옌청 TWN 국적 · 6개 구단 국내 주전 선발 라인업 포함 검증
 const youngStars = [
   ["KIA", "김도영"], ["HAN", "문동주"], ["DOO", "김택연"],
