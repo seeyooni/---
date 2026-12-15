@@ -104,7 +104,7 @@ const kangBaekHo = findPlayer("HAN", "강백호");
 const kimHwiJip = findPlayer("NC", "김휘집");
 const choiJeong = findPlayer("SSG", "최정");
 const choiHyeongWoo = findPlayer("SAM", "최형우");
-assert(castro && castro.subPos.includes("3B") && castro.subPos.includes("LF"), "KIA 카스트로 슈퍼 유틸리티 누락");
+assert(castro && castro.subPos.includes("2B") && castro.subPos.includes("LF") && castro.subPos.includes("RF"), "KIA 카스트로 멀티포지션(2B/LF/RF) 누락");
 assert(guBonHyeok && guBonHyeok.subPos.includes("3B") && guBonHyeok.subPos.includes("2B"), "LG 구본혁 내야 유틸리티 누락");
 assert(moonBoGyeong && moonBoGyeong.subPos.includes("1B"), "LG 문보경 1B 부포지션 누락");
 assert(kimDoYoung.subPos.includes("SS"), "KIA 김도영 SS 부포지션 누락");
@@ -117,12 +117,15 @@ assert(austin.subPos.length === 0, "LG 오스틴 단일 1B 오류");
 // 5-1. [2026 실측] 템플릿 슬롯과 실제 주포지션이 다른 야수 보정값 고정
 const posFixes = [
   ["SAM", "박승규", "LF"], ["SAM", "전병우", "3B"], ["SAM", "김성윤", "RF"],
-  ["HAN", "채은성", "1B"], ["NC", "손아섭", "RF"]
+  ["HAN", "채은성", "1B"], ["NC", "손아섭", "RF"],
+  ["KIA", "카스트로", "1B"], ["KIA", "나성범", "RF"]
 ];
 for (const [tid, nm, expected] of posFixes) {
   const p = findPlayer(tid, nm);
   assert(p && p.pos === expected, `${tid}:${nm} 실제 주포지션 ${expected} 반영 실패 (현재 ${p && p.pos})`);
 }
+const kimKyuSeong = ctx.kboTeams.find((x) => x.id === "KIA").roster2G.find((p) => p.name === "김규성");
+assert(!kimKyuSeong || ["1B", "3B", "SS"].every((s) => kimKyuSeong.subPos.includes(s)), "KIA 김규성 내야 전 포지션 누락");
 
 // 6. [A안] 영건 FA 이탈 방지 · 38+ 베테랑 군입대 방지 · 왕옌청 TWN 국적 · 6개 구단 국내 주전 선발 라인업 포함 검증
 const youngStars = [
