@@ -304,7 +304,22 @@ test("13. Live Draft War Room: unified #draftFace_warroom markup, CSS, and UIOff
   assert.ok(uiSrc.includes('"warroom"'), 'gm-ui.js must support draftFace "warroom"');
 });
 
-test("14. 로스터 조감·일괄 이동·말소 1:1 교체·트레이드 행 터치 크기 배선", () => {
+test("14. FA 계약서·도장 연출 배선 (제안서 제출·역제안 수락·시장 마감)", () => {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
+  for (const cls of [".fx-contract-card", ".fx-paper", ".fx-seal"]) {
+    assert.ok(html.includes(cls), `index.html must define ${cls} CSS`);
+  }
+  assert.ok(html.includes("@keyframes fxSealSlam"), "index.html must define the stamp slam animation");
+  for (const token of ["buildContractHtml", "revealFAContract(res.signedContract)", "revealFAContract(userSignings[userSignings.length - 1])"]) {
+    assert.ok(uiSrc.includes(token), `gm-ui.js must wire ${token}`);
+  }
+  for (const label of ["계약 기간", "계약금", "연봉", "옵션", "총액"]) {
+    assert.ok(uiSrc.includes(label), `FA contract must include ${label}`);
+  }
+});
+
+test("15. 로스터 조감·일괄 이동·말소 1:1 교체·트레이드 행 터치 크기 배선", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const uiSrc = fs.readFileSync(path.join(ROOT, "src", "gm-ui.js"), "utf8");
   for (const id of ["rosterOverviewBar", "rosterBulkBar"]) {

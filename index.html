@@ -3369,6 +3369,116 @@
       opacity: 0.68;
     }
 
+    /* [FA 계약서] 타결 순간 종이 계약서 + 도장 연출 */
+    .fx-card.fx-contract-card {
+      width: min(430px, 92vw);
+      background: linear-gradient(180deg, #fffdf6 0%, #f6f1e4 100%);
+      color: #1f2937;
+      border: 1.5px solid #cbb992;
+      box-shadow: 0 26px 60px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+    }
+    .fx-card.fx-contract-card .fx-skip-hint { color: #6b7280; opacity: 0.9; }
+    .fx-paper { position: relative; padding: 2px 2px 10px; }
+    .fx-paper-head {
+      text-align: center;
+      border-bottom: 2px double #b9a67e;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+    .fx-paper-kicker {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      color: #9a8763;
+    }
+    .fx-paper-title {
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 0.18em;
+      margin-top: 3px;
+      color: #111827;
+    }
+    .fx-paper-meta { font-size: 11px; color: #6b7280; margin-top: 3px; }
+    .fx-paper-name {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 19px;
+      font-weight: 900;
+      padding: 6px 2px 8px;
+      border-bottom: 1px dashed #cbb992;
+    }
+    .fx-paper-name span { font-size: 12px; font-weight: 700; color: #6b7280; }
+    .fx-paper-rows { margin: 8px 0 6px; display: grid; gap: 5px; }
+    .fx-paper-rows > div {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .fx-paper-rows dt { color: #6b7280; font-weight: 700; }
+    .fx-paper-rows dd { font-weight: 800; font-variant-numeric: tabular-nums; }
+    .fx-paper-rows .fx-paper-total {
+      margin-top: 3px;
+      padding-top: 6px;
+      border-top: 1.5px solid #b9a67e;
+      font-size: 14px;
+    }
+    .fx-paper-rows .fx-paper-total dd { color: #b91c1c; }
+    .fx-paper-sign {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+      padding-top: 8px;
+      border-top: 1px dashed #cbb992;
+      font-size: 12px;
+      color: #4b5563;
+    }
+    .fx-paper-sign > div { display: grid; gap: 3px; }
+    .fx-paper-sign span { font-size: 10px; letter-spacing: 0.12em; color: #9a8763; }
+    .fx-paper-sign b {
+      font-size: 13px;
+      color: #1f2937;
+      border-bottom: 1px solid #9a8763;
+      padding: 0 14px 2px 2px;
+    }
+    .fx-seal {
+      position: absolute;
+      right: 2px;
+      bottom: 26px;
+      width: 92px;
+      height: 92px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      border: 3px double #b91c1c;
+      color: #b91c1c;
+      background: radial-gradient(circle at 32% 28%, rgba(185, 28, 28, 0.16), rgba(185, 28, 28, 0.05) 62%, rgba(185, 28, 28, 0.18));
+      font-size: 17px;
+      font-weight: 900;
+      line-height: 1.08;
+      letter-spacing: 0.06em;
+      text-align: center;
+      transform: rotate(-11deg);
+      mix-blend-mode: multiply;
+      animation: fxSealSlam 0.46s cubic-bezier(0.2, 1.5, 0.35, 1) 0.34s both;
+    }
+    .fx-seal span { display: block; }
+    @keyframes fxSealSlam {
+      0% { opacity: 0; transform: rotate(-30deg) scale(2.7); }
+      55% { opacity: 0.95; transform: rotate(-11deg) scale(0.92); }
+      72% { transform: rotate(-11deg) scale(1.08); }
+      100% { opacity: 1; transform: rotate(-11deg) scale(1); }
+    }
+    @keyframes fxPaperJolt {
+      0%, 100% { transform: translate(0, 0); }
+      45% { transform: translate(1px, 2px); }
+      70% { transform: translate(-1px, -1px); }
+    }
+    .fx-card.fx-contract-card { animation: fxCardWalkout 0.24s cubic-bezier(0.16, 1, 0.3, 1) both, fxPaperJolt 0.3s ease-out 0.34s both; }
+
     /* 마이크로 모션 플래시 */
     .fx-flash-good { animation: fxFlashGood 0.48s ease-out; }
     .fx-flash-bad { animation: fxFlashBad 0.48s ease-out; }
@@ -3634,7 +3744,7 @@
       animation-iteration-count: 1 !important;
     }
     @media (prefers-reduced-motion: reduce) {
-      .fx-overlay, .fx-card, .fx-card-shine, .fx-stamp, .brand-emblem,
+      .fx-overlay, .fx-card, .fx-card-shine, .fx-stamp, .brand-emblem, .fx-seal,
       .fx-flash-good, .fx-flash-bad, .fx-flash-team {
         animation: none !important;
         transition: none !important;

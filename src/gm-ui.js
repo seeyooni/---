@@ -301,6 +301,7 @@
     }
 
     function buildRevealHtml(payload = {}, tier = "TEAM") {
+      if (payload.contract) return buildContractHtml(payload);
       const badge = esc(payload.badge || "FRONT OFFICE");
       const stamp = esc(payload.stamp || (tier === "GOLD" ? "MARQUEE MOMENT" : "OFFICIAL"));
       const title = esc(payload.title || "");
@@ -327,6 +328,39 @@
           </div>
         </div>
         ${chipsHtml}
+        <div class="fx-skip-hint">클릭 · ESC · SPACE 로 즉시 닫기</div>
+      `;
+    }
+
+    /** FA 타결 순간 — 실제 계약서 종이에 도장을 찍는 연출 */
+    function buildContractHtml(payload = {}) {
+      const c = payload.contract || {};
+      const teamName = esc(c.teamName || "");
+      const playerName = esc(c.playerName || payload.title || "");
+      const rows = [
+        ["계약 기간", `${esc(c.years != null ? c.years : "-")}년`],
+        ["계약금", fmtMoney(c.signingBonus || 0)],
+        ["연봉", fmtMoney(c.annualSalary != null ? c.annualSalary : c.baseSalaryTotal || 0)],
+        ["옵션", fmtMoney(c.incentives || 0)]
+      ];
+      return `
+        <div class="fx-paper">
+          <div class="fx-paper-head">
+            <div class="fx-paper-kicker">FA PLAYER CONTRACT</div>
+            <div class="fx-paper-title">선 수 계 약 서</div>
+            <div class="fx-paper-meta">${teamName}${c.date ? ` · ${esc(c.date)}` : ""}</div>
+          </div>
+          <div class="fx-paper-name">${playerName}<span>${esc(c.pos || "")}${c.age ? ` · ${esc(c.age)}세` : ""}</span></div>
+          <dl class="fx-paper-rows">
+            ${rows.map(([k, v]) => `<div><dt>${k}</dt><dd class="tnum">${v}</dd></div>`).join("")}
+            <div class="fx-paper-total"><dt>총액</dt><dd class="tnum">${fmtMoney(c.totalAmount || 0)}</dd></div>
+          </dl>
+          <div class="fx-paper-sign">
+            <div><span>구단</span><b>${teamName}</b></div>
+            <div><span>선수</span><b>${playerName}</b></div>
+          </div>
+          <div class="fx-seal" aria-hidden="true"><span>계약<br>체결</span></div>
+        </div>
         <div class="fx-skip-hint">클릭 · ESC · SPACE 로 즉시 닫기</div>
       `;
     }
@@ -371,7 +405,7 @@
 
       // 기존 리빌 정리 후 최신 이벤트로 즉시 교체(큐 미적체)
       dismissReveal();
-      card.className = `fx-card fx-tier-${tier.toLowerCase()}`;
+      card.className = `fx-card fx-tier-${tier.toLowerCase()}${payload.contract ? " fx-contract-card" : ""}`;
       card.innerHTML = buildRevealHtml(payload, tier);
       overlay.hidden = false;
       if (overlay.classList) overlay.classList.add("fx-show");
@@ -628,6 +662,33 @@
     };
   })();
   GM.Fx = Fx;
+
+  // FA 계약 타결은 텍스트 대신 실제 계약서와 도장으로 연출한다.
+  function revealFAContract(rec) {
+    if (!rec || !Fx || typeof Fx.reveal !== "function") return false;
+    const teamName = rec.newTeamName || (STATE.ctx && STATE.ctx.getUserTeam ? STATE.ctx.getUserTeam().name : "");
+    return Fx.reveal({
+      kind: "SIGNING",
+      badge: rec.isRetention ? "FA 잔류 계약" : "FA 영입 계약",
+      stamp: "SIGNED",
+      title: rec.playerName || "FA 계약",
+      subtitle: rec.years ? `${rec.years}년 총액 ${fmtMoney(rec.totalAmount)}` : "",
+      durationMs: 4200,
+      contract: {
+        playerName: rec.playerName,
+        pos: rec.pos,
+        age: rec.age,
+        teamName,
+        years: rec.years,
+        signingBonus: rec.signingBonus,
+        annualSalary: rec.annualSalary,
+        baseSalaryTotal: rec.baseSalaryTotal,
+        incentives: rec.incentives,
+        totalAmount: rec.totalAmount,
+        date: (STATE.ctx && STATE.ctx.currentDate) || rec.date || ""
+      }
+    });
+  }
 
   // [복잡도·감사7] 딥링크 속성 조립 6곳(인박스·워치링크·타임라인·루머·메아리·결정시트) → 1개.
   //  tab/sub 폴백은 인자로(기본 pennant), faFace·draftFace는 있을 때만 — 기존 출력과 바이트 동일.
@@ -9651,6 +9712,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             // [감사3] 컨텍스트와 공유 중인 객체라 '비우기'로 초기화(참조 교체 금지)
             Object.keys(STATE.userFABids).forEach((k) => delete STATE.userFABids[k]);
             showToast(`FA 시장 비공개 경쟁 입찰 및 보상선수 지명이 완료되었습니다!`, "good");
+            const userSignings = STATE.lastFAReport.userTeamSignings || [];
+            if (userSignings.length) revealFAContract(userSignings[userSignings.length - 1]);
             renderAll();
           }
         });
@@ -12002,15 +12065,17 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           $("gmModalBackdrop").hidden = true;
           showToast(res.message, "good", { silent: true });
           const signedFa = res.player || (STATE.ctx.getUserTeam() && STATE.ctx.getUserTeam().getAllPlayers().find((x) => x.id === pid));
-          Fx.reveal({
-            kind: "SIGNING",
-            badge: "FA 계약 타결",
-            stamp: "OFFICIAL SIGNED",
-            title: (signedFa && signedFa.name) || "FA 계약 확정",
-            subtitle: res.message,
-            ovr: signedFa && typeof signedFa.getTrueOvr === "function" ? signedFa.getTrueOvr() : null,
-            chips: [signedFa && signedFa.pos ? signedFa.pos : "FA", `${Y}년 계약`]
-          });
+          if (!revealFAContract(res.signedContract)) {
+            Fx.reveal({
+              kind: "SIGNING",
+              badge: "FA 계약 타결",
+              stamp: "OFFICIAL SIGNED",
+              title: (signedFa && signedFa.name) || "FA 계약 확정",
+              subtitle: res.message,
+              ovr: signedFa && typeof signedFa.getTrueOvr === "function" ? signedFa.getTrueOvr() : null,
+              chips: [signedFa && signedFa.pos ? signedFa.pos : "FA", `${Y}년 계약`]
+            });
+          }
           renderAll();
         } else {
           showToast(res.message, res.outcome === "COUNTER_OFFER" ? "info" : "bad");
@@ -12032,15 +12097,17 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
           $("gmModalBackdrop").hidden = true;
           showToast(res.message, "good", { silent: true });
           const signedFa = res.player || (STATE.ctx.getUserTeam() && STATE.ctx.getUserTeam().getAllPlayers().find((x) => x.id === pid));
-          Fx.reveal({
-            kind: "SIGNING",
-            badge: "FA 역제안 수락 · 계약 타결",
-            stamp: "OFFICIAL SIGNED",
-            title: (signedFa && signedFa.name) || "FA 계약 확정",
-            subtitle: res.message,
-            ovr: signedFa && typeof signedFa.getTrueOvr === "function" ? signedFa.getTrueOvr() : null,
-            chips: [signedFa && signedFa.pos ? signedFa.pos : "FA"]
-          });
+          if (!revealFAContract(res.signedContract)) {
+            Fx.reveal({
+              kind: "SIGNING",
+              badge: "FA 역제안 수락 · 계약 타결",
+              stamp: "OFFICIAL SIGNED",
+              title: (signedFa && signedFa.name) || "FA 계약 확정",
+              subtitle: res.message,
+              ovr: signedFa && typeof signedFa.getTrueOvr === "function" ? signedFa.getTrueOvr() : null,
+              chips: [signedFa && signedFa.pos ? signedFa.pos : "FA"]
+            });
+          }
           renderAll();
         } else if (res) {
           showToast(res.message || "역제안 수락 실패", "bad");
