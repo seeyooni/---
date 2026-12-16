@@ -25654,13 +25654,7 @@
       const ageFactor = p.age <= 27 ? 1.35 : p.age <= 30 ? 1.10 : 0.85;
       // [조사 반영] MLB 포스팅 이적료는 보장 계약 규모에 따른 누진율: 20%($25M 이하) / 17.5%($25M 초과분) / 15%($50M 초과분)
       const estContractM = Math.round(clamp(8 + Math.max(0, ovr - 75) * 1.1 + war * 1.2, 5, 90) * ageFactor); // 예상 MLB 보장 총액(백만 달러)
-      const postingFeeM =
-        estContractM <= 25
-          ? estContractM * 0.2
-          : estContractM <= 50
-            ? 25 * 0.2 + (estContractM - 25) * 0.175
-            : 25 * 0.2 + 25 * 0.175 + (estContractM - 50) * 0.15;
-      const postingFeeManwon = round100(postingFeeM * 1300); // $1M ≈ 13억 원 환산
+      const postingFeeManwon = calcPostingFeeManwon(estContractM);
       const mlbContractTotalM = estContractM; // 참고용 MLB 총액(백만 달러)
       const mlbSuitor = MLB_DESTINATION_TEAMS[Math.abs(p.name.charCodeAt(0) + p.age) % MLB_DESTINATION_TEAMS.length];
 
@@ -25778,7 +25772,7 @@
     const budgetCredit = Math.round(feeManwon * 0.4);
     team.budget = clamp((team.budget || 3000000) + budgetCredit, -7500000, 10000000);
     team.ownerTrust = clamp((team.ownerTrust || 60) + 12, 0, 100);
-    team.fanRatio = clamp((team.fanRatio || 55) + 8, 0, 100);
+    team.fanRatio = clamp((team.fanRatio || 55) - 4, 0, 100);
 
     // [수정] 드래프트 클래스 성적용 스냅샷 — 포스팅으로 로스터에서 빠져도 Retro 합산에 남는다.
     //  kboWar = 지난 시즌들(career) + 이번 시즌(rec) WAR 합 (warSince 와 같은 기준).
@@ -25834,6 +25828,8 @@
     return (h >>> 0) / 4294967296;
   }
 
+  // $1M = 13.5억 원 = 135,000만원 (외국인 계약 상한 환율과 동일)
+  const POSTING_USD_M_TO_MANWON = 135000;
   function calcPostingFeeManwon(contractM) {
     const c = Math.max(1, Number(contractM) || 5);
     const feeM =
@@ -25842,7 +25838,7 @@
         : c <= 50
           ? 25 * 0.2 + (c - 25) * 0.175
           : 25 * 0.2 + 25 * 0.175 + (c - 50) * 0.15;
-    return round100(feeM * 1300);
+    return round100(feeM * POSTING_USD_M_TO_MANWON);
   }
 
   function ensurePostingState(context) {
@@ -25978,7 +25974,7 @@
     const budgetCredit = Math.round(feeManwon * 0.4);
     team.budget = clamp(numOr(team.budget, 3000000) + budgetCredit, -7500000, 10000000);
     team.ownerTrust = clamp(Math.round(numOr(team.ownerTrust, 60) + 12), 0, 100);
-    team.fanRatio = clamp(Math.round(numOr(team.fanRatio, 55) + 8), 0, 100);
+    team.fanRatio = clamp(Math.round(numOr(team.fanRatio, 55) - 4), 0, 100);
 
     const priorKboWar = (player.career || []).reduce((s, c) => s + (Number(c && c.war) || 0), 0);
     const postedKboWar =
@@ -31470,6 +31466,7 @@
     startMLBPosting,
     advanceActivePostings,
     settleMLBPosting,
+    calcPostingFeeManwon,
     updateMLBAlumniSeasons,
     remodelHomePark,
     STAFF_AUTONOMY_MODES,

@@ -321,5 +321,54 @@ test("6. gm-setup.js advanceDays wires daily stadium project completion, 30-day 
   assert(alumni && alumni.mlbSeasons.some((s) => s.year === 2025), "Year rollover must record completed year MLB alumni season");
 });
 
+test("7. 포스팅 이적료는 $1M=13.5억과 누진율 20/17.5/15%로 계산한다", () => {
+  const ext = GM.Extensions;
+  assert(typeof ext.calcPostingFeeManwon === "function", "calcPostingFeeManwon must be exported for fee verification");
+  assert(ext.calcPostingFeeManwon(15) === 405000, "$15M 수수료 $3M은 40.5억이어야 함");
+  assert(ext.calcPostingFeeManwon(50) === 1265600, "$50M 수수료 $9.375M은 126.56억이어야 함");
+  assert(ext.calcPostingFeeManwon(65) === 1569400, "$65M 수수료 $11.625M은 156.94억이어야 함");
+});
+
+test("8. 포스팅 진출은 팬심을 4 낮추고 이적료의 40%를 예산에 반영한다 (v1·v2)", () => {
+  const ext = GM.Extensions;
+  const ctx = GM.Setup.createNewGameContext({ userTeamId: "LG", year: 2025, seed: 55 });
+  ctx.currentYear = 2025;
+  ctx.currentDate = "2025-11-05";
+  const lg = ctx.getTeam("LG");
+  const star = makePostingStar(ctx, "LG", { ovr: 95 });
+  lg.fanRatio = 60;
+  const budgetBefore = lg.budget;
+  const res = ext.executeMLBPosting(ctx, "LG", star.id, "APPROVE");
+  assert(res.ok && res.postingRecord, "v1 포스팅 승인이 성공해야 함");
+  const expectedFee = ext.calcPostingFeeManwon(res.postingRecord.mlbContractTotalM);
+  assert(res.postingRecord.postingFeeManwon === expectedFee, "v1도 동일한 수수료 계산식을 사용해야 함");
+  assert(lg.fanRatio === 56, `v1 팬심은 60→56이어야 함: ${lg.fanRatio}`);
+  assert(lg.budget === budgetBefore + Math.round(expectedFee * 0.4), "v1 예산 반영은 수수료의 40%여야 함");
+
+  // v2는 결정론 서명 롤이 성공하는 선수 ID를 찾아 동일 규칙을 검증한다.
+  const ctx2 = GM.Setup.createNewGameContext({ userTeamId: "LG", year: 2025, seed: 56 });
+  ctx2.currentYear = 2025;
+  ctx2.currentDate = "2025-12-05";
+  const lg2 = ctx2.getTeam("LG");
+  const star2 = makePostingStar(ctx2, "LG", { ovr: 95 });
+  lg2.fanRatio = 60;
+  const budgetBefore2 = lg2.budget;
+  let signed = null;
+  for (let i = 0; i < 20 && !signed; i++) {
+    star2.id = `POST_FAN_${i}`;
+    star2.postingRejectedYear = null;
+    const out = ext.settleMLBPosting(ctx2, {
+      year: 2025, teamId: "LG", teamName: lg2.name, playerId: star2.id,
+      playerName: star2.name, pos: star2.pos, type: star2.type, trueOvr: 95,
+      currentBidM: 65, leadingTeam: "LA 다저스", suitors: [{ team: "LA 다저스", bidM: 65, maxM: 65 }]
+    });
+    if (out.outcome === "SIGNED") signed = out;
+  }
+  assert(signed && signed.record, "v2 포스팅 타결 사례를 찾아야 함");
+  assert(signed.record.postingFeeManwon === ext.calcPostingFeeManwon(65), "v2도 동일한 수수료 계산식을 사용해야 함");
+  assert(lg2.fanRatio === 56, `v2 팬심은 60→56이어야 함: ${lg2.fanRatio}`);
+  assert(lg2.budget === budgetBefore2 + Math.round(ext.calcPostingFeeManwon(65) * 0.4), "v2 예산 반영은 수수료의 40%여야 함");
+});
+
 console.log(`\nSummary: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
