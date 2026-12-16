@@ -19,6 +19,8 @@
   "use strict";
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  // 홈 어드밴티지 — 홈팀 공격·투구 효율에만 소폭 보정 (동일 전력 홈 승률 53~55% 목표)
+  const HOME_FIELD_BONUS = { hitMul: 1.014, pitMul: 1.009 };
   const kmh = (veloStat) => Math.round(120 + (veloStat || 50) * 0.4);
   const fmtIP = (outs) => `${Math.floor(outs / 3)}.${outs % 3}`;
 
@@ -565,7 +567,7 @@
     const homePlan = buildMatchLineup(homeTeam, todayISO, rcOpt);
     const awayPlan = buildMatchLineup(awayTeam, todayISO, rcOpt);
 
-    const createTeamMatchState = (team, plan) => {
+    const createTeamMatchState = (team, plan, isHome = false) => {
       const batterBoxes = plan.lineup.map((item, idx) => createBatterBox(item.player, item.fieldPos, idx + 1));
       const starterBox = createPitcherBox(plan.starter, true);
       // [요청] 자기 팀 미숙련 수비 페널티 — 상대 타석 판정(수비측 투수박스)에서 소비
@@ -576,6 +578,8 @@
       // [논문 반영 2026-11-03] 박지현 외(2017): 시즌 중 감독 교체는 그 시즌 성적 악화(β=−0.560).
       //   구 +5% 신임 감독 버프(E-8 D)를 시즌 중 혼란 −2%로 대체. 시즌 간 교체는 부여 없음(희생양 이론).
       const mgrBuff = team._managerShockGamesLeft > 0 ? 0.98 : 1.0;
+      const homeHit = isHome ? HOME_FIELD_BONUS.hitMul : 1.0;
+      const homePit = isHome ? HOME_FIELD_BONUS.pitMul : 1.0;
       return {
         team,
         batterBoxes,
@@ -595,12 +599,14 @@
             ((staff.hittingCoach && staff.hittingCoach.clutchBonus) || 1.0) *
             ((staff.manager && staff.manager.tacticsBonus) || 1.0) * // [수정] 감독 전술보정 소생 — 감독 스타일의 '전술 +n%'가 경기 효율에 실제 반영되게
             mgrBuff *
-            (team.getCoachEffect ? team.getCoachEffect("benchMul") : 1.0), // [C-3] 수석코치 전체 보너스 곱
+            (team.getCoachEffect ? team.getCoachEffect("benchMul") : 1.0) * // [C-3] 수석코치 전체 보너스 곱
+            homeHit,
           pitBonus:
             ((staff.pitchingCoach && staff.pitchingCoach.tacticsBonus) || 1.0) *
             ((staff.manager && staff.manager.tacticsBonus) || 1.0) * // [수정] 감독 전술보정 소생
             mgrBuff *
-            (team.getCoachEffect ? team.getCoachEffect("benchMul") : 1.0) // [C-3] 수석코치 전체 보너스 곱
+            (team.getCoachEffect ? team.getCoachEffect("benchMul") : 1.0) * // [C-3] 수석코치 전체 보너스 곱
+            homePit
         },
         score: 0,
         errors: 0,
@@ -608,8 +614,8 @@
       };
     };
 
-    const home = createTeamMatchState(homeTeam, homePlan);
-    const away = createTeamMatchState(awayTeam, awayPlan);
+    const home = createTeamMatchState(homeTeam, homePlan, true);
+    const away = createTeamMatchState(awayTeam, awayPlan, false);
 
     // 승리/패전 투수 추적용 리드 변경 기록
     let currentLeader = null; // 'home' | 'away' | null
