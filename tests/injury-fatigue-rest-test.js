@@ -1,6 +1,6 @@
 // 부상 빈도 현실화(KBO 체감안) + 감독·코치 피로 누적 1~3경기 휴식 판단 단위 테스트 (TDD)
 import assert from "node:assert";
-import { loadGM } from "./_lib.js";
+import { loadGM, mulberry32 } from "./_lib.js";
 
 const GM = loadGM();
 
@@ -79,7 +79,8 @@ check("T3 가용 야수가 9명뿐이면 휴식 지정이 있어도 9인 라인�
 });
 
 check("T4 2시즌 실측: 팀당 시즌 부상 6~18건 · 6주+ 장기 부상 ≤3.5건 · 동시 부상 평균 ≤2.2명", () => {
-  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+  const rng = mulberry32(2028); // 무작위 변동에 따른 간헐 실패 방지
+  const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false, rng });
   let totalInj = 0;
   let majorInj = 0;
   let weeks = 0;
@@ -88,7 +89,7 @@ check("T4 2시즌 실측: 팀당 시즌 부상 6~18건 · 6주+ 장기 부상 �
   while (ctx.currentDate < "2028-10-15") {
     const prev = new Set();
     ctx.kboTeams.forEach((t) => t.getAllPlayers().forEach((p) => { if (p.injury && p.injury.active) prev.add(p.id); }));
-    GM.Setup.advanceDays(ctx, 7);
+    GM.Setup.advanceDays(ctx, 7, { rng });
     const m = Number(ctx.currentDate.slice(5, 7));
     if (m >= 4 && m <= 9) {
       weeks += 1;
