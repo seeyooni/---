@@ -24,6 +24,10 @@ for (const f of files) {
     console.error(`FAIL: ${f}`);
     const tail = `${res.stdout || ""}\n${res.stderr || ""}`.trim().split("\n").slice(-10).join("\n");
     if (tail) console.error(tail);
+    if (process.env.GITHUB_ACTIONS && tail) {
+      const detail = tail.split("\n").find((l) => /FAIL|AssertionError|Error:/.test(l)) || tail.split("\n")[0];
+      console.log(`::error title=${f}::${detail.replace(/%/g, "%25")}`);
+    }
   }
 }
 
