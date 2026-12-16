@@ -44,6 +44,7 @@
    * [시스템 8] 2026 KBO 최종 순위 기반 10개 구단 메타데이터 (KBO_TEAM_2024_META — 호환 심볼 유지)
    * - 전력(tier1G/tier2G): 2026 순위 순 (1위 삼성 78/62 ~ 10위 키움 67/56)
    * - 예산(budget): 2026 순위 역순 (10위 키움 437.5억 ~ 1위 삼성 300억, 단위: 만원)
+   * - park: 정본은 gm-schema.js KBO_TEAM_META — 변경 시 양쪽 동기화 (tests/park-factor-sync-test.js)
    * ═══════════════════════════════════════════════════════════════════════ */
   const KBO_TEAM_2024_META = [
     {
@@ -96,7 +97,7 @@
       name: "광주 고양이즈",
       futures: "함평 고양이즈",
       city: "광주",
-      park: { name: "광주 챔피언스필드", hr: 1.010, xbh: 1.010, hit: 1.008, dome: false },
+      park: { name: "광주 챔피언스필드", hr: 0.950, xbh: 0.975, hit: 1.000, dome: false },
       tier1G: 76,
       tier2G: 61,
       budget: 3250000, // 325억 원 (x2.5)
@@ -156,7 +157,7 @@
       name: "인천 물범즈",
       futures: "강화 물범즈",
       city: "인천",
-      park: { name: "문학야구장", hr: 1.120, xbh: 1.070, hit: 1.018, dome: false },
+      park: { name: "문학야구장", hr: 1.250, xbh: 1.120, hit: 1.030, dome: false },
       tier1G: 72,
       tier2G: 58,
       budget: 3750000, // 375억 원 (x2.5)
@@ -176,7 +177,7 @@
       name: "부산 갈매기즈",
       futures: "김해 갈매기즈",
       city: "부산",
-      park: { name: "사직야구장", hr: 0.900, xbh: 0.940, hit: 0.988, dome: false },
+      park: { name: "사직야구장", hr: 0.820, xbh: 0.910, hit: 0.985, dome: false },
       tier1G: 71,
       tier2G: 58,
       budget: 3875000, // 387.5억 원 (x2.5)
@@ -196,7 +197,7 @@
       name: "창원 도마뱀즈",
       futures: "마산 도마뱀즈",
       city: "창원",
-      park: { name: "창원 NC파크", hr: 1.040, xbh: 1.030, hit: 1.010, dome: false },
+      park: { name: "창원 NC파크", hr: 1.120, xbh: 1.080, hit: 1.015, dome: false },
       tier1G: 71,
       tier2G: 58,
       budget: 4000000, // 400억 원 (x2.5)
