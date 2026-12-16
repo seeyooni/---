@@ -133,6 +133,17 @@
       )
     );
 
+    // 팀 수비 — 포수 외 야수도 인플레이 안타 억제에 기여한다. 센터라인 가중치를 높게 둔다.
+    const defenseWeights = { C: 1.4, SS: 1.3, CF: 1.2, "2B": 1.1, "3B": 1.0, LF: 0.8, RF: 0.8, "1B": 0.6 };
+    const defenseTotal = assigned.reduce((acc, item) => {
+      const w = defenseWeights[item.fieldPos] || 0;
+      if (!w || item.player.type === "pitcher") return acc;
+      acc.sum += (item.player.st.defense || 50) * w;
+      acc.weight += w;
+      return acc;
+    }, { sum: 0, weight: 0 });
+    const teamDefense = defenseTotal.weight ? defenseTotal.sum / defenseTotal.weight : 65;
+
     // 주전 포수 추출 (포수 블로킹 및 도루 저지 연산용) — 미숙련 포수는 도루 저지도 떨어진다
     const catcherEntry = orderedLineup.find((x) => x.fieldPos === "C") || orderedLineup[0];
     const catcherDef = catcherEntry ? (catcherEntry.player.st.defense || 65) * posFamOf(catcherEntry.player, "C") : 65;
@@ -175,6 +186,7 @@
     return {
       lineup: orderedLineup,
       catcherDef,
+      teamDefense,
       fieldPenalty,
       starter,
       closer: cpCandidate,
@@ -393,6 +405,7 @@
     defState.usedPitcherIds.add(nextPitcher.id);
     const newBox = createPitcherBox(nextPitcher, false);
     newBox.fieldPenalty = defState.fieldPenalty || 0; // [요청] 교체 투수도 같은 팀 수비 페널티 승계
+    newBox.teamDefense = defState.teamDefense || 65;
     newBox.enteredInSaveSit = saveSit;
     defState.pitcherBoxes.push(newBox);
     defState.currentPitcherBox = newBox;
@@ -462,7 +475,8 @@
     //  [요청] 수비측 미숙련 수비 페널티(fieldPenalty)만큼 상대 안타 확률 상승
     const pitSuppress = ctrl * 0.35 + stuff * 0.35 + mov * 0.30;
     const hitProb = clamp(
-      (0.312 + (con - pitSuppress) * 0.0031) * (park.hit || 1.0) * (1 + (pitcherBox.fieldPenalty || 0)),
+      (0.312 + (con - pitSuppress) * 0.0031 + (70 - (pitcherBox.teamDefense || 70)) * 0.0006) *
+        (park.hit || 1.0) * (1 + (pitcherBox.fieldPenalty || 0)),
       0.190,
       0.450
     );
@@ -543,6 +557,7 @@
       const starterBox = createPitcherBox(plan.starter, true);
       // [요청] 자기 팀 미숙련 수비 페널티 — 상대 타석 판정(수비측 투수박스)에서 소비
       starterBox.fieldPenalty = plan.fieldPenalty || 0;
+      starterBox.teamDefense = plan.teamDefense || 65;
       const staff = team.coachingStaff || {};
       // [E-8 D] 감독 교체 효과: 교체 후 30경기 동안 팀 공격·투구 효율 +5% (승률 +0.038 상당)
       // [논문 반영 2026-11-03] 박지현 외(2017): 시즌 중 감독 교체는 그 시즌 성적 악화(β=−0.560).
@@ -553,6 +568,7 @@
         batterBoxes,
         batIdx: 0,
         catcherDef: plan.catcherDef,
+        teamDefense: plan.teamDefense || 65,
         fieldPenalty: plan.fieldPenalty || 0, // [요청] 미숙련 수비 페널티 — 교체 투수 박스에 승계용
         closer: plan.closer,
         setupMen: plan.setupMen,
