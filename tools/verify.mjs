@@ -259,12 +259,14 @@ if (baseline && !UPDATE) {
   console.log(`   ${pad("지표", 22)} ${padL("현재", 9)} ${padL("기준선", 9)} ${padL("sd", 8)}  판정`);
   const compare = (label, cur, base, isCount = false) => {
     if (cur == null || base == null || base.mean == null) return;
-    const tol = Math.max(4 * (base.sd || 0), Math.abs(base.mean) * 0.06, isCount ? 2 : 1e-9);
+    // sd=0 기준선(예: 36세+ 타석 점유 0)의 미세한 실행 분산을 허용하기 위한 최소 하한
+    const minTol = isCount ? 2 : 0.005;
+    const tol = Math.max(4 * (base.sd || 0), Math.abs(base.mean) * 0.06, minTol);
     const delta = Math.abs(cur - base.mean);
     const drift = delta > tol;
     // 1회 측정에서는 '총체적 이탈'만 회귀로 확정한다(예: OPS 0.76 -> 0.93).
     // 그 밖의 이탈은 실행 분산일 수 있으므로 경고에 그친다. 이 판정은 지표별로 다르다.
-    const gross = delta > Math.max(6 * (base.sd || 0), Math.abs(base.mean) * 0.15, isCount ? 4 : 1e-9);
+    const gross = delta > Math.max(6 * (base.sd || 0), Math.abs(base.mean) * 0.15, minTol * 2);
     if (drift) {
       const msg = `${label}: ${r(cur)} (기준선 ${base.mean}±${base.sd})`;
       if (SINGLE_TRIAL && !gross) warnings.push(msg + " — 1회 측정이라 회귀 단정 불가");
