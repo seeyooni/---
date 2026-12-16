@@ -2,9 +2,10 @@
 import assert from "node:assert";
 import { createContext, runInContext } from "node:vm";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = "C:/Users/jusee/OneDrive/Desktop/야구단장모드";
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function createMockUiEnv(opts = {}) {
   const storage = new Map(Object.entries(opts.initialStorage || {}));

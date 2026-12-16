@@ -1,8 +1,9 @@
 // 소크20 공용 로더 — 감사 프로브 _lib.js와 동일 패턴 (읽기 전용)
 import { createContext, runInContext } from "node:vm";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-const ROOT = "C:/Users/jusee/OneDrive/Desktop/야구단장모드";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 let lastLoadErrors = [];
 
 function loadGM() {
