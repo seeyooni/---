@@ -3,7 +3,7 @@ import assert from "node:assert";
 import { loadGM, mulberry32 } from "./_lib.js";
 
 const GM = loadGM();
-const ctx = GM.Setup.createNewGameContext({ userTeamId: "KIA", seed: 2026 });
+const ctx = GM.Setup.createNewGameContext({ userTeamId: "KIA", rng: mulberry32(2026) });
 const team = ctx.getTeam("KIA");
 const GAMES = 600;
 

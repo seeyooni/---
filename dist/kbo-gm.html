@@ -8289,7 +8289,7 @@
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   // 홈 어드밴티지 — 홈팀 공격·투구 효율에만 소폭 보정 (동일 전력 홈 승률 53~55% 목표)
-  const HOME_FIELD_BONUS = { hitMul: 1.014, pitMul: 1.009 };
+  const HOME_FIELD_BONUS = { hitMul: 1.022, pitMul: 1.015 };
   const kmh = (veloStat) => Math.round(120 + (veloStat || 50) * 0.4);
   const fmtIP = (outs) => `${Math.floor(outs / 3)}.${outs % 3}`;
 
