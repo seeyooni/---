@@ -681,9 +681,9 @@
     }
 
     getObp(rec = this.rec) {
-      const pa = (rec && rec.pa) || 0;
-      if (pa <= 0) return 0.0;
-      return +(((rec.h || 0) + (rec.bb || 0) + (rec.hbp || 0)) / pa).toFixed(3);
+      const den = ((rec && rec.ab) || 0) + ((rec && rec.bb) || 0) + ((rec && rec.hbp) || 0) + ((rec && rec.sf) || 0);
+      if (den <= 0) return 0.0;
+      return +(((rec.h || 0) + (rec.bb || 0) + (rec.hbp || 0)) / den).toFixed(3);
     }
 
     getSlg(rec = this.rec) {
@@ -708,7 +708,7 @@
       const ab = rec.ab || 0;
       if (pa <= 0 || ab <= 0) return 0;
       const h = rec.h || 0, d = rec.d || 0, t = rec.t || 0, hr = rec.hr || 0, bb = rec.bb || 0;
-      const obp = (h + bb + (rec.hbp || 0)) / pa;
+      const obp = (h + bb + (rec.hbp || 0)) / (ab + bb + (rec.hbp || 0) + (rec.sf || 0));
       const singles = Math.max(0, h - d - t - hr);
       const tb = singles + d * 2 + t * 3 + hr * 4;
       const slg = tb / ab;

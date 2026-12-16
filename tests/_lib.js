@@ -7,7 +7,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 let lastLoadErrors = [];
 
 function loadGM() {
-  const ctx = { console };
+  const ctx = { console, Math }; // 테스트에서 Math.random 시드를 고정할 수 있도록 호스트 Math 공유
   ctx.globalThis = ctx;
   createContext(ctx);
   const loadErrors = [];

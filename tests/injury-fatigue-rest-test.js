@@ -79,7 +79,8 @@ check("T3 가용 야수가 9명뿐이면 휴식 지정이 있어도 9인 라인�
 });
 
 check("T4 2시즌 실측: 팀당 시즌 부상 6~18건 · 6주+ 장기 부상 ≤3.5건 · 동시 부상 평균 ≤2.2명", () => {
-  const rng = mulberry32(2028); // 무작위 변동에 따른 간헐 실패 방지
+  const rng = mulberry32(2028); // T4 마지막 검사 — 일일 경로의 Math.random까지 같은 시드로 고정
+  Math.random = rng;
   const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false, rng });
   let totalInj = 0;
   let majorInj = 0;

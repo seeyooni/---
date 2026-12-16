@@ -30,7 +30,7 @@ function playGames(teams, seedBase, games = 120) {
     tot.errors += (res.homeErrors || 0) + (res.awayErrors || 0);
     for (const box of [res.homeBoxScore, res.awayBoxScore]) {
       for (const b of box.batters) {
-        assert.strictEqual(b.pa, b.ab + b.bb + (b.hbp || 0), `${b.name} 타석 항등식 위반: pa=${b.pa} ab=${b.ab} bb=${b.bb} hbp=${b.hbp}`);
+        assert.strictEqual(b.pa, b.ab + b.bb + (b.hbp || 0) + (b.sf || 0) + (b.sh || 0), `${b.name} 타석 항등식 위반: pa=${b.pa} ab=${b.ab} bb=${b.bb} hbp=${b.hbp} sf=${b.sf} sh=${b.sh}`);
         tot.pa += b.pa; tot.ab += b.ab; tot.bb += b.bb; tot.hbp += b.hbp || 0;
       }
       for (const p of box.pitchers) {
@@ -42,7 +42,7 @@ function playGames(teams, seedBase, games = 120) {
   return tot;
 }
 
-check("사구가 발생하고 타수에 포함되지 않는다 (타석 = 타수 + 볼넷 + 사구)", () => {
+check("사구가 발생하고 타수에 포함되지 않는다 (타석 = 타수 + 볼넷 + 사구 + 희생타)", () => {
   const t = playGames(makeTeams(null), 31000);
   const rate = t.hbp / t.pa;
   console.log(`  HBP ${t.hbp}/${t.pa} PA (${(rate * 100).toFixed(2)}%)`);

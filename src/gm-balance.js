@@ -208,22 +208,23 @@
   // ═══════════════════════════════════════════════════════════════════════
   function computeLeagueStats(ctx) {
     const perTeam = ctx.kboTeams.map((t) => {
-      let AB = 0, H = 0, D = 0, T = 0, HR = 0, BB = 0, HBP = 0, PA = 0, IP = 0, ER = 0, K = 0, PBB = 0, PH = 0, PHR = 0;
+      let AB = 0, H = 0, D = 0, T = 0, HR = 0, BB = 0, HBP = 0, SF = 0, PA = 0, IP = 0, ER = 0, K = 0, PBB = 0, PH = 0, PHR = 0;
       t.getAllPlayers().forEach((p) => {
         const r = p.rec || {};
         if (p.type === "pitcher") {
           if ((r.ip || 0) > 0) { IP += r.ip || 0; ER += r.er || 0; K += r.k || 0; PBB += r.bb || 0; PH += r.h || 0; PHR += r.hr || 0; }
         } else if ((r.pa || 0) > 0) {
-          AB += r.ab || 0; H += r.h || 0; D += r.d || 0; T += r.t || 0; HR += r.hr || 0; BB += r.bb || 0; HBP += r.hbp || 0; PA += r.pa || 0;
+          AB += r.ab || 0; H += r.h || 0; D += r.d || 0; T += r.t || 0; HR += r.hr || 0; BB += r.bb || 0; HBP += r.hbp || 0; SF += r.sf || 0; PA += r.pa || 0;
         }
       });
-      const obp = PA > 0 ? (H + BB + HBP) / PA : 0;
+      const obpDen = AB + BB + HBP + SF;
+      const obp = obpDen > 0 ? (H + BB + HBP) / obpDen : 0;
       const slg = AB > 0 ? (H + D + 2 * T + 3 * HR) / AB : 0;
-      return { id: t.id, AB, H, D, T, HR, BB, HBP, PA, IP, ER, K, PBB, PH, PHR, ops: obp + slg, era: IP > 0 ? (ER * 9) / IP : 0 };
+      return { id: t.id, AB, H, D, T, HR, BB, HBP, SF, PA, IP, ER, K, PBB, PH, PHR, ops: obp + slg, era: IP > 0 ? (ER * 9) / IP : 0 };
     });
     const S = (k) => perTeam.reduce((a, t) => a + t[k], 0);
-    const AB = S("AB"), H = S("H"), D = S("D"), T = S("T"), HR = S("HR"), BB = S("BB"), HBP = S("HBP"), PA = S("PA"), IP = S("IP"), ER = S("ER"), K = S("K"), PBB = S("PBB"), PH = S("PH"), PHR = S("PHR");
-    const obp = PA > 0 ? (H + BB + HBP) / PA : 0;
+    const AB = S("AB"), H = S("H"), D = S("D"), T = S("T"), HR = S("HR"), BB = S("BB"), HBP = S("HBP"), SF = S("SF"), PA = S("PA"), IP = S("IP"), ER = S("ER"), K = S("K"), PBB = S("PBB"), PH = S("PH"), PHR = S("PHR");
+    const obp = AB + BB + HBP + SF > 0 ? (H + BB + HBP) / (AB + BB + HBP + SF) : 0;
     const slg = AB > 0 ? (H + D + 2 * T + 3 * HR) / AB : 0;
     const avg = AB > 0 ? H / AB : 0;
     // 개인 분포(규정타석 300 / 규정이닝 100)
@@ -234,7 +235,7 @@
       if (p.type !== "pitcher" && (r.pa || 0) > 0) {
         totPA += r.pa;
         if ((p.age || 0) >= 36) oldPA += r.pa;
-        if (r.pa >= 300) { const ab = r.ab || 0, h = r.h || 0, hbp = r.hbp || 0; const o = ab + (r.bb || 0) + hbp > 0 ? (h + (r.bb || 0) + hbp) / (ab + (r.bb || 0) + hbp) : 0; const s = ab > 0 ? (h + (r.d||0) + 2*(r.t||0) + 3*(r.hr||0)) / ab : 0; battersOps.push(o + s); }
+        if (r.pa >= 300) { const ab = r.ab || 0, h = r.h || 0, hbp = r.hbp || 0, sf = r.sf || 0; const o = ab + (r.bb || 0) + hbp + sf > 0 ? (h + (r.bb || 0) + hbp) / (ab + (r.bb || 0) + hbp + sf) : 0; const s = ab > 0 ? (h + (r.d||0) + 2*(r.t||0) + 3*(r.hr||0)) / ab : 0; battersOps.push(o + s); }
       } else if (p.type === "pitcher" && (r.ip || 0) >= 100) {
         pitchersEra.push((r.er || 0) * 9 / r.ip);
       }

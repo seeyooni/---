@@ -7464,9 +7464,9 @@
     }
 
     getObp(rec = this.rec) {
-      const pa = (rec && rec.pa) || 0;
-      if (pa <= 0) return 0.0;
-      return +(((rec.h || 0) + (rec.bb || 0) + (rec.hbp || 0)) / pa).toFixed(3);
+      const den = ((rec && rec.ab) || 0) + ((rec && rec.bb) || 0) + ((rec && rec.hbp) || 0) + ((rec && rec.sf) || 0);
+      if (den <= 0) return 0.0;
+      return +(((rec.h || 0) + (rec.bb || 0) + (rec.hbp || 0)) / den).toFixed(3);
     }
 
     getSlg(rec = this.rec) {
@@ -7491,7 +7491,7 @@
       const ab = rec.ab || 0;
       if (pa <= 0 || ab <= 0) return 0;
       const h = rec.h || 0, d = rec.d || 0, t = rec.t || 0, hr = rec.hr || 0, bb = rec.bb || 0;
-      const obp = (h + bb + (rec.hbp || 0)) / pa;
+      const obp = (h + bb + (rec.hbp || 0)) / (ab + bb + (rec.hbp || 0) + (rec.sf || 0));
       const singles = Math.max(0, h - d - t - hr);
       const tb = singles + d * 2 + t * 3 + hr * 4;
       const slg = tb / ab;
@@ -8561,6 +8561,8 @@
       r: 0,
       bb: 0,
       hbp: 0,
+      sf: 0,
+      sh: 0,
       k: 0,
       sb: 0,
       cs: 0,
@@ -8687,7 +8689,7 @@
   /**
    * v16.8 공식 기반 단일 타석(PA) 결과 판정
    * @returns {{ outcome: string, pitchesUsed: number, topVelo: number }}
-   * outcome: 'BB' | 'HBP' | 'K' | 'HR' | '3B' | '2B' | '1B' | 'GIDP' | 'E' | 'OUT'
+   * outcome: 'BB' | 'HBP' | 'K' | 'HR' | '3B' | '2B' | '1B' | 'GIDP' | 'E' | 'SF' | 'OUT'
    */
   function resolvePlateAppearance(batter, pitcherBox, park, weather, bases, outs, staffBonus, rng) {
     const pitcher = pitcherBox.playerRef;
@@ -8798,6 +8800,10 @@
       }
     }
 
+    // 희생플라이(SF) — 3루 주자·2아웃 미만의 범타 일부. 나머지 생산적 범타 득점률과 합쳐 기존 수준 유지
+    if (bases[2] && outs < 2 && rng() < 0.12) {
+      return { outcome: "SF", pitchesUsed, topVelo };
+    }
     return { outcome: "OUT", pitchesUsed, topVelo };
   }
 
@@ -8952,6 +8958,21 @@
         const curPitcherBox = defState.currentPitcherBox;
         const curBatterBox = offState.batterBoxes[offState.batIdx % offState.batterBoxes.length];
         offState.batIdx += 1;
+
+        // ── 희생번트(SH): 후반 ±1점·무아웃 1루에서 약한 타자만 선택 ──
+        const buntScoreDiff = offState.score - defState.score;
+        if (inning >= 7 && Math.abs(buntScoreDiff) <= 1 && outs === 0 && bases[0] && !bases[1] && !bases[2]) {
+          const bSt = curBatterBox.playerRef.st || {};
+          if (((bSt.contact || 50) < 75 || (bSt.power || 50) < 68) && rng() < 0.22) {
+            curBatterBox.pa += 1;
+            curBatterBox.sh += 1;
+            curPitcherBox.pitchCount += 2;
+            curPitcherBox.outs += 1;
+            outs += 1;
+            bases = [null, bases[0], null];
+            continue;
+          }
+        }
 
         // ── 도루(Stolen Base) 시도 판정 (v16.8 공식) ──
         if (bases[0] && !bases[1]) {
@@ -9111,13 +9132,19 @@
           if (bases[0] && bases[1]) { bases[2] = bases[1]; bases[2].unearned = true; }
           if (bases[0]) { bases[1] = bases[0]; bases[1].unearned = true; }
           bases[0] = errRunner;
+        } else if (paRes.outcome === "SF") {
+          // 희생플라이 — 타수 미산입, 1아웃·타점·3루 주자 득점. 다른 주자는 제자리
+          curBatterBox.sf += 1;
+          outs += 1;
+          curPitcherBox.outs += 1;
+          scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
+          bases[2] = null;
         } else {
-          // 일반 범타(OUT) 및 희생플라이 처리
+          // 일반 범타(OUT) 및 내야 땅볼 3루 주자 홈인
           curBatterBox.ab += 1;
           outs += 1;
           curPitcherBox.outs += 1;
-          if (outs < 3 && bases[2] && rng() < 0.42) {
-            // 희생플라이 / 내야 땅볼 3루 주자 홈인
+          if (outs < 3 && bases[2] && rng() < 0.34) {
             scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
             bases[2] = null;
           }
@@ -9236,6 +9263,8 @@
           rec.hr = (rec.hr || 0) + b.hr;
           rec.bb = (rec.bb || 0) + b.bb;
           rec.hbp = (rec.hbp || 0) + b.hbp;
+          rec.sf = (rec.sf || 0) + b.sf;
+          rec.sh = (rec.sh || 0) + b.sh;
           rec.k = (rec.k || 0) + b.k;
           rec.rbi = (rec.rbi || 0) + b.rbi;
           rec.r = (rec.r || 0) + b.r;
@@ -9513,7 +9542,8 @@
       const bb = rec.bb || 0;
 
       const avg = ab > 0 ? +(h / ab).toFixed(3) : 0.0;
-      const obp = pa > 0 ? +((h + bb + (rec.hbp || 0)) / pa).toFixed(3) : 0.0;
+      const obpDen = ab + bb + (rec.hbp || 0) + (rec.sf || 0);
+      const obp = obpDen > 0 ? +((h + bb + (rec.hbp || 0)) / obpDen).toFixed(3) : 0.0;
       const singles = Math.max(0, h - d - t - hr);
       const tb = singles + d * 2 + t * 3 + hr * 4;
       const slg = ab > 0 ? +(tb / ab).toFixed(3) : 0.0;
@@ -44522,7 +44552,7 @@
     { key: "rbi",  label: "타점왕",    type: "batter",  count: true, value: (r) => r.rbi || 0, fmt: (v) => String(v) },
     { key: "runs", label: "득점왕",    type: "batter",  count: true, value: (r) => r.r || 0,   fmt: (v) => String(v) },
     { key: "sb",   label: "도루왕",    type: "batter",  count: true, value: (r) => r.sb || 0,  fmt: (v) => String(v) },
-    { key: "obp",  label: "출루율왕",  type: "batter",  rate: true,  value: (r) => ((r.pa || 0) > 0 ? ((r.h || 0) + (r.bb || 0) + (r.hbp || 0)) / r.pa : 0), fmt: (v) => v.toFixed(3) },
+    { key: "obp",  label: "출루율왕",  type: "batter",  rate: true,  value: (r) => { const den = (r.ab || 0) + (r.bb || 0) + (r.hbp || 0) + (r.sf || 0); return den > 0 ? ((r.h || 0) + (r.bb || 0) + (r.hbp || 0)) / den : 0; }, fmt: (v) => v.toFixed(3) },
     { key: "slg",  label: "장타율왕",  type: "batter",  rate: true,  value: (r) => { const ab = r.ab || 0; if (ab <= 0) return 0; const singles = Math.max(0, (r.h || 0) - (r.d || 0) - (r.t || 0) - (r.hr || 0)); return (singles + (r.d || 0) * 2 + (r.t || 0) * 3 + (r.hr || 0) * 4) / ab; }, fmt: (v) => v.toFixed(3) },
     { key: "wins", label: "다승왕",    type: "pitcher", count: true, value: (r) => r.w || 0,   fmt: (v) => String(v) },
     { key: "era",  label: "평균자책왕", type: "pitcher", rate: true, lowerBetter: true, value: (r) => ((r.ip || 0) > 0 ? ((r.er || 0) * 9) / r.ip : 99), fmt: (v) => v.toFixed(2) },
@@ -44641,7 +44671,8 @@
     const h = rec.h || 0;
     const singles = Math.max(0, h - (rec.d || 0) - (rec.t || 0) - (rec.hr || 0));
     const tb = singles + (rec.d || 0) * 2 + (rec.t || 0) * 3 + (rec.hr || 0) * 4;
-    const obp = pa > 0 ? +((h + bb + (rec.hbp || 0)) / pa).toFixed(3) : 0.0;
+    const obpDen = ab + bb + (rec.hbp || 0) + (rec.sf || 0);
+    const obp = obpDen > 0 ? +((h + bb + (rec.hbp || 0)) / obpDen).toFixed(3) : 0.0;
     const slg = ab > 0 ? +(tb / ab).toFixed(3) : 0.0;
     const woba =
       player && typeof player.getWoba === "function" && pa > 0 && ab > 0
@@ -46790,22 +46821,23 @@
   // ═══════════════════════════════════════════════════════════════════════
   function computeLeagueStats(ctx) {
     const perTeam = ctx.kboTeams.map((t) => {
-      let AB = 0, H = 0, D = 0, T = 0, HR = 0, BB = 0, HBP = 0, PA = 0, IP = 0, ER = 0, K = 0, PBB = 0, PH = 0, PHR = 0;
+      let AB = 0, H = 0, D = 0, T = 0, HR = 0, BB = 0, HBP = 0, SF = 0, PA = 0, IP = 0, ER = 0, K = 0, PBB = 0, PH = 0, PHR = 0;
       t.getAllPlayers().forEach((p) => {
         const r = p.rec || {};
         if (p.type === "pitcher") {
           if ((r.ip || 0) > 0) { IP += r.ip || 0; ER += r.er || 0; K += r.k || 0; PBB += r.bb || 0; PH += r.h || 0; PHR += r.hr || 0; }
         } else if ((r.pa || 0) > 0) {
-          AB += r.ab || 0; H += r.h || 0; D += r.d || 0; T += r.t || 0; HR += r.hr || 0; BB += r.bb || 0; HBP += r.hbp || 0; PA += r.pa || 0;
+          AB += r.ab || 0; H += r.h || 0; D += r.d || 0; T += r.t || 0; HR += r.hr || 0; BB += r.bb || 0; HBP += r.hbp || 0; SF += r.sf || 0; PA += r.pa || 0;
         }
       });
-      const obp = PA > 0 ? (H + BB + HBP) / PA : 0;
+      const obpDen = AB + BB + HBP + SF;
+      const obp = obpDen > 0 ? (H + BB + HBP) / obpDen : 0;
       const slg = AB > 0 ? (H + D + 2 * T + 3 * HR) / AB : 0;
-      return { id: t.id, AB, H, D, T, HR, BB, HBP, PA, IP, ER, K, PBB, PH, PHR, ops: obp + slg, era: IP > 0 ? (ER * 9) / IP : 0 };
+      return { id: t.id, AB, H, D, T, HR, BB, HBP, SF, PA, IP, ER, K, PBB, PH, PHR, ops: obp + slg, era: IP > 0 ? (ER * 9) / IP : 0 };
     });
     const S = (k) => perTeam.reduce((a, t) => a + t[k], 0);
-    const AB = S("AB"), H = S("H"), D = S("D"), T = S("T"), HR = S("HR"), BB = S("BB"), HBP = S("HBP"), PA = S("PA"), IP = S("IP"), ER = S("ER"), K = S("K"), PBB = S("PBB"), PH = S("PH"), PHR = S("PHR");
-    const obp = PA > 0 ? (H + BB + HBP) / PA : 0;
+    const AB = S("AB"), H = S("H"), D = S("D"), T = S("T"), HR = S("HR"), BB = S("BB"), HBP = S("HBP"), SF = S("SF"), PA = S("PA"), IP = S("IP"), ER = S("ER"), K = S("K"), PBB = S("PBB"), PH = S("PH"), PHR = S("PHR");
+    const obp = AB + BB + HBP + SF > 0 ? (H + BB + HBP) / (AB + BB + HBP + SF) : 0;
     const slg = AB > 0 ? (H + D + 2 * T + 3 * HR) / AB : 0;
     const avg = AB > 0 ? H / AB : 0;
     // 개인 분포(규정타석 300 / 규정이닝 100)
@@ -46816,7 +46848,7 @@
       if (p.type !== "pitcher" && (r.pa || 0) > 0) {
         totPA += r.pa;
         if ((p.age || 0) >= 36) oldPA += r.pa;
-        if (r.pa >= 300) { const ab = r.ab || 0, h = r.h || 0, hbp = r.hbp || 0; const o = ab + (r.bb || 0) + hbp > 0 ? (h + (r.bb || 0) + hbp) / (ab + (r.bb || 0) + hbp) : 0; const s = ab > 0 ? (h + (r.d||0) + 2*(r.t||0) + 3*(r.hr||0)) / ab : 0; battersOps.push(o + s); }
+        if (r.pa >= 300) { const ab = r.ab || 0, h = r.h || 0, hbp = r.hbp || 0, sf = r.sf || 0; const o = ab + (r.bb || 0) + hbp + sf > 0 ? (h + (r.bb || 0) + hbp) / (ab + (r.bb || 0) + hbp + sf) : 0; const s = ab > 0 ? (h + (r.d||0) + 2*(r.t||0) + 3*(r.hr||0)) / ab : 0; battersOps.push(o + s); }
       } else if (p.type === "pitcher" && (r.ip || 0) >= 100) {
         pitchersEra.push((r.er || 0) * 9 / r.ip);
       }
@@ -65279,7 +65311,7 @@ if (logEl) {
 
     // 2) 우리 구단 팀 타율 / 팀 평균자책점 / 팀 홈런 / 팀 WAR 요약
     const allMy = userTeam.getAllPlayers();
-    let totAB = 0, totH = 0, totHR = 0, totPA = 0, totBB = 0, totHBP = 0;
+    let totAB = 0, totH = 0, totHR = 0, totPA = 0, totBB = 0, totHBP = 0, totSF = 0;
     let totIP = 0, totER = 0, totK = 0, totWar = 0;
     allMy.forEach((p) => {
       const rec = p.rec || {};
@@ -65291,6 +65323,7 @@ if (logEl) {
         totPA += rec.pa || 0;
         totBB += rec.bb || 0;
         totHBP += rec.hbp || 0;
+        totSF += rec.sf || 0;
       } else {
         totIP += rec.ip || 0;
         totER += rec.er || 0;
@@ -65298,7 +65331,8 @@ if (logEl) {
       }
     });
     const teamAvg = totAB > 0 ? (totH / totAB).toFixed(3) : ".000";
-    const teamObp = totPA > 0 ? ((totH + totBB + totHBP) / totPA).toFixed(3) : ".000";
+    const teamObpDen = totAB + totBB + totHBP + totSF;
+    const teamObp = teamObpDen > 0 ? ((totH + totBB + totHBP) / teamObpDen).toFixed(3) : ".000";
     const teamEra = totIP > 0 ? ((totER * 9) / totIP).toFixed(2) : "0.00";
 
     const statSummaryEl = sub === "status" ? $("pennantTeamStatSummary") : null;

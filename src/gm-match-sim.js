@@ -292,6 +292,8 @@
       r: 0,
       bb: 0,
       hbp: 0,
+      sf: 0,
+      sh: 0,
       k: 0,
       sb: 0,
       cs: 0,
@@ -418,7 +420,7 @@
   /**
    * v16.8 공식 기반 단일 타석(PA) 결과 판정
    * @returns {{ outcome: string, pitchesUsed: number, topVelo: number }}
-   * outcome: 'BB' | 'HBP' | 'K' | 'HR' | '3B' | '2B' | '1B' | 'GIDP' | 'E' | 'OUT'
+   * outcome: 'BB' | 'HBP' | 'K' | 'HR' | '3B' | '2B' | '1B' | 'GIDP' | 'E' | 'SF' | 'OUT'
    */
   function resolvePlateAppearance(batter, pitcherBox, park, weather, bases, outs, staffBonus, rng) {
     const pitcher = pitcherBox.playerRef;
@@ -529,6 +531,10 @@
       }
     }
 
+    // 희생플라이(SF) — 3루 주자·2아웃 미만의 범타 일부. 나머지 생산적 범타 득점률과 합쳐 기존 수준 유지
+    if (bases[2] && outs < 2 && rng() < 0.12) {
+      return { outcome: "SF", pitchesUsed, topVelo };
+    }
     return { outcome: "OUT", pitchesUsed, topVelo };
   }
 
@@ -683,6 +689,21 @@
         const curPitcherBox = defState.currentPitcherBox;
         const curBatterBox = offState.batterBoxes[offState.batIdx % offState.batterBoxes.length];
         offState.batIdx += 1;
+
+        // ── 희생번트(SH): 후반 ±1점·무아웃 1루에서 약한 타자만 선택 ──
+        const buntScoreDiff = offState.score - defState.score;
+        if (inning >= 7 && Math.abs(buntScoreDiff) <= 1 && outs === 0 && bases[0] && !bases[1] && !bases[2]) {
+          const bSt = curBatterBox.playerRef.st || {};
+          if (((bSt.contact || 50) < 75 || (bSt.power || 50) < 68) && rng() < 0.22) {
+            curBatterBox.pa += 1;
+            curBatterBox.sh += 1;
+            curPitcherBox.pitchCount += 2;
+            curPitcherBox.outs += 1;
+            outs += 1;
+            bases = [null, bases[0], null];
+            continue;
+          }
+        }
 
         // ── 도루(Stolen Base) 시도 판정 (v16.8 공식) ──
         if (bases[0] && !bases[1]) {
@@ -842,13 +863,19 @@
           if (bases[0] && bases[1]) { bases[2] = bases[1]; bases[2].unearned = true; }
           if (bases[0]) { bases[1] = bases[0]; bases[1].unearned = true; }
           bases[0] = errRunner;
+        } else if (paRes.outcome === "SF") {
+          // 희생플라이 — 타수 미산입, 1아웃·타점·3루 주자 득점. 다른 주자는 제자리
+          curBatterBox.sf += 1;
+          outs += 1;
+          curPitcherBox.outs += 1;
+          scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
+          bases[2] = null;
         } else {
-          // 일반 범타(OUT) 및 희생플라이 처리
+          // 일반 범타(OUT) 및 내야 땅볼 3루 주자 홈인
           curBatterBox.ab += 1;
           outs += 1;
           curPitcherBox.outs += 1;
-          if (outs < 3 && bases[2] && rng() < 0.42) {
-            // 희생플라이 / 내야 땅볼 3루 주자 홈인
+          if (outs < 3 && bases[2] && rng() < 0.34) {
             scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
             bases[2] = null;
           }
@@ -967,6 +994,8 @@
           rec.hr = (rec.hr || 0) + b.hr;
           rec.bb = (rec.bb || 0) + b.bb;
           rec.hbp = (rec.hbp || 0) + b.hbp;
+          rec.sf = (rec.sf || 0) + b.sf;
+          rec.sh = (rec.sh || 0) + b.sh;
           rec.k = (rec.k || 0) + b.k;
           rec.rbi = (rec.rbi || 0) + b.rbi;
           rec.r = (rec.r || 0) + b.r;

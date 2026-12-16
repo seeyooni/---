@@ -2975,7 +2975,7 @@
 
     // 2) 우리 구단 팀 타율 / 팀 평균자책점 / 팀 홈런 / 팀 WAR 요약
     const allMy = userTeam.getAllPlayers();
-    let totAB = 0, totH = 0, totHR = 0, totPA = 0, totBB = 0, totHBP = 0;
+    let totAB = 0, totH = 0, totHR = 0, totPA = 0, totBB = 0, totHBP = 0, totSF = 0;
     let totIP = 0, totER = 0, totK = 0, totWar = 0;
     allMy.forEach((p) => {
       const rec = p.rec || {};
@@ -2987,6 +2987,7 @@
         totPA += rec.pa || 0;
         totBB += rec.bb || 0;
         totHBP += rec.hbp || 0;
+        totSF += rec.sf || 0;
       } else {
         totIP += rec.ip || 0;
         totER += rec.er || 0;
@@ -2994,7 +2995,8 @@
       }
     });
     const teamAvg = totAB > 0 ? (totH / totAB).toFixed(3) : ".000";
-    const teamObp = totPA > 0 ? ((totH + totBB + totHBP) / totPA).toFixed(3) : ".000";
+    const teamObpDen = totAB + totBB + totHBP + totSF;
+    const teamObp = teamObpDen > 0 ? ((totH + totBB + totHBP) / teamObpDen).toFixed(3) : ".000";
     const teamEra = totIP > 0 ? ((totER * 9) / totIP).toFixed(2) : "0.00";
 
     const statSummaryEl = sub === "status" ? $("pennantTeamStatSummary") : null;
