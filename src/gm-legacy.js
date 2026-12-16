@@ -63,7 +63,7 @@
     { key: "rbi",  label: "타점왕",    type: "batter",  count: true, value: (r) => r.rbi || 0, fmt: (v) => String(v) },
     { key: "runs", label: "득점왕",    type: "batter",  count: true, value: (r) => r.r || 0,   fmt: (v) => String(v) },
     { key: "sb",   label: "도루왕",    type: "batter",  count: true, value: (r) => r.sb || 0,  fmt: (v) => String(v) },
-    { key: "obp",  label: "출루율왕",  type: "batter",  rate: true,  value: (r) => ((r.pa || 0) > 0 ? ((r.h || 0) + (r.bb || 0)) / r.pa : 0), fmt: (v) => v.toFixed(3) },
+    { key: "obp",  label: "출루율왕",  type: "batter",  rate: true,  value: (r) => ((r.pa || 0) > 0 ? ((r.h || 0) + (r.bb || 0) + (r.hbp || 0)) / r.pa : 0), fmt: (v) => v.toFixed(3) },
     { key: "slg",  label: "장타율왕",  type: "batter",  rate: true,  value: (r) => { const ab = r.ab || 0; if (ab <= 0) return 0; const singles = Math.max(0, (r.h || 0) - (r.d || 0) - (r.t || 0) - (r.hr || 0)); return (singles + (r.d || 0) * 2 + (r.t || 0) * 3 + (r.hr || 0) * 4) / ab; }, fmt: (v) => v.toFixed(3) },
     { key: "wins", label: "다승왕",    type: "pitcher", count: true, value: (r) => r.w || 0,   fmt: (v) => String(v) },
     { key: "era",  label: "평균자책왕", type: "pitcher", rate: true, lowerBetter: true, value: (r) => ((r.ip || 0) > 0 ? ((r.er || 0) * 9) / r.ip : 99), fmt: (v) => v.toFixed(2) },
@@ -182,7 +182,7 @@
     const h = rec.h || 0;
     const singles = Math.max(0, h - (rec.d || 0) - (rec.t || 0) - (rec.hr || 0));
     const tb = singles + (rec.d || 0) * 2 + (rec.t || 0) * 3 + (rec.hr || 0) * 4;
-    const obp = pa > 0 ? +((h + bb) / pa).toFixed(3) : 0.0;
+    const obp = pa > 0 ? +((h + bb + (rec.hbp || 0)) / pa).toFixed(3) : 0.0;
     const slg = ab > 0 ? +(tb / ab).toFixed(3) : 0.0;
     const woba =
       player && typeof player.getWoba === "function" && pa > 0 && ab > 0

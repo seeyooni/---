@@ -3,14 +3,14 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **26개 모듈 / 69,656줄 / 1609개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **26개 모듈 / 69,697줄 / 1609개 최상위 심볼**.
 
 ## 요약
 
 | # | 모듈 | 줄 수 | KBO_GM 네임스페이스 | 심볼 수 |
 |---|---|---|---|---|
 | 1 | `src/gm-schema.js` | 1,485 | `KBO_GM.*` | 65 |
-| 2 | `src/gm-match-sim.js` | 1,069 | `KBO_GM.*` | 17 |
+| 2 | `src/gm-match-sim.js` | 1,109 | `KBO_GM.*` | 17 |
 | 3 | `src/gm-weekly-sim.js` | 2,290 | `KBO_GM.* + KBO_GM.WeeklySim` | 26 |
 | 4 | `src/gm-storage.js` | 654 | `KBO_GM.Storage` | 29 |
 | 5 | `src/gm-draft.js` | 1,729 | `KBO_GM.Draft` | 61 |
@@ -34,7 +34,7 @@
 | 23 | `src/gm-ui-facilities.js` | 1,610 | `KBO_GM.UIFacilities` | 32 |
 | 24 | `src/gm-ui-market.js` | 2,164 | `KBO_GM.UIMarket` | 35 |
 | 25 | `src/gm-ui-offseason.js` | 1,276 | `KBO_GM.UIOffseason` | 34 |
-| 26 | `src/gm-ui.js` | 14,206 | `KBO_GM.UIBridge + KBO_GM.UI` | 239 |
+| 26 | `src/gm-ui.js` | 14,207 | `KBO_GM.UIBridge + KBO_GM.UI` | 239 |
 
 ## 모듈별 심볼
 
@@ -44,7 +44,7 @@
 - **function**: `expectedWar`, `playerSurplusManwon`, `getGrowthPreset`, `coachTraitRoll`, `coachTraitFamily`, `coachTraitsOf`, `computeCoachEffects`, `grade`, `kmh`, `costFor`, `getMinSalary`, `scoutSpreadOf`, `isScoutExactRecord`, `scoutAllocTotal`, `scoutGroupOf`, `buildScoutErrorRanges`, `ageCoef`, `decayAccel`, `decayAt`, `createEmptySeasonRecord`, `normalizeTeamId`, `pickWeightedRng`, `genKoreanName`, `randomName`, `generatePitches`, `generatePlayer`, `initGMGameContext`
 - **const**: `api`, `SALARY_SCALE`, `BUDGET_SCALE`, `WAR_VALUE_MANWON`, `GROWTH_BY_DIFFICULTY`, `GROWTH`, `GROWTH_CAP_SHAPE`, `P_KEYS`, `B_KEYS`, `LABEL`, `PITCHES`, `POSITIONS`, `DRAFT_POSITION_MIX`, `COACH_TRAITS`, `DECAY`, `DECAYP`, `KBO_TEAM_META`, `clamp`, `pick`, `randInt`, `SCOUT_EXACT_PCT`, `SCOUT_ALLOC_KEYS`, `hashCode`, `TEAM_ID_ALIASES`, `KOR_SUR_W`, `KOR_SUR_RARE`, `KOR_GIV`, `EXCLUDED_NAMES`, `JPN_SUR`, `JPN_GIV`, `TWN_SUR`, `TWN_GIV`, `WEST_FIRST`, `WEST_LAST`, `SECONDARY_PITCH_POOL`
 
-### `src/gm-match-sim.js`  (1,069줄 · `KBO_GM.*`)
+### `src/gm-match-sim.js`  (1,109줄 · `KBO_GM.*`)
 
 - **function**: `buildMatchLineup`, `lgAdaptMul`, `posFamOf`, `applyPositionFamGrowth`, `createBatterBox`, `createPitcherBox`, `isSaveSituation`, `maybeChangePitcher`, `resolvePlateAppearance`, `simulateMatch`
 - **const**: `simApi`, `clamp`, `kmh`, `fmtIP`, `WEATHER_PRESETS`, `FIELD_POSITIONS`, `FOREIGN_ADAPT_CURVE`
@@ -167,7 +167,7 @@
 - **function**: `renderYouthViewingBoxHtml`, `getUserEstOverallPick`, `formatDraftAvailBadge`, `formatDraftValueBadge`, `renderMyDraftBoardHtml`, `matchesDraftPosFilter`, `renderDraftPoolTableHtml`, `renderDraftMyPicksLogHtml`, `renderDraftSubPanel`, `salaryGapBarHtml`, `renderSalarySubPanel`, `renderCampSubPanel`, `campResultChartHtml`
 - **const**: `GM`, `B`, `$`, `esc`, `fmtMoney`, `fmtHand`, `fmtMascot`, `fmtRange`, `toEokNum`, `clamp`, `statusLabel`, `coachTraitText`, `applyDraftFace`, `applySalaryFace`, `openPlayerModal`, `buildAmateurRankingHtml`, `buildNpbPoolHtml`, `evs`, `statusLabel`, `lastSeen`, `releaseActionBox`
 
-### `src/gm-ui.js`  (14,206줄 · `KBO_GM.UIBridge + KBO_GM.UI`)
+### `src/gm-ui.js`  (14,207줄 · `KBO_GM.UIBridge + KBO_GM.UI`)
 
 - **function**: `revealFAContract`, `deepLinkAttrs`, `renderTradeHistoryLogHtml`, `renderOfferListHtml`, `toEokNum`, `fromEokInput`, `toastIfClamped`, `fmtMoney`, `statusLabel`, `fmtHand`, `fmtMascot`, `isDebugMode`, `syncDebugElements`, `sameList`, `findAreaSub`, `currentAreaSub`, `resolveTaskTarget`, `navigateTo`, `renderAreaNav`, `renderStovePhaseStrip`, `alignNumericColumns`, `stripTitleDecor`, `pushNotif`, `showToast`, `recordUnexpectedError`, `renderNotifBadge`, `showMoment`, `showUsageRefusalModal`, `firedEndingPayload`, `showFiredEnding`, `openingCrossed`, `openingMomentPayload`, `yearSettlementMomentPayload`, `draftDayMomentPayload`, `faDeadlineMomentPayload`, `championMomentPayload`, `openNotifInbox`, `openFeatureSearch`, `renderFeatureSearchResults`, `applyTheme`, `toggleTheme`, `renderLobbySlots`, `renderCreatePlanPicker`, `renderCreateTeamGrid`, `openCreateGmForm`, `closeCreateGmForm`, `enterDashboardWithContext`, `returnToLobby`, `renderHeader`, `ddayBadge`, `renderTodaysTodoPanel`, `renderDailyNarrativeHtml`, `renderTodayReport`, `renderDeptReportStrip`, `renderDeptReportLog`, `renderOfficeTimeline`, `fmtRange`, `clamp`, `renderLeagueHealth`, `pennantGroupOf`, `applyPennantSub`, `formatPressHintChips`, `formatPressDeltaChips`, `closePressConf`, `openPressConf`, `renderPressRoom`, `renderPennantTab`, `renderMilitaryServiceBox`, `renderFuturesTrainingBox`, `renderMyOfficeCards`, `futuresTrainingSelectHtml`, `renderRosterTab`, `renderDevSigningPanel`, `renderOffseasonTab`, `renderStoveDynamics`, `applyDraftFace`, `applyPanelFace`, `applySalaryFace`, `applyFaFace`, `applyForeignFace`, `applyFacilitiesFace`, `applyManagerFace`, `renderNonFaSubPanel`, `renderProtectSubPanel`, `renderGmReportBox`, `renderDraft2SubPanel`, `renderLookupSubPanel`, `financeSparkHtml`, `monthlyCashflowHtml`, `openBudgetRequestModal`, `coachTraitText`, `openCoachAppointModal`, `collectLeagueNews`, `renderLeagueNews`, `recordSortHeadHtml`, `buildNpbPoolHtml`, `buildAmateurRankingHtml`, `renderStorageTab`, `openPlayerModal`, `openMatchBoxModalFromMatch`, `openMatchBoxModal`, `openDailyMatchBoxModal`, `openProtectionMandateModal`, `openTradeVetoModal`, `openBalanceCheckModal`, `startBalanceCheck`, `renderBalanceResultHtml`, `renderNonFAContractSectionHtml`, `openConfirmModal`, `renderReleasedMarketHtml`, `openNonFANegotiationModal`, `runDelegatedDraftIfReady`, `stopDraftLiveLoop`, `ensureDraftPickAllowed`, `finalizeDraftReportIfCompleted`, `recordSnipedProspect`, `startDraftLiveLoop`, `skipDraftToUserTurn`, `executeUserWarroomPick`, `runWiringAuditModal`, `syncRosterBlock`, `renderTDLGlobalBar`, `openTDLSummaryModal`, `renderAll`, `buildEcho`, `archiveEcho`, `archiveBestWeek`, `archiveMilestones`, `renderEchoStrip`, `openEchoDecisionSheet`, `upcomingDeadlines`, `renderSimHints`, `stopPolicy`, `anyStopPolicyOn`, `evaluateStopConditions`, `renderStopPolicyPanel`, `gmNotes`, `addGmNote`, `renderGmNotes`, `runDelegatedWeekTasks`, `publishStoveRumor`, `notifyAiLeagueTrades`, `advanceDaysUI`, `advanceWeeks`, `attachDialogA11y`, `bindModalA11y`, `tutorialEls`, `showTutorialStep`, `startTutorial`, `endTutorial`, `maybeStartTutorial`, `closeSystemMenu`, `bindFrontOfficeNav`, `bindEvents`, `bootGMDashboard`
 - **const**: `GM`, `$`, `esc`, `Fx`, `STATUS_LABEL`, `STATE`, `AREAS`, `NUMERIC_CELL`, `LEADING_DECOR`, `EMOJI_RE`, `plainText`, `errorLog`, `FEATURE_SEARCH`, `PENNANT_SUBS`, `PENNANT_GROUPS`, `renderHonorNoticeBanner`, `hasCareerPendingDecision`, `guardCareerMutation`, `showInaugurationMoment`, `onTeamSwitchedUI`, `careerVerdictPayload`, `renderCareerGlobalBar`, `hasNationalTeamPendingCallup`, `renderNationalTeamGlobalBar`, `openNationalTeamCallupModal`, `openNationalTeamResultModal`, `findUpcomingMajorCallupNoticeDays`, `renderCareerNoticeBanner`, `renderCareerPanel`, `DRAFT_FACES`, `SALARY_FACES`, `FA_FACES`, `FOREIGN_FACES`, `FACILITIES_FACES`, `MANAGER_FACES`, `renderPostingSubPanel`, `renderYouthViewingBoxHtml`, `getUserEstOverallPick`, `formatDraftAvailBadge`, `formatDraftValueBadge`, `renderMyDraftBoardHtml`, `renderDraftPoolTableHtml`, `renderDraftMyPicksLogHtml`, `renderDraftSubPanel`, `salaryGapBarHtml`, `renderSalarySubPanel`, `faWindowOpenNow`, `readIncentiveClauses`, `mountIncentiveClauseBuilder`, `renderFAProposalEval`, `renderFASubPanel`, `foreignReportSummary`, `addDaysISO`, `applyNpbScoutProgress`, `resolveForeignScoutRequests`, `LOOKUP_POS_OPTIONS`, `lookupPosMatch`, `renderForeignSubPanel`, `renderTradeSubPanel`, `renderOverseasBox`, `renderCampSubPanel`, `campResultChartHtml`, `renderSeasonRetroHtml`, `renderRecordsTab`, `renderHallOfFameSubtab`, `renderFacilitiesTab`, `renderManagerTab`, `renderDeptHeadsPanel`, `ECHO_TARGET`, `ECHO_ARCHIVE_CAP`, `ECHO_MILESTONE_KEYWORDS`, `STOP_POLICY_DEFAULT`, `STOP_POLICY_META`, `TUTORIAL_STEPS`

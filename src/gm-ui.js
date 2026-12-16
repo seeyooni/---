@@ -2975,7 +2975,7 @@
 
     // 2) 우리 구단 팀 타율 / 팀 평균자책점 / 팀 홈런 / 팀 WAR 요약
     const allMy = userTeam.getAllPlayers();
-    let totAB = 0, totH = 0, totHR = 0, totPA = 0, totBB = 0;
+    let totAB = 0, totH = 0, totHR = 0, totPA = 0, totBB = 0, totHBP = 0;
     let totIP = 0, totER = 0, totK = 0, totWar = 0;
     allMy.forEach((p) => {
       const rec = p.rec || {};
@@ -2986,6 +2986,7 @@
         totHR += rec.hr || 0;
         totPA += rec.pa || 0;
         totBB += rec.bb || 0;
+        totHBP += rec.hbp || 0;
       } else {
         totIP += rec.ip || 0;
         totER += rec.er || 0;
@@ -2993,7 +2994,7 @@
       }
     });
     const teamAvg = totAB > 0 ? (totH / totAB).toFixed(3) : ".000";
-    const teamObp = totPA > 0 ? ((totH + totBB) / totPA).toFixed(3) : ".000";
+    const teamObp = totPA > 0 ? ((totH + totBB + totHBP) / totPA).toFixed(3) : ".000";
     const teamEra = totIP > 0 ? ((totER * 9) / totIP).toFixed(2) : "0.00";
 
     const statSummaryEl = sub === "status" ? $("pennantTeamStatSummary") : null;
@@ -6959,7 +6960,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         .filter((x) => x.role === "batter")
         .map(
           (b) =>
-            `<tr><td>${b.batOrder}</td><td>${esc(b.name)} (${b.pos})</td><td class="tnum">${b.ab}</td><td class="tnum">${b.h}</td><td class="tnum">${b.hr}</td><td class="tnum">${b.rbi}</td><td class="tnum">${b.bb}</td><td class="tnum">${b.k}</td></tr>`
+            `<tr><td>${b.batOrder}</td><td>${esc(b.name)} (${b.pos})</td><td class="tnum">${b.ab}</td><td class="tnum">${b.h}</td><td class="tnum">${b.hr}</td><td class="tnum">${b.rbi}</td><td class="tnum">${b.bb}</td><td class="tnum">${b.hbp || 0}</td><td class="tnum">${b.k}</td></tr>`
         )
         .join("");
 
@@ -6975,10 +6976,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     $("gmModalBody").innerHTML = `
       <div class="table-wrap" style="margin-bottom:12px">
         <table class="gm-table compact">
-          <thead><tr><th>팀</th>${innHeaders}<th>R</th></tr></thead>
+          <thead><tr><th>팀</th>${innHeaders}<th>R</th><th>E</th></tr></thead>
           <tbody>
-            <tr><td><strong>${esc(awayTeam ? awayTeam.name : m.awayTeamId)}</strong></td>${awayInns}<td class="tnum font-bold">${m.awayScore}</td></tr>
-            <tr><td><strong>${esc(homeTeam ? homeTeam.name : m.homeTeamId)}</strong></td>${homeInns}<td class="tnum font-bold">${m.homeScore}</td></tr>
+            <tr><td><strong>${esc(awayTeam ? awayTeam.name : m.awayTeamId)}</strong></td>${awayInns}<td class="tnum font-bold">${m.awayScore}</td><td class="tnum">${m.awayErrors ?? 0}</td></tr>
+            <tr><td><strong>${esc(homeTeam ? homeTeam.name : m.homeTeamId)}</strong></td>${homeInns}<td class="tnum font-bold">${m.homeScore}</td><td class="tnum">${m.homeErrors ?? 0}</td></tr>
           </tbody>
         </table>
       </div>
@@ -6986,7 +6987,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         <div>
           <strong>원정 타자 / 투수 기록</strong>
           <table class="gm-table compact" style="margin-top:6px">
-            <thead><tr><th>#</th><th>타자</th><th>타수</th><th>안타</th><th>홈런</th><th>타점</th><th>볼넷</th><th>삼진</th></tr></thead>
+            <thead><tr><th>#</th><th>타자</th><th>타수</th><th>안타</th><th>홈런</th><th>타점</th><th>볼넷</th><th>사구</th><th>삼진</th></tr></thead>
             <tbody>${formatBatters(m.awayBoxScore)}</tbody>
           </table>
           <table class="gm-table compact" style="margin-top:8px">
@@ -6997,7 +6998,7 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         <div>
           <strong>홈 타자 / 투수 기록</strong>
           <table class="gm-table compact" style="margin-top:6px">
-            <thead><tr><th>#</th><th>타자</th><th>타수</th><th>안타</th><th>홈런</th><th>타점</th><th>볼넷</th><th>삼진</th></tr></thead>
+            <thead><tr><th>#</th><th>타자</th><th>타수</th><th>안타</th><th>홈런</th><th>타점</th><th>볼넷</th><th>사구</th><th>삼진</th></tr></thead>
             <tbody>${formatBatters(m.homeBoxScore)}</tbody>
           </table>
           <table class="gm-table compact" style="margin-top:8px">

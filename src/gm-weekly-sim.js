@@ -128,7 +128,7 @@
       const bb = rec.bb || 0;
 
       const avg = ab > 0 ? +(h / ab).toFixed(3) : 0.0;
-      const obp = pa > 0 ? +((h + bb) / pa).toFixed(3) : 0.0;
+      const obp = pa > 0 ? +((h + bb + (rec.hbp || 0)) / pa).toFixed(3) : 0.0;
       const singles = Math.max(0, h - d - t - hr);
       const tb = singles + d * 2 + t * 3 + hr * 4;
       const slg = ab > 0 ? +(tb / ab).toFixed(3) : 0.0;

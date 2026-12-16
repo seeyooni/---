@@ -289,6 +289,7 @@
       rbi: 0,
       r: 0,
       bb: 0,
+      hbp: 0,
       k: 0,
       sb: 0,
       cs: 0,
@@ -318,6 +319,7 @@
       h: 0,
       hr: 0,
       bb: 0,
+      hbp: 0,
       k: 0,
       pitchCount: 0,
       pitchLimit,
@@ -414,7 +416,7 @@
   /**
    * v16.8 공식 기반 단일 타석(PA) 결과 판정
    * @returns {{ outcome: string, pitchesUsed: number, topVelo: number }}
-   * outcome: 'BB' | 'K' | 'HR' | '3B' | '2B' | '1B' | 'GIDP' | 'OUT'
+   * outcome: 'BB' | 'HBP' | 'K' | 'HR' | '3B' | '2B' | '1B' | 'GIDP' | 'E' | 'OUT'
    */
   function resolvePlateAppearance(batter, pitcherBox, park, weather, bases, outs, staffBonus, rng) {
     const pitcher = pitcherBox.playerRef;
@@ -463,6 +465,12 @@
       return { outcome: "BB", pitchesUsed: Math.max(4, pitchesUsed), topVelo };
     }
 
+    // 1-B. 사구(HBP) 판정 — 제구가 나쁠수록 잦다. 타수 미산입·볼넷과 같은 진루
+    const hbpProb = clamp(0.0125 + (65 - ctrl) * 0.00016, 0.004, 0.026);
+    if (rng() < hbpProb) {
+      return { outcome: "HBP", pitchesUsed: Math.max(1, pitchesUsed - 1), topVelo };
+    }
+
     // 2. 삼진(K) 판정
     const pitStrikeDom = stuff * 0.38 + velo * 0.26 + pAvg * 0.22 + mov * 0.14;
     const batWhiffRes = con * 0.65 + eye * 0.35;
@@ -506,7 +514,12 @@
       return { outcome: "1B", pitchesUsed, topVelo };
     }
 
-    // 4. 범타: 1루 주자 있고 2아웃 미만일 때 병살타(GIDP) 판정
+    // 4. 범타: 실책(E) 판정 후, 1루 주자 있고 2아웃 미만일 때 병살타(GIDP) 판정
+    // 실책 확률 — 팀 수비가 낮을수록 높다 (평균 ~0.6개/팀경기)
+    const errorProb = clamp(0.032 + (70 - (pitcherBox.teamDefense || 70)) * 0.0007, 0.006, 0.080);
+    if (rng() < errorProb) {
+      return { outcome: "E", pitchesUsed, topVelo };
+    }
     if (bases[0] && outs < 2) {
       const gidpProb = clamp(0.115 + (mov - spd) * 0.0018, 0.045, 0.220);
       if (rng() < gidpProb) {
@@ -590,6 +603,7 @@
             (team.getCoachEffect ? team.getCoachEffect("benchMul") : 1.0) // [C-3] 수석코치 전체 보너스 곱
         },
         score: 0,
+        errors: 0,
         inningScores: []
       };
     };
@@ -621,7 +635,8 @@
       const respPitcher = (runnerObj && runnerObj.responsiblePitcherBox) || defState.currentPitcherBox;
       if (respPitcher) {
         respPitcher.rAllowed += 1;
-        respPitcher.er += 1;
+        // 실책으로 출루·진루한 주자의 득점은 비자책 (실점에는 포함)
+        if (!(runnerObj && runnerObj.unearned)) respPitcher.er += 1;
       }
 
       // 동점에서 앞서가는 결승점(Go-ahead run)이 나온 순간 책임 투수 기록
@@ -722,6 +737,15 @@
           if (bases[0] && bases[1]) bases[2] = bases[1];
           if (bases[0]) bases[1] = bases[0];
           bases[0] = runnerSelf;
+        } else if (paRes.outcome === "HBP") {
+          curBatterBox.hbp += 1;
+          curPitcherBox.hbp += 1;
+          if (bases[0] && bases[1] && bases[2]) {
+            scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
+          }
+          if (bases[0] && bases[1]) bases[2] = bases[1];
+          if (bases[0]) bases[1] = bases[0];
+          bases[0] = runnerSelf;
         } else if (paRes.outcome === "K") {
           curBatterBox.ab += 1;
           curBatterBox.k += 1;
@@ -800,6 +824,18 @@
             scoreRunner(bases[2], offSide, offState, defState, curBatterBox, false);
           }
           bases = [null, bases[1], null];
+        } else if (paRes.outcome === "E") {
+          // 실책 출루 — 타수 1, 안타 아님. 주자·타자 모두 1루 진루, 이후 득점은 비자책
+          curBatterBox.ab += 1;
+          defState.errors = (defState.errors || 0) + 1;
+          const errRunner = { batterBox: curBatterBox, responsiblePitcherBox: curPitcherBox, unearned: true };
+          if (bases[0] && bases[1] && bases[2]) {
+            bases[2].unearned = true;
+            scoreRunner(bases[2], offSide, offState, defState, curBatterBox, false);
+          }
+          if (bases[0] && bases[1]) { bases[2] = bases[1]; bases[2].unearned = true; }
+          if (bases[0]) { bases[1] = bases[0]; bases[1].unearned = true; }
+          bases[0] = errRunner;
         } else {
           // 일반 범타(OUT) 및 희생플라이 처리
           curBatterBox.ab += 1;
@@ -924,6 +960,7 @@
           rec.t = (rec.t || 0) + b.t;
           rec.hr = (rec.hr || 0) + b.hr;
           rec.bb = (rec.bb || 0) + b.bb;
+          rec.hbp = (rec.hbp || 0) + b.hbp;
           rec.k = (rec.k || 0) + b.k;
           rec.rbi = (rec.rbi || 0) + b.rbi;
           rec.r = (rec.r || 0) + b.r;
@@ -953,6 +990,7 @@
           rec.er = (rec.er || 0) + p.er;
           rec.k = (rec.k || 0) + p.k;
           rec.bb = (rec.bb || 0) + p.bb;
+          rec.hbp = (rec.hbp || 0) + p.hbp;
           rec.h = (rec.h || 0) + p.h;
           rec.hr = (rec.hr || 0) + p.hr;
           if (p.maxV > (rec.maxV || 0)) rec.maxV = p.maxV;
@@ -1041,6 +1079,8 @@
       awayTeamId: awayTeam.id,
       homeScore: home.score,
       awayScore: away.score,
+      homeErrors: home.errors || 0,
+      awayErrors: away.errors || 0,
       innings: {
         total: totalInnings,
         away: away.inningScores,
