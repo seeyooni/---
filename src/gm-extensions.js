@@ -7446,6 +7446,24 @@
     const mustDo = [];
     const recommended = [];
 
+    // (M-0) 매주 월요일 정례 프런트 전략회의 — 당일 의결 전까지 필수 업무
+    if (
+      gm &&
+      gm.DeptHeads &&
+      typeof gm.DeptHeads.getWeeklyMeetingStatus === "function" &&
+      gm.DeptHeads.getWeeklyMeetingStatus(context).required
+    ) {
+      mustDo.push({
+        id: "WEEKLY_STRATEGY_MEETING",
+        priority: "MUST_DO",
+        badge: "🔴 필수",
+        title: "월요일 정례 프런트 전략회의",
+        desc: "이번 주 월요일 회의를 아직 열지 않았습니다. 안건을 골라 의결한 뒤 날짜를 진행하세요.",
+        targetTab: "facilities",
+        targetSubTab: ""
+      });
+    }
+
     // ─────────────────────────────────────────────────────────────────────
     // 🔴 1. 필수 할 일 (Must-Do) 점검
     // ─────────────────────────────────────────────────────────────────────

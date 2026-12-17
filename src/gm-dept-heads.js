@@ -891,9 +891,22 @@
   const MEETING_COOLDOWN_DAYS = 21;
   const MEETING_CONVENE_COOLDOWN_DAYS = 7;
 
+  function getWeeklyMeetingStatus(context) {
+    const date = String((context && context.currentDate) || "");
+    const ms = Date.parse(date);
+    const isMonday = Number.isFinite(ms) && new Date(ms).getUTCDay() === 1;
+    const hist = context && Array.isArray(context.deptMeetingHistory) ? context.deptMeetingHistory : [];
+    const heldToday = isMonday && hist.some((h) => h && h.date === date);
+    return { date, isMonday, heldToday, required: isMonday && !heldToday };
+  }
+
   function getMeetingCooldown(context) {
     const hist = context && Array.isArray(context.deptMeetingHistory) ? context.deptMeetingHistory : [];
     const last = hist.length ? hist[hist.length - 1] : null;
+    // 월요일 정례 회의는 의무 — 직전 회의 후 7일이 안 지났어도 그 주 월요일에는 열 수 있다
+    if (getWeeklyMeetingStatus(context).required) {
+      return { canConvene: true, daysLeft: 0, lastDate: last ? last.date : null, mandatoryMonday: true };
+    }
     if (!last || !last.date || !context || !context.currentDate) {
       return { canConvene: true, daysLeft: 0, lastDate: last ? last.date : null };
     }
@@ -4065,6 +4078,7 @@
     MEETING_SCENARIO_COUNT: MEETING_SCENARIOS.length,
     ensureConflictState,
     getClubConflictSummary,
+    getWeeklyMeetingStatus,
     getMeetingCooldown,
     getAvailableMeetings,
     createMeetingSession,

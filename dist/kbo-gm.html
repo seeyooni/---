@@ -30418,6 +30418,24 @@
     const mustDo = [];
     const recommended = [];
 
+    // (M-0) 매주 월요일 정례 프런트 전략회의 — 당일 의결 전까지 필수 업무
+    if (
+      gm &&
+      gm.DeptHeads &&
+      typeof gm.DeptHeads.getWeeklyMeetingStatus === "function" &&
+      gm.DeptHeads.getWeeklyMeetingStatus(context).required
+    ) {
+      mustDo.push({
+        id: "WEEKLY_STRATEGY_MEETING",
+        priority: "MUST_DO",
+        badge: "🔴 필수",
+        title: "월요일 정례 프런트 전략회의",
+        desc: "이번 주 월요일 회의를 아직 열지 않았습니다. 안건을 골라 의결한 뒤 날짜를 진행하세요.",
+        targetTab: "facilities",
+        targetSubTab: ""
+      });
+    }
+
     // ─────────────────────────────────────────────────────────────────────
     // 🔴 1. 필수 할 일 (Must-Do) 점검
     // ─────────────────────────────────────────────────────────────────────
@@ -51525,9 +51543,22 @@
   const MEETING_COOLDOWN_DAYS = 21;
   const MEETING_CONVENE_COOLDOWN_DAYS = 7;
 
+  function getWeeklyMeetingStatus(context) {
+    const date = String((context && context.currentDate) || "");
+    const ms = Date.parse(date);
+    const isMonday = Number.isFinite(ms) && new Date(ms).getUTCDay() === 1;
+    const hist = context && Array.isArray(context.deptMeetingHistory) ? context.deptMeetingHistory : [];
+    const heldToday = isMonday && hist.some((h) => h && h.date === date);
+    return { date, isMonday, heldToday, required: isMonday && !heldToday };
+  }
+
   function getMeetingCooldown(context) {
     const hist = context && Array.isArray(context.deptMeetingHistory) ? context.deptMeetingHistory : [];
     const last = hist.length ? hist[hist.length - 1] : null;
+    // 월요일 정례 회의는 의무 — 직전 회의 후 7일이 안 지났어도 그 주 월요일에는 열 수 있다
+    if (getWeeklyMeetingStatus(context).required) {
+      return { canConvene: true, daysLeft: 0, lastDate: last ? last.date : null, mandatoryMonday: true };
+    }
     if (!last || !last.date || !context || !context.currentDate) {
       return { canConvene: true, daysLeft: 0, lastDate: last ? last.date : null };
     }
@@ -54699,6 +54730,7 @@
     MEETING_SCENARIO_COUNT: MEETING_SCENARIOS.length,
     ensureConflictState,
     getClubConflictSummary,
+    getWeeklyMeetingStatus,
     getMeetingCooldown,
     getAvailableMeetings,
     createMeetingSession,
@@ -71194,6 +71226,28 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
     });
   }
 
+  function isWeeklyMeetingRequired(ctx) {
+    return Boolean(
+      ctx &&
+      GM.DeptHeads &&
+      typeof GM.DeptHeads.getWeeklyMeetingStatus === "function" &&
+      GM.DeptHeads.getWeeklyMeetingStatus(ctx).required
+    );
+  }
+
+  function daysUntilWeeklyMeeting(ctx) {
+    const ms = Date.parse(String((ctx && ctx.currentDate) || ""));
+    if (!Number.isFinite(ms)) return 7;
+    return ((8 - new Date(ms).getUTCDay()) % 7) || 7;
+  }
+
+  function openMandatoryWeeklyMeeting(ctx) {
+    showToast("월요일 정례 프런트 전략회의를 마친 뒤 날짜를 진행할 수 있습니다.", "info");
+    if (GM.UIFacilities && typeof GM.UIFacilities.openDeptMeetingModal === "function") {
+      GM.UIFacilities.openDeptMeetingModal("");
+    }
+  }
+
   function advanceDaysUI(days = 1) {
     stopDraftLiveLoop();
     const ctx = STATE.ctx;
@@ -71212,6 +71266,12 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       STATE.activeTab = "pennant";
       STATE.pennantSubTab = "career";
       renderAll();
+      return;
+    }
+
+    // 매주 월요일 정례 전략회의 — 미의결이면 어떤 방식으로도 날짜를 진행하지 않는다
+    if (isWeeklyMeetingRequired(ctx)) {
+      openMandatoryWeeklyMeeting(ctx);
       return;
     }
 
@@ -71240,6 +71300,8 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       if (untilPs > 0 && untilPs < days) stops.push({ kind: "POSTSEASON", diff: untilPs, iso: psISO });
       if (untilSecDraft > 0 && untilSecDraft < days) stops.push({ kind: "SEC_DRAFT", diff: untilSecDraft, iso: secDraftISO });
       if (upcomingNt && upcomingNt.diff > 0 && upcomingNt.diff < days) stops.push({ kind: "NT", diff: upcomingNt.diff });
+      const untilMeeting = daysUntilWeeklyMeeting(ctx);
+      if (untilMeeting < days) stops.push({ kind: "MEETING", diff: untilMeeting });
       stops.sort((a, b) => a.diff - b.diff);
 
       if (stops.length) {
@@ -71257,6 +71319,9 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         } else if (first.kind === "SEC_DRAFT") {
           pushNotif(`[2차 드래프트 본 지명] ${ctx.currentYear}년 11월 11일 — 자동 진행을 멈췄습니다. 순번제 지명을 진행하세요.`, "info");
           showToast(`2차 드래프트 본 지명 개막 — 자동 진행을 멈췄습니다 (${first.iso})`, "info");
+        } else if (first.kind === "MEETING") {
+          pushNotif("[월요일 정례 회의] 자동 진행을 멈췄습니다. 이번 주 전략회의를 의결하세요.", "info");
+          openMandatoryWeeklyMeeting(ctx);
         }
         return;
       }
@@ -72716,8 +72781,14 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
             let guard = 0;
             const collected = [];
             while (String(ctx.currentDate) < target && guard++ < 40) {
+              if (isWeeklyMeetingRequired(ctx)) {
+                openMandatoryWeeklyMeeting(ctx);
+                break;
+              }
               const left = Math.round((Date.parse(target) - Date.parse(ctx.currentDate)) / 86400000);
               let stepDays = Math.max(1, Math.min(30, left));
+              // 월요일 정례 회의를 건너뛰지 않도록 다음 월요일에서 멈춘다
+              stepDays = Math.min(stepDays, daysUntilWeeklyMeeting(ctx));
               if (String(ctx.currentDate) < jan1Target) {
                 const untilJan1 = Math.round((Date.parse(jan1Target) - Date.parse(ctx.currentDate)) / 86400000);
                 if (untilJan1 > 0 && untilJan1 < stepDays) stepDays = untilJan1;
@@ -72725,6 +72796,10 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
               runDelegatedWeekTasks(ctx); // [3b] 진행 전 팀장 처리 — 엔진 마감 자동처리가 팀장 기본안을 가로채지 않게(advanceDaysUI 와 같은 순서)
               const r = GM.Setup.advanceDays(ctx, stepDays);
               runDelegatedWeekTasks(ctx); // 진행 중 새로 생긴 일도 이어서 처리
+              if (isWeeklyMeetingRequired(ctx)) {
+                openMandatoryWeeklyMeeting(ctx);
+                break;
+              }
               if (r) {
                 buildEcho(r, ctx);
                 publishStoveRumor(ctx);
