@@ -6682,12 +6682,15 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       : legacy.type === "pitcher"
         ? `<td class="tnum">${legacy.pit.era.toFixed(2)}</td><td class="tnum">${legacy.pit.w}-${legacy.pit.l}-${legacy.pit.sv}</td><td class="tnum">${legacy.pit.k}</td>`
         : `<td class="tnum">${legacy.bat.avg.toFixed(3)}</td><td class="tnum">${legacy.bat.hr}</td><td class="tnum">${legacy.bat.rbi}</td>`;
-    const recordExtraCur = player.type === "pitcher" ? [`경기 ${m.g || 0}`, `이닝 ${Number(m.ip || 0).toFixed(1)}`] : [`경기 ${m.g || 0}`, `OPS ${(m.ops || 0).toFixed(3)}`];
+    const recordExtraCur =
+      player.type === "pitcher"
+        ? [`경기 ${m.g || 0}`, `이닝 ${Number(m.ip || 0).toFixed(1)}`, `QS ${m.qs || 0}`, `CG ${m.cg || 0}`, `SHO ${m.sho || 0}`, `블론 ${m.bs || 0}`]
+        : [`경기 ${m.g || 0}`, `OPS ${(m.ops || 0).toFixed(3)}`, `실책 ${m.e || 0}`, `도루저지 ${m.csDef || 0}`];
     const recordExtraTot = !showLegacy
       ? []
       : legacy.type === "pitcher"
-        ? [`경기 ${legacy.pit.g}`, `이닝 ${legacy.pit.ip.toFixed(1)}`]
-        : [`경기 ${legacy.bat.g}`, `도루 ${legacy.bat.sb}`, `OPS ${legacy.bat.ops.toFixed(3)}`];
+        ? [`경기 ${legacy.pit.g}`, `이닝 ${legacy.pit.ip.toFixed(1)}`, `QS ${legacy.pit.qs || 0}`, `CG ${legacy.pit.cg || 0}`, `SHO ${legacy.pit.sho || 0}`, `블론 ${legacy.pit.bs || 0}`]
+        : [`경기 ${legacy.bat.g}`, `도루 ${legacy.bat.sb}`, `OPS ${legacy.bat.ops.toFixed(3)}`, `실책 ${legacy.bat.e || 0}`, `도루저지 ${legacy.bat.csDef || 0}`];
     const recordCaption = `이번 시즌 ${recordExtraCur.join(" · ")}${recordExtraTot.length ? ` / 통산 ${recordExtraTot.join(" · ")}` : ""}${showLegacy && legacyNote ? ` (${legacyNote})` : ""}`;
 
     const modalBody = $("gmModalBody");
@@ -6962,17 +6965,21 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         .filter((x) => x.role === "batter")
         .map(
           (b) =>
-            `<tr><td>${b.batOrder}</td><td>${esc(b.name)} (${b.pos})</td><td class="tnum">${b.ab}</td><td class="tnum">${b.h}</td><td class="tnum">${b.hr}</td><td class="tnum">${b.rbi}</td><td class="tnum">${b.bb}</td><td class="tnum">${b.hbp || 0}</td><td class="tnum">${b.k}</td></tr>`
+            `<tr><td>${b.batOrder}</td><td>${esc(b.name)} (${b.pos})${b.e ? ` <span class="tiny muted">E${b.e}</span>` : ""}</td><td class="tnum">${b.ab}</td><td class="tnum">${b.h}</td><td class="tnum">${b.hr}</td><td class="tnum">${b.rbi}</td><td class="tnum">${b.bb}</td><td class="tnum">${b.hbp || 0}</td><td class="tnum">${b.k}</td></tr>`
         )
         .join("");
 
     const formatPitchers = (boxArr) =>
       boxArr
         .filter((x) => x.role === "pitcher")
-        .map(
-          (p) =>
-            `<tr><td>${esc(p.name)} ${p.decision ? `<strong>(${p.decision})</strong>` : ""}</td><td class="tnum">${p.ip}</td><td class="tnum">${p.h}</td><td class="tnum">${p.er}</td><td class="tnum">${p.bb}</td><td class="tnum">${p.k}</td><td class="tnum">${p.pitchCount}구 (${p.maxV}km)</td></tr>`
-        )
+        .map((p) => {
+          const marks = [];
+          if (p.bs) marks.push("BS");
+          if (p.qs) marks.push("QS");
+          if (p.cg) marks.push("CG");
+          if (p.sho) marks.push("SHO");
+          return `<tr><td>${esc(p.name)} ${p.decision ? `<strong>(${p.decision})</strong>` : ""}${marks.length ? ` <span class="tiny muted">${marks.join(" ")}</span>` : ""}</td><td class="tnum">${p.ip}</td><td class="tnum">${p.h}</td><td class="tnum">${p.er}</td><td class="tnum">${p.bb}</td><td class="tnum">${p.k}</td><td class="tnum">${p.pitchCount}구 (${p.maxV}km)</td></tr>`;
+        })
         .join("");
 
     $("gmModalBody").innerHTML = `

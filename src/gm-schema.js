@@ -430,8 +430,8 @@
 
   function createEmptySeasonRecord(type) {
     return type === "pitcher"
-      ? { g: 0, gs: 0, ip: 0, er: 0, k: 0, bb: 0, hbp: 0, wp: 0, bk: 0, h: 0, hr: 0, w: 0, l: 0, sv: 0, hld: 0, maxV: 0 }
-      : { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, hbp: 0, sf: 0, sh: 0, pb: 0, k: 0, rbi: 0, r: 0, sb: 0, sb2: 0, sb3: 0, ds: 0, cs: 0, gidp: 0 };
+      ? { g: 0, gs: 0, ip: 0, er: 0, k: 0, bb: 0, hbp: 0, wp: 0, bk: 0, h: 0, hr: 0, w: 0, l: 0, sv: 0, hld: 0, bs: 0, qs: 0, cg: 0, sho: 0, maxV: 0 }
+      : { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, hbp: 0, sf: 0, sh: 0, pb: 0, k: 0, rbi: 0, r: 0, sb: 0, sb2: 0, sb3: 0, ds: 0, cs: 0, e: 0, po: 0, a: 0, csDef: 0, sbAllowed: 0, gidp: 0 };
   }
 
   /* ═══════════════════════════════════════════════════════════════════════

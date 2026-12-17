@@ -264,7 +264,7 @@
                           <td>${p.pos}</td>
                           <td class="tnum num">${m.g}</td>
                           <td class="tnum num">${m.ip}</td>
-                          <td class="tnum num">${m.w}승 ${m.l}패 ${m.sv}세 ${m.hld}홀</td>
+                          <td class="tnum num">${m.w}승 ${m.l}패 ${m.sv}세 ${m.hld}홀<br><span class="tiny muted">${m.bs || 0}BS · ${m.qs || 0}QS · ${m.cg || 0}CG</span></td>
                           <td class="tnum num font-bold">${m.era.toFixed(2)}</td>
                           <td class="tnum num">${m.whip.toFixed(2)}</td>
                           <td class="tnum num">${m.k}</td>

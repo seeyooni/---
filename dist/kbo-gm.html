@@ -7213,8 +7213,8 @@
 
   function createEmptySeasonRecord(type) {
     return type === "pitcher"
-      ? { g: 0, gs: 0, ip: 0, er: 0, k: 0, bb: 0, hbp: 0, wp: 0, bk: 0, h: 0, hr: 0, w: 0, l: 0, sv: 0, hld: 0, maxV: 0 }
-      : { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, hbp: 0, sf: 0, sh: 0, pb: 0, k: 0, rbi: 0, r: 0, sb: 0, sb2: 0, sb3: 0, ds: 0, cs: 0, gidp: 0 };
+      ? { g: 0, gs: 0, ip: 0, er: 0, k: 0, bb: 0, hbp: 0, wp: 0, bk: 0, h: 0, hr: 0, w: 0, l: 0, sv: 0, hld: 0, bs: 0, qs: 0, cg: 0, sho: 0, maxV: 0 }
+      : { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, hbp: 0, sf: 0, sh: 0, pb: 0, k: 0, rbi: 0, r: 0, sb: 0, sb2: 0, sb3: 0, ds: 0, cs: 0, e: 0, po: 0, a: 0, csDef: 0, sbAllowed: 0, gidp: 0 };
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -8571,6 +8571,11 @@
       sb3: 0,
       ds: 0,
       pb: 0,
+      e: 0,
+      po: 0,
+      a: 0,
+      csDef: 0,
+      sbAllowed: 0,
       gidp: 0,
       defInnGame: 0,
       playerRef: player
@@ -8606,6 +8611,10 @@
       pitchLimit,
       maxV: 0,
       decision: null, // 'W' | 'L' | 'SV' | 'HLD' | null
+      bs: 0,
+      qs: false,
+      cg: false,
+      sho: false,
       enteredInSaveSit: false,
       adaptMul: lgAdaptMul(player, "pitcher"),
       playerRef: player
@@ -8635,10 +8644,13 @@
 
     let shouldChange = false;
     if (curP.isStarter) {
+      // 완투 도전: 6이닝 이상을 2자책 이하로 막고 리드/동점이면 감독이 한계 투구 수를 늘려 맡긴다
+      const cgPush = curP.er <= 2 && curP.outs >= 18 && scoreDiffForDef >= 0 && inning >= 7;
+      const effMax = cgPush ? Math.round(effLimit * 1.35) : effLimit;
       // 9회 세이브 상황이고 전문 마무리가 대기 중이면 교체
-      if (inning >= 9 && scoreDiffForDef >= 1 && scoreDiffForDef <= 3 && defState.closer && !defState.usedPitcherIds.has(defState.closer.id) && curP.pitchCount >= effLimit * 0.85) {
+      if (inning >= 9 && !cgPush && scoreDiffForDef >= 1 && scoreDiffForDef <= 3 && defState.closer && !defState.usedPitcherIds.has(defState.closer.id) && curP.pitchCount >= effLimit * 0.85) {
         shouldChange = true;
-      } else if (curP.pitchCount >= effLimit) {
+      } else if (curP.pitchCount >= effMax) {
         shouldChange = true;
       } else if (curP.er >= 5 && inning >= 4) {
         shouldChange = true;
@@ -8944,6 +8956,114 @@
       });
     };
 
+    // ── 개인 수비 기록 — 난수 스트림을 소비하지 않는 결정론적 가중 배정 ──
+    let fieldingSeq = 0;
+    const fieldingHash = (s) => {
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    };
+    const fieldSalt = (tag, state) =>
+      `${tag}:${++fieldingSeq}:${(state && state.team && state.team.id) || ""}`;
+    const activeFielders = (state) =>
+      state.batterBoxes.filter((b) => b && b.pos !== "DH" && b.playerRef && b.playerRef.type !== "pitcher");
+    const pickFielderFrom = (boxes, weights, salt) => {
+      if (!boxes.length) return null;
+      const list = boxes.map((b) => ({ b, w: Math.max(0, Math.round((weights[b.pos] || 0) * 100)) }));
+      const total = list.reduce((s, x) => s + x.w, 0);
+      if (total <= 0) return boxes[0];
+      let roll = fieldingHash(salt) % total;
+      for (const x of list) {
+        if (roll < x.w) return x.b;
+        roll -= x.w;
+      }
+      return boxes[boxes.length - 1];
+    };
+    const pickFielder = (state, weights, salt) => pickFielderFrom(activeFielders(state), weights, salt);
+    const catcherBoxOf = (state) =>
+      state.batterBoxes.find((b) => b && b.pos === "C" && b.playerRef && b.playerRef.type !== "pitcher") || null;
+    const ERROR_WEIGHTS = { C: 0.4, "1B": 0.6, "2B": 1.1, "3B": 1.2, SS: 1.5, LF: 0.8, CF: 0.8, RF: 0.8 };
+    const OUTFIELD_WEIGHTS = { LF: 0.32, CF: 0.36, RF: 0.32 };
+    const INFIELD_ASSIST_WEIGHTS = { SS: 0.32, "2B": 0.26, "3B": 0.22, "1B": 0.15, C: 0.05 };
+    const ANY_FIELD_WEIGHTS = { C: 1, "1B": 1, "2B": 1, "3B": 1, SS: 1, LF: 1, CF: 1, RF: 1 };
+    const chargeFieldingError = (state, salt) => {
+      const f = pickFielder(state, ERROR_WEIGHTS, `E:${salt}`);
+      if (f) f.e += 1;
+    };
+    const recordStrikeoutPutout = (state, salt) => {
+      const c = catcherBoxOf(state) || pickFielder(state, ANY_FIELD_WEIGHTS, `K:${salt}`);
+      if (c) c.po += 1;
+    };
+    const recordFlyPutout = (state, salt) => {
+      const f = pickFielder(state, OUTFIELD_WEIGHTS, `F:${salt}`) || pickFielder(state, ANY_FIELD_WEIGHTS, `F2:${salt}`);
+      if (f) f.po += 1;
+    };
+    const recordGroundOut = (state, salt) => {
+      const fielders = activeFielders(state);
+      const infielders = fielders.filter((b) => ["1B", "2B", "3B", "SS", "C"].includes(b.pos));
+      const pool = infielders.length ? infielders : fielders;
+      const firstBase = pool.find((b) => b.pos === "1B") || null;
+      const assistantPool = pool.filter((b) => b !== firstBase);
+      const assistant = pickFielderFrom(assistantPool, INFIELD_ASSIST_WEIGHTS, `GA:${salt}`);
+      const putoutBox = firstBase || assistant || pool[0] || null;
+      if (!putoutBox) return;
+      if (assistant && assistant !== putoutBox) assistant.a += 1;
+      putoutBox.po += 1;
+    };
+    const recordBuntOut = (state, salt) => {
+      const fielders = activeFielders(state);
+      const infielders = fielders.filter((b) => ["1B", "2B", "3B", "SS", "C"].includes(b.pos));
+      const pool = infielders.length ? infielders : fielders;
+      const putoutBox = pool.find((b) => b.pos === "1B") || pickFielderFrom(pool, ANY_FIELD_WEIGHTS, `SHB:${salt}`);
+      if (!putoutBox) return;
+      const assistant = pickFielderFrom(
+        pool.filter((b) => b !== putoutBox),
+        { "3B": 1, "2B": 0.8, SS: 0.8, C: 0.4, "1B": 0.2 },
+        `SHA:${salt}`
+      );
+      if (assistant) assistant.a += 1;
+      putoutBox.po += 1;
+    };
+    const recordDoublePlayPutouts = (state, count, salt) => {
+      const fielders = activeFielders(state);
+      if (!fielders.length || count <= 0) return;
+      const middle = fielders.filter((b) => b.pos === "2B" || b.pos === "SS");
+      const pivotPool = middle.length ? middle : fielders;
+      const p1 = pickFielderFrom(pivotPool, { "2B": 1, SS: 1, "3B": 1, C: 1, "1B": 1, LF: 1, CF: 1, RF: 1 }, `DP1:${salt}`);
+      if (!p1) return;
+      p1.po += 1;
+      const firstBase = fielders.find((b) => b.pos === "1B" && b !== p1) || null;
+      const p2 = count >= 2 ? (firstBase || fielders.find((b) => b !== p1) || null) : null;
+      if (p2) p2.po += 1;
+      const assister =
+        pivotPool.find((b) => b !== p1 && b !== p2) ||
+        fielders.find((b) => b !== p1 && b !== p2) ||
+        null;
+      if (assister) assister.a += 1;
+    };
+    const recordStolenBaseAllowed = (state) => {
+      const c = catcherBoxOf(state);
+      if (c) c.sbAllowed += 1;
+    };
+    const recordCaughtStealing = (state, targetPos, salt) => {
+      const c = catcherBoxOf(state);
+      const fielders = activeFielders(state);
+      let target = null;
+      if (targetPos === "3B") {
+        target = fielders.find((b) => b.pos === "3B") || pickFielderFrom(fielders.filter((b) => b.pos !== "C"), ANY_FIELD_WEIGHTS, `CS3:${salt}`);
+      } else {
+        const middle = fielders.filter((b) => b.pos === "2B" || b.pos === "SS");
+        target = pickFielderFrom(middle, { "2B": 1, SS: 1 }, `CS2:${salt}`) ||
+          pickFielderFrom(fielders.filter((b) => b.pos !== "C"), ANY_FIELD_WEIGHTS, `CSX:${salt}`);
+      }
+      if (c) c.csDef += 1;
+      if (c && target && target !== c) c.a += 1;
+      if (target) target.po += 1;
+    };
+
     // 승리/패전 투수 추적용 리드 변경 기록
     let currentLeader = null; // 'home' | 'away' | null
     let pitcherOfRecord = {
@@ -8978,6 +9098,14 @@
         currentLeader = offSide;
         pitcherOfRecord.winCandidate = offState.currentPitcherBox;
         pitcherOfRecord.loseCandidate = respPitcher;
+      }
+      // 블론세이브 — 세이브 상황에 등판한 구원투수가 리드를 동점/역전으로 넘겨준 순간
+      const curDefPitcher = defState.currentPitcherBox;
+      if (
+        prevDiff < 0 && newDiff >= 0 &&
+        curDefPitcher && !curDefPitcher.isStarter && curDefPitcher.enteredInSaveSit && !curDefPitcher.bs
+      ) {
+        curDefPitcher.bs = 1;
       }
     }
 
@@ -9019,6 +9147,9 @@
 
       // 가용 야수가 0명이면 공격을 구성할 수 없다 — 반이닝을 0점으로 닫고 진행(시뮬 중단 방지)
       if (!offState.batterBoxes.length) return;
+
+      // 끝내기 득점 판정 — 비홈런 타구는 승리점이 들어온 순간 뒤 주자 득점을 멈춘다
+      const walkOffNow = () => isBottom && inning >= 9 && home.score > away.score;
 
       while (outs < 3) {
         // 9회말 이후 홈팀이 리드 잡으면 즉시 끝내기(Walk-off) 종료
@@ -9090,6 +9221,7 @@
             curPitcherBox.pitchCount += 2;
             curPitcherBox.outs += 1;
             outs += 1;
+            recordBuntOut(defState, fieldSalt("SH", defState));
             bases = [null, bases[0], null];
             offState.batIdx += 1;
             continue;
@@ -9114,10 +9246,12 @@
             if (rng() < sbSuccessProb) {
               bases[0].batterBox.sb += 1;
               bases[0].batterBox.sb2 += 1;
+              recordStolenBaseAllowed(defState);
               bases[1] = bases[0];
               bases[0] = null;
             } else {
               bases[0].batterBox.cs += 1;
+              recordCaughtStealing(defState, "2B", fieldSalt("CS2B", defState));
               bases[0] = null;
               outs += 1;
               curPitcherBox.outs += 1;
@@ -9138,11 +9272,14 @@
               trail.batterBox.ds += 1;
               lead.batterBox.sb += 1;
               lead.batterBox.sb3 += 1;
+              recordStolenBaseAllowed(defState);
+              recordStolenBaseAllowed(defState);
               bases[1] = trail;
               bases[2] = lead;
               bases[0] = null;
             } else {
               trail.batterBox.cs += 1;
+              recordCaughtStealing(defState, "2B", fieldSalt("CSDS", defState));
               bases[0] = null;
               outs += 1;
               curPitcherBox.outs += 1;
@@ -9159,10 +9296,12 @@
             if (rng() < success) {
               runner.batterBox.sb += 1;
               runner.batterBox.sb3 += 1;
+              recordStolenBaseAllowed(defState);
               bases[2] = runner;
               bases[1] = null;
             } else {
               runner.batterBox.cs += 1;
+              recordCaughtStealing(defState, "3B", fieldSalt("CS3B", defState));
               bases[1] = null;
               outs += 1;
               curPitcherBox.outs += 1;
@@ -9218,6 +9357,7 @@
           curPitcherBox.k += 1;
           curPitcherBox.outs += 1;
           outs += 1;
+          recordStrikeoutPutout(defState, fieldSalt("K", defState));
         } else if (paRes.outcome === "HR") {
           curBatterBox.ab += 1;
           curBatterBox.h += 1;
@@ -9237,8 +9377,8 @@
           curPitcherBox.h += 1;
 
           if (bases[2]) scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
-          if (bases[1]) scoreRunner(bases[1], offSide, offState, defState, curBatterBox, true);
-          if (bases[0]) scoreRunner(bases[0], offSide, offState, defState, curBatterBox, true);
+          if (!walkOffNow() && bases[1]) scoreRunner(bases[1], offSide, offState, defState, curBatterBox, true);
+          if (!walkOffNow() && bases[0]) scoreRunner(bases[0], offSide, offState, defState, curBatterBox, true);
           bases = [null, null, runnerSelf];
         } else if (paRes.outcome === "2B") {
           curBatterBox.ab += 1;
@@ -9247,9 +9387,9 @@
           curPitcherBox.h += 1;
 
           if (bases[2]) scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
-          if (bases[1]) scoreRunner(bases[1], offSide, offState, defState, curBatterBox, true);
+          if (!walkOffNow() && bases[1]) scoreRunner(bases[1], offSide, offState, defState, curBatterBox, true);
           let nextB3 = null;
-          if (bases[0]) {
+          if (!walkOffNow() && bases[0]) {
             const r1Spd = (bases[0].batterBox.playerRef.st && bases[0].batterBox.playerRef.st.speed) || 50;
             if (rng() < clamp(0.35 + (r1Spd - 55) * 0.01, 0.20, 0.75)) {
               scoreRunner(bases[0], offSide, offState, defState, curBatterBox, true);
@@ -9266,7 +9406,7 @@
           if (bases[2]) scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
           let nextB3 = null;
           let nextB2 = null;
-          if (bases[1]) {
+          if (!walkOffNow() && bases[1]) {
             const r2Spd = (bases[1].batterBox.playerRef.st && bases[1].batterBox.playerRef.st.speed) || 50;
             if (rng() < clamp(0.58 + (r2Spd - 55) * 0.008, 0.35, 0.85)) {
               scoreRunner(bases[1], offSide, offState, defState, curBatterBox, true);
@@ -9274,7 +9414,7 @@
               nextB3 = bases[1];
             }
           }
-          if (bases[0]) {
+          if (!walkOffNow() && bases[0]) {
             if (!nextB3 && rng() < 0.22) nextB3 = bases[0];
             else nextB2 = bases[0];
           }
@@ -9285,6 +9425,7 @@
           const addedOuts = Math.min(3 - outs, 2);
           outs += addedOuts;
           curPitcherBox.outs += addedOuts;
+          recordDoublePlayPutouts(defState, addedOuts, fieldSalt("DP", defState));
           if (outs < 3 && bases[2]) {
             // 노아웃 1·3루 병살타 시 3루 주자 득점(타점 없음)
             scoreRunner(bases[2], offSide, offState, defState, curBatterBox, false);
@@ -9294,6 +9435,7 @@
           // 실책 출루 — 타수 1, 안타 아님. 주자·타자 모두 1루 진루, 이후 득점은 비자책
           curBatterBox.ab += 1;
           defState.errors = (defState.errors || 0) + 1;
+          chargeFieldingError(defState, fieldSalt("E", defState));
           const errRunner = { batterBox: curBatterBox, responsiblePitcherBox: curPitcherBox, unearned: true };
           if (bases[0] && bases[1] && bases[2]) {
             bases[2].unearned = true;
@@ -9307,6 +9449,7 @@
           curBatterBox.sf += 1;
           outs += 1;
           curPitcherBox.outs += 1;
+          recordFlyPutout(defState, fieldSalt("SF", defState));
           scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
           bases[2] = null;
         } else {
@@ -9314,6 +9457,9 @@
           curBatterBox.ab += 1;
           outs += 1;
           curPitcherBox.outs += 1;
+          const outSalt = fieldSalt("OUT", defState);
+          if (fieldingHash(outSalt) % 100 < 42) recordFlyPutout(defState, outSalt);
+          else recordGroundOut(defState, outSalt);
           if (outs < 3 && bases[2] && rng() < 0.34) {
             scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
             bases[2] = null;
@@ -9405,8 +9551,13 @@
 
     // ── 출전 선수 Season Record (Player.rec) 및 구단 전적(Team.record) 누적 ──
     const finalizeTeamBoxes = (state) => {
+      const runsAgainst = state === home ? away.score : home.score;
+      const onlyOnePitcher = state.pitcherBoxes.length === 1;
       state.pitcherBoxes.forEach((pBox) => {
         pBox.ip = fmtIP(pBox.outs);
+        pBox.qs = Boolean(pBox.isStarter && pBox.outs >= 18 && pBox.er <= 3);
+        pBox.cg = Boolean(pBox.isStarter && onlyOnePitcher && pBox.outs >= 24);
+        pBox.sho = Boolean(pBox.cg && runsAgainst === 0);
       });
 
       const allBatterBoxes = [...state.batterBoxes, ...state.retiredBatterBoxes];
@@ -9441,6 +9592,11 @@
           rec.ds = (rec.ds || 0) + b.ds;
           rec.cs = (rec.cs || 0) + b.cs;
           rec.pb = (rec.pb || 0) + b.pb;
+          rec.e = (rec.e || 0) + (b.e || 0);
+          rec.po = (rec.po || 0) + (b.po || 0);
+          rec.a = (rec.a || 0) + (b.a || 0);
+          rec.csDef = (rec.csDef || 0) + (b.csDef || 0);
+          rec.sbAllowed = (rec.sbAllowed || 0) + (b.sbAllowed || 0);
           rec.gidp = (rec.gidp || 0) + b.gidp;
           // [요청 25] 야수 피로도 현실화: 연속 선발 출전 시 누적, 포수는 더 무겁게
           const batterFatigueGain = b.playerRef.pos === "C" ? 9 : 6;
@@ -9475,6 +9631,10 @@
           if (p.decision === "L") rec.l = (rec.l || 0) + 1;
           if (p.decision === "SV") rec.sv = (rec.sv || 0) + 1;
           if (p.decision === "HLD") rec.hld = (rec.hld || 0) + 1;
+          rec.bs = (rec.bs || 0) + (p.bs || 0);
+          if (p.qs) rec.qs = (rec.qs || 0) + 1;
+          if (p.cg) rec.cg = (rec.cg || 0) + 1;
+          if (p.sho) rec.sho = (rec.sho || 0) + 1;
 
           const fatGain = p.isStarter ? 50 : Math.max(10, Math.round(p.pitchCount * 0.75));
           p.playerRef.fatigue = clamp((p.playerRef.fatigue || 0) + fatGain, 0, 100);
@@ -9697,6 +9857,10 @@
         l: rec.l || 0,
         sv: rec.sv || 0,
         hld: rec.hld || 0,
+        bs: rec.bs || 0,
+        qs: rec.qs || 0,
+        cg: rec.cg || 0,
+        sho: rec.sho || 0,
         era,
         whip,
         k,
@@ -9734,6 +9898,11 @@
         r: rec.r || 0,
         sb: rec.sb || 0,
         cs: rec.cs || 0,
+        e: rec.e || 0,
+        po: rec.po || 0,
+        a: rec.a || 0,
+        csDef: rec.csDef || 0,
+        sbAllowed: rec.sbAllowed || 0,
         avg,
         obp,
         slg,
@@ -44773,8 +44942,8 @@
     KBO_GM && typeof KBO_GM.createEmptySeasonRecord === "function"
       ? KBO_GM.createEmptySeasonRecord(type)
       : type === "pitcher"
-        ? { g: 0, gs: 0, ip: 0, er: 0, k: 0, bb: 0, hbp: 0, wp: 0, bk: 0, h: 0, hr: 0, w: 0, l: 0, sv: 0, hld: 0, maxV: 0 }
-        : { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, hbp: 0, sf: 0, sh: 0, pb: 0, k: 0, rbi: 0, r: 0, sb: 0, sb2: 0, sb3: 0, ds: 0, cs: 0, gidp: 0 };
+        ? { g: 0, gs: 0, ip: 0, er: 0, k: 0, bb: 0, hbp: 0, wp: 0, bk: 0, h: 0, hr: 0, w: 0, l: 0, sv: 0, hld: 0, bs: 0, qs: 0, cg: 0, sho: 0, maxV: 0 }
+        : { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, hbp: 0, sf: 0, sh: 0, pb: 0, k: 0, rbi: 0, r: 0, sb: 0, sb2: 0, sb3: 0, ds: 0, cs: 0, e: 0, po: 0, a: 0, csDef: 0, sbAllowed: 0, gidp: 0 };
 
   const hasActivity = (rec) => Boolean(rec && ((rec.g || 0) > 0 || (rec.pa || 0) > 0 || (rec.ip || 0) > 0));
 
@@ -55731,7 +55900,7 @@
                           <td>${p.pos}</td>
                           <td class="tnum num">${m.g}</td>
                           <td class="tnum num">${m.ip}</td>
-                          <td class="tnum num">${m.w}승 ${m.l}패 ${m.sv}세 ${m.hld}홀</td>
+                          <td class="tnum num">${m.w}승 ${m.l}패 ${m.sv}세 ${m.hld}홀<br><span class="tiny muted">${m.bs || 0}BS · ${m.qs || 0}QS · ${m.cg || 0}CG</span></td>
                           <td class="tnum num font-bold">${m.era.toFixed(2)}</td>
                           <td class="tnum num">${m.whip.toFixed(2)}</td>
                           <td class="tnum num">${m.k}</td>
@@ -69191,12 +69360,15 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
       : legacy.type === "pitcher"
         ? `<td class="tnum">${legacy.pit.era.toFixed(2)}</td><td class="tnum">${legacy.pit.w}-${legacy.pit.l}-${legacy.pit.sv}</td><td class="tnum">${legacy.pit.k}</td>`
         : `<td class="tnum">${legacy.bat.avg.toFixed(3)}</td><td class="tnum">${legacy.bat.hr}</td><td class="tnum">${legacy.bat.rbi}</td>`;
-    const recordExtraCur = player.type === "pitcher" ? [`경기 ${m.g || 0}`, `이닝 ${Number(m.ip || 0).toFixed(1)}`] : [`경기 ${m.g || 0}`, `OPS ${(m.ops || 0).toFixed(3)}`];
+    const recordExtraCur =
+      player.type === "pitcher"
+        ? [`경기 ${m.g || 0}`, `이닝 ${Number(m.ip || 0).toFixed(1)}`, `QS ${m.qs || 0}`, `CG ${m.cg || 0}`, `SHO ${m.sho || 0}`, `블론 ${m.bs || 0}`]
+        : [`경기 ${m.g || 0}`, `OPS ${(m.ops || 0).toFixed(3)}`, `실책 ${m.e || 0}`, `도루저지 ${m.csDef || 0}`];
     const recordExtraTot = !showLegacy
       ? []
       : legacy.type === "pitcher"
-        ? [`경기 ${legacy.pit.g}`, `이닝 ${legacy.pit.ip.toFixed(1)}`]
-        : [`경기 ${legacy.bat.g}`, `도루 ${legacy.bat.sb}`, `OPS ${legacy.bat.ops.toFixed(3)}`];
+        ? [`경기 ${legacy.pit.g}`, `이닝 ${legacy.pit.ip.toFixed(1)}`, `QS ${legacy.pit.qs || 0}`, `CG ${legacy.pit.cg || 0}`, `SHO ${legacy.pit.sho || 0}`, `블론 ${legacy.pit.bs || 0}`]
+        : [`경기 ${legacy.bat.g}`, `도루 ${legacy.bat.sb}`, `OPS ${legacy.bat.ops.toFixed(3)}`, `실책 ${legacy.bat.e || 0}`, `도루저지 ${legacy.bat.csDef || 0}`];
     const recordCaption = `이번 시즌 ${recordExtraCur.join(" · ")}${recordExtraTot.length ? ` / 통산 ${recordExtraTot.join(" · ")}` : ""}${showLegacy && legacyNote ? ` (${legacyNote})` : ""}`;
 
     const modalBody = $("gmModalBody");
@@ -69471,17 +69643,21 @@ function renderRosterRow(p, { isOwnTeam, viewTeam, trainingCol, lineupRoleCol, c
         .filter((x) => x.role === "batter")
         .map(
           (b) =>
-            `<tr><td>${b.batOrder}</td><td>${esc(b.name)} (${b.pos})</td><td class="tnum">${b.ab}</td><td class="tnum">${b.h}</td><td class="tnum">${b.hr}</td><td class="tnum">${b.rbi}</td><td class="tnum">${b.bb}</td><td class="tnum">${b.hbp || 0}</td><td class="tnum">${b.k}</td></tr>`
+            `<tr><td>${b.batOrder}</td><td>${esc(b.name)} (${b.pos})${b.e ? ` <span class="tiny muted">E${b.e}</span>` : ""}</td><td class="tnum">${b.ab}</td><td class="tnum">${b.h}</td><td class="tnum">${b.hr}</td><td class="tnum">${b.rbi}</td><td class="tnum">${b.bb}</td><td class="tnum">${b.hbp || 0}</td><td class="tnum">${b.k}</td></tr>`
         )
         .join("");
 
     const formatPitchers = (boxArr) =>
       boxArr
         .filter((x) => x.role === "pitcher")
-        .map(
-          (p) =>
-            `<tr><td>${esc(p.name)} ${p.decision ? `<strong>(${p.decision})</strong>` : ""}</td><td class="tnum">${p.ip}</td><td class="tnum">${p.h}</td><td class="tnum">${p.er}</td><td class="tnum">${p.bb}</td><td class="tnum">${p.k}</td><td class="tnum">${p.pitchCount}구 (${p.maxV}km)</td></tr>`
-        )
+        .map((p) => {
+          const marks = [];
+          if (p.bs) marks.push("BS");
+          if (p.qs) marks.push("QS");
+          if (p.cg) marks.push("CG");
+          if (p.sho) marks.push("SHO");
+          return `<tr><td>${esc(p.name)} ${p.decision ? `<strong>(${p.decision})</strong>` : ""}${marks.length ? ` <span class="tiny muted">${marks.join(" ")}</span>` : ""}</td><td class="tnum">${p.ip}</td><td class="tnum">${p.h}</td><td class="tnum">${p.er}</td><td class="tnum">${p.bb}</td><td class="tnum">${p.k}</td><td class="tnum">${p.pitchCount}구 (${p.maxV}km)</td></tr>`;
+        })
         .join("");
 
     $("gmModalBody").innerHTML = `
