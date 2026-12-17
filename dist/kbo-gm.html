@@ -8333,6 +8333,15 @@
     return { bases: next, fieldersChoice };
   }
 
+  // 고의사구 선택 확률 — 후반 접전·2아웃 전·1루 공백·득점권·다음 타자가 확실히 약할 때만
+  function intentionalWalkChance({ inning, outs, bases, scoreDiff, batterScore, nextBatterScore }) {
+    if (inning < 7 || outs >= 2 || Math.abs(scoreDiff) > 2) return 0;
+    if (!bases || bases[0] || (!bases[1] && !bases[2])) return 0;
+    const gap = batterScore - nextBatterScore;
+    if (gap < 8) return 0;
+    return gap >= 14 ? 0.6 : 0.4;
+  }
+
   const kmh = (veloStat) => Math.round(120 + (veloStat || 50) * 0.4);
   const fmtIP = (outs) => `${Math.floor(outs / 3)}.${outs % 3}`;
 
@@ -8603,6 +8612,7 @@
       rbi: 0,
       r: 0,
       bb: 0,
+      ibb: 0,
       hbp: 0,
       sf: 0,
       sh: 0,
@@ -8645,6 +8655,7 @@
       h: 0,
       hr: 0,
       bb: 0,
+      ibb: 0,
       hbp: 0,
       wp: 0,
       bk: 0,
@@ -9353,12 +9364,35 @@
           }
         }
 
+        // ── 고의사구(IBB): 1루를 비워 강타자를 거르고 병살·포스아웃을 노린다 ──
+        const nextBatterBox = offState.batterBoxes[(offState.batIdx + 1) % offState.batterBoxes.length];
+        const ibbChance = nextBatterBox && nextBatterBox !== curBatterBox
+          ? intentionalWalkChance({
+              inning,
+              outs,
+              bases,
+              scoreDiff: defState.score - offState.score,
+              batterScore: battingScore(curBatterBox.playerRef, curPitcherBox),
+              nextBatterScore: battingScore(nextBatterBox.playerRef, curPitcherBox)
+            })
+          : 0;
+
         // ── 타석(PA) 승부 판정 ──
         // 타석이 실제로 시작될 때만 타순을 진행 — 도루 실패로 3아웃이 나면 다음 이닝에도 같은 타자가 들어간다
         offState.batIdx += 1;
         // [R7] createBatterBox 가 계산한 적응 계수를 선수 객체에 노출한다 — resolvePlateAppearance 가
         //  선수 객체에서 batter.adaptMul 을 읽도록 되어 있어, 노출하지 않으면 타자 페널티가 작동하지 않았다(죽은 코드).
         curBatterBox.playerRef.adaptMul = curBatterBox.adaptMul;
+        if (ibbChance > 0 && rng() < ibbChance) {
+          // 자동 고의사구 — 볼넷과 동일한 공식 기록(타수·투구 수 미산입)
+          curBatterBox.pa += 1;
+          curBatterBox.bb += 1;
+          curBatterBox.ibb += 1;
+          curPitcherBox.bb += 1;
+          curPitcherBox.ibb += 1;
+          bases[0] = { batterBox: curBatterBox, responsiblePitcherBox: curPitcherBox };
+          continue;
+        }
         const paRes = resolvePlateAppearance(
           curBatterBox.playerRef,
           curPitcherBox,
@@ -9789,6 +9823,7 @@
     buildMatchLineup,
     simulateMatch,
     advanceRunnersOnGroundOut,
+    intentionalWalkChance,
     lgAdaptMul,
     posFamOf,
     applyPositionFamGrowth
