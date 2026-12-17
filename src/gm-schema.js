@@ -434,6 +434,18 @@
       : { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, hbp: 0, sf: 0, sh: 0, pb: 0, k: 0, rbi: 0, r: 0, sb: 0, sb2: 0, sb3: 0, ds: 0, cs: 0, e: 0, po: 0, a: 0, csDef: 0, sbAllowed: 0, gidp: 0 };
   }
 
+  // KBO 리그 규정 제3조 3항 타이브레이커(해당 구단간 다승·다득점) 원자료 — 팀 시즌 전적에 상대별 전적 누적
+  function recordHeadToHeadResult(rec, oppId, rf, ra) {
+    if (!rec || !oppId) return;
+    if (!rec.h2h || typeof rec.h2h !== "object") rec.h2h = {};
+    const h = rec.h2h[oppId] || (rec.h2h[oppId] = { w: 0, l: 0, d: 0, rf: 0, ra: 0 });
+    h.rf += rf;
+    h.ra += ra;
+    if (rf > ra) h.w += 1;
+    else if (rf < ra) h.l += 1;
+    else h.d += 1;
+  }
+
   /* ═══════════════════════════════════════════════════════════════════════
    * 3. Player 클래스 정의
    * ═══════════════════════════════════════════════════════════════════════ */
@@ -1466,6 +1478,7 @@
     GMGameContext,
     DRAFT_POSITION_MIX,
     createEmptySeasonRecord,
+    recordHeadToHeadResult,
     generatePlayer,
     initGMGameContext,
     // [권고안2 경제 스케일업] 전 모듈 공용 스케일 상수

@@ -270,7 +270,45 @@
       };
     });
 
-    rows.sort((a, b) => b.winRaw - a.winRaw || b.w - a.w || b.runDiff - a.runDiff);
+    rows.sort((a, b) => b.winRaw - a.winRaw);
+
+    // [규정 제3조 3항] 승률 동률 그룹: 해당 구단간 다승 → 해당 구단간 다득점 → 전년도 성적
+    const teamById = new Map(context.kboTeams.map((t) => [t.id, t]));
+    const sorted = [];
+    for (let i = 0; i < rows.length; ) {
+      let j = i + 1;
+      while (j < rows.length && Math.abs(rows[j].winRaw - rows[i].winRaw) < 1e-9) j++;
+      const group = rows.slice(i, j);
+      if (group.length > 1) {
+        const ids = new Set(group.map((r) => r.teamId));
+        const keys = new Map();
+        group.forEach((r) => {
+          const t = teamById.get(r.teamId) || {};
+          const h2h = (t.record && t.record.h2h) || {};
+          let h2hWins = 0;
+          let h2hRuns = 0;
+          ids.forEach((oid) => {
+            if (oid === r.teamId) return;
+            const h = h2h[oid];
+            if (h) {
+              h2hWins += h.w || 0;
+              h2hRuns += h.rf || 0;
+            }
+          });
+          const prev = Number(t.prevRank ?? t.previousRank ?? t.rank2024);
+          keys.set(r.teamId, { h2hWins, h2hRuns, prevRank: Number.isFinite(prev) ? prev : 99 });
+        });
+        group.sort((a, b) => {
+          const ka = keys.get(a.teamId);
+          const kb = keys.get(b.teamId);
+          return kb.h2hWins - ka.h2hWins || kb.h2hRuns - ka.h2hRuns || ka.prevRank - kb.prevRank || String(a.teamId).localeCompare(String(b.teamId));
+        });
+      }
+      sorted.push(...group);
+      i = j;
+    }
+    rows.length = 0;
+    rows.push(...sorted);
 
     const leader = rows[0];
     rows.forEach((r, idx) => {
@@ -724,6 +762,10 @@
     } else {
       homeTeam.record.d += 1;
       awayTeam.record.d += 1;
+    }
+    if (KBO_GM && typeof KBO_GM.recordHeadToHeadResult === "function") {
+      KBO_GM.recordHeadToHeadResult(homeTeam.record, awayTeam.id, homeScore, awayScore);
+      KBO_GM.recordHeadToHeadResult(awayTeam.record, homeTeam.id, awayScore, homeScore);
     }
     return {
       homeId: homeTeam.id,

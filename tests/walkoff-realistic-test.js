@@ -6,6 +6,9 @@ const GM = loadGM();
 const ctx = GM.Setup.createNewGameContext({ userTeamId: "KIA", rng: mulberry32(2026) });
 const home = ctx.getTeam("KIA");
 const away = ctx.getTeam("KT");
+// 감독 전술 성향 변수와 분리해 끝내기 득점 규칙만 검증한다
+home.coachingStaff.manager.style = "균형";
+away.coachingStaff.manager.style = "균형";
 // 수정 전: 9회말 3점을 내며 3-1 승리(비홈런인데 2점차). 실제 야구라면 2-1에서 끝난다.
 const res = GM.simulateMatch(home, away, {
   rng: mulberry32(300243), updateSeasonRecord: false, weather: "clear"

@@ -7217,6 +7217,18 @@
       : { g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, bb: 0, hbp: 0, sf: 0, sh: 0, pb: 0, k: 0, rbi: 0, r: 0, sb: 0, sb2: 0, sb3: 0, ds: 0, cs: 0, e: 0, po: 0, a: 0, csDef: 0, sbAllowed: 0, gidp: 0 };
   }
 
+  // KBO 리그 규정 제3조 3항 타이브레이커(해당 구단간 다승·다득점) 원자료 — 팀 시즌 전적에 상대별 전적 누적
+  function recordHeadToHeadResult(rec, oppId, rf, ra) {
+    if (!rec || !oppId) return;
+    if (!rec.h2h || typeof rec.h2h !== "object") rec.h2h = {};
+    const h = rec.h2h[oppId] || (rec.h2h[oppId] = { w: 0, l: 0, d: 0, rf: 0, ra: 0 });
+    h.rf += rf;
+    h.ra += ra;
+    if (rf > ra) h.w += 1;
+    else if (rf < ra) h.l += 1;
+    else h.d += 1;
+  }
+
   /* ═══════════════════════════════════════════════════════════════════════
    * 3. Player 클래스 정의
    * ═══════════════════════════════════════════════════════════════════════ */
@@ -8249,6 +8261,7 @@
     GMGameContext,
     DRAFT_POSITION_MIX,
     createEmptySeasonRecord,
+    recordHeadToHeadResult,
     generatePlayer,
     initGMGameContext,
     // [권고안2 경제 스케일업] 전 모듈 공용 스케일 상수
@@ -8291,6 +8304,18 @@
   // 홈 어드밴티지 — 홈팀 공격·투구 효율에만 소폭 보정 (동일 전력 홈 승률 53~55% 목표)
   const HOME_FIELD_BONUS = { hitMul: 1.03, pitMul: 1.045 };
   const DEFENSE_WEIGHTS = { C: 1.4, SS: 1.3, CF: 1.2, "2B": 1.1, "3B": 1.0, LF: 0.8, RF: 0.8, "1B": 0.6 };
+  // 감독 플레이 스타일별 전술 성향 — 스몰볼은 번트·도루·대주자 적극, 데이터는 대타 매치업, 육성은 작전·교체 보수적
+  const MANAGER_STYLE_TACTICS = {
+    스몰볼: { buntMul: 1.5, stealMul: 1.4, prInning: 6, phGain: 6 },
+    데이터: { buntMul: 0.85, stealMul: 1.25, prInning: 7, phGain: 5 },
+    육성: { buntMul: 0.75, stealMul: 0.8, prInning: 8, phGain: 9 },
+    윈나우: { buntMul: 1.05, stealMul: 1.0, prInning: 7, phGain: 5 },
+    균형: { buntMul: 1.0, stealMul: 1.0, prInning: 7, phGain: 7 }
+  };
+  const managerTacticsOf = (team) => {
+    const style = team && team.coachingStaff && team.coachingStaff.manager && team.coachingStaff.manager.style;
+    return MANAGER_STYLE_TACTICS[style] || MANAGER_STYLE_TACTICS.균형;
+  };
   const kmh = (veloStat) => Math.round(120 + (veloStat || 50) * 0.4);
   const fmtIP = (outs) => `${Math.floor(outs / 3)}.${outs % 3}`;
 
@@ -8888,6 +8913,7 @@
         closer: plan.closer,
         setupMen: plan.setupMen,
         middleRelievers: plan.middleRelievers,
+        tactics: managerTacticsOf(team),
         pitcherBoxes: [starterBox],
         currentPitcherBox: starterBox,
         usedPitcherIds: new Set([starterBox.playerId]), // 긴급 등판(plan.starter 없음)도 안전하게
@@ -9165,7 +9191,7 @@
         let curBatterBox = offState.batterBoxes[offState.batIdx % offState.batterBoxes.length];
 
         // ── 대주자(PR): 후반 동점·1점차 1루에서 느린 주자를 빠른 벤치 선수로 교체 ──
-        if (inning >= 7 && Math.abs(offState.score - defState.score) <= 1 && bases[0] && !bases[1] && !bases[2]) {
+        if (inning >= offState.tactics.prInning && Math.abs(offState.score - defState.score) <= 1 && bases[0] && !bases[1] && !bases[2]) {
           const runnerBox = bases[0].batterBox;
           const runnerSpeed = (runnerBox.playerRef.st && runnerBox.playerRef.st.speed) || 50;
           if (runnerSpeed < 65) {
@@ -9183,7 +9209,7 @@
             .filter((p) => !offState.usedBenchIds.has(p.id))
             .map((p) => ({ p, score: battingScore(p, curPitcherBox) }))
             .sort((a, b) => b.score - a.score)[0];
-          if (candidate && candidate.score > curScore + 7) {
+          if (candidate && candidate.score > curScore + offState.tactics.phGain) {
             curBatterBox = replaceBatter(offState, curBatterBox, candidate.p, "PH");
           }
         }
@@ -9215,7 +9241,7 @@
         const buntScoreDiff = offState.score - defState.score;
         if (inning >= 7 && Math.abs(buntScoreDiff) <= 1 && outs === 0 && bases[0] && !bases[1] && !bases[2]) {
           const bSt = curBatterBox.playerRef.st || {};
-          if (((bSt.contact || 50) < 75 || (bSt.power || 50) < 68) && rng() < 0.22) {
+          if (((bSt.contact || 50) < 75 || (bSt.power || 50) < 68) && rng() < clamp(0.22 * offState.tactics.buntMul, 0.05, 0.6)) {
             curBatterBox.pa += 1;
             curBatterBox.sh += 1;
             curPitcherBox.pitchCount += 2;
@@ -9232,7 +9258,7 @@
         if (bases[0] && !bases[1]) {
           const runnerPlayer = bases[0].batterBox.playerRef;
           const rSpd = (runnerPlayer.st && runnerPlayer.st.speed) || 50;
-          if (rSpd >= 62 && rng() < clamp(0.08 + (rSpd - 60) * 0.007, 0.05, 0.28)) {
+          if (rSpd >= 62 && rng() < clamp((0.08 + (rSpd - 60) * 0.007) * offState.tactics.stealMul, 0.03, 0.4)) {
             // v16.8 2루 도루 성공률: 주력 50 -> 40%, 70 -> 65%, 90 -> 90%, 포수 어깨 보정 ±6%p
             // [C-3] 작전·주루코치(주루사 -3%)·배터리코치(도루저지 +3%) 반영 — 수비 측 효과만 곱한다
             const catAdj = (defState.catcherDef - 70) * 0.003;
@@ -9263,7 +9289,7 @@
           const trail = bases[0], lead = bases[1];
           const trailSpd = (trail.batterBox.playerRef.st && trail.batterBox.playerRef.st.speed) || 50;
           const leadSpd = (lead.batterBox.playerRef.st && lead.batterBox.playerRef.st.speed) || 50;
-          if (trailSpd >= 65 && rng() < clamp(0.015 + (trailSpd - 65) * 0.002, 0.008, 0.06)) {
+          if (trailSpd >= 65 && rng() < clamp((0.015 + (trailSpd - 65) * 0.002) * offState.tactics.stealMul, 0.005, 0.1)) {
             const catAdj = (defState.catcherDef - 70) * 0.003;
             const success = clamp(0.50 + (Math.min(trailSpd, leadSpd) - 60) * 0.008 - catAdj, 0.30, 0.88);
             if (rng() < success) {
@@ -9290,7 +9316,7 @@
           // 3루 도루 — 2루 도루보다 시도·성공률을 낮춤
           const runner = bases[1];
           const rSpd = (runner.batterBox.playerRef.st && runner.batterBox.playerRef.st.speed) || 50;
-          if (rSpd >= 68 && rng() < clamp(0.025 + (rSpd - 65) * 0.003, 0.01, 0.10)) {
+          if (rSpd >= 68 && rng() < clamp((0.025 + (rSpd - 65) * 0.003) * offState.tactics.stealMul, 0.007, 0.16)) {
             const catAdj = (defState.catcherDef - 70) * 0.003;
             const success = clamp(0.45 + (rSpd - 60) * 0.009 - catAdj, 0.25, 0.88);
             if (rng() < success) {
@@ -9692,6 +9718,10 @@
         homeTeam.record.d += 1;
         awayTeam.record.d += 1;
       }
+      if (KBO_GM && typeof KBO_GM.recordHeadToHeadResult === "function") {
+        KBO_GM.recordHeadToHeadResult(homeTeam.record, awayTeam.id, home.score, away.score);
+        KBO_GM.recordHeadToHeadResult(awayTeam.record, homeTeam.id, away.score, home.score);
+      }
     }
 
     const formatDecisionPitcher = (pBox) =>
@@ -10017,7 +10047,45 @@
       };
     });
 
-    rows.sort((a, b) => b.winRaw - a.winRaw || b.w - a.w || b.runDiff - a.runDiff);
+    rows.sort((a, b) => b.winRaw - a.winRaw);
+
+    // [규정 제3조 3항] 승률 동률 그룹: 해당 구단간 다승 → 해당 구단간 다득점 → 전년도 성적
+    const teamById = new Map(context.kboTeams.map((t) => [t.id, t]));
+    const sorted = [];
+    for (let i = 0; i < rows.length; ) {
+      let j = i + 1;
+      while (j < rows.length && Math.abs(rows[j].winRaw - rows[i].winRaw) < 1e-9) j++;
+      const group = rows.slice(i, j);
+      if (group.length > 1) {
+        const ids = new Set(group.map((r) => r.teamId));
+        const keys = new Map();
+        group.forEach((r) => {
+          const t = teamById.get(r.teamId) || {};
+          const h2h = (t.record && t.record.h2h) || {};
+          let h2hWins = 0;
+          let h2hRuns = 0;
+          ids.forEach((oid) => {
+            if (oid === r.teamId) return;
+            const h = h2h[oid];
+            if (h) {
+              h2hWins += h.w || 0;
+              h2hRuns += h.rf || 0;
+            }
+          });
+          const prev = Number(t.prevRank ?? t.previousRank ?? t.rank2024);
+          keys.set(r.teamId, { h2hWins, h2hRuns, prevRank: Number.isFinite(prev) ? prev : 99 });
+        });
+        group.sort((a, b) => {
+          const ka = keys.get(a.teamId);
+          const kb = keys.get(b.teamId);
+          return kb.h2hWins - ka.h2hWins || kb.h2hRuns - ka.h2hRuns || ka.prevRank - kb.prevRank || String(a.teamId).localeCompare(String(b.teamId));
+        });
+      }
+      sorted.push(...group);
+      i = j;
+    }
+    rows.length = 0;
+    rows.push(...sorted);
 
     const leader = rows[0];
     rows.forEach((r, idx) => {
@@ -10471,6 +10539,10 @@
     } else {
       homeTeam.record.d += 1;
       awayTeam.record.d += 1;
+    }
+    if (KBO_GM && typeof KBO_GM.recordHeadToHeadResult === "function") {
+      KBO_GM.recordHeadToHeadResult(homeTeam.record, awayTeam.id, homeScore, awayScore);
+      KBO_GM.recordHeadToHeadResult(awayTeam.record, homeTeam.id, awayScore, homeScore);
     }
     return {
       homeId: homeTeam.id,
@@ -21742,11 +21814,18 @@
       }
     };
 
+    // 전년도 최종 순위 — 다음 시즌 승률 동률 타이브레이커(규정 제3조 3항)의 최종 기준
+    const prevSeasonRankMap = {};
+    (Array.isArray(context.standings) ? context.standings : []).forEach((s) => {
+      if (s && s.teamId && s.rank != null) prevSeasonRankMap[s.teamId] = s.rank;
+    });
+
     // 2. KBO 10개 구단 전 선수 전환(상무 군보류 및 재활명단 포함), 세대교체 로스터 밸런싱 및 팀 전적 초기화
     // [T1 조각 2] 리그를 영구 이탈하는 선수 수집(은퇴·정리 방출) — 아래에서 아카이브로 보관. 수집만이라 시뮬 무관.
     const departures = [];
     context.kboTeams.forEach((team) => {
       const isOwn = team.id === context.userTeamId;
+      if (prevSeasonRankMap[team.id] != null) team.prevRank = prevSeasonRankMap[team.id];
       team.getAllPlayers().forEach((p) => transitionPlayerToNewSeason(p, isOwn, true));
       (team.militaryList || []).forEach((p) => transitionPlayerToNewSeason(p, isOwn, true));
       (team.foreignRehabList || []).forEach((p) => transitionPlayerToNewSeason(p, isOwn, true));

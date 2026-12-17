@@ -3,19 +3,19 @@
 > ⚠️ **자동 생성 파일입니다. 직접 편집하지 마세요.** — `npm run codemap` 으로 갱신합니다.
 > 문서에서 코드를 가리킬 때는 **줄 번호 대신 `모듈 › 심볼`** 을 쓰세요. 줄 번호는 금방 무효가 됩니다.
 
-로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **26개 모듈 / 70,086줄 / 1611개 최상위 심볼**.
+로드 순서는 `index.html` 의 script 태그 순서와 같습니다. 총 **26개 모듈 / 70,165줄 / 1614개 최상위 심볼**.
 
 ## 요약
 
 | # | 모듈 | 줄 수 | KBO_GM 네임스페이스 | 심볼 수 |
 |---|---|---|---|---|
-| 1 | `src/gm-schema.js` | 1,485 | `KBO_GM.*` | 65 |
-| 2 | `src/gm-match-sim.js` | 1,477 | `KBO_GM.*` | 19 |
-| 3 | `src/gm-weekly-sim.js` | 2,300 | `KBO_GM.* + KBO_GM.WeeklySim` | 26 |
+| 1 | `src/gm-schema.js` | 1,498 | `KBO_GM.*` | 66 |
+| 2 | `src/gm-match-sim.js` | 1,494 | `KBO_GM.*` | 21 |
+| 3 | `src/gm-weekly-sim.js` | 2,342 | `KBO_GM.* + KBO_GM.WeeklySim` | 26 |
 | 4 | `src/gm-storage.js` | 654 | `KBO_GM.Storage` | 29 |
 | 5 | `src/gm-draft.js` | 1,729 | `KBO_GM.Draft` | 61 |
 | 6 | `src/gm-offseason.js` | 5,660 | `KBO_GM.Offseason + KBO_GM.FA` | 107 |
-| 7 | `src/gm-spring-camp.js` | 2,741 | `KBO_GM.SpringCamp` | 57 |
+| 7 | `src/gm-spring-camp.js` | 2,748 | `KBO_GM.SpringCamp` | 57 |
 | 8 | `src/gm-extensions.js` | 9,120 | `KBO_GM.Extensions` | 197 |
 | 9 | `src/gm-national-team.js` | 717 | `KBO_GM.NationalTeam` | 26 |
 | 10 | `src/gm-setup.js` | 9,121 | `KBO_GM.Setup + KBO_GM.Rules` | 152 |
@@ -38,18 +38,18 @@
 
 ## 모듈별 심볼
 
-### `src/gm-schema.js`  (1,485줄 · `KBO_GM.*`)
+### `src/gm-schema.js`  (1,498줄 · `KBO_GM.*`)
 
 - **class**: `Player`, `Team`, `GMGameContext`
-- **function**: `expectedWar`, `playerSurplusManwon`, `getGrowthPreset`, `coachTraitRoll`, `coachTraitFamily`, `coachTraitsOf`, `computeCoachEffects`, `grade`, `kmh`, `costFor`, `getMinSalary`, `scoutSpreadOf`, `isScoutExactRecord`, `scoutAllocTotal`, `scoutGroupOf`, `buildScoutErrorRanges`, `ageCoef`, `decayAccel`, `decayAt`, `createEmptySeasonRecord`, `normalizeTeamId`, `pickWeightedRng`, `genKoreanName`, `randomName`, `generatePitches`, `generatePlayer`, `initGMGameContext`
+- **function**: `expectedWar`, `playerSurplusManwon`, `getGrowthPreset`, `coachTraitRoll`, `coachTraitFamily`, `coachTraitsOf`, `computeCoachEffects`, `grade`, `kmh`, `costFor`, `getMinSalary`, `scoutSpreadOf`, `isScoutExactRecord`, `scoutAllocTotal`, `scoutGroupOf`, `buildScoutErrorRanges`, `ageCoef`, `decayAccel`, `decayAt`, `createEmptySeasonRecord`, `recordHeadToHeadResult`, `normalizeTeamId`, `pickWeightedRng`, `genKoreanName`, `randomName`, `generatePitches`, `generatePlayer`, `initGMGameContext`
 - **const**: `api`, `SALARY_SCALE`, `BUDGET_SCALE`, `WAR_VALUE_MANWON`, `GROWTH_BY_DIFFICULTY`, `GROWTH`, `GROWTH_CAP_SHAPE`, `P_KEYS`, `B_KEYS`, `LABEL`, `PITCHES`, `POSITIONS`, `DRAFT_POSITION_MIX`, `COACH_TRAITS`, `DECAY`, `DECAYP`, `KBO_TEAM_META`, `clamp`, `pick`, `randInt`, `SCOUT_EXACT_PCT`, `SCOUT_ALLOC_KEYS`, `hashCode`, `TEAM_ID_ALIASES`, `KOR_SUR_W`, `KOR_SUR_RARE`, `KOR_GIV`, `EXCLUDED_NAMES`, `JPN_SUR`, `JPN_GIV`, `TWN_SUR`, `TWN_GIV`, `WEST_FIRST`, `WEST_LAST`, `SECONDARY_PITCH_POOL`
 
-### `src/gm-match-sim.js`  (1,477줄 · `KBO_GM.*`)
+### `src/gm-match-sim.js`  (1,494줄 · `KBO_GM.*`)
 
 - **function**: `buildMatchLineup`, `lgAdaptMul`, `posFamOf`, `applyPositionFamGrowth`, `createBatterBox`, `createPitcherBox`, `isSaveSituation`, `maybeChangePitcher`, `resolvePlateAppearance`, `simulateMatch`
-- **const**: `simApi`, `clamp`, `HOME_FIELD_BONUS`, `DEFENSE_WEIGHTS`, `kmh`, `fmtIP`, `WEATHER_PRESETS`, `FIELD_POSITIONS`, `FOREIGN_ADAPT_CURVE`
+- **const**: `simApi`, `clamp`, `HOME_FIELD_BONUS`, `DEFENSE_WEIGHTS`, `MANAGER_STYLE_TACTICS`, `managerTacticsOf`, `kmh`, `fmtIP`, `WEATHER_PRESETS`, `FIELD_POSITIONS`, `FOREIGN_ADAPT_CURVE`
 
-### `src/gm-weekly-sim.js`  (2,300줄 · `KBO_GM.* + KBO_GM.WeeklySim`)
+### `src/gm-weekly-sim.js`  (2,342줄 · `KBO_GM.* + KBO_GM.WeeklySim`)
 
 - **function**: `ensureAuditMetrics`, `updatePlayerMetrics`, `getRoundPairings`, `generateWeeklyKBOSchedule`, `calculateKBOStandings`, `finalizeInjuryRecovery`, `fixPositionCoverage`, `processWeeklyInjuriesAndFatigue`, `simulateQuickMatchForAudit`, `runKBOWeeklySim`, `runKBOSingleMatchDay`, `runNPBWeeklySim`, `formatDraftProjectionLabel`, `runAmateurWeeklySim`, `runFuturesWeeklySim`, `advanceOneWeek`
 - **const**: `weeklyApi`, `clamp`, `randInt`, `pick`, `INJURY_CATALOG`, `MAJOR_INJURY_CATALOG`, `SURGERY_INJURY_CATALOG`, `ensureAuditState`, `AMATEUR_TOURNAMENTS`, `COVERAGE_POSITIONS`
@@ -70,7 +70,7 @@
 - **function**: `getStoveFaTotals`, `checkStoveFaRecord`, `findSalaryRecords`, `maybeHostFaWelcome`, `requestForeignPayCut`, `runForeignRuleVote`, `resolveUnsignedFaPaths`, `recordCompNarrative`, `evaluateCompPlayerNarratives`, `calculateFairSalary`, `getStoveSeasonKey`, `nextDecrementingRenewalKey`, `contractYearsFor`, `markStoveStep`, `isStoveStepDone`, `computeFAServiceCredit`, `claimUniqueNumber`, `accrueFAYearCredit`, `calculateHoldoutAllowance`, `processMonthlyAllowances`, `processContractClauses`, `settleSeasonServiceTime`, `processSalaryRenewals`, `processArbitrationHearings`, `get3YearAverageSalaryManwon`, `convertProspectToManwonValue`, `calculateCompensationPenalty`, `hasActiveNonFA`, `hasActiveFA`, `isMultiYearLocked`, `summarizeArbitrationCases`, `makeArbitrationCase`, `determineGrade`, `calculateTargetValuation`, `breakdownContract`, `getIncentiveMetricsForPlayer`, `getIncentivePresetsForPlayer`, `normalizeIncentiveClauses`, `estimateExpectedMetric`, `evaluateIncentiveClauses`, `settleIncentiveClauses`, `getNegotiationPersona`, `evaluateOfferAcceptance`, `evaluateFAPlayerMarketProfile`, `addDaysToDate`, `declareEligibleFAPlayers`, `getFAMarketPhaseStatus`, `autoOpenFAMarketIfDue`, `applyVeteranFADemandDecay`, `faSignLimitFromMarketSize`, `countUserFASignsThisStove`, `advanceToOpenFAMarket`, `processDailyAIFASignings`, `filterAndGroupFAPlayers`, `buildFAFeedback`, `getFAMarketCompetition`, `negotiateFAPlayerDirect`, `executeFACompensation`, `resolveUserFACompensation`, `runFAMarketSession`, `hashForeignSeed`, `ensureForeignProfile`, `getForeignScoutStage`, `getForeignCandidateView`, `getRecommendedForeignCandidates`, `evaluateForeignPlayerRenewalMarket`, `negotiateSingleForeignPlayer`, `getNpbCandidateReport`, `signNpbFreeAgent`, `entryRegLimit`, `getForeignCapLimit`, `getForeignAdaptationStatus`, `seededRollForeign`, `getForeignMedicalRisk`, `evaluateForeignMedicalCheck`, `processWeeklyForeignAdaptation`, `getForeignCapUsed`, `ensureForeignNegotiationsMap`, `getForeignNegotiationState`, `startForeignNegotiation`, `submitForeignNegotiationOffer`, `finalizeForeignSigning`, `resolveForeignMedicalDecision`, `processForeignPlayerContracts`
 - **const**: `offseasonModule`, `clamp`, `round100`, `MIN_SALARY`, `minSalaryOf`, `CAREER_SALARY_UNIT`, `FA_GRADE_RULES`, `FA_STOVE_ALLTIME_RECORD_MANWON`, `FA_WELCOME_MIN_MANWON`, `SALARY_RECORD_MIN_MANWON`, `stoveKeyOfDate`, `WAR_UNIT_VALUE_MANWON`, `GRADE_PREMIUM_FACTORS`, `INCENTIVE_MAX_CLAUSES`, `INCENTIVE_METRICS`, `NEGOTIATION_ARCHETYPES`, `FA_MODULE`, `FA_PRIORITY_DAYS`, `FOREIGN_TIER_LABELS`, `FOREIGN_ADAPT_LABELS`, `FOREIGN_AGENT_LABELS`, `FOREIGN_CONTRACT_LABELS`, `UPPER_LEAGUE_SUITORS`
 
-### `src/gm-spring-camp.js`  (2,741줄 · `KBO_GM.SpringCamp`)
+### `src/gm-spring-camp.js`  (2,748줄 · `KBO_GM.SpringCamp`)
 
 - **function**: `retiredLeaderCandidates`, `runSpringCamp`, `getCoachingCandidates`, `coachRoll`, `findStaffTeam`, `getCoachSlotCandidates`, `getStaffTrustSafe`, `adjustStaffTrustSafe`, `isDerivedCoachSlot`, `coachPrimaryPctSafe`, `ensureCoachMarket`, `pushCoachHistory`, `appointCoachToSlot`, `generateCoachOutflowOffers`, `resolveCoachOutflow`, `getCoachMarketPool`, `recruitCoachFromMarket`, `transferCoachInternal`, `getRetirementTraineeCandidates`, `offerCoachTraining`, `advanceCoachTraineesForYear`, `selfCheckCoachAppoint`, `selfCheckCoachTraits`, `manageCoachingStaff`, `setupOwnerExpectations`, `finalizeOffseasonAndStartSeason`, `ensureOverseasState`, `isPlayerMilitaryLocked`, `getPlayerFirstTeamExp`, `evaluateOverseasFit`, `getOverseasRecommendations`, `addDaysIsoLocal`, `applyOverseasTraining`, `cancelOverseasTraining`, `applyRecommendedOverseasPlan`, `settleSingleOverseasEntry`, `settleOffseasonOverseasTraining`, `processDailyOverseasReturns`
 - **const**: `springModule`, `clamp`, `randInt`, `pick`, `round100`, `CAMP_LOCATIONS`, `MANAGER_STYLES`, `MANAGER_CANDIDATES`, `PITCHING_COACH_CANDIDATES`, `HITTING_COACH_CANDIDATES`, `TEAM_OWNER_ARCHETYPE`, `LEARNABLE_PITCHES`, `COACH_CAND_SURNAMES`, `COACH_CAND_GIVENS`, `COACH_ROLE_FLAVOR`, `OVERSEAS_OFFSEASON_MAX`, `OVERSEAS_MIDSEASON_MAX`, `OVERSEAS_MIDSEASON_DAYS`, `OVERSEAS_PROGRAMS`

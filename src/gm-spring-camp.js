@@ -1648,11 +1648,18 @@
       }
     };
 
+    // 전년도 최종 순위 — 다음 시즌 승률 동률 타이브레이커(규정 제3조 3항)의 최종 기준
+    const prevSeasonRankMap = {};
+    (Array.isArray(context.standings) ? context.standings : []).forEach((s) => {
+      if (s && s.teamId && s.rank != null) prevSeasonRankMap[s.teamId] = s.rank;
+    });
+
     // 2. KBO 10개 구단 전 선수 전환(상무 군보류 및 재활명단 포함), 세대교체 로스터 밸런싱 및 팀 전적 초기화
     // [T1 조각 2] 리그를 영구 이탈하는 선수 수집(은퇴·정리 방출) — 아래에서 아카이브로 보관. 수집만이라 시뮬 무관.
     const departures = [];
     context.kboTeams.forEach((team) => {
       const isOwn = team.id === context.userTeamId;
+      if (prevSeasonRankMap[team.id] != null) team.prevRank = prevSeasonRankMap[team.id];
       team.getAllPlayers().forEach((p) => transitionPlayerToNewSeason(p, isOwn, true));
       (team.militaryList || []).forEach((p) => transitionPlayerToNewSeason(p, isOwn, true));
       (team.foreignRehabList || []).forEach((p) => transitionPlayerToNewSeason(p, isOwn, true));

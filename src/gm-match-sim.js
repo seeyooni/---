@@ -22,6 +22,18 @@
   // 홈 어드밴티지 — 홈팀 공격·투구 효율에만 소폭 보정 (동일 전력 홈 승률 53~55% 목표)
   const HOME_FIELD_BONUS = { hitMul: 1.03, pitMul: 1.045 };
   const DEFENSE_WEIGHTS = { C: 1.4, SS: 1.3, CF: 1.2, "2B": 1.1, "3B": 1.0, LF: 0.8, RF: 0.8, "1B": 0.6 };
+  // 감독 플레이 스타일별 전술 성향 — 스몰볼은 번트·도루·대주자 적극, 데이터는 대타 매치업, 육성은 작전·교체 보수적
+  const MANAGER_STYLE_TACTICS = {
+    스몰볼: { buntMul: 1.5, stealMul: 1.4, prInning: 6, phGain: 6 },
+    데이터: { buntMul: 0.85, stealMul: 1.25, prInning: 7, phGain: 5 },
+    육성: { buntMul: 0.75, stealMul: 0.8, prInning: 8, phGain: 9 },
+    윈나우: { buntMul: 1.05, stealMul: 1.0, prInning: 7, phGain: 5 },
+    균형: { buntMul: 1.0, stealMul: 1.0, prInning: 7, phGain: 7 }
+  };
+  const managerTacticsOf = (team) => {
+    const style = team && team.coachingStaff && team.coachingStaff.manager && team.coachingStaff.manager.style;
+    return MANAGER_STYLE_TACTICS[style] || MANAGER_STYLE_TACTICS.균형;
+  };
   const kmh = (veloStat) => Math.round(120 + (veloStat || 50) * 0.4);
   const fmtIP = (outs) => `${Math.floor(outs / 3)}.${outs % 3}`;
 
@@ -619,6 +631,7 @@
         closer: plan.closer,
         setupMen: plan.setupMen,
         middleRelievers: plan.middleRelievers,
+        tactics: managerTacticsOf(team),
         pitcherBoxes: [starterBox],
         currentPitcherBox: starterBox,
         usedPitcherIds: new Set([starterBox.playerId]), // 긴급 등판(plan.starter 없음)도 안전하게
@@ -896,7 +909,7 @@
         let curBatterBox = offState.batterBoxes[offState.batIdx % offState.batterBoxes.length];
 
         // ── 대주자(PR): 후반 동점·1점차 1루에서 느린 주자를 빠른 벤치 선수로 교체 ──
-        if (inning >= 7 && Math.abs(offState.score - defState.score) <= 1 && bases[0] && !bases[1] && !bases[2]) {
+        if (inning >= offState.tactics.prInning && Math.abs(offState.score - defState.score) <= 1 && bases[0] && !bases[1] && !bases[2]) {
           const runnerBox = bases[0].batterBox;
           const runnerSpeed = (runnerBox.playerRef.st && runnerBox.playerRef.st.speed) || 50;
           if (runnerSpeed < 65) {
@@ -914,7 +927,7 @@
             .filter((p) => !offState.usedBenchIds.has(p.id))
             .map((p) => ({ p, score: battingScore(p, curPitcherBox) }))
             .sort((a, b) => b.score - a.score)[0];
-          if (candidate && candidate.score > curScore + 7) {
+          if (candidate && candidate.score > curScore + offState.tactics.phGain) {
             curBatterBox = replaceBatter(offState, curBatterBox, candidate.p, "PH");
           }
         }
@@ -946,7 +959,7 @@
         const buntScoreDiff = offState.score - defState.score;
         if (inning >= 7 && Math.abs(buntScoreDiff) <= 1 && outs === 0 && bases[0] && !bases[1] && !bases[2]) {
           const bSt = curBatterBox.playerRef.st || {};
-          if (((bSt.contact || 50) < 75 || (bSt.power || 50) < 68) && rng() < 0.22) {
+          if (((bSt.contact || 50) < 75 || (bSt.power || 50) < 68) && rng() < clamp(0.22 * offState.tactics.buntMul, 0.05, 0.6)) {
             curBatterBox.pa += 1;
             curBatterBox.sh += 1;
             curPitcherBox.pitchCount += 2;
@@ -963,7 +976,7 @@
         if (bases[0] && !bases[1]) {
           const runnerPlayer = bases[0].batterBox.playerRef;
           const rSpd = (runnerPlayer.st && runnerPlayer.st.speed) || 50;
-          if (rSpd >= 62 && rng() < clamp(0.08 + (rSpd - 60) * 0.007, 0.05, 0.28)) {
+          if (rSpd >= 62 && rng() < clamp((0.08 + (rSpd - 60) * 0.007) * offState.tactics.stealMul, 0.03, 0.4)) {
             // v16.8 2루 도루 성공률: 주력 50 -> 40%, 70 -> 65%, 90 -> 90%, 포수 어깨 보정 ±6%p
             // [C-3] 작전·주루코치(주루사 -3%)·배터리코치(도루저지 +3%) 반영 — 수비 측 효과만 곱한다
             const catAdj = (defState.catcherDef - 70) * 0.003;
@@ -994,7 +1007,7 @@
           const trail = bases[0], lead = bases[1];
           const trailSpd = (trail.batterBox.playerRef.st && trail.batterBox.playerRef.st.speed) || 50;
           const leadSpd = (lead.batterBox.playerRef.st && lead.batterBox.playerRef.st.speed) || 50;
-          if (trailSpd >= 65 && rng() < clamp(0.015 + (trailSpd - 65) * 0.002, 0.008, 0.06)) {
+          if (trailSpd >= 65 && rng() < clamp((0.015 + (trailSpd - 65) * 0.002) * offState.tactics.stealMul, 0.005, 0.1)) {
             const catAdj = (defState.catcherDef - 70) * 0.003;
             const success = clamp(0.50 + (Math.min(trailSpd, leadSpd) - 60) * 0.008 - catAdj, 0.30, 0.88);
             if (rng() < success) {
@@ -1021,7 +1034,7 @@
           // 3루 도루 — 2루 도루보다 시도·성공률을 낮춤
           const runner = bases[1];
           const rSpd = (runner.batterBox.playerRef.st && runner.batterBox.playerRef.st.speed) || 50;
-          if (rSpd >= 68 && rng() < clamp(0.025 + (rSpd - 65) * 0.003, 0.01, 0.10)) {
+          if (rSpd >= 68 && rng() < clamp((0.025 + (rSpd - 65) * 0.003) * offState.tactics.stealMul, 0.007, 0.16)) {
             const catAdj = (defState.catcherDef - 70) * 0.003;
             const success = clamp(0.45 + (rSpd - 60) * 0.009 - catAdj, 0.25, 0.88);
             if (rng() < success) {
@@ -1422,6 +1435,10 @@
       } else {
         homeTeam.record.d += 1;
         awayTeam.record.d += 1;
+      }
+      if (KBO_GM && typeof KBO_GM.recordHeadToHeadResult === "function") {
+        KBO_GM.recordHeadToHeadResult(homeTeam.record, awayTeam.id, home.score, away.score);
+        KBO_GM.recordHeadToHeadResult(awayTeam.record, homeTeam.id, away.score, home.score);
       }
     }
 
