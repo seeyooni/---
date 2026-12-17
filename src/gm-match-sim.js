@@ -303,6 +303,7 @@
       ds: 0,
       pb: 0,
       gidp: 0,
+      defInnGame: 0,
       playerRef: player
     };
   }
@@ -639,9 +640,11 @@
       if (idx < 0 || !player || state.usedBenchIds.has(player.id)) return oldBox;
       const newBox = createBatterBox(player, oldBox.pos, oldBox.batOrder);
       newBox.subIn = kind;
+      oldBox.replaced = true;
       state.batterBoxes[idx] = newBox;
       state.retiredBatterBoxes.push(oldBox);
       state.usedBenchIds.add(player.id);
+      recalcTeamDefense(state);
       return newBox;
     };
     const battingScore = (player, pitcherBox) => {
@@ -660,7 +663,16 @@
         weight += w;
       });
       state.teamDefense = weight ? sum / weight : 65;
-      state.pitcherBoxes.forEach((p) => { p.teamDefense = state.teamDefense; });
+      const catcher = state.batterBoxes.find((b) => b.pos === "C");
+      state.catcherDef = catcher ? (catcher.playerRef.st.defense || 65) * posFamOf(catcher.playerRef, "C") : 65;
+      state.fieldPenalty = Math.min(0.035, state.batterBoxes.reduce((s, b) => {
+        if (b.playerRef.type === "pitcher" || b.pos === "DH") return s;
+        return s + (1 - posFamOf(b.playerRef, b.pos)) * 0.018;
+      }, 0));
+      state.pitcherBoxes.forEach((p) => {
+        p.teamDefense = state.teamDefense;
+        p.fieldPenalty = state.fieldPenalty;
+      });
     };
 
     // 승리/패전 투수 추적용 리드 변경 기록
@@ -726,6 +738,11 @@
         }
       }
 
+      // 실제 수비 라인업의 이닝만 누적 — 교체 전 선수는 이전 반 이닝까지만 가져간다
+      defState.batterBoxes.forEach((b) => {
+        if (b.pos !== "DH") b.defInnGame = (b.defInnGame || 0) + 1;
+      });
+
       offState.inningScores.push(0);
       let outs = 0;
       // bases: [1루, 2루, 3루], 각 원소는 null 또는 { batterBox, responsiblePitcherBox }
@@ -790,6 +807,8 @@
             }
             if (bases[2]) scoreRunner(bases[2], offSide, offState, defState, curBatterBox, false);
             bases = [null, bases[0], bases[1]];
+            // 폭투·포일·보크가 끝내기 득점이면 현재 타석을 더 진행하지 않는다
+            if (isBottom && inning >= 9 && home.score > away.score) break;
           }
         }
 
@@ -1119,19 +1138,15 @@
 
       const allBatterBoxes = [...state.batterBoxes, ...state.retiredBatterBoxes];
       if (updateSeasonRecord) {
-        // [T2 조각 1] 수비 이닝 추적 — 비(非)DH 야수가 이 경기 소화한 팀 수비 이닝을 포지션별로 누적.
-        // 팀 수비 이닝 = 상대 공격 반이닝 수(inningScores는 반이닝마다 1개 push — 끝내기 단축 포함).
-        // 표시·기록 전용(판정·난수 무접촉). rec.fldInn은 lazy 생성 — createEmptySeasonRecord·합산기 무수정.
-        const defInnings = (state === home ? away : home).inningScores.length;
+        // [T2 조각 1] 수비 이닝 추적 — 실제 수비 라인업에 있던 반 이닝만 포지션별로 누적.
         allBatterBoxes.forEach((b) => {
           if (!b || b.pos === "DH") return;
           const rec = b.playerRef.rec;
           if (!rec.fldInn) rec.fldInn = {};
-          rec.fldInn[b.pos] = (rec.fldInn[b.pos] || 0) + defInnings;
+          rec.fldInn[b.pos] = (rec.fldInn[b.pos] || 0) + (b.defInnGame || 0);
         });
 
         allBatterBoxes.forEach((b) => {
-          if (b.pa <= 0) return;
           const rec = b.playerRef.rec;
           rec.g = (rec.g || 0) + 1;
           rec.pa = (rec.pa || 0) + b.pa;
@@ -1199,7 +1214,7 @@
 
         // 미출전 투수/야수 휴식 회복 (5선발 로테이션·불펜 순환 + 야수 벤치 휴식) 및 휴식 잔여 경기 차감
         const pitchedIds = new Set(state.pitcherBoxes.map((p) => p.playerId));
-        const battedIds = new Set(state.batterBoxes.filter((b) => b.pa > 0).map((b) => b.playerId));
+        const battedIds = new Set(allBatterBoxes.map((b) => b.playerId));
         (state.team.roster1G || []).forEach((plr) => {
           if (plr.type === "pitcher" && !pitchedIds.has(plr.id)) {
             plr.fatigue = clamp((plr.fatigue || 0) - 14, 0, 100);

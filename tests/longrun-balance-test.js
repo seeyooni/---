@@ -69,7 +69,7 @@ assert(Array.isArray(mix) && mix.length > 0, "DRAFT_POSITION_MIX 가 정의되�
 const pitcherShare = mix.filter((p) => GM.POSITIONS[p] && GM.POSITIONS[p].group === "pitcher").length / mix.length;
 assert(pitcherShare >= 0.45 && pitcherShare <= 0.55, `지명 비율의 투수 비중은 45~55% (${(pitcherShare * 100).toFixed(1)}%)`);
 
-const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false });
+const ctx = GM.Setup.createGameContextSync({ userTeamId: "KIA", autoSave: false, rng: mulberry32(2026) });
 const pool = ctx.draftPool || [];
 const poolShare = pool.filter((p) => p.type === "pitcher").length / Math.max(1, pool.length);
 assert(Math.abs(poolShare - pitcherShare) <= 0.06, `드래프트 풀 투수 비중이 지명 비율과 같아야 함 (${(poolShare * 100).toFixed(1)}% vs ${(pitcherShare * 100).toFixed(1)}%)`);
