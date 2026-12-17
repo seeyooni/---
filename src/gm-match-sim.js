@@ -763,7 +763,6 @@
 
         const curPitcherBox = defState.currentPitcherBox;
         let curBatterBox = offState.batterBoxes[offState.batIdx % offState.batterBoxes.length];
-        offState.batIdx += 1;
 
         // ── 대주자(PR): 후반 동점·1점차 1루에서 느린 주자를 빠른 벤치 선수로 교체 ──
         if (inning >= 7 && Math.abs(offState.score - defState.score) <= 1 && bases[0] && !bases[1] && !bases[2]) {
@@ -798,7 +797,7 @@
           const roll = rng();
           const event = roll < bkProb ? "BK" : roll < bkProb + pbProb ? "PB" : roll < bkProb + pbProb + wpProb ? "WP" : null;
           if (event) {
-            curPitcherBox.pitchCount += 1;
+            if (event !== "BK") curPitcherBox.pitchCount += 1; // 보크는 투구 수에 포함되지 않는다
             if (event === "BK") curPitcherBox.bk += 1;
             else if (event === "WP") curPitcherBox.wp += 1;
             else {
@@ -823,6 +822,7 @@
             curPitcherBox.outs += 1;
             outs += 1;
             bases = [null, bases[0], null];
+            offState.batIdx += 1;
             continue;
           }
         }
@@ -865,8 +865,10 @@
             const success = clamp(0.50 + (Math.min(trailSpd, leadSpd) - 60) * 0.008 - catAdj, 0.30, 0.88);
             if (rng() < success) {
               trail.batterBox.sb += 1;
+              trail.batterBox.sb2 += 1;
               trail.batterBox.ds += 1;
               lead.batterBox.sb += 1;
+              lead.batterBox.sb3 += 1;
               bases[1] = trail;
               bases[2] = lead;
               bases[0] = null;
@@ -901,6 +903,8 @@
         }
 
         // ── 타석(PA) 승부 판정 ──
+        // 타석이 실제로 시작될 때만 타순을 진행 — 도루 실패로 3아웃이 나면 다음 이닝에도 같은 타자가 들어간다
+        offState.batIdx += 1;
         // [R7] createBatterBox 가 계산한 적응 계수를 선수 객체에 노출한다 — resolvePlateAppearance 가
         //  선수 객체에서 batter.adaptMul 을 읽도록 되어 있어, 노출하지 않으면 타자 페널티가 작동하지 않았다(죽은 코드).
         curBatterBox.playerRef.adaptMul = curBatterBox.adaptMul;
@@ -1163,6 +1167,9 @@
           rec.rbi = (rec.rbi || 0) + b.rbi;
           rec.r = (rec.r || 0) + b.r;
           rec.sb = (rec.sb || 0) + b.sb;
+          rec.sb2 = (rec.sb2 || 0) + b.sb2;
+          rec.sb3 = (rec.sb3 || 0) + b.sb3;
+          rec.ds = (rec.ds || 0) + b.ds;
           rec.cs = (rec.cs || 0) + b.cs;
           rec.pb = (rec.pb || 0) + b.pb;
           rec.gidp = (rec.gidp || 0) + b.gidp;
