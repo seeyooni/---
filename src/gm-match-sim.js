@@ -34,6 +34,23 @@
     const style = team && team.coachingStaff && team.coachingStaff.manager && team.coachingStaff.manager.style;
     return MANAGER_STYLE_TACTICS[style] || MANAGER_STYLE_TACTICS.균형;
   };
+  // 땅볼 아웃 시 주자 진루 — 1루 주자는 보통 2루로, 일부는 선행 주자만 아웃되는 필더초이스
+  function advanceRunnersOnGroundOut(bases, runnerSelf, rng = Math.random) {
+    const next = [null, null, bases[2] || null];
+    let fieldersChoice = false;
+    if (bases[0]) {
+      if (rng() < 0.12) {
+        fieldersChoice = true;
+        next[0] = runnerSelf; // 타자는 1루 생존, 1루 주자만 포스아웃
+        next[1] = bases[1] || null;
+        return { bases: next, fieldersChoice };
+      }
+      next[1] = bases[0];
+    }
+    if (bases[1] && !next[2] && rng() < 0.55) next[2] = bases[1];
+    return { bases: next, fieldersChoice };
+  }
+
   const kmh = (veloStat) => Math.round(120 + (veloStat || 50) * 0.4);
   const fmtIP = (outs) => `${Math.floor(outs / 3)}.${outs % 3}`;
 
@@ -1202,11 +1219,15 @@
           outs += 1;
           curPitcherBox.outs += 1;
           const outSalt = fieldSalt("OUT", defState);
-          if (fieldingHash(outSalt) % 100 < 42) recordFlyPutout(defState, outSalt);
+          const isGroundOut = fieldingHash(outSalt) % 100 >= 58;
+          if (!isGroundOut) recordFlyPutout(defState, outSalt);
           else recordGroundOut(defState, outSalt);
           if (outs < 3 && bases[2] && rng() < 0.34) {
             scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
             bases[2] = null;
+          }
+          if (outs < 3 && isGroundOut && !walkOffNow()) {
+            bases = advanceRunnersOnGroundOut(bases, runnerSelf, rng).bases;
           }
         }
 
@@ -1485,6 +1506,7 @@
     WEATHER_PRESETS,
     buildMatchLineup,
     simulateMatch,
+    advanceRunnersOnGroundOut,
     lgAdaptMul,
     posFamOf,
     applyPositionFamGrowth
