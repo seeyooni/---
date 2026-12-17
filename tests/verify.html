@@ -4758,6 +4758,11 @@
     @media (prefers-reduced-motion: reduce) {
       .meeting-turn { animation: none; }
     }
+    @media (min-width: 1024px) {
+      /* 본문과 같은 시작선 — 와이드 화면에서도 게임 화면 바로 위에 회의실을 연다 */
+      .meeting-room-backdrop { left: 228px; justify-content: flex-start; padding: 20px 28px; }
+      .meeting-room-shell { width: min(980px, 100%); margin: auto 0; }
+    }
     @media (max-width: 920px) {
       .meeting-room-backdrop { padding: 8px; }
       .meeting-sidebar-grid { grid-template-columns: 1fr; }
