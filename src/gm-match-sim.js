@@ -51,6 +51,25 @@
     return { bases: next, fieldersChoice };
   }
 
+  // 느린 1루 주자일수록 견제사에 걸릴 위험이 커진다(빠른 주자는 사실상 0)
+  function pickoffChance(speed) {
+    return clamp((65 - (Number(speed) || 50)) * 0.0005, 0, 0.012);
+  }
+
+  // 뜬공 아웃 시 2루 주자의 태그업 — 3루가 비어 있을 때만 주력에 따라 3루 진루
+  function advanceRunnerOnFlyOut(bases, rng = Math.random) {
+    const next = [bases[0] || null, bases[1] || null, bases[2] || null];
+    if (next[1] && !next[2]) {
+      const st = next[1].batterBox && next[1].batterBox.playerRef && next[1].batterBox.playerRef.st;
+      const speed = (st && st.speed) || 50;
+      if (rng() < clamp(0.25 + (speed - 55) * 0.008, 0.08, 0.65)) {
+        next[2] = next[1];
+        next[1] = null;
+      }
+    }
+    return next;
+  }
+
   // 고의사구 선택 확률 — 후반 접전·2아웃 전·1루 공백·득점권·다음 타자가 확실히 약할 때만
   function intentionalWalkChance({ inning, outs, bases, scoreDiff, batterScore, nextBatterScore }) {
     if (inning < 7 || outs >= 2 || Math.abs(scoreDiff) > 2) return 0;
@@ -377,6 +396,7 @@
       hbp: 0,
       wp: 0,
       bk: 0,
+      pk: 0,
       k: 0,
       pitchCount: 0,
       pitchLimit,
@@ -960,6 +980,21 @@
           }
         }
 
+        // ── 견제사(PK): 느린 1루 주자는 낮은 확률로 픽오프 — 타석은 계속된다 ──
+        if (bases[0] && !bases[1]) {
+          const runnerSpeed = (bases[0].batterBox.playerRef.st && bases[0].batterBox.playerRef.st.speed) || 50;
+          // 기존 난수 스트림을 소비하지 않는 결정론 롤 — 경기 후반 부상·운영 난수 순서를 보존한다
+          const pkSalt = fieldSalt(`PKR:${inning}:${offState.batIdx}:${bases[0].batterBox.playerId}`, defState);
+          if (fieldingHash(pkSalt) / 4294967296 < pickoffChance(runnerSpeed)) {
+            bases[0] = null;
+            outs += 1;
+            curPitcherBox.outs += 1;
+            curPitcherBox.pk += 1;
+            recordGroundOut(defState, fieldSalt("PK", defState));
+            if (outs >= 3) break;
+          }
+        }
+
         // ── 폭투(WP)·포일(PB)·보크(BK): 주자가 있을 때만, 전 주자 1루 진루 ──
         if (bases[0] || bases[1] || bases[2]) {
           const ctrl = (curPitcherBox.playerRef.st && curPitcherBox.playerRef.st.control) || 50;
@@ -1260,6 +1295,9 @@
             scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
             bases[2] = null;
           }
+          if (outs < 3 && !isGroundOut && !walkOffNow()) {
+            bases = advanceRunnerOnFlyOut(bases, () => fieldingHash(fieldSalt("TU", defState)) / 4294967296);
+          }
           if (outs < 3 && isGroundOut && !walkOffNow()) {
             bases = advanceRunnersOnGroundOut(bases, runnerSelf, rng).bases;
           }
@@ -1541,6 +1579,8 @@
     buildMatchLineup,
     simulateMatch,
     advanceRunnersOnGroundOut,
+    advanceRunnerOnFlyOut,
+    pickoffChance,
     intentionalWalkChance,
     lgAdaptMul,
     posFamOf,
