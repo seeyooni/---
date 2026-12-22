@@ -79,6 +79,26 @@
     return gap >= 14 ? 0.6 : 0.4;
   }
 
+  // 히트앤런 시도 확률 — 2아웃 전 1루 주자만 있을 때 빠른 주자·접촉 좋은 타자
+  function hitAndRunChance({ outs, bases, runnerSpeed, batterContact, stealMul }) {
+    if (outs >= 2) return 0;
+    if (!bases || !bases[0] || bases[1] || bases[2]) return 0;
+    const speed = Number(runnerSpeed) || 50;
+    const contact = Number(batterContact) || 50;
+    if (speed < 65 || contact < 55) return 0;
+    return clamp((0.03 + (speed - 65) * 0.0012 + (contact - 55) * 0.0006) * (Number(stealMul) || 1), 0, 0.12);
+  }
+
+  // 스퀴즈 시도 확률 — 6회 이후 ±1점·2아웃 전·3루 주자(2루 공백)에서 약한 타자
+  function squeezeChance({ inning, outs, bases, scoreDiff, batterContact, batterPower, buntMul }) {
+    if (inning < 6 || outs >= 2 || Math.abs(scoreDiff) > 1) return 0;
+    if (!bases || !bases[2] || bases[1]) return 0;
+    const contact = Number(batterContact) || 50;
+    const power = Number(batterPower) || 50;
+    if (contact >= 75 && power >= 68) return 0;
+    return clamp(0.12 * (Number(buntMul) || 1), 0.04, 0.3);
+  }
+
   const kmh = (veloStat) => Math.round(120 + (veloStat || 50) * 0.4);
   const fmtIP = (outs) => `${Math.floor(outs / 3)}.${outs % 3}`;
 
@@ -366,6 +386,8 @@
       csDef: 0,
       sbAllowed: 0,
       gidp: 0,
+      hnr: 0,
+      sq: 0,
       defInnGame: 0,
       playerRef: player
     };
@@ -984,7 +1006,7 @@
         if (bases[0] && !bases[1]) {
           const runnerSpeed = (bases[0].batterBox.playerRef.st && bases[0].batterBox.playerRef.st.speed) || 50;
           // 기존 난수 스트림을 소비하지 않는 결정론 롤 — 경기 후반 부상·운영 난수 순서를 보존한다
-          const pkSalt = fieldSalt(`PKR:${inning}:${offState.batIdx}:${bases[0].batterBox.playerId}`, defState);
+          const pkSalt = fieldSalt(`PKR:${inning}:${offState.batIdx}:${outs}`, defState);
           if (fieldingHash(pkSalt) / 4294967296 < pickoffChance(runnerSpeed)) {
             bases[0] = null;
             outs += 1;
@@ -1035,8 +1057,71 @@
           }
         }
 
+        // ── 스퀴즈: 6회 이후 ±1점·3루 주자에서 약한 타자가 번트로 홈을 노린다 ──
+        if (bases[2] && !bases[1] && outs < 2) {
+          const bSt = curBatterBox.playerRef.st || {};
+          const sqChance = squeezeChance({
+            inning,
+            outs,
+            bases,
+            scoreDiff: offState.score - defState.score,
+            batterContact: bSt.contact,
+            batterPower: bSt.power,
+            buntMul: offState.tactics.buntMul
+          });
+          if (sqChance > 0) {
+            const sqSalt = fieldSalt(`SQ:${inning}:${offState.batIdx}:${outs}`, defState);
+            if (fieldingHash(sqSalt) / 4294967296 < sqChance) {
+              curBatterBox.pa += 1;
+              curBatterBox.sq += 1;
+              curPitcherBox.pitchCount += 2;
+              const sqSuccess = clamp(0.68 + ((Number(bSt.contact) || 50) - 50) * 0.004, 0.5, 0.9);
+              if (fieldingHash(fieldSalt("SQR", defState)) / 4294967296 < sqSuccess) {
+                // 성공: 3루 주자 득점, 타자는 1루 땅볼 아웃(희생번트), 1루 주자는 2루로
+                curBatterBox.sh += 1;
+                curPitcherBox.outs += 1;
+                outs += 1;
+                recordBuntOut(defState, fieldSalt("SQ", defState));
+                scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
+                bases = [null, bases[0] || null, null];
+              } else {
+                // 실패: 3루 주자 홈에서 아웃, 타자는 필더초이스로 1루 생존
+                curBatterBox.ab += 1;
+                curPitcherBox.outs += 1;
+                outs += 1;
+                const catcher = catcherBoxOf(defState);
+                if (catcher) catcher.po += 1;
+                const sqRunner = { batterBox: curBatterBox, responsiblePitcherBox: curPitcherBox };
+                bases = [sqRunner, bases[0] || null, null];
+              }
+              offState.batIdx += 1;
+              if (isBottom && inning >= 9 && home.score > away.score) break;
+              continue;
+            }
+          }
+        }
+
+        // ── 히트앤런: 1루 주자가 뛰는 가운데 타자가 공을 맞히는 작전 ──
+        let hitAndRun = false;
+        if (bases[0] && !bases[1] && !bases[2]) {
+          const rSt = bases[0].batterBox.playerRef.st || {};
+          const bSt = curBatterBox.playerRef.st || {};
+          const hnrChance = hitAndRunChance({
+            outs,
+            bases,
+            runnerSpeed: rSt.speed,
+            batterContact: bSt.contact,
+            stealMul: offState.tactics.stealMul
+          });
+          if (hnrChance > 0) {
+            const hnrSalt = fieldSalt(`HNR:${inning}:${offState.batIdx}:${outs}`, defState);
+            hitAndRun = fieldingHash(hnrSalt) / 4294967296 < hnrChance;
+          }
+        }
+        if (hitAndRun) curBatterBox.hnr += 1;
+
         // ── 도루(Stolen Base) 시도 판정 (v16.8 공식) ──
-        if (bases[0] && !bases[1]) {
+        if (!hitAndRun && bases[0] && !bases[1]) {
           const runnerPlayer = bases[0].batterBox.playerRef;
           const rSpd = (runnerPlayer.st && runnerPlayer.st.speed) || 50;
           if (rSpd >= 62 && rng() < clamp((0.08 + (rSpd - 60) * 0.007) * offState.tactics.stealMul, 0.03, 0.4)) {
@@ -1188,6 +1273,14 @@
           curPitcherBox.outs += 1;
           outs += 1;
           recordStrikeoutPutout(defState, fieldSalt("K", defState));
+          if (hitAndRun && bases[0] && outs < 3) {
+            // 히트앤런 실패 — 주자가 2루에서 아웃
+            bases[0].batterBox.cs += 1;
+            recordCaughtStealing(defState, "2B", fieldSalt("CSHNR", defState));
+            bases[0] = null;
+            outs += 1;
+            curPitcherBox.outs += 1;
+          }
         } else if (paRes.outcome === "HR") {
           curBatterBox.ab += 1;
           curBatterBox.h += 1;
@@ -1221,7 +1314,7 @@
           let nextB3 = null;
           if (!walkOffNow() && bases[0]) {
             const r1Spd = (bases[0].batterBox.playerRef.st && bases[0].batterBox.playerRef.st.speed) || 50;
-            if (rng() < clamp(0.35 + (r1Spd - 55) * 0.01, 0.20, 0.75)) {
+            if (hitAndRun || rng() < clamp(0.35 + (r1Spd - 55) * 0.01, 0.20, 0.75)) {
               scoreRunner(bases[0], offSide, offState, defState, curBatterBox, true);
             } else {
               nextB3 = bases[0];
@@ -1245,22 +1338,31 @@
             }
           }
           if (!walkOffNow() && bases[0]) {
-            if (!nextB3 && rng() < 0.22) nextB3 = bases[0];
+            if (hitAndRun) nextB3 = bases[0];
+            else if (!nextB3 && rng() < 0.22) nextB3 = bases[0];
             else nextB2 = bases[0];
           }
           bases = [runnerSelf, nextB2, nextB3];
         } else if (paRes.outcome === "GIDP") {
           curBatterBox.ab += 1;
-          curBatterBox.gidp += 1;
-          const addedOuts = Math.min(3 - outs, 2);
-          outs += addedOuts;
-          curPitcherBox.outs += addedOuts;
-          recordDoublePlayPutouts(defState, addedOuts, fieldSalt("DP", defState));
-          if (outs < 3 && bases[2]) {
-            // 노아웃 1·3루 병살타 시 3루 주자 득점(타점 없음)
-            scoreRunner(bases[2], offSide, offState, defState, curBatterBox, false);
+          if (hitAndRun) {
+            // 히트앤런: 병살 저지 — 타자만 1루에서 아웃, 주자는 2루 안착
+            outs += 1;
+            curPitcherBox.outs += 1;
+            recordGroundOut(defState, fieldSalt("HNRG", defState));
+            bases = [null, bases[0] || null, bases[2] || null];
+          } else {
+            curBatterBox.gidp += 1;
+            const addedOuts = Math.min(3 - outs, 2);
+            outs += addedOuts;
+            curPitcherBox.outs += addedOuts;
+            recordDoublePlayPutouts(defState, addedOuts, fieldSalt("DP", defState));
+            if (outs < 3 && bases[2]) {
+              // 노아웃 1·3루 병살타 시 3루 주자 득점(타점 없음)
+              scoreRunner(bases[2], offSide, offState, defState, curBatterBox, false);
+            }
+            bases = [null, bases[1], null];
           }
-          bases = [null, bases[1], null];
         } else if (paRes.outcome === "E") {
           // 실책 출루 — 타수 1, 안타 아님. 주자·타자 모두 1루 진루, 이후 득점은 비자책
           curBatterBox.ab += 1;
@@ -1295,11 +1397,25 @@
             scoreRunner(bases[2], offSide, offState, defState, curBatterBox, true);
             bases[2] = null;
           }
-          if (outs < 3 && !isGroundOut && !walkOffNow()) {
-            bases = advanceRunnerOnFlyOut(bases, () => fieldingHash(fieldSalt("TU", defState)) / 4294967296);
-          }
-          if (outs < 3 && isGroundOut && !walkOffNow()) {
-            bases = advanceRunnersOnGroundOut(bases, runnerSelf, rng).bases;
+          if (outs < 3 && hitAndRun && bases[0] && !walkOffNow()) {
+            if (isGroundOut) {
+              // 히트앤런 땅볼: 주자는 2루 안착
+              bases = [null, bases[0], bases[2] || null];
+            } else {
+              // 히트앤런 뜬공: 귀루 못한 1루 주자 아웃
+              bases[0].batterBox.cs += 1;
+              recordCaughtStealing(defState, "2B", fieldSalt("CSHNRF", defState));
+              bases[0] = null;
+              outs += 1;
+              curPitcherBox.outs += 1;
+            }
+          } else {
+            if (outs < 3 && !isGroundOut && !walkOffNow()) {
+              bases = advanceRunnerOnFlyOut(bases, () => fieldingHash(fieldSalt("TU", defState)) / 4294967296);
+            }
+            if (outs < 3 && isGroundOut && !walkOffNow()) {
+              bases = advanceRunnersOnGroundOut(bases, runnerSelf, rng).bases;
+            }
           }
         }
 
@@ -1581,6 +1697,8 @@
     advanceRunnersOnGroundOut,
     advanceRunnerOnFlyOut,
     pickoffChance,
+    hitAndRunChance,
+    squeezeChance,
     intentionalWalkChance,
     lgAdaptMul,
     posFamOf,
