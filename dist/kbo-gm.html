@@ -8307,7 +8307,7 @@
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   // 홈 어드밴티지 — 홈팀 공격·투구 효율에만 소폭 보정 (동일 전력 홈 승률 53~55% 목표)
-  const HOME_FIELD_BONUS = { hitMul: 1.03, pitMul: 1.045 };
+  const HOME_FIELD_BONUS = { hitMul: 1.045, pitMul: 1.06 };
   const DEFENSE_WEIGHTS = { C: 1.4, SS: 1.3, CF: 1.2, "2B": 1.1, "3B": 1.0, LF: 0.8, RF: 0.8, "1B": 0.6 };
   // 감독 플레이 스타일별 전술 성향 — 스몰볼은 번트·도루·대주자 적극, 데이터는 대타 매치업, 육성은 작전·교체 보수적
   const MANAGER_STYLE_TACTICS = {
@@ -8384,6 +8384,14 @@
     const power = Number(batterPower) || 50;
     if (contact >= 75 && power >= 68) return 0;
     return clamp(0.12 * (Number(buntMul) || 1), 0.04, 0.3);
+  }
+
+  // 경기 중 부상 확률 — 피로가 높을수록 커지고, 투수는 타자보다 낮다
+  function inGameInjuryChance({ fatigue, isPitcher = false } = {}) {
+    const fat = Math.max(0, Number(fatigue) || 0);
+    const base = isPitcher ? 0.00016 : 0.0005;
+    const slope = isPitcher ? 0.000004 : 0.000018;
+    return clamp(base + Math.max(0, fat - 50) * slope, 0.0001, 0.004);
   }
 
   const kmh = (veloStat) => Math.round(120 + (veloStat || 50) * 0.4);
@@ -8735,15 +8743,15 @@
   /**
    * 투수 교체 판단 및 구원투수 선택
    */
-  function maybeChangePitcher(defState, inning, half, scoreDiffForDef, outs, bases, wxFatMul) {
+  function maybeChangePitcher(defState, inning, half, scoreDiffForDef, outs, bases, wxFatMul, forceInjury = false) {
     const curP = defState.currentPitcherBox;
-    if (!curP) return;
+    if (!curP) return false;
 
     const effLimit = curP.pitchLimit / (wxFatMul || 1.0);
     const basesOccupied = (bases[0] ? 1 : 0) + (bases[1] ? 1 : 0) + (bases[2] ? 1 : 0);
 
-    let shouldChange = false;
-    if (curP.isStarter) {
+    let shouldChange = forceInjury;
+    if (!forceInjury && curP.isStarter) {
       // 완투 도전: 6이닝 이상을 2자책 이하로 막고 리드/동점이면 감독이 한계 투구 수를 늘려 맡긴다
       const cgPush = curP.er <= 2 && curP.outs >= 18 && scoreDiffForDef >= 0 && inning >= 7;
       const effMax = cgPush ? Math.round(effLimit * 1.35) : effLimit;
@@ -8757,7 +8765,7 @@
       } else if (inning >= 7 && curP.pitchCount >= effLimit * 0.82 && basesOccupied >= 2 && Math.abs(scoreDiffForDef) <= 3) {
         shouldChange = true;
       }
-    } else {
+    } else if (!forceInjury) {
       // 구원투수 교체 조건
       // [요청] 롱릴리프 지정 투수는 더 긴 이닝 소화(자동·그 외는 기존과 동일한 5아웃 기준 — 밸런스 무이동)
       const stintOuts = curP.playerRef && curP.playerRef.bullpenRole === "LONG" ? 8 : 5;
@@ -8768,7 +8776,7 @@
       }
     }
 
-    if (!shouldChange) return;
+    if (!shouldChange) return false;
 
     // 등판 가능한 불펜 후보 탐색
     let nextPitcher = null;
@@ -8790,7 +8798,7 @@
                     defState.setupMen.find((p) => !defState.usedPitcherIds.has(p.id));
     }
 
-    if (!nextPitcher) return;
+    if (!nextPitcher) return false;
 
     // 이전 투수가 세이브 상황에서 등판해 리드를 지킨 채 내려가면 홀드 후보 등록
     if (!curP.isStarter && curP.enteredInSaveSit && curP.outs >= 1 && scoreDiffForDef > 0) {
@@ -8804,6 +8812,7 @@
     newBox.enteredInSaveSit = saveSit;
     defState.pitcherBoxes.push(newBox);
     defState.currentPitcherBox = newBox;
+    return true;
   }
 
   /**
@@ -9015,6 +9024,8 @@
 
     const home = createTeamMatchState(homeTeam, homePlan, true);
     const away = createTeamMatchState(awayTeam, awayPlan, false);
+    // 경기 중 부상 교체 기록 — 박스스코어·UI 표시 및 회귀 검증용
+    const inGameInjuries = [];
 
     // 벤치 교체 — 원래 타자의 박스는 기록 보존용으로 퇴장 목록에 남긴다
     const replaceBatter = (state, oldBox, player, kind) => {
@@ -9258,9 +9269,43 @@
           break;
         }
 
-        // 투수 교체 체크
+        // 투수 교체 체크 + 경기 중 투수 부상 교체
         const defLead = defState.score - offState.score;
-        maybeChangePitcher(defState, inning, isBottom ? "말" : "초", defLead, outs, bases, weather.fat);
+        let pitcherInjuredNow = false;
+        const preInjuryPitcher = defState.currentPitcherBox;
+        if (preInjuryPitcher && !preInjuryPitcher.replaced) {
+          const pInjChance = inGameInjuryChance({ fatigue: preInjuryPitcher.playerRef.fatigue, isPitcher: true });
+          const pInjSalt = fieldSalt(`PINJ:${inning}:${offState.batIdx}:${outs}`, defState);
+          if (fieldingHash(pInjSalt) / 4294967296 < pInjChance) {
+            const changed = maybeChangePitcher(defState, inning, isBottom ? "말" : "초", defLead, outs, bases, weather.fat, true);
+            if (changed && defState.currentPitcherBox !== preInjuryPitcher) {
+              const newBox = defState.currentPitcherBox;
+              preInjuryPitcher.replaced = true;
+              preInjuryPitcher.subOut = "INJ";
+              newBox.subIn = "INJ";
+              const gamesOut = 1 + (fieldingHash(fieldSalt("INJD", defState)) % 3);
+              inGameInjuries.push({
+                teamId: defState.team.id,
+                teamName: defState.team.name,
+                playerId: preInjuryPitcher.playerId,
+                playerName: preInjuryPitcher.name,
+                pos: preInjuryPitcher.pos || "P",
+                isPitcher: true,
+                inning,
+                replacementId: newBox.playerId,
+                replacementName: newBox.name,
+                gamesOut
+              });
+              if (updateSeasonRecord) {
+                preInjuryPitcher.playerRef.restGamesLeft = Math.max(preInjuryPitcher.playerRef.restGamesLeft || 0, gamesOut);
+              }
+              pitcherInjuredNow = true;
+            }
+          }
+        }
+        if (!pitcherInjuredNow) {
+          maybeChangePitcher(defState, inning, isBottom ? "말" : "초", defLead, outs, bases, weather.fat);
+        }
 
         const curPitcherBox = defState.currentPitcherBox;
         let curBatterBox = offState.batterBoxes[offState.batIdx % offState.batterBoxes.length];
@@ -9278,6 +9323,7 @@
         }
 
         // ── 대타(PH): 후반 3점 이내에서 타격·좌우 상성이 확실히 좋은 벤치 타자로 교체 ──
+        let batterSubbedThisPA = false;
         if (inning >= 7 && Math.abs(offState.score - defState.score) <= 3) {
           const curScore = battingScore(curBatterBox.playerRef, curPitcherBox);
           const candidate = offState.benchBatters
@@ -9286,6 +9332,43 @@
             .sort((a, b) => b.score - a.score)[0];
           if (candidate && candidate.score > curScore + offState.tactics.phGain) {
             curBatterBox = replaceBatter(offState, curBatterBox, candidate.p, "PH");
+            batterSubbedThisPA = true;
+          }
+        }
+
+        // ── 경기 중 타자 부상 교체: 부상 시 같은 포지션의 벤치 선수로 교체하고 1~3경기 휴식 ──
+        if (!batterSubbedThisPA) {
+          const injChance = inGameInjuryChance({ fatigue: curBatterBox.playerRef.fatigue, isPitcher: false });
+          const injSalt = fieldSalt(`INJ:${inning}:${offState.batIdx}:${outs}`, offState);
+          if (fieldingHash(injSalt) / 4294967296 < injChance) {
+            const candidate = offState.benchBatters
+              .filter((p) => !offState.usedBenchIds.has(p.id) && !(p.injury && p.injury.active))
+              .map((p) => ({ p, score: ((p.st && p.st.defense) || 50) * posFamOf(p, curBatterBox.pos) }))
+              .sort((a, b) => b.score - a.score)[0];
+            if (candidate) {
+              const oldBox = curBatterBox;
+              const newBox = replaceBatter(offState, oldBox, candidate.p, "INJ");
+              if (newBox !== oldBox) {
+                curBatterBox = newBox;
+                oldBox.subOut = "INJ";
+                const gamesOut = 1 + (fieldingHash(fieldSalt("INJD", offState)) % 3);
+                inGameInjuries.push({
+                  teamId: offState.team.id,
+                  teamName: offState.team.name,
+                  playerId: oldBox.playerId,
+                  playerName: oldBox.name,
+                  pos: oldBox.pos,
+                  isPitcher: false,
+                  inning,
+                  replacementId: newBox.playerId,
+                  replacementName: newBox.name,
+                  gamesOut
+                });
+                if (updateSeasonRecord) {
+                  oldBox.playerRef.restGamesLeft = Math.max(oldBox.playerRef.restGamesLeft || 0, gamesOut);
+                }
+              }
+            }
           }
         }
 
@@ -9972,6 +10055,7 @@
       winPitcher: formatDecisionPitcher(winPitcher),
       losePitcher: formatDecisionPitcher(losePitcher),
       savePitcher: formatDecisionPitcher(savePitcher),
+      injuryExits: inGameInjuries,
       homeBoxScore,
       awayBoxScore
     };
@@ -9986,6 +10070,7 @@
     pickoffChance,
     hitAndRunChance,
     squeezeChance,
+    inGameInjuryChance,
     intentionalWalkChance,
     lgAdaptMul,
     posFamOf,
