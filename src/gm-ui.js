@@ -1620,6 +1620,14 @@
     const ks = report.series && report.series.koreanSeries;
     if (ks && ks.summaryText) chips.push(`한국시리즈 ${esc(ks.summaryText)}`);
     if (report.ksMvp) chips.push(`시리즈 MVP ${esc(report.ksMvp.name)} (${esc(report.ksMvp.pos)})`);
+    if (report.ksMvp && report.ksMvp.psStats) {
+      const ps = report.ksMvp.psStats;
+      chips.push(
+        ps.role === "pitcher"
+          ? `KS 성적 ${ps.ip}이닝 ERA ${ps.era} · ${ps.k}K`
+          : `KS 성적 ${ps.avg} · ${ps.hr}홈런 ${ps.rbi}타점`
+      );
+    }
     // 스트립 아카이브 연결: 시즌 최고의 한 주가 있으면 정점에 1줄 (없으면 조용히 생략 — 구세이브 호환)
     const best = archiveBestWeek(ctx || STATE.ctx, report.year);
     if (best) chips.push(`최고의 한 주 ${best.wins}승 ${best.losses}패`);

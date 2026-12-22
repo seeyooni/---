@@ -545,6 +545,8 @@
       this.rec = init.rec || createEmptySeasonRecord(this.type);
       this.metrics = init.metrics || null;
       this.career = Array.isArray(init.career) ? init.career : [];
+      // 포스트시즌 개인 기록(연도별) — 정규시즌 rec와 분리 누적
+      this.postseasonStats = init.postseasonStats && typeof init.postseasonStats === "object" ? init.postseasonStats : {};
 
       // 아마추어 드래프트 평가 속성 (Phase 2 연동) 및 독립리그·아시아쿼터·2군 기록 속성
       if (init.draftScore !== undefined) this.draftScore = init.draftScore;
